@@ -179,7 +179,7 @@ describe('with the capability', () => {
     expect(hook.result.current.manifest).toBeNull();
   });
 
-  it('fetches the whole manifest when something wants it, and drops it when nothing does', async () => {
+  it('fetches the whole manifest when something wants it, and hands it out only while something does', async () => {
     const { hook } = await mountRemembered();
     hook.rerender({ wholeWanted: true });
     await settle();
@@ -191,10 +191,41 @@ describe('with the capability', () => {
     await settle();
     expect(hook.result.current.manifest).toBeNull();
 
+    // Wanted again: the one held is revalidated, not downloaded again.
     hook.rerender({ wholeWanted: true });
+    expect(hook.result.current.manifest).toEqual(whole('Alpha'));
     await settle();
     expect(gets('whole')).toBe(2);
-    expect(requests.at(-1)).toEqual({ what: 'whole', ifNoneMatch: null });
+    expect(requests.at(-1)).toEqual({ what: 'whole', ifNoneMatch: '"m1"' });
+    expect(hook.result.current.manifest).toEqual(whole('Alpha'));
+  });
+
+  it('adopts a whole manifest that changed while nothing wanted it', async () => {
+    const { hook } = await mountRemembered(true);
+    hook.rerender({ wholeWanted: false });
+    await settle();
+    served.whole = whole('Alpha', 'r2');
+    served.wholeEtag = '"m2"';
+    hook.rerender({ wholeWanted: true });
+    await settle();
+    expect(requests.at(-1)).toEqual({ what: 'whole', ifNoneMatch: '"m1"' });
+    expect(hook.result.current.manifest).toEqual(whole('Alpha', 'r2'));
+  });
+
+  it('downloads the whole manifest once on the load that first hears of the tree view', async () => {
+    const channel = createPushChannel();
+    const hook = await mount(channel, true);
+    expect(requests).toEqual([{ what: 'whole', ifNoneMatch: null }]);
+    await act(async () => channel.opened(PUSHING));
+    await settle();
+    expect(hook.result.current.treeView).toBe(true);
+    // Every later request for it carries the ETag of the one held: the
+    // manifest's own loop starts with it, so the body comes once.
+    const forWhole = requests.filter((r) => r.what === 'whole');
+    expect(forWhole.length).toBeGreaterThan(1);
+    expect(forWhole.filter((r) => r.ifNoneMatch === null)).toHaveLength(1);
+    expect(forWhole.slice(1).every((r) => r.ifNoneMatch === '"m1"')).toBe(true);
+    expect(hook.result.current.manifest).toEqual(whole('Alpha'));
   });
 
   it('answers a manifest event with a conditional request for the tree view under its own ETag', async () => {
@@ -269,6 +300,30 @@ describe('with the capability', () => {
 });
 
 describe('a remembered tree view that no longer holds', () => {
+  /** A load on which the tree view is remembered, with nothing polled yet. */
+  async function remember() {
+    const first = createPushChannel();
+    const earlier = await mount(first);
+    await act(async () => first.opened(PUSHING));
+    await settle();
+    earlier.unmount();
+    requests = [];
+  }
+
+  it('does not download the whole manifest again after a server that ignores the view answered with it', async () => {
+    await remember();
+    served.view = 'ignored';
+    const hook = await mount(createPushChannel());
+    expect(hook.result.current.treeView).toBe(false);
+    // The answer to the tree view request is the whole manifest: the loop
+    // that takes over revalidates it.
+    expect(requests).toEqual([
+      { what: 'tree', ifNoneMatch: null },
+      { what: 'whole', ifNoneMatch: '"m1"' },
+    ]);
+    expect(hook.result.current.manifest).toEqual(whole('Alpha'));
+  });
+
   it('falls back to the whole manifest when the server rejects the view', async () => {
     const first = createPushChannel();
     const earlier = await mount(first);

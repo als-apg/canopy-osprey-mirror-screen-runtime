@@ -14,8 +14,11 @@
 //             from the tree view, a fraction of the manifest's size.
 //   manifest  where each screen's document is and at which revision: opening
 //             a screen and its draft live reload (SharedManifestContext).
-//             Fetched only while something needs it (`wholeWanted`: a screen
-//             tab is open) and dropped when nothing does.
+//             Polled only while something needs it (`wholeWanted`: a screen
+//             tab is open). The last one answered is kept, with its ETag, for
+//             the page's life: a loop that starts again revalidates it with a
+//             conditional request, whichever loop read it first, so the body
+//             is downloaded again only when it changed.
 //
 // A server without the tree view is polled for the whole manifest, which is
 // then both, exactly as before the view existed.
@@ -40,9 +43,9 @@
 // newly named ETag with a conditional request for the tree view under the
 // tree view's own ETag (a 304 when no title, id or navigation entry changed).
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Manifest, ScreenListing } from '../api.js';
-import { pollManifestTree } from '../api.js';
+import { pollManifest, pollManifestTree } from '../api.js';
 import { TREE_VIEW_CAPABILITY } from '../pushChannel.js';
 import type { PushChannel } from '../pushChannel.js';
 import { storageKey } from '../storageScope.js';
@@ -77,25 +80,6 @@ function rememberTreeView(base: string, served: boolean): void {
 /** What one poll of the listing answers with; null from a server without the tree view. */
 type Listed = { listing: ScreenListing; whole: Manifest | null } | null;
 
-const pollTreeListing: Poller<Listed> = async (baseUrl, etag) => {
-  const result = await pollManifestTree(baseUrl, etag);
-  if (result.changed) {
-    return {
-      changed: true,
-      value: { listing: result.listing, whole: result.full },
-      etag: result.etag,
-    };
-  }
-  return result.supported ? { changed: false } : { changed: true, value: null, etag: null };
-};
-
-const pollWholeListing: Poller<Listed> = async (baseUrl, etag) => {
-  const result = await pollWholeManifest(baseUrl, etag);
-  return result.changed
-    ? { changed: true, value: { listing: result.value, whole: result.value }, etag: result.etag }
-    : { changed: false };
-};
-
 interface Held<T> {
   base: string;
   /** The ETag the value was answered with; null when the server sent none. */
@@ -124,7 +108,11 @@ export interface WorkspaceManifestOptions {
 export interface WorkspaceManifest {
   /** The screens there are and the navigation; null before the first answer. */
   listing: ScreenListing | null;
-  /** The whole manifest; null before its first answer and while nothing wants it. */
+  /**
+   * The whole manifest; null before its first answer and while nothing wants
+   * it. When something wants it again the one last answered is handed out at
+   * once and revalidated.
+   */
   manifest: Manifest | null;
   /** True while the listing is polled from the tree view. */
   treeView: boolean;
@@ -163,26 +151,10 @@ export function useWorkspaceManifest(
     [channel, setTreeView]
   );
 
-  const [listed, setListed] = useState<Held<NonNullable<Listed>> | null>(null);
-  const adoptListed = useCallback(
-    (value: Listed, etag: string | null) => {
-      // No tree view after all, or the whole manifest in its place: the whole
-      // manifest is polled from here on (a new poller starts the loop over).
-      if (value === null || (treeView && value.whole !== null)) setTreeView(false);
-      if (value === null) return;
-      setListed((prev) =>
-        prev && unchanged(prev, screensBaseUrl, value, etag)
-          ? prev
-          : { base: screensBaseUrl, etag, value }
-      );
-    },
-    [screensBaseUrl, treeView, setTreeView]
-  );
-  const pollListing = treeView ? pollTreeListing : pollWholeListing;
-  useConditionalPoll(screensBaseUrl, pollListing, adoptListed, { eager: true, push });
-
-  // The whole manifest beside a tree-view listing, while something wants it.
-  const apart = treeView && wholeWanted;
+  // The whole manifest last answered, by whichever loop read it, for the
+  // page's life. `kept` is what the pollers revalidate; `whole` is the same
+  // value as state, for rendering.
+  const kept = useRef<Held<Manifest> | null>(null);
   const [whole, setWhole] = useState<Held<Manifest> | null>(null);
   const adoptWhole = useCallback(
     (value: Manifest, etag: string | null) => {
@@ -194,16 +166,78 @@ export function useWorkspaceManifest(
     },
     [screensBaseUrl]
   );
-  useConditionalPoll(screensBaseUrl, pollWholeManifest, adoptWhole, {
+
+  // A loop that starts holds no ETag. When the page already holds the whole
+  // manifest, the loop's first request is conditional on that one's ETag, and
+  // a 304 hands the loop what is held.
+  const pollWhole = useCallback<Poller<Manifest>>(async (baseUrl, etag) => {
+    const held = kept.current !== null && kept.current.base === baseUrl ? kept.current : null;
+    const known = etag ?? held?.etag ?? null;
+    if (etag === null && held !== null && known !== null) {
+      const result = await pollManifest(baseUrl, known);
+      if (!result.changed) return { changed: true, value: held.value, etag: held.etag };
+      kept.current = { base: baseUrl, etag: result.etag, value: result.manifest };
+      return { changed: true, value: result.manifest, etag: result.etag };
+    }
+    const result = await pollWholeManifest(baseUrl, etag);
+    if (result.changed) kept.current = { base: baseUrl, etag: result.etag, value: result.value };
+    return result;
+  }, []);
+  const pollWholeListing = useCallback<Poller<Listed>>(
+    async (baseUrl, etag) => {
+      const result = await pollWhole(baseUrl, etag);
+      return result.changed
+        ? {
+            changed: true,
+            value: { listing: result.value, whole: result.value },
+            etag: result.etag,
+          }
+        : { changed: false };
+    },
+    [pollWhole]
+  );
+  const pollTreeListing = useCallback<Poller<Listed>>(async (baseUrl, etag) => {
+    const result = await pollManifestTree(baseUrl, etag);
+    if (!result.changed) {
+      return result.supported ? { changed: false } : { changed: true, value: null, etag: null };
+    }
+    // A server that ignores the query answered with the whole manifest: held like any other.
+    if (result.full !== null) {
+      kept.current = { base: baseUrl, etag: result.etag, value: result.full };
+    }
+    return {
+      changed: true,
+      value: { listing: result.listing, whole: result.full },
+      etag: result.etag,
+    };
+  }, []);
+
+  const [listed, setListed] = useState<Held<NonNullable<Listed>> | null>(null);
+  const adoptListed = useCallback(
+    (value: Listed, etag: string | null) => {
+      // No tree view after all, or the whole manifest in its place: the whole
+      // manifest is polled from here on (a new poller starts the loop over).
+      if (value === null || (treeView && value.whole !== null)) setTreeView(false);
+      if (value === null) return;
+      if (value.whole !== null) adoptWhole(value.whole, etag);
+      setListed((prev) =>
+        prev && unchanged(prev, screensBaseUrl, value, etag)
+          ? prev
+          : { base: screensBaseUrl, etag, value }
+      );
+    },
+    [screensBaseUrl, treeView, setTreeView, adoptWhole]
+  );
+  const pollListing = treeView ? pollTreeListing : pollWholeListing;
+  useConditionalPoll(screensBaseUrl, pollListing, adoptListed, { eager: true, push });
+
+  // The whole manifest beside a tree-view listing, while something wants it.
+  const apart = treeView && wholeWanted;
+  useConditionalPoll(screensBaseUrl, pollWhole, adoptWhole, {
     enabled: apart,
     eager: true,
     push,
   });
-  // Nothing keeps it fresh once the loop stops: the next one to want it reads it anew.
-  useEffect(() => {
-    if (!apart) return;
-    return () => setWhole(null);
-  }, [apart, screensBaseUrl]);
 
   // One fetch past the HTTP cache, now (the apply loop's refetch before an
   // unknown target stands); null when it fails.
@@ -219,12 +253,12 @@ export function useWorkspaceManifest(
   }, [screensBaseUrl, pollListing, adoptListed]);
 
   const held = listed && listed.base === screensBaseUrl ? listed.value : null;
-  const kept = apart && whole && whole.base === screensBaseUrl ? whole.value : null;
+  // While the whole manifest is the listing, or polled beside it: nothing
+  // keeps it fresh otherwise, so nobody is handed it.
+  const fresh = (!treeView || apart) && whole && whole.base === screensBaseUrl ? whole.value : null;
   return {
     listing: held?.listing ?? null,
-    // A listing that is the whole manifest serves as it until the manifest's
-    // own loop has answered (the load on which the tree view was first announced).
-    manifest: kept ?? held?.whole ?? null,
+    manifest: fresh,
     treeView,
     refetch,
   };
