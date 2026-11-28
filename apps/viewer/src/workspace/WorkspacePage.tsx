@@ -628,6 +628,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const [intentWanted, setIntentWanted] = useState(false);
   const {
     listing: manifest,
+    status: listingStatus,
     manifest: wholeManifest,
     refetch: refetchManifest,
   } = useWorkspaceManifest(screensBaseUrl, {
@@ -2143,6 +2144,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                     >
                       <ScreenTree
                         screens={manifest?.screens ?? []}
+                        listing={listingStatus}
                         navigation={manifest?.navigation}
                         tools={toolEntries}
                         onOpen={onOpen}
