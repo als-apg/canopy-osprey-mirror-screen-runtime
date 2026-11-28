@@ -173,7 +173,7 @@ describe('WorkspacePage with a pushing hub', () => {
         epoch: 'e1',
         activeWindow: windowId,
         seq: 1,
-        capabilities: ['manifest-events', 'collections-events', 'manifest-tree-view'],
+        capabilities: ['manifest-events', 'collections-events'],
       })
     );
     await settle();

@@ -122,7 +122,7 @@ import {
   Time,
 } from '@carbon/icons-react';
 import { Checkbox, Menu, MenuItem, Modal, Search } from '@carbon/react';
-import type { ManifestScreen } from '../api.js';
+import type { ListedScreen } from '../api.js';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import {
   browserStorage,
@@ -198,7 +198,7 @@ export const REORDER_TYPE = 'application/x-canopy-collection-member';
 
 export interface ScreenTreeProps {
   /** The manifest's screens, unfiltered; null before the first manifest. */
-  screens: readonly ManifestScreen[] | null;
+  screens: readonly ListedScreen[] | null;
   /** The manifest's `navigation`, as served (navigation.ts validates it). */
   navigation?: unknown;
   /** The configured tools, in registry order; adds the Tools branch. */
@@ -421,7 +421,7 @@ function memberKeywords(member: Member): string[] {
 }
 
 /** The root folder: categories (and the flattened category's content). */
-function buildTree(screens: readonly ManifestScreen[]): Folder {
+function buildTree(screens: readonly ListedScreen[]): Folder {
   const root = emptyFolder('');
   for (const entry of screens) {
     let folder =
@@ -472,7 +472,7 @@ export type MemberStatus =
 /** A member's row status against the manifest (null: pending) and the served tools. */
 export function memberStatus(
   member: Member,
-  screens: readonly ManifestScreen[] | null,
+  screens: readonly ListedScreen[] | null,
   tools: readonly string[]
 ): MemberStatus {
   if ('tool' in member) {
