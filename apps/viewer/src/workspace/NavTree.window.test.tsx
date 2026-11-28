@@ -30,11 +30,16 @@ function rect(top: number, height: number): DOMRect {
   } as DOMRect;
 }
 
+/** The height of a row classed `tall` (a heading a host styles taller). */
+const tall = { px: ROW_PX };
+
 beforeEach(() => {
+  tall.px = ROW_PX;
   layout.scrollTop = 0;
   layout.viewportPx = VIEWPORT_PX;
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this.getAttribute('role') === 'tree') return rect(50 - layout.scrollTop, 0);
+    if (this.classList.contains('tall')) return rect(0, tall.px);
     if (this.classList.contains('nav-tree__row')) return rect(0, ROW_PX);
     return rect(50, layout.viewportPx);
   });
@@ -106,6 +111,15 @@ describe('NavTree window', () => {
     expect(items()).toHaveLength(IN_VIEW + OVERSCAN_ROWS);
     expect(labels()[0]).toBe('Row 0');
     expect(labels().at(-1)).toBe(`Row ${IN_VIEW + OVERSCAN_ROWS - 1}`);
+  });
+
+  it('lays the list out by the height most rows have, not by a taller first row', () => {
+    tall.px = 3 * ROW_PX;
+    const nodes = leaves(7500, (i) => (i === 0 ? { rowClassName: 'tall' } : {}));
+    render(<Harness nodes={nodes} />);
+    // By the first row's height the window would hold a third of the rows the viewport shows.
+    expect(items()).toHaveLength(IN_VIEW + OVERSCAN_ROWS);
+    expect(gaps()).toEqual([`${(7500 - IN_VIEW - OVERSCAN_ROWS) * ROW_PX}px`]);
   });
 
   it('renders a short list whole: every row, no gap', () => {

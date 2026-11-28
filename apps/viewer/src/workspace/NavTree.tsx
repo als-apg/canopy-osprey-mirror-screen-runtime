@@ -272,7 +272,17 @@ export function NavTree({
     const viewportPx =
       (scroller ? scroller.clientHeight : (tree.ownerDocument.defaultView?.innerHeight ?? 0)) ||
       UNMEASURED_VIEWPORT_PX;
-    const sample = tree.querySelector('.nav-tree__row')?.getBoundingClientRect().height ?? 0;
+    // The height most rows have: the median of those rendered. The first row
+    // alone would not do, since a host may give a section heading a height of
+    // its own, and a list laid out by a taller row than most leaves the end of
+    // the viewport empty.
+    const heights = Array.from(
+      tree.querySelectorAll('.nav-tree__row'),
+      (el) => el.getBoundingClientRect().height
+    )
+      .filter((height) => height > 0)
+      .sort((a, b) => a - b);
+    const sample = heights[heights.length >> 1] ?? 0;
     if (sample > 0) setRowPx((prev) => (Math.abs(prev - sample) < 0.01 ? prev : sample));
     const next = rowWindow({
       count,
