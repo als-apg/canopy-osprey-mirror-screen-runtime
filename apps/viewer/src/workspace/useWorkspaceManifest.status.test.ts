@@ -6,6 +6,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../test/memoryStorage.js';
 import type { Manifest } from '../api.js';
+import { createPushChannel } from '../pushChannel.js';
 import { resetScreenDocuments } from '../screenDocuments.js';
 import { treeViewStorageKey, useWorkspaceManifest } from './useWorkspaceManifest.js';
 
@@ -126,5 +127,50 @@ describe('useWorkspaceManifest status', () => {
 
     await act(async () => release(await ok()));
     expect(hook.result.current.status).toBe('ready');
+  });
+
+  it('stays ready in every render while the listing moves to another poller and back', async () => {
+    const TREE = { screens: [{ id: 'a', category: 'drafts', title: 'A' }] };
+    let treeDown = false;
+    fetchMock.mockImplementation((url: string) => {
+      if (!String(url).includes('view=tree')) return ok();
+      if (treeDown) return down();
+      return Promise.resolve(
+        new Response(JSON.stringify(TREE), { status: 200, headers: { ETag: '"t1"' } })
+      );
+    });
+    const channel = createPushChannel();
+    const seen: string[] = [];
+    const hook = renderHook(() => {
+      const manifest = useWorkspaceManifest(BASE, { channel });
+      seen.push(manifest.status);
+      return manifest;
+    });
+    await flush();
+    expect(hook.result.current.status).toBe('ready');
+    const from = seen.length;
+
+    // The server announces the tree view: the listing's loop starts over on it.
+    await act(async () => channel.opened(['manifest-events', 'manifest-tree-view']));
+    await flush();
+    await flush();
+    expect(hook.result.current.treeView).toBe(true);
+
+    // And takes it back: the loop starts over on the whole manifest, held already.
+    await act(async () => channel.opened(['manifest-events']));
+    await flush();
+    await flush();
+    expect(hook.result.current.treeView).toBe(false);
+
+    // Once more, to a tree view that cannot be read.
+    treeDown = true;
+    await act(async () => channel.opened(['manifest-events', 'manifest-tree-view']));
+    await flush();
+    await flush();
+    expect(hook.result.current.treeView).toBe(true);
+
+    expect(seen.length).toBeGreaterThan(from);
+    expect(new Set(seen.slice(from))).toEqual(new Set(['ready']));
+    expect(hook.result.current.listing).not.toBeNull();
   });
 });
