@@ -116,7 +116,11 @@ export interface WorkspaceManifest {
   manifest: Manifest | null;
   /** True while the listing is polled from the tree view. */
   treeView: boolean;
-  /** One fetch of the listing past the HTTP cache, now; null when it fails. */
+  /**
+   * The listing as the server has it now; null when it cannot be read. From a
+   * server that turns out to have no tree view it is read from the whole
+   * manifest.
+   */
   refetch: () => Promise<ScreenListing | null>;
 }
 
@@ -240,17 +244,22 @@ export function useWorkspaceManifest(
   });
 
   // One fetch past the HTTP cache, now (the apply loop's refetch before an
-  // unknown target stands); null when it fails.
+  // unknown target stands); null when it fails. A tree view the server turns
+  // out not to have is no answer about the screens: the whole manifest is.
   const refetch = useCallback(async (): Promise<ScreenListing | null> => {
     try {
-      const result = await pollListing(screensBaseUrl, null);
+      let result = await pollListing(screensBaseUrl, null);
+      if (result.changed && result.value === null) {
+        adoptListed(null, null);
+        result = await pollWholeListing(screensBaseUrl, null);
+      }
       if (!result.changed || result.value === null) return null;
       adoptListed(result.value, result.etag);
       return result.value.listing;
     } catch {
       return null;
     }
-  }, [screensBaseUrl, pollListing, adoptListed]);
+  }, [screensBaseUrl, pollListing, pollWholeListing, adoptListed]);
 
   const held = listed && listed.base === screensBaseUrl ? listed.value : null;
   // While the whole manifest is the listing, or polled beside it: nothing

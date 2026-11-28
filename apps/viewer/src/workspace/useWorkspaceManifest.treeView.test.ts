@@ -324,6 +324,21 @@ describe('a remembered tree view that no longer holds', () => {
     expect(hook.result.current.manifest).toEqual(whole('Alpha'));
   });
 
+  it('refetches from the whole manifest when the server turns out to reject the view', async () => {
+    await remember();
+    // The first poll has not answered yet when the refetch is asked for.
+    const hook = renderHook(() => useWorkspaceManifest(BASE, { channel: createPushChannel() }));
+    served.view = 'rejected';
+    let fresh: unknown = null;
+    await act(async () => {
+      fresh = await hook.result.current.refetch();
+    });
+    expect(fresh).toEqual(whole('Alpha'));
+    await settle();
+    expect(hook.result.current.treeView).toBe(false);
+    expect(hook.result.current.listing).toEqual(whole('Alpha'));
+  });
+
   it('falls back to the whole manifest when the server rejects the view', async () => {
     const first = createPushChannel();
     const earlier = await mount(first);
