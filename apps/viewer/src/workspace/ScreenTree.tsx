@@ -1542,7 +1542,8 @@ export function ScreenTree({
   };
   const onPointerOver = (event: ReactPointerEvent) => {
     const target = event.target as Element | null;
-    setRecentHover(!!target?.closest?.('[data-branch="recent"]'));
+    // The tree is a flat list: a Recent row is not inside the branch's own row.
+    setRecentHover(!!target?.closest?.(`[data-branch="recent"], [data-group="${GROUP_RECENT}"]`));
   };
 
   // Without a query: an empty library. With one: no row left in any branch.

@@ -1719,11 +1719,13 @@ describe('WorkspacePage tool instances', () => {
     });
     await waitFor(() =>
       expect(
-        document.querySelector('[data-screen-key="@correlation"] [data-view-id="correlation_orm"]')
+        document.querySelector(
+          '[data-screen-key="@correlation"] ~ [data-view-id="correlation_orm"]'
+        )
       ).not.toBeNull()
     );
     expect(
-      document.querySelector('[data-screen-key="@trace"] [data-view-id="orm"]')
+      document.querySelector('[data-screen-key="@trace"] ~ [data-view-id="orm"]')
     ).not.toBeNull();
     expect(tabTitles()).toEqual(['ORM']);
   });

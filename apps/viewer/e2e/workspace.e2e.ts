@@ -143,7 +143,7 @@ test.describe('workspace tree', () => {
     // Categories sorted, each nested folder under its category; the drafts
     // category has no node, its folders sit at All screens' top level beside them.
     const top = await tree(page)
-      .locator('li.screen-tree__screens > [role="group"] > li.screen-tree__folder')
+      .locator('li.screen-tree__screens ~ li.screen-tree__folder[aria-level="2"]')
       .evaluateAll((els) =>
         els.map((el) => el.querySelector(':scope > .nav-tree__row .nav-tree__label')?.textContent)
       );

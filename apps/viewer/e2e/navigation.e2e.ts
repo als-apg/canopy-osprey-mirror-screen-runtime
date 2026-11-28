@@ -21,7 +21,7 @@ const screenRoot = (page: Page) =>
 /** The labels of the Screens branch's rows, in order. */
 const screenRows = (page: Page) =>
   tree(page)
-    .locator('[data-branch="screens"] [role="treeitem"] > .nav-tree__row .nav-tree__label')
+    .locator('[data-branch="screens"] ~ [role="treeitem"] > .nav-tree__row .nav-tree__label')
     .allTextContents();
 
 /** Serve the manifest with `navigation` (the fixture file unless given). */

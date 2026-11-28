@@ -33,6 +33,7 @@ import type { Collection } from './useCollections.js';
 import { EMPTY_STATE } from './useCollections.js';
 import { SidebarQueryContext } from './WorkspaceSidebar.js';
 import { HOST_SHELL_CAPABILITIES, HostCapabilitiesContext } from './host/hostCapabilities.js';
+import { topItems } from '../test/treeDom.js';
 
 vi.hoisted(() => {
   let usable = false;
@@ -135,7 +136,7 @@ function standalone(props: Partial<ScreenTreeProps> = {}) {
 
 function topLabels(): string[] {
   return Array.from(
-    document.querySelectorAll('[role="tree"] > [role="treeitem"]'),
+    topItems(),
     (item) => item.querySelector(':scope > .nav-tree__row .nav-tree__label')?.textContent ?? ''
   );
 }
