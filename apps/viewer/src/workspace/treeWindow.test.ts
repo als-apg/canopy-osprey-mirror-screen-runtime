@@ -1,7 +1,13 @@
 // The row model and the window arithmetic of the sidebar tree (treeWindow.ts).
 
 import { describe, expect, it } from 'vitest';
-import { OVERSCAN_ROWS, renderPlan, rowWindow, visibleRows } from './treeWindow.js';
+import {
+  OVERSCAN_ROWS,
+  WHOLE_UP_TO_ROWS,
+  renderPlan,
+  rowWindow,
+  visibleRows,
+} from './treeWindow.js';
 import type { PlanStep, TreeNodeLike } from './treeWindow.js';
 
 interface Node extends TreeNodeLike {
@@ -94,6 +100,16 @@ describe('rowWindow', () => {
 
   it('is the whole list when it is shorter than the viewport', () => {
     expect(rowWindow({ ...base, count: 5, offsetPx: 0 })).toEqual({ start: 0, end: 5 });
+  });
+
+  it('is the whole list up to the length a window starts at, wherever it is scrolled', () => {
+    const short = { ...base, count: WHOLE_UP_TO_ROWS, offsetPx: 1200 };
+    expect(rowWindow(short)).toEqual({ start: 0, end: WHOLE_UP_TO_ROWS });
+    expect(rowWindow({ ...short, count: WHOLE_UP_TO_ROWS + 1 })).toEqual({
+      start: 50 - OVERSCAN_ROWS,
+      end: 60 + OVERSCAN_ROWS,
+    });
+    expect(rowWindow({ ...short, wholeUpTo: 0 }).start).toBe(50 - OVERSCAN_ROWS);
   });
 
   it('starts at the top while the list begins below the viewport’s top', () => {

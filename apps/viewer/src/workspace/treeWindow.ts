@@ -63,6 +63,13 @@ export function visibleRows<N extends TreeNodeLike>(
 /** Rows rendered beyond each edge of the viewport. */
 export const OVERSCAN_ROWS = 8;
 
+/**
+ * The longest list rendered whole. A window buys nothing for a short list and
+ * costs what only rows in the DOM can do (the browser's find, a reader's
+ * count of the list), so it starts where the row count does.
+ */
+export const WHOLE_UP_TO_ROWS = 100;
+
 /** A run of rows: `start` inclusive, `end` exclusive. */
 export interface RowWindow {
   start: number;
@@ -79,17 +86,24 @@ export interface RowWindowInput {
   /** The viewport's height, px. */
   viewportPx: number;
   overscan?: number;
+  /** A list of at most this many rows is its own window. */
+  wholeUpTo?: number;
 }
 
-/** The rows the viewport shows, widened by the overscan and clamped to the list. */
+/**
+ * The rows the viewport shows, widened by the overscan and clamped to the
+ * list; every row of a list short enough to render whole.
+ */
 export function rowWindow({
   count,
   rowPx,
   offsetPx,
   viewportPx,
   overscan = OVERSCAN_ROWS,
+  wholeUpTo = WHOLE_UP_TO_ROWS,
 }: RowWindowInput): RowWindow {
   if (count <= 0 || rowPx <= 0) return { start: 0, end: 0 };
+  if (count <= wholeUpTo) return { start: 0, end: count };
   const first = Math.floor(offsetPx / rowPx);
   const last = Math.ceil((offsetPx + Math.max(viewportPx, 0)) / rowPx);
   const start = Math.min(Math.max(first - overscan, 0), count);

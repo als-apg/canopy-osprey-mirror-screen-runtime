@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { NavNode } from './NavTree.js';
 import { NavTree } from './NavTree.js';
-import { OVERSCAN_ROWS } from './treeWindow.js';
+import { OVERSCAN_ROWS, WHOLE_UP_TO_ROWS } from './treeWindow.js';
 
 const ROW_PX = 20;
 const VIEWPORT_PX = 200;
@@ -106,6 +106,12 @@ describe('NavTree window', () => {
     expect(items()).toHaveLength(IN_VIEW + OVERSCAN_ROWS);
     expect(labels()[0]).toBe('Row 0');
     expect(labels().at(-1)).toBe(`Row ${IN_VIEW + OVERSCAN_ROWS - 1}`);
+  });
+
+  it('renders a short list whole: every row, no gap', () => {
+    render(<Harness nodes={leaves(WHOLE_UP_TO_ROWS)} />);
+    expect(items()).toHaveLength(WHOLE_UP_TO_ROWS);
+    expect(gaps()).toEqual([]);
   });
 
   it('keeps the list’s height with a gap for the rows left out, at the measured row height', () => {
