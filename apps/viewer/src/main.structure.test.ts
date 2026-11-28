@@ -8,8 +8,18 @@
 //     re-points and precede every sheet that reads its tokens.
 //   - the host-sheet fallback, which must have run before the first render so
 //     the app never paints with a host marker whose tokens are undefined.
+//
+// index.html's first paint is guarded here too: the page shows a loading bar
+// before any script or stylesheet has arrived, so that markup has to stand on
+// its own (inline rules, nothing fetched) and draw the bar of LoadingBar.css.
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
+import html from '../index.html?raw';
 import source from './main.tsx?raw';
+
+// Read from disk: vitest blanks `.css` imports, `?raw` included.
+const barCss = readFileSync(createRequire(import.meta.url).resolve('./LoadingBar.css'), 'utf8');
 
 /** Source without comments, so prose mentioning a symbol never counts. */
 const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -86,5 +96,70 @@ describe('viewer main.tsx structure', () => {
     const roots = offsets(/\bcreateRoot\s*\(/g);
     expect(roots).toHaveLength(1);
     expect(calls[0]).toBeLessThan(roots[0]);
+  });
+});
+
+/** The declarations of the rule `selector { ... }` in `css`, whitespace collapsed. */
+function declarations(css: string, selector: string): string[] {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rule = new RegExp(`(?:^|[}{;/])\\s*${escaped}\\s*\\{([^{}]*)\\}`, 'm').exec(css);
+  if (!rule) throw new Error(`no rule for ${selector}`);
+  return rule[1]!
+    .split(';')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line !== '');
+}
+
+describe('viewer index.html first paint', () => {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const style = doc.querySelector('head > style')?.textContent ?? '';
+  const sheet = barCss.replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('ships the loading bar inside #root, as a status region with a label', () => {
+    const boot = doc.querySelector('#root > [data-viewer-boot]');
+    expect(boot?.getAttribute('data-viewer-boot')).toBe('loading');
+    expect(boot?.getAttribute('role')).toBe('status');
+    expect(boot?.querySelector('.viewer-boot__bar')?.getAttribute('aria-hidden')).toBe('true');
+    expect(boot?.querySelector('.viewer-boot__label')?.textContent).toBe('Loading');
+    // React replaces #root's content: nothing else may live there.
+    expect(doc.getElementById('root')!.children).toHaveLength(1);
+  });
+
+  it('fetches nothing for it', () => {
+    expect(doc.querySelectorAll('link[rel~="stylesheet"]')).toHaveLength(0);
+    expect(style).not.toMatch(/url\(|@import|https?:/);
+    const scripts = Array.from(doc.querySelectorAll('script'), (el) => el.getAttribute('src'));
+    expect(scripts).toEqual(['/src/main.tsx']);
+  });
+
+  it('sweeps the bar exactly as LoadingBar.css does', () => {
+    const geometry = (lines: string[]) =>
+      lines.filter(
+        (line) => !/^(background|animation|z-index|pointer-events|position)\b/.test(line)
+      );
+    expect(geometry(declarations(style, '.viewer-boot__bar'))).toEqual(
+      geometry(declarations(sheet, '.viewer-loading-bar'))
+    );
+    expect(geometry(declarations(style, '.viewer-boot__bar::after'))).toEqual(
+      geometry(declarations(sheet, '.viewer-loading-bar::after'))
+    );
+    const sweep = (css: string, name: string) =>
+      new RegExp(`animation: ${name} ([^;]+);`).exec(css)?.[1];
+    expect(sweep(style, 'viewer-boot-sweep')).toBe('1.6s ease-in-out infinite');
+    expect(sweep(style, 'viewer-boot-sweep')).toBe(sweep(sheet, 'viewer-loading-sweep'));
+    for (const css of [style, sheet]) {
+      expect(css.replace(/\s+/g, ' ')).toMatch(
+        /from \{ transform: translateX\(-100%\); \} to \{ transform: translateX\(250%\); \}/
+      );
+      expect(css).toMatch(/prefers-reduced-motion: reduce/);
+    }
+  });
+
+  it('reads the host contract colours with a neutral fallback behind each', () => {
+    const colours = [...style.matchAll(/(?:background|color): ([^;]+);/g)].map((m) => m[1]!);
+    expect(colours.length).toBeGreaterThanOrEqual(3);
+    for (const colour of colours) {
+      expect(colour).toMatch(/^var\(--canopy-[a-z-]+, rgb\(128 128 128(?: \/ [\d.]+)?\)\)$/);
+    }
   });
 });
