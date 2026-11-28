@@ -103,13 +103,55 @@ to load the listing and draws the tree when it arrives, but sends nothing
 more; after `ready`, later refreshes of the listing are silent. A reload of
 the frame is a new page load and reports again. A missing or unreadable
 `config.json` is not a failure: the viewer then starts on its built-in
-defaults. Only the workspace (`/embed/`) reports; a host should not wait for
-this message without a time limit of its own.
+defaults.
+
+Which routes report:
+
+| Route                        | Reports                                    |
+| ---------------------------- | ------------------------------------------ |
+| `/embed/…` (the workspace)   | `ready` or `failed`, as above              |
+| `/s/…` (one screen, no tree) | Nothing, except `failed` on a failed start |
+| Any route, not host-embedded | Nothing                                    |
+
+A host should treat the frame's `load` event as the end of loading for a page
+that never reports, and should not wait for this message without a time limit
+of its own.
 
 Until then the viewer shows its own loading states inside the frame: a 2 px
 sweep bar on the frame's top edge from the first paint, on the tree's top
 edge with "Loading screens" until the listing arrives, and on a screen's pane
 from the click until that screen and its embedded screens have loaded.
+
+#### Before the app has started
+
+The page's first paint already has the theme it was asked for, so a frame
+never flashes white on a dark host between its `load` event and the app's
+first frame. A few lines of inline script in `index.html` decide it:
+
+1. `?theme=<id>` names the theme: `light` and every `*-light` id are light,
+   every other id is dark. An id the page has never heard of is therefore
+   dark, not white.
+2. Without an id the route's default holds: dark for the workspace, light
+   for `/s/…`.
+
+This is the rule the app applies once it renders, except for `themes` in
+`config.json`, which has not arrived yet: an id that `themes` maps against its
+own name changes mode when the app takes over.
+
+The script sets `data-theme` on `<html>` to `light` or `dark`, the attribute
+the app keeps up to date afterwards, and the document's background follows
+it. It also makes the first-paint markup an anchor for the host's stylesheet
+(`data-canopy-host-root`, with `data-theme` set to the id when it is
+well-formed, else to the mode), so the backdrop and the bar read
+`--canopy-host-bg-base`, `--canopy-host-border` and `--canopy-host-accent`
+from a sheet that is linked in `<head>` and has loaded by then. Without such a
+sheet each has a neutral value.
+
+A content security policy that forbids inline script or inline style does
+not break the page. Without the script the document's background follows
+`prefers-color-scheme` until the app renders and the bar is neutral grey;
+without the style there is no backdrop and no bar before the app renders.
+To keep both under such a policy, allow them by hash or nonce.
 
 ### Navigation (any framed viewer)
 
