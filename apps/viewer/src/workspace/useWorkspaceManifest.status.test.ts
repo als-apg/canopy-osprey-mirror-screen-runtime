@@ -129,6 +129,41 @@ describe('useWorkspaceManifest status', () => {
     expect(hook.result.current.status).toBe('ready');
   });
 
+  it('starts a base that once failed and then loaded as loading again, not as failed', async () => {
+    const OTHER = 'http://h/other';
+    answer = down;
+    const seen: string[] = [];
+    const hook = renderHook(
+      ({ base }: { base: string }) => {
+        const manifest = useWorkspaceManifest(base);
+        seen.push(`${base === BASE ? 'first' : 'other'}:${manifest.status}`);
+        return manifest;
+      },
+      { initialProps: { base: BASE } }
+    );
+    await flush();
+    expect(hook.result.current.status).toBe('failed');
+    answer = ok;
+    await pollAgain();
+    expect(hook.result.current.status).toBe('ready');
+
+    hook.rerender({ base: OTHER });
+    await flush();
+    expect(hook.result.current.status).toBe('ready');
+
+    // Back at the first base: its listing is no longer held and is asked for anew.
+    let release!: (response: Response) => void;
+    answer = () => new Promise<Response>((resolve) => (release = resolve));
+    const from = seen.length;
+    hook.rerender({ base: BASE });
+    await flush();
+    expect(hook.result.current.status).toBe('loading');
+    expect(seen.slice(from)).not.toContain('first:failed');
+
+    await act(async () => release(await ok()));
+    expect(hook.result.current.status).toBe('ready');
+  });
+
   it('stays ready in every render while the listing moves to another poller and back', async () => {
     const TREE = { screens: [{ id: 'a', category: 'drafts', title: 'A' }] };
     let treeDown = false;

@@ -226,6 +226,8 @@ export function useWorkspaceManifest(
     };
   }, []);
 
+  // The base whose listing poll last failed; only read while none is held.
+  const [failedBase, setFailedBase] = useState<string | null>(null);
   const [listed, setListed] = useState<Held<NonNullable<Listed>> | null>(null);
   const adoptListed = useCallback(
     (value: Listed, etag: string | null) => {
@@ -233,6 +235,8 @@ export function useWorkspaceManifest(
       // manifest is polled from here on (a new poller starts the loop over).
       if (value === null || (treeView && value.whole !== null)) setTreeView(false);
       if (value === null) return;
+      // Loaded: a later return to this base starts as loading, not as failed.
+      setFailedBase((prev) => (prev === screensBaseUrl ? null : prev));
       if (value.whole !== null) adoptWhole(value.whole, etag);
       setListed((prev) =>
         prev && unchanged(prev, screensBaseUrl, value, etag)
@@ -243,8 +247,6 @@ export function useWorkspaceManifest(
     [screensBaseUrl, treeView, setTreeView, adoptWhole]
   );
   const pollListing = treeView ? pollTreeListing : pollWholeListing;
-  // The base whose listing poll last failed; only read while none is held.
-  const [failedBase, setFailedBase] = useState<string | null>(null);
   const onListingError = useCallback(() => setFailedBase(screensBaseUrl), [screensBaseUrl]);
   useConditionalPoll(screensBaseUrl, pollListing, adoptListed, {
     eager: true,
