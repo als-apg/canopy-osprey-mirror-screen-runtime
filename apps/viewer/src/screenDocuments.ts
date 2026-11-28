@@ -72,7 +72,11 @@ function documentKey(baseUrl: string, path: string, rev: string | undefined): st
   return `${baseUrl}|${path}|${rev ?? ''}`;
 }
 
-/** Starts fetching the screen document at `path` (its manifest entry's `rev`), unless already started. */
+/**
+ * Starts fetching the screen document at `path` (its manifest entry's `rev`),
+ * unless already started. Without a `rev` the fetch is for whatever the
+ * document is now: a page that knows the revision still takes it.
+ */
 export function prefetchScreenDocument(baseUrl: string, path: string, rev?: string): void {
   const key = documentKey(baseUrl, path, rev);
   const now = Date.now();
@@ -92,7 +96,10 @@ export function prefetchScreenDocument(baseUrl: string, path: string, rev?: stri
 /**
  * The screen document at `path`: the fetch `prefetchScreenDocument` started
  * for the same base, path and rev when there is one, else a fetch of its own.
- * `fresh` fetches past the HTTP cache and never takes a started fetch.
+ * A fetch started without a rev (by a caller that held no manifest entry yet)
+ * serves any rev: it was asked for moments ago, and the revision the page
+ * holds is checked against the next manifest as always. `fresh` fetches past
+ * the HTTP cache and never takes a started fetch.
  */
 export function loadScreenDocument(
   baseUrl: string,
@@ -100,7 +107,8 @@ export function loadScreenDocument(
   rev: string | undefined,
   options?: { fresh?: boolean }
 ): Promise<ScreenJSON> {
-  const key = documentKey(baseUrl, path, rev);
+  const exact = documentKey(baseUrl, path, rev);
+  const key = started.has(exact) ? exact : documentKey(baseUrl, path, undefined);
   const early = started.get(key);
   started.delete(key);
   if (!options?.fresh && early && Date.now() - early.at <= PREFETCH_TTL_MS) {

@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchManifest,
   fetchScreenDocument,
+  listedDocumentPath,
   makeResolveAsset,
   makeResolveScreen,
   pollManifest,
@@ -286,5 +287,16 @@ describe('pollManifestTree', () => {
     await expect(pollManifestTree('http://h/base', null)).rejects.toThrow('503');
     vi.stubGlobal('fetch', async () => answer({}));
     await expect(pollManifestTree('http://h/base', null)).rejects.toThrow('screens[]');
+  });
+});
+
+describe('listedDocumentPath', () => {
+  it('is screens/<id>.screen.json under the category, and at the top for drafts', () => {
+    expect(listedDocumentPath({ category: 'library', id: 'ring/overview' })).toBe(
+      'library/screens/ring/overview.screen.json'
+    );
+    expect(listedDocumentPath({ category: 'drafts', id: 'panel' })).toBe(
+      'screens/panel.screen.json'
+    );
   });
 });

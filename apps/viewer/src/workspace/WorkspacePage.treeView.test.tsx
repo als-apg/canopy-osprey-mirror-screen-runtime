@@ -28,7 +28,7 @@ const MANIFEST: Manifest = {
     id,
     kind: 'ir',
     title: id === 'knob' ? 'Knob' : 'Magnet',
-    category: 'bts',
+    category: 'library',
     path: `library/screens/${id}.screen.json`,
     rev: `${id}-1`,
   })),
@@ -38,20 +38,28 @@ const TREE = {
 };
 
 let requests: string[];
+/** The requests that carried a validator. */
+let validated: string[];
+const conditionalGets = (url: string) => validated.filter((r) => r === url).length;
 const gets = (url: string) => requests.filter((r) => r === url).length;
 const documents = () => requests.filter((url) => url.endsWith('.screen.json'));
 
 beforeEach(() => {
   resetScreenDocuments();
   requests = [];
+  validated = [];
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       requests.push(url);
       const body = url === TREE_URL ? TREE : url === WHOLE_URL ? MANIFEST : {};
       const etag = url === TREE_URL ? '"t1"' : '"m1"';
+      if (new Headers(init?.headers).get('If-None-Match') === etag) {
+        validated.push(url);
+        return new Response(null, { status: 304, headers: { ETag: etag } });
+      }
       return new Response(JSON.stringify(body), { status: 200, headers: { ETag: etag } });
     })
   );
@@ -115,27 +123,47 @@ describe('WorkspacePage on a server that served the tree view last time', () => 
   });
 
   it('names an open tab from the tree view, and fetches the whole manifest once for it', async () => {
-    await renderWorkspace('/embed/bts/knob');
+    await renderWorkspace('/embed/library/knob');
     expect(screen.getByRole('tab', { name: /Knob/ })).toBeTruthy();
     expect(screen.queryByText(/is not in the manifest/)).toBeNull();
     expect(gets(TREE_URL)).toBe(1);
     expect(gets(WHOLE_URL)).toBe(1);
   });
 
-  it('asks for the whole manifest on a press, then for the pressed screen’s document', async () => {
+  it('asks for the pressed screen’s document at once, and for the whole manifest beside it', async () => {
     await renderWorkspace('/embed');
     expect(gets(WHOLE_URL)).toBe(0);
 
+    // The press: both requests are out before either has answered.
     fireEvent.mouseDown(row('Magnet'), { button: 0 });
-    await settle();
-    expect(gets(WHOLE_URL)).toBe(1);
+    await act(async () => {});
     expect(documents()).toEqual([`${BASE}/library/screens/magnet.screen.json`]);
+    expect(gets(WHOLE_URL)).toBe(1);
 
-    // The click opens the tab: the manifest the press asked for is the one it uses.
+    // The click opens the tab: nothing is asked for a second time.
     fireEvent.click(row('Magnet'));
     await settle();
     expect(gets(WHOLE_URL)).toBe(1);
     expect(documents()).toHaveLength(1);
+  });
+
+  it('asks for the document on a press and click that land before any answer', async () => {
+    await renderWorkspace('/embed');
+    fireEvent.mouseDown(row('Magnet'), { button: 0 });
+    fireEvent.click(row('Magnet'));
+    await settle();
+    expect(documents()).toEqual([`${BASE}/library/screens/magnet.screen.json`]);
+    expect(gets(WHOLE_URL)).toBe(1);
+  });
+
+  it('revalidates the whole manifest it holds when a screen opens after the last one closed', async () => {
+    await renderWorkspace('/embed/library/knob');
+    expect(gets(WHOLE_URL)).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: /^Close/ }));
+    await settle();
+    fireEvent.click(row('Magnet'));
+    await settle();
+    expect(conditionalGets(WHOLE_URL)).toBe(gets(WHOLE_URL) - 1);
   });
 });
 

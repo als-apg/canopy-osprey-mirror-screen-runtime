@@ -170,6 +170,20 @@ export async function pollManifestTree(baseUrl: string, etag: string | null): Pr
   };
 }
 
+/**
+ * Where the document of a screen listed in the tree view is, relative to the
+ * screens base. The tree view states no `path`; the server that serves it
+ * keeps every document at `screens/<id>.screen.json` under its category's
+ * directory, and the `drafts` category at the top of the base. The whole
+ * manifest's `path` stays the authority: this is for asking for a document
+ * before that manifest is held, and a path that turns out different costs
+ * one request nobody takes.
+ */
+export function listedDocumentPath(screen: Pick<ListedScreen, 'id' | 'category'>): string {
+  const directory = screen.category === 'drafts' ? '' : `${screen.category}/`;
+  return `${directory}screens/${screen.id}.screen.json`;
+}
+
 /** The absolute URL of the screen document at `path` (a manifest entry's path). */
 export function screenDocumentUrl(baseUrl: string, path: string): string {
   return `${withSlash(baseUrl)}${path}`;

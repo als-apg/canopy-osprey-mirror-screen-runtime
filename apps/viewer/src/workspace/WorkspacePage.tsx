@@ -96,7 +96,8 @@ import { useHref, useLocation, useNavigate } from 'react-router-dom';
 import type { DockviewApi } from 'dockview-core';
 import { ActionHostContext } from '@slaclab/canopy-screen-runtime';
 import type { CorrelationHost } from '@slaclab/canopy-screen-runtime';
-import type { ListedScreen, Manifest, ScreenListing } from '../api.js';
+import { listedDocumentPath } from '../api.js';
+import type { ListedScreen, ScreenListing } from '../api.js';
 import { useViewerActionHost } from '../actionHost.js';
 import type { WorkspaceTabs } from '../actionHost.js';
 import type { ViewerConfig } from '../config.js';
@@ -636,50 +637,37 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // A tree row was pressed: its screen's document is asked for now, and the
   // ScreenPage the click mounts takes that request (screenDocuments.ts). A
   // screen already open is not fetched again for it. With no screen open
-  // there may be no whole manifest to name the document: the press asks for
-  // it, and the document is asked for when it arrives. The page the click
-  // mounts meanwhile shares that one manifest request.
-  const intent = useRef({ manifest: wholeManifest, keys: state.keys });
+  // there may be no whole manifest to name the document: the document is
+  // then asked for at the path its listing entry implies, and the whole
+  // manifest in the same moment, so the page the click mounts waits for
+  // neither longer than for the slower of the two.
+  const intent = useRef({ listing: manifest, manifest: wholeManifest, keys: state.keys });
   useLayoutEffect(() => {
-    intent.current = { manifest: wholeManifest, keys: state.keys };
+    intent.current = { listing: manifest, manifest: wholeManifest, keys: state.keys };
   });
-  /** The pressed screen whose document waits for the whole manifest, if any. */
-  const pendingKey = useRef<string | null>(null);
   /** Lets the whole manifest go again when the press opened nothing. */
   const intentTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const askFor = useCallback(
-    (whole: Manifest, key: string) => {
-      if (intent.current.keys.includes(key)) return;
-      const entry = findEntry(whole, key);
-      if (entry?.kind === 'ir') prefetchScreenDocument(screensBaseUrl, entry.path, entry.rev);
-    },
-    [screensBaseUrl]
-  );
   const onScreenIntent = useCallback(
     (key: string) => {
-      if (intent.current.keys.includes(key)) return;
-      const held = intent.current.manifest;
-      if (held !== null) {
-        askFor(held, key);
+      const { listing, manifest: whole, keys } = intent.current;
+      if (keys.includes(key)) return;
+      const entry = findEntry(whole, key);
+      if (entry !== undefined) {
+        if (entry.kind === 'ir') prefetchScreenDocument(screensBaseUrl, entry.path, entry.rev);
         return;
       }
+      const listed = findEntry(listing, key);
+      if (listed?.kind !== 'ir') return;
+      prefetchScreenDocument(screensBaseUrl, listedDocumentPath(listed));
       if (intentTimer.current !== null) clearTimeout(intentTimer.current);
       intentTimer.current = setTimeout(() => {
         intentTimer.current = null;
-        pendingKey.current = null;
         setIntentWanted(false);
       }, PREFETCH_TTL_MS);
-      pendingKey.current = key;
       setIntentWanted(true);
     },
-    [askFor]
+    [screensBaseUrl]
   );
-  useEffect(() => {
-    const key = pendingKey.current;
-    if (key === null || wholeManifest === null) return;
-    pendingKey.current = null;
-    askFor(wholeManifest, key);
-  }, [wholeManifest, askFor]);
   useEffect(
     () => () => {
       if (intentTimer.current !== null) clearTimeout(intentTimer.current);

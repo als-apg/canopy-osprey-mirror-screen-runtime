@@ -104,6 +104,20 @@ describe('prefetchScreenDocument and loadScreenDocument', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it('takes a fetch started without a rev for whatever rev the page holds', async () => {
+    prefetchScreenDocument(BASE, PATH);
+    await loadScreenDocument(BASE, PATH, 'r2');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('prefers the fetch started for its own rev', async () => {
+    prefetchScreenDocument(BASE, PATH);
+    prefetchScreenDocument(BASE, PATH, 'r2');
+    await loadScreenDocument(BASE, PATH, 'r2');
+    await loadScreenDocument(BASE, PATH, 'r2');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('does not take a started fetch for a load past the HTTP cache', async () => {
     prefetchScreenDocument(BASE, PATH, 'r1');
     await loadScreenDocument(BASE, PATH, 'r1', { fresh: true });
