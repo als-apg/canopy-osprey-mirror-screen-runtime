@@ -122,7 +122,8 @@ import {
   Time,
 } from '@carbon/icons-react';
 import { Checkbox, Menu, MenuItem, Modal, Search } from '@carbon/react';
-import type { ManifestScreen } from '../api.js';
+import type { ListedScreen } from '../api.js';
+import { LoadingBar } from '../LoadingBar.js';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import {
   browserStorage,
@@ -168,6 +169,7 @@ import { useHostCapabilities } from './host/hostCapabilities.js';
 import { formatShortcut, isMac } from '../screenActions/shortcuts.js';
 import { compactChains } from './treeCompaction.js';
 import type { Collection, CollectionsApi } from './useCollections.js';
+import type { ListingStatus } from './useWorkspaceManifest.js';
 import './ScreenTree.css';
 
 /** What the Browse tree uses of the collections hook. */
@@ -198,7 +200,14 @@ export const REORDER_TYPE = 'application/x-canopy-collection-member';
 
 export interface ScreenTreeProps {
   /** The manifest's screens, unfiltered; null before the first manifest. */
-  screens: readonly ManifestScreen[] | null;
+  screens: readonly ListedScreen[] | null;
+  /**
+   * Where the listing's first load stands (default 'ready'). While 'loading'
+   * the tree shows the loading bar on its top edge and "Loading screens", and
+   * after a failed first load an error, where the empty library's text would
+   * be: no screens yet is not no screens.
+   */
+  listing?: ListingStatus;
   /** The manifest's `navigation`, as served (navigation.ts validates it). */
   navigation?: unknown;
   /** The configured tools, in registry order; adds the Tools branch. */
@@ -280,6 +289,10 @@ export function sidebarHint(mac: boolean = isMac): string {
 
 /** The filter's no-match message, before the Quick open button. */
 export const NO_MATCHES_PREFIX = 'No matches \u2014 try ';
+/** The tree's text while the listing's first load is under way. */
+export const LOADING_SCREENS_TEXT = 'Loading screens';
+/** The tree's text after the listing's first load failed (the poll keeps trying). */
+export const LISTING_FAILED_TEXT = 'Could not load the screens. Trying again.';
 
 /** The collapsed set's record name (a storageKey name). */
 export const COLLAPSED_STORAGE_NAME = 'canopy-viewer:tree-collapsed';
@@ -421,7 +434,7 @@ function memberKeywords(member: Member): string[] {
 }
 
 /** The root folder: categories (and the flattened category's content). */
-function buildTree(screens: readonly ManifestScreen[]): Folder {
+function buildTree(screens: readonly ListedScreen[]): Folder {
   const root = emptyFolder('');
   for (const entry of screens) {
     let folder =
@@ -472,7 +485,7 @@ export type MemberStatus =
 /** A member's row status against the manifest (null: pending) and the served tools. */
 export function memberStatus(
   member: Member,
-  screens: readonly ManifestScreen[] | null,
+  screens: readonly ListedScreen[] | null,
   tools: readonly string[]
 ): MemberStatus {
   if ('tool' in member) {
@@ -622,6 +635,7 @@ function collectionNode(
 
 export function ScreenTree({
   screens: manifest,
+  listing = 'ready',
   navigation,
   tools = NO_TOOLS,
   onOpen,
@@ -1476,6 +1490,17 @@ export function ScreenTree({
   };
   walkExpanded(nodes);
 
+  // Every section header answers a right-click: one with no menu of its own
+  // (Tools, Screens) offers the fold its chevron does.
+  const sections = nodes.map((node): NavNode => {
+    if (node.onMenu || !node.children?.length) return node;
+    const open = expandedIds.has(node.id);
+    const fold = [{ label: open ? 'Collapse' : 'Expand', run: () => setExpanded(node.id, !open) }];
+    // openMenu reads the embed anchor only from the context-menu event.
+    // eslint-disable-next-line react-hooks/refs -- never called during render
+    return { ...node, onMenu: (x, y) => openMenu(x, y, fold) };
+  });
+
   // --- aria-selected ---
 
   const candidates = new Set<string>();
@@ -1542,7 +1567,8 @@ export function ScreenTree({
   };
   const onPointerOver = (event: ReactPointerEvent) => {
     const target = event.target as Element | null;
-    setRecentHover(!!target?.closest?.('[data-branch="recent"]'));
+    // The tree is a flat list: a Recent row is not inside the branch's own row.
+    setRecentHover(!!target?.closest?.(`[data-branch="recent"], [data-group="${GROUP_RECENT}"]`));
   };
 
   // Without a query: an empty library. With one: no row left in any branch.
@@ -1572,6 +1598,12 @@ export function ScreenTree({
           )}
         </div>
       )}
+      {listing === 'loading' && (
+        // Outside the scrolling body, so the bar stays on its top edge.
+        <div className="screen-tree__loading-edge">
+          <LoadingBar />
+        </div>
+      )}
       <div
         className="screen-tree__body"
         onPointerOver={live ? onPointerOver : undefined}
@@ -1580,14 +1612,24 @@ export function ScreenTree({
         {nodes.length > 0 && (
           <NavTree
             label="Browse"
-            nodes={nodes}
+            nodes={sections}
             expanded={expandedIds}
             onExpandedChange={setExpanded}
             selectedId={selectedId}
             idPrefix="screen-tree-"
           />
         )}
-        {empty && (
+        {listing === 'loading' && (
+          <p className="screen-tree__empty" role="status">
+            {LOADING_SCREENS_TEXT}
+          </p>
+        )}
+        {listing === 'failed' && (
+          <p className="screen-tree__empty" role="alert">
+            {LISTING_FAILED_TEXT}
+          </p>
+        )}
+        {listing === 'ready' && empty && (
           <p className="screen-tree__empty">
             {q === '' ? (
               'No screens to show.'
