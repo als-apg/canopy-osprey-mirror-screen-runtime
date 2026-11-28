@@ -213,6 +213,11 @@ function ScreenLoading({
   );
 }
 
+/** What a manifest says of a screen, as one comparable string; '' when it lists none. */
+function entrySignature(entry: ManifestScreen | undefined): string {
+  return entry ? `${entry.kind}|${entry.path}|${entry.rev ?? ''}` : '';
+}
+
 /** The state a document that arrived for `entry` gives the page. */
 function judged(entry: ManifestScreen, screen: ScreenJSON): LoadState {
   if (!isSupportedSchemaVersion(screen.schemaVersion)) {
@@ -241,6 +246,8 @@ function useScreenDocument(
     key: string;
     reloads: number;
     state: LoadState;
+    /** The entry the load used, when the workspace's manifest named it. */
+    kept: string | null;
   } | null>(null);
   const current: LoadState = loaded && loaded.key === key ? loaded.state : { status: 'loading' };
 
@@ -255,14 +262,34 @@ function useScreenDocument(
   // never refetches the document (the generation above decides that).
   const shared = useContext(SharedManifestContext);
   const sharedManifest = useRef<Manifest | null>(null);
+  const keptNow = shared !== null && shared.base === screensBaseUrl ? shared.manifest : null;
   useLayoutEffect(() => {
-    sharedManifest.current =
-      shared !== null && shared.base === screensBaseUrl ? shared.manifest : null;
+    sharedManifest.current = keptNow;
   });
+
+  // The workspace hands out the manifest it last held while it asks for the
+  // current one, so a load can fail on an entry that is no longer true (a
+  // document that has moved since). Nothing watches a page that shows an
+  // error, so it would stay: the load is tried once more when the manifest
+  // then names the screen differently, or no longer at all.
+  const [retry, setRetry] = useState({ count: 0, over: '' });
+  const failedOn = loaded && loaded.key === key && current.status === 'error' ? loaded.kept : null;
+  const namedNow =
+    keptNow === null
+      ? null
+      : entrySignature(keptNow.screens.find((s) => s.category === category && s.id === id));
+  if (failedOn !== null && namedNow !== null && namedNow !== failedOn) {
+    // Once per disagreement: the try under way is not started again.
+    const over = `${key}|${failedOn}|${namedNow}`;
+    if (retry.over !== over) setRetry({ count: retry.count + 1, over });
+  }
+  const retries = retry.count;
 
   useEffect(() => {
     let cancelled = false;
     // Set when the body came from a fetch nothing ties to the entry's rev.
+    // The entry in use when the workspace's manifest named it.
+    let keptEntry: string | null = null;
     const check: { taken: { entry: ManifestScreen; screen: ScreenJSON } | null } = { taken: null };
     let unverified = false;
 
@@ -275,9 +302,9 @@ function useScreenDocument(
       // page without one (the /s/ deep link), or a screen that manifest does
       // not list yet, reads the manifest itself.
       const kept = sharedManifest.current;
-      const entry =
-        (kept ? named(kept) : undefined) ??
-        named(await fetchManifestShared(screensBaseUrl, { fresh }));
+      const keptNamed = kept ? named(kept) : undefined;
+      if (keptNamed) keptEntry = entrySignature(keptNamed);
+      const entry = keptNamed ?? named(await fetchManifestShared(screensBaseUrl, { fresh }));
       if (!entry) {
         return {
           status: 'error',
@@ -302,7 +329,7 @@ function useScreenDocument(
     })().then(
       (next) => {
         if (cancelled) return;
-        setLoaded({ key, reloads, state: next });
+        setLoaded({ key, reloads, state: next, kept: keptEntry });
         // A body fetched before its rev was known (the press on a tree row
         // asked for it ahead of the manifest) may be older than that rev,
         // and no manifest will say so: the rev it names is the one held.
@@ -314,7 +341,7 @@ function useScreenDocument(
         fetchScreenDocument(screensBaseUrl, taken.entry.path, { fresh: true }).then(
           (latest) => {
             if (cancelled || JSON.stringify(latest) === shown) return;
-            setLoaded({ key, reloads, state: judged(taken.entry, latest) });
+            setLoaded({ key, reloads, state: judged(taken.entry, latest), kept: keptEntry });
           },
           // The body shown stays; the next rev change reloads as always.
           () => {}
@@ -325,6 +352,7 @@ function useScreenDocument(
           setLoaded({
             key,
             reloads,
+            kept: keptEntry,
             state: {
               status: 'error',
               title: 'Could not load the screen',
@@ -337,7 +365,7 @@ function useScreenDocument(
     return () => {
       cancelled = true;
     };
-  }, [screensBaseUrl, category, id, key, generation, reloads]);
+  }, [screensBaseUrl, category, id, key, generation, reloads, retries]);
 
   return {
     state: current,
