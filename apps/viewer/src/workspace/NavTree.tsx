@@ -488,7 +488,11 @@ export function NavTree({
           if (moved.current !== node.id) moved.current = null;
         }}
         onBlur={(event) => {
-          if (event.currentTarget.contains(event.relatedTarget)) return;
+          const row = event.currentTarget;
+          if (row.contains(event.relatedTarget)) return;
+          // The window or the frame lost the focus, not the row: the element
+          // stays the document's active one and takes the focus back with it.
+          if (event.relatedTarget === null && row.contains(row.ownerDocument.activeElement)) return;
           setWithinId((prev) => (prev === node.id ? null : prev));
         }}
         {...node.data}

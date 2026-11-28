@@ -278,6 +278,27 @@ describe('NavTree window', () => {
     expect(screen.queryByRole('treeitem', { name: 'Row 3' })).toBeNull();
   });
 
+  it('keeps that row while the window is out of focus, and lets it go when the focus then leaves it', () => {
+    const nodes = leaves(2000, (i) =>
+      i === 3 ? { removeAction: { label: 'Remove', icon: null, onClick: () => {} } } : {}
+    );
+    render(<Harness nodes={nodes} />);
+    const button = screen.getByRole('button', { name: 'Remove' });
+    act(() => button.focus());
+    scrollTo(1000 * ROW_PX);
+    // The window loses the focus: the button gets a blur with nothing
+    // related and stays the document's active element.
+    fireEvent.blur(button);
+    expect(document.activeElement).toBe(button);
+    scrollTo(1001 * ROW_PX);
+    expect(button.isConnected).toBe(true);
+    expect(screen.getByRole('treeitem', { name: 'Row 3' })).toBeTruthy();
+    // The window has the focus again, and it moves off the row.
+    fireEvent.focus(button);
+    act(() => button.blur());
+    expect(screen.queryByRole('treeitem', { name: 'Row 3' })).toBeNull();
+  });
+
   it('keeps a row being edited in the DOM when it is out of view', () => {
     const nodes = leaves(2000, (i) => (i === 1500 ? { editor: <input aria-label="Name" /> } : {}));
     render(<Harness nodes={nodes} />);
