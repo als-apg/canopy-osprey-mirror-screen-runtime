@@ -65,6 +65,97 @@ test('the frame shows the bar before the app has started @embed', async ({ page 
   await expect(page.locator('[data-viewer-boot]')).toHaveCount(0);
 });
 
+/**
+ * The colour the document shows behind everything: the body's when it paints
+ * one (it covers the frame), else the backdrop of `<html>`.
+ */
+const backdrop = (page: Page) =>
+  page.evaluate(() => {
+    const body = getComputedStyle(document.body).backgroundColor;
+    const html = getComputedStyle(document.documentElement).backgroundColor;
+    return body === 'rgba(0, 0, 0, 0)' ? html : body;
+  });
+
+const WHITE = 'rgb(255, 255, 255)';
+const DARK = 'rgb(22, 22, 22)';
+
+for (const [query, colour, mode] of [
+  ['?embedded=true&theme=dark', DARK, 'dark'],
+  ['?embedded=true&theme=light', WHITE, 'light'],
+  // An id nobody has told the page about: dark, as the app reads it.
+  ['?embedded=true&theme=midnight', DARK, 'dark'],
+  // No id: the workspace's own default.
+  ['', DARK, 'dark'],
+] as const) {
+  test(`the frame is ${mode} before the app has started for "${query}" @embed`, async ({
+    page,
+  }) => {
+    // A light system setting must not win over the theme asked for.
+    await page.emulateMedia({ colorScheme: 'light' });
+    const config = await hold(page, `**${PREFIX}config.json`);
+    await page.goto(`${PREFIX}embed/${query}`);
+    await config.seen;
+    await expect(page.locator('#root > [data-viewer-boot="loading"]')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+    expect(await backdrop(page)).toBe(colour);
+
+    // And stays so once the app has taken over.
+    config.release();
+    await expect(page.getByTestId('workspace')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+    expect(await backdrop(page)).toBe(colour);
+  });
+}
+
+test('a screen page without a theme starts light, also under a dark system setting', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const config = await hold(page, `**${PREFIX}config.json`);
+  await page.goto(`${PREFIX}s/${PANEL_KEY}`);
+  await config.seen;
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  expect(await backdrop(page)).toBe(WHITE);
+  config.release();
+});
+
+test('the first paint takes its colours from a host\u2019s sheet @embed', async ({ page }) => {
+  // A host supplies a sheet in <head> that styles the anchor per theme id.
+  const sheet =
+    '<style>[data-canopy-host-root][data-theme="sea-dark"]{' +
+    '--canopy-host-bg-base:rgb(1, 20, 30);--canopy-host-border:rgb(2, 40, 60);' +
+    '--canopy-host-accent:rgb(3, 160, 220)}</style>';
+  await page.route(`**${PREFIX}embed/?*`, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace('</head>', `${sheet}</head>`);
+    await route.fulfill({ response, body });
+  });
+  const config = await hold(page, `**${PREFIX}config.json`);
+  await page.goto(`${PREFIX}embed/?embedded=true&theme=sea-dark`);
+  await config.seen;
+
+  const boot = page.locator('#root > [data-viewer-boot="loading"]');
+  await expect(boot).toHaveAttribute('data-theme', 'sea-dark');
+  const colours = await boot.evaluate((el) => {
+    const bar = el.querySelector('.viewer-boot__bar')!;
+    const box = el.getBoundingClientRect();
+    return {
+      covers: box.width === window.innerWidth && box.height === window.innerHeight,
+      backdrop: getComputedStyle(el).backgroundColor,
+      track: getComputedStyle(bar).backgroundColor,
+      segment: getComputedStyle(bar, '::after').backgroundColor,
+    };
+  });
+  expect(colours).toEqual({
+    covers: true,
+    backdrop: 'rgb(1, 20, 30)',
+    track: 'rgb(2, 40, 60)',
+    segment: 'rgb(3, 160, 220)',
+  });
+  config.release();
+  await expect(page.getByTestId('workspace')).toBeVisible();
+});
+
 test('the tree says it is loading, not empty, until the listing arrives @embed', async ({
   page,
 }) => {
