@@ -82,6 +82,35 @@ characters per string, after dropping malformed items and repeated
 A click in the bar: `id` is the item's id; a menu or nav pick carries the
 chosen entry's id as `value`.
 
+### Page ready (host-embedded only)
+
+**`canopy-host-page-ready`** `{state: "ready" | "failed"}` (viewer → host)
+
+```json
+{ "type": "canopy-host-page-ready", "state": "ready" }
+```
+
+The first outcome of a page load, sent exactly once, so a host can end a
+loading indicator it draws over the tile:
+
+| `state`  | Sent when                                                                                                              |
+| -------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `ready`  | The workspace has adopted its first screen listing: the tree can be drawn. A library without screens is `ready` too.   |
+| `failed` | The first load of the listing failed, or the page could not start (a start-up step such as its fixture load rejected). |
+
+Only the first outcome is reported. After `failed` the viewer keeps trying
+to load the listing and draws the tree when it arrives, but sends nothing
+more; after `ready`, later refreshes of the listing are silent. A reload of
+the frame is a new page load and reports again. A missing or unreadable
+`config.json` is not a failure: the viewer then starts on its built-in
+defaults. Only the workspace (`/embed/`) reports; a host should not wait for
+this message without a time limit of its own.
+
+Until then the viewer shows its own loading states inside the frame: a 2 px
+sweep bar on the frame's top edge from the first paint, on the tree's top
+edge with "Loading screens" until the listing arrives, and on a screen's pane
+from the click until that screen and its embedded screens have loaded.
+
 ### Navigation (any framed viewer)
 
 | Message                        | Direction     | Meaning                                                                                                                                              |
