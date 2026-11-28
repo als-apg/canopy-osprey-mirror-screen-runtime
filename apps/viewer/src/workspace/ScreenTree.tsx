@@ -1476,6 +1476,17 @@ export function ScreenTree({
   };
   walkExpanded(nodes);
 
+  // Every section header answers a right-click: one with no menu of its own
+  // (Tools, Screens) offers the fold its chevron does.
+  const sections = nodes.map((node): NavNode => {
+    if (node.onMenu || !node.children?.length) return node;
+    const open = expandedIds.has(node.id);
+    const fold = [{ label: open ? 'Collapse' : 'Expand', run: () => setExpanded(node.id, !open) }];
+    // openMenu reads the embed anchor only from the context-menu event.
+    // eslint-disable-next-line react-hooks/refs -- never called during render
+    return { ...node, onMenu: (x, y) => openMenu(x, y, fold) };
+  });
+
   // --- aria-selected ---
 
   const candidates = new Set<string>();
@@ -1581,7 +1592,7 @@ export function ScreenTree({
         {nodes.length > 0 && (
           <NavTree
             label="Browse"
-            nodes={nodes}
+            nodes={sections}
             expanded={expandedIds}
             onExpandedChange={setExpanded}
             selectedId={selectedId}
