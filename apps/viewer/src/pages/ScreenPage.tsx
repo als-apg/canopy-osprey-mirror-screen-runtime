@@ -62,7 +62,12 @@ import {
   parseRenderMode,
 } from '@slaclab/canopy-screen-runtime';
 import type { Manifest, ManifestScreen } from '../api.js';
-import { makeResolveAsset, makeResolveScreen, screenDocumentUrl } from '../api.js';
+import {
+  fetchScreenDocument,
+  makeResolveAsset,
+  makeResolveScreen,
+  screenDocumentUrl,
+} from '../api.js';
 import { useColorScheme } from '../colorSchemeContext.js';
 import type { ViewerConfig } from '../config.js';
 import { ErrorPanel, ScreenErrorBoundary } from '../ErrorPanel.js';
@@ -208,6 +213,21 @@ function ScreenLoading({
   );
 }
 
+/** The state a document that arrived for `entry` gives the page. */
+function judged(entry: ManifestScreen, screen: ScreenJSON): LoadState {
+  if (!isSupportedSchemaVersion(screen.schemaVersion)) {
+    return {
+      status: 'error',
+      title: 'Schema version mismatch',
+      detail:
+        `'${entry.path}' declares schemaVersion ${String(screen.schemaVersion)}, ` +
+        `but this viewer speaks ${SUPPORTED_SCHEMA_VERSIONS.join(', ')}. Re-save the screen with a matching ` +
+        `canopy-screen-builder, or update the viewer.`,
+    };
+  }
+  return { status: 'ready', entry, screen, problems: validate(screen) };
+}
+
 function useScreenDocument(
   screensBaseUrl: string,
   category: string | undefined,
@@ -242,6 +262,9 @@ function useScreenDocument(
 
   useEffect(() => {
     let cancelled = false;
+    // Set when the body came from a fetch nothing ties to the entry's rev.
+    const check: { taken: { entry: ManifestScreen; screen: ScreenJSON } | null } = { taken: null };
+    let unverified = false;
 
     (async (): Promise<LoadState> => {
       // An operator's reload goes past the HTTP cache.
@@ -268,21 +291,34 @@ function useScreenDocument(
           detail: 'Only IR screens (.screen.json) are viewable in this version.',
         };
       }
-      const screen = await loadScreenDocument(screensBaseUrl, entry.path, entry.rev, { fresh });
-      if (!isSupportedSchemaVersion(screen.schemaVersion)) {
-        return {
-          status: 'error',
-          title: 'Schema version mismatch',
-          detail:
-            `'${entry.path}' declares schemaVersion ${String(screen.schemaVersion)}, ` +
-            `but this viewer speaks ${SUPPORTED_SCHEMA_VERSIONS.join(', ')}. Re-save the screen with a matching ` +
-            `canopy-screen-builder, or update the viewer.`,
-        };
-      }
-      return { status: 'ready', entry, screen, problems: validate(screen) };
+      const screen = await loadScreenDocument(screensBaseUrl, entry.path, entry.rev, {
+        fresh,
+        unverified: () => {
+          unverified = true;
+        },
+      });
+      if (unverified) check.taken = { entry, screen };
+      return judged(entry, screen);
     })().then(
       (next) => {
-        if (!cancelled) setLoaded({ key, reloads, state: next });
+        if (cancelled) return;
+        setLoaded({ key, reloads, state: next });
+        // A body fetched before its rev was known (the press on a tree row
+        // asked for it ahead of the manifest) may be older than that rev,
+        // and no manifest will say so: the rev it names is the one held.
+        // The document is asked for once more, past the HTTP cache, now that
+        // the rev is in hand; whatever differs from the body shown replaces it.
+        const { taken } = check;
+        if (taken === null) return;
+        const shown = JSON.stringify(taken.screen);
+        fetchScreenDocument(screensBaseUrl, taken.entry.path, { fresh: true }).then(
+          (latest) => {
+            if (cancelled || JSON.stringify(latest) === shown) return;
+            setLoaded({ key, reloads, state: judged(taken.entry, latest) });
+          },
+          // The body shown stays; the next rev change reloads as always.
+          () => {}
+        );
       },
       (err: unknown) => {
         if (!cancelled)

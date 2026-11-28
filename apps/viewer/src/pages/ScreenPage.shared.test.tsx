@@ -201,4 +201,41 @@ describe('ScreenPage with the workspace manifest', () => {
     expect(await screen.findByText('first')).toBeTruthy();
     expect(requests).toEqual([PATH]);
   });
+
+  it('checks a document that was asked for before its rev was known, and shows the newer one', async () => {
+    // The press asks for the document with no manifest entry in hand, and
+    // gets the first revision. The draft is rewritten before the click opens
+    // it, and the manifest the page then reads already names the second.
+    prefetchScreenDocument(BASE, PATH);
+    served.text[PATH] = 'second';
+    render(page({ base: BASE, manifest: manifest('r2') }));
+
+    // The page holds rev r2 from here on, so no manifest would ever reload it.
+    expect(await screen.findByText('second')).toBeTruthy();
+    expect(screen.queryByText('first')).toBeNull();
+    expect(requests).toEqual([PATH, PATH]);
+  });
+
+  it('checks such a document once, and keeps the one it shows when nothing was written', async () => {
+    prefetchScreenDocument(BASE, PATH);
+    const view = render(page({ base: BASE, manifest: manifest('r1') }));
+    expect(await screen.findByText('first')).toBeTruthy();
+    await act(async () => {});
+    expect(requests).toEqual([PATH, PATH]);
+
+    view.rerender(page({ base: BASE, manifest: manifest('r1') }));
+    await act(async () => {});
+    expect(requests).toEqual([PATH, PATH]);
+  });
+
+  it('keeps the document it shows when the check cannot be answered', async () => {
+    prefetchScreenDocument(BASE, PATH);
+    await act(async () => {});
+    delete served.text[PATH];
+    render(page({ base: BASE, manifest: manifest('r1') }));
+    expect(await screen.findByText('first')).toBeTruthy();
+    await act(async () => {});
+    expect(requests).toEqual([PATH, PATH]);
+    expect(screen.getByText('first')).toBeTruthy();
+  });
 });
