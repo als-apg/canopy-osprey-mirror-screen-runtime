@@ -253,6 +253,8 @@ export function NavTree({
     rowWindow({ count, rowPx: DEFAULT_ROW_PX, offsetPx: 0, viewportPx: UNMEASURED_VIEWPORT_PX })
   );
   const [focusId, setFocusId] = useState<string | null>(null);
+  /** The row a control inside it (its pin or remove button) holds the focus in, if any. */
+  const [withinId, setWithinId] = useState<string | null>(null);
   /** The node whose row is being dragged (dimmed), if any. */
   const [draggingId, setDraggingId] = useState<string | null>(null);
   /** The row a drop-zone drag is over, if any. */
@@ -478,9 +480,16 @@ export function NavTree({
           if (event.target === event.currentTarget) onKeyDown(event, row);
         }}
         onFocus={(event) => {
-          if (event.target !== event.currentTarget) return;
+          if (event.target !== event.currentTarget) {
+            setWithinId(node.id);
+            return;
+          }
           setFocusId(node.id);
           if (moved.current !== node.id) moved.current = null;
+        }}
+        onBlur={(event) => {
+          if (event.currentTarget.contains(event.relatedTarget)) return;
+          setWithinId((prev) => (prev === node.id ? null : prev));
         }}
         {...node.data}
       >
@@ -692,10 +701,13 @@ export function NavTree({
 
   // The window, plus the rows that stay in the DOM wherever the list is
   // scrolled: the one in the tab order (so Tab reaches the tree and a focused
-  // row keeps its focus), one being dragged (its dragend must still fire) and
-  // one being edited (its field holds what was typed).
+  // row keeps its focus), one whose button holds the focus (it would drop to
+  // the page otherwise), one being dragged (its dragend must still fire) and
+  // one being edited (its field holds what was typed). The selected row is
+  // not among them for being selected: scrolled out of the window it is not
+  // in the DOM, like any other row, and says it is selected when rendered.
   const kept = [...editingRows];
-  for (const id of [tabId, draggingId]) {
+  for (const id of [tabId, withinId, draggingId]) {
     const index = id === null ? undefined : indexById.get(id);
     if (index !== undefined) kept.push(index);
   }

@@ -263,6 +263,21 @@ describe('NavTree window', () => {
     expect(items()).toHaveLength(IN_VIEW + OVERSCAN_ROWS);
   });
 
+  it('keeps a row in the DOM while a button inside it holds the focus', () => {
+    const nodes = leaves(2000, (i) =>
+      i === 3 ? { removeAction: { label: 'Remove', icon: null, onClick: () => {} } } : {}
+    );
+    render(<Harness nodes={nodes} />);
+    const button = screen.getByRole('button', { name: 'Remove' });
+    act(() => button.focus());
+    scrollTo(1000 * ROW_PX);
+    expect(document.activeElement).toBe(button);
+    expect(screen.getByRole('treeitem', { name: 'Row 3' })).toBeTruthy();
+    // Focus leaves the row: it goes with the rest.
+    act(() => button.blur());
+    expect(screen.queryByRole('treeitem', { name: 'Row 3' })).toBeNull();
+  });
+
   it('keeps a row being edited in the DOM when it is out of view', () => {
     const nodes = leaves(2000, (i) => (i === 1500 ? { editor: <input aria-label="Name" /> } : {}));
     render(<Harness nodes={nodes} />);
