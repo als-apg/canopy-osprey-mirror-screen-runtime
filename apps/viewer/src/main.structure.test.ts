@@ -20,6 +20,10 @@ import source from './main.tsx?raw';
 
 // Read from disk: vitest blanks `.css` imports, `?raw` included.
 const barCss = readFileSync(createRequire(import.meta.url).resolve('./LoadingBar.css'), 'utf8');
+const embedCss = readFileSync(
+  createRequire(import.meta.url).resolve('./embed.css'),
+  'utf8'
+).replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** Source without comments, so prose mentioning a symbol never counts. */
 const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
@@ -121,15 +125,17 @@ describe('viewer index.html first paint', () => {
     expect(boot?.getAttribute('role')).toBe('status');
     expect(boot?.querySelector('.viewer-boot__bar')?.getAttribute('aria-hidden')).toBe('true');
     expect(boot?.querySelector('.viewer-boot__label')?.textContent).toBe('Loading');
-    // React replaces #root's content: nothing else may live there.
-    expect(doc.getElementById('root')!.children).toHaveLength(1);
+    // React replaces #root's content: only the markup and its theme script live there.
+    const root = doc.getElementById('root')!;
+    expect(Array.from(root.children, (el) => el.tagName)).toEqual(['DIV', 'SCRIPT']);
   });
 
   it('fetches nothing for it', () => {
     expect(doc.querySelectorAll('link[rel~="stylesheet"]')).toHaveLength(0);
     expect(style).not.toMatch(/url\(|@import|https?:/);
     const scripts = Array.from(doc.querySelectorAll('script'), (el) => el.getAttribute('src'));
-    expect(scripts).toEqual(['/src/main.tsx']);
+    // The theme script is inline; the bundle is the one thing asked for.
+    expect(scripts).toEqual([null, '/src/main.tsx']);
   });
 
   it('sweeps the bar exactly as LoadingBar.css does', () => {
@@ -155,11 +161,27 @@ describe('viewer index.html first paint', () => {
     }
   });
 
-  it('reads the host contract colours with a neutral fallback behind each', () => {
+  it('reads the host sheet\u2019s colours with a neutral value behind each', () => {
     const colours = [...style.matchAll(/(?:background|color): ([^;]+);/g)].map((m) => m[1]!);
-    expect(colours.length).toBeGreaterThanOrEqual(3);
-    for (const colour of colours) {
-      expect(colour).toMatch(/^var\(--canopy-[a-z-]+, rgb\(128 128 128(?: \/ [\d.]+)?\)\)$/);
+    const host = colours.filter((colour) => colour.startsWith('var('));
+    expect(host.length).toBeGreaterThanOrEqual(4);
+    for (const colour of host) {
+      expect(colour).toMatch(
+        /^var\(--canopy-host-[a-z-]+, (?:transparent|rgb\(128 128 128(?: \/ [\d.]+)?\))\)$/
+      );
     }
+  });
+
+  it('gives the document a backdrop for light, for dark, and for no theme at all', () => {
+    const flat = style.replace(/\s+/g, ' ');
+    const dark = "html[data-theme='dark'], html[data-theme='dark'] body";
+    // The body is named each time: a stylesheet's reset gives it a colour of its own.
+    expect(flat).toMatch(/(?:^|\}) ?html, body \{ background: #ffffff; \}/);
+    expect(flat).toContain(`${dark} { background: #161616; }`);
+    expect(flat).toMatch(
+      /@media \(prefers-color-scheme: dark\) \{ html:not\(\[data-theme\]\), html:not\(\[data-theme\]\) body \{ background: #161616; \} \}/
+    );
+    // The running app keeps the dark backdrop (embed.css): no flash at the hand-over.
+    expect(embedCss.replace(/\s+/g, ' ')).toContain(`${dark} { background: #161616; }`);
   });
 });
