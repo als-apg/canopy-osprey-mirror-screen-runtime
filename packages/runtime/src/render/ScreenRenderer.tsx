@@ -167,6 +167,16 @@ export interface ScreenRendererProps {
    * inherit it.
    */
   colorScheme?: FlatScheme;
+  /**
+   * Nodes the host does not want drawn: a node for which it returns true
+   * renders nothing, as a base-hidden node (`visible: false`) does. Its
+   * place stays empty and nothing else moves; it subscribes nothing, its
+   * rules do not run, and nothing under it is drawn. It is asked of every
+   * node of this screen and of every screen embedded in it. Absent, every
+   * node is drawn (or, under an enclosing ScreenRenderer, that one's applies).
+   * A new function re-renders every node; keep its identity stable.
+   */
+  hideNode?: (node: WidgetNode) => boolean;
 }
 
 interface EmbedContextValue {
@@ -201,6 +211,9 @@ const EmbedContext = createContext<EmbedContextValue>({
   instanceKey: '',
   embedIndex: NO_EMBEDS,
 });
+
+/** The host's `hideNode`, for every node of the screen and its embeds. */
+const HideNodeContext = createContext<((node: WidgetNode) => boolean) | undefined>(undefined);
 
 /** The indexed embeds of one screen instance, keyed by node. */
 function embedIndexOf(screen: ScreenJSON, macros: MacroValues): ReadonlyMap<WidgetNode, number> {
@@ -485,15 +498,17 @@ export function __setWidgetRenderProbe(fn: ((node: WidgetNode) => void) | null):
 
 /**
  * A node of the screen. A base-hidden node (`isBaseHidden`, the test
- * `walkMounted` uses) renders nothing and runs none of the mounted view's
- * hooks: no PV subscription, no rule compiled or subscribed, no children.
+ * `walkMounted` uses), or one the host hides (`hideNode`), renders nothing
+ * and runs none of the mounted view's hooks: no PV subscription, no rule
+ * compiled or subscribed, no children.
  */
 function WidgetNodeView(props: NodeViewProps) {
   const { node, macros } = props;
+  const hideNode = useContext(HideNodeContext);
   // Memoized so a node whose props and macros are unchanged keeps one props
   // identity.
   const baseProps = useMemo(() => substituteProps(node.props, macros), [node.props, macros]);
-  if (isBaseHidden(baseProps)) return null;
+  if (isBaseHidden(baseProps) || hideNode?.(node) === true) return null;
   return <MountedNodeView {...props} baseProps={baseProps} />;
 }
 
@@ -1143,9 +1158,13 @@ export function ScreenRenderer({
   screenPath,
   colorScheme = canopyDefaultFlat,
   renderMode,
+  hideNode,
 }: ScreenRendererProps) {
   const inheritedMode = useContext(RenderModeContext);
   const mode = renderMode ?? inheritedMode;
+  // Always provided, so a host that starts or stops hiding nodes re-renders
+  // the nodes and remounts none of them.
+  const inheritedHide = useContext(HideNodeContext);
   const effectiveMacros = useMemo(() => resolveScreenMacros(screen, macros), [screen, macros]);
   const embed = useMemo<EmbedContextValue>(
     () => ({
@@ -1193,40 +1212,42 @@ export function ScreenRenderer({
 
   const tree = (
     <RenderModeContext.Provider value={mode}>
-      <SchemeContext.Provider value={colorScheme}>
-        <EmbedContext.Provider value={embed}>
-          <DeviceStoreContext.Provider value={deviceStore}>
-            <HoverGroupStoreContext.Provider value={devices.hoverGroups}>
-              <Staging.Provider value={stagingStore}>
-                <div
-                  ref={rootRef}
-                  className="canopy-screen"
-                  data-testid="screen-root"
-                  data-screen-id={screen.id}
-                  data-scheme={colorScheme.meta.flatHash}
-                  data-render-mode={mode}
-                  style={{
-                    position: 'relative',
-                    width: screen.metadata.size.width,
-                    height: screen.metadata.size.height,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <ScreenPVScope formulas={screen.formulas} macros={effectiveMacros}>
-                    <WidgetNodeView
-                      node={screen.root}
-                      macros={effectiveMacros}
-                      formulas={screen.formulas}
-                      idChain={[]}
-                    />
-                    {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
-                  </ScreenPVScope>
-                </div>
-              </Staging.Provider>
-            </HoverGroupStoreContext.Provider>
-          </DeviceStoreContext.Provider>
-        </EmbedContext.Provider>
-      </SchemeContext.Provider>
+      <HideNodeContext.Provider value={hideNode ?? inheritedHide}>
+        <SchemeContext.Provider value={colorScheme}>
+          <EmbedContext.Provider value={embed}>
+            <DeviceStoreContext.Provider value={deviceStore}>
+              <HoverGroupStoreContext.Provider value={devices.hoverGroups}>
+                <Staging.Provider value={stagingStore}>
+                  <div
+                    ref={rootRef}
+                    className="canopy-screen"
+                    data-testid="screen-root"
+                    data-screen-id={screen.id}
+                    data-scheme={colorScheme.meta.flatHash}
+                    data-render-mode={mode}
+                    style={{
+                      position: 'relative',
+                      width: screen.metadata.size.width,
+                      height: screen.metadata.size.height,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <ScreenPVScope formulas={screen.formulas} macros={effectiveMacros}>
+                      <WidgetNodeView
+                        node={screen.root}
+                        macros={effectiveMacros}
+                        formulas={screen.formulas}
+                        idChain={[]}
+                      />
+                      {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
+                    </ScreenPVScope>
+                  </div>
+                </Staging.Provider>
+              </HoverGroupStoreContext.Provider>
+            </DeviceStoreContext.Provider>
+          </EmbedContext.Provider>
+        </SchemeContext.Provider>
+      </HideNodeContext.Provider>
     </RenderModeContext.Provider>
   );
 

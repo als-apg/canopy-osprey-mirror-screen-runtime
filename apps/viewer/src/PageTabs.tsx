@@ -1,7 +1,8 @@
 // The row of a page (pageTabs.ts), on the top edge of the pane, above the
 // screen and outside its zoom: the way up at the left, then one tab for each
-// screen of the page, then the identifier of the thing at the right end.
-// Each part shows only when the open screen states it.
+// screen of the page, then at the right end the Notes button and the
+// identifier of the thing. Each part shows only when the open screen states
+// it; the Notes button only when the screen has notes on the data (notes.ts).
 //
 // The row sits in the pane and not in the header with the screen's title:
 // a workspace whose header the host draws, and a single tile, show no
@@ -15,12 +16,16 @@
 // `aria-current="page"`, and a click on it does nothing. The identifier is
 // text that can be selected and copied.
 //
+// The Notes button ("Notes 7": how many the open screen has) turns the notes
+// on and off for every screen; it is pressed while they show.
+//
 // The tabs scroll sideways when the pane is narrower than the row, and the
 // current tab is kept in view.
 
 import { useContext, useLayoutEffect, useRef } from 'react';
 import type { MouseEvent } from 'react';
 import { ActionHostContext } from '@slaclab/canopy-screen-runtime';
+import { setNotesShown, useNotesShown } from './notes.js';
 import type { StatedPage } from './pageTabs.js';
 import './PageTabs.css';
 
@@ -36,8 +41,16 @@ function linkHandlers(go: (path: string, beside: boolean) => void, path: string)
   };
 }
 
-export function PageTabs({ page }: { page: StatedPage }) {
+/** What the Notes button does, as its name and its tooltip. */
+export const NOTES_LABEL = 'Notes on the data: what is inferred or not stated';
+
+/**
+ * The row for `page`; `notes` is how many notes on the data the open screen
+ * has (no Notes button with none).
+ */
+export function PageTabs({ page, notes = 0 }: { page: StatedPage; notes?: number }) {
   const { tabs, id, up } = page;
+  const notesShown = useNotesShown();
   const host = useContext(ActionHostContext);
   const openTab = useRef<HTMLButtonElement | null>(null);
   // The open screen's tab stays in view when the row is wider than the pane.
@@ -92,6 +105,18 @@ export function PageTabs({ page }: { page: StatedPage }) {
             );
           })}
         </nav>
+      )}
+      {notes > 0 && (
+        <button
+          type="button"
+          className="page-tabs__notes"
+          aria-label={NOTES_LABEL}
+          title={NOTES_LABEL}
+          aria-pressed={notesShown}
+          onClick={() => setNotesShown(!notesShown)}
+        >
+          Notes {notes}
+        </button>
       )}
       {id !== null && (
         <span className="page-tabs__id" title="Identifier" data-testid="page-id">

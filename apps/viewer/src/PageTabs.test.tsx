@@ -1,12 +1,13 @@
 // The row of a page: which tab is marked, what a click, a click with Ctrl or
 // Cmd, and a middle click on a tab or on the way up do through the action
-// host, and the identifier of the thing.
+// host, the identifier of the thing, and the Notes button.
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ActionHostContext } from '@slaclab/canopy-screen-runtime';
 import type { ActionHost } from '@slaclab/canopy-screen-runtime';
-import { PageTabs } from './PageTabs.js';
+import { NOTES_LABEL, PageTabs } from './PageTabs.js';
+import { resetNotes } from './notes.js';
 import type { StatedPage } from './pageTabs.js';
 
 const PAGE: StatedPage = {
@@ -33,10 +34,10 @@ function host(resolve: (file: string) => string | null = (file) => `/s/drafts/${
   } satisfies ActionHost;
 }
 
-function row(actions: ActionHost, page: StatedPage = PAGE) {
+function row(actions: ActionHost, page: StatedPage = PAGE, notes?: number) {
   return render(
     <ActionHostContext.Provider value={actions}>
-      <PageTabs page={page} />
+      <PageTabs page={page} notes={notes} />
     </ActionHostContext.Provider>
   );
 }
@@ -166,5 +167,33 @@ describe('the identifier', () => {
   it('is not there when the screen states none', () => {
     row(host());
     expect(screen.queryByTestId('page-id')).toBeNull();
+  });
+});
+
+describe('the Notes button', () => {
+  beforeEach(() => resetNotes());
+  const button = () => screen.queryByRole('button', { name: NOTES_LABEL });
+
+  it('shows how many notes the screen has, says what it does, and is off at first', () => {
+    row(host(), { ...PAGE, id: 'QF1' }, 7);
+    expect(button()?.textContent).toBe('Notes 7');
+    expect(button()?.getAttribute('title')).toBe(NOTES_LABEL);
+    expect(button()?.getAttribute('aria-pressed')).toBe('false');
+    // At the right end, before the identifier.
+    const chip = screen.getByTestId('page-id');
+    expect(button()!.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('turns the notes on and off', () => {
+    row(host(), PAGE, 2);
+    fireEvent.click(button()!);
+    expect(button()?.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(button()!);
+    expect(button()?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('is not there when the screen has no notes', () => {
+    row(host(), PAGE, 0);
+    expect(button()).toBeNull();
   });
 });

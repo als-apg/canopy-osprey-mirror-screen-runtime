@@ -27,6 +27,8 @@ too.
   screen.
 - The identifier of the thing, for example `SR01C:QF1`, is at the right end
   of the row, in a small monospace box. You can select and copy its text.
+- The **Notes** button is before the identifier when the screen has notes
+  on the data (see below).
 - The row stays in place while a tab loads. It is above the screen and
   outside its zoom, and it is not printed.
 - In a narrow pane the tabs scroll sideways.
@@ -36,7 +38,36 @@ workspace with one tile, or with a header that its host draws, shows no
 header of the viewer, and the header of a narrow tile does not show the
 title.
 
-A screen that states no tabs, no way up and no identifier has no row.
+A screen that states no tabs, no way up and no identifier, and that has no
+notes on the data, has no row.
+
+## Notes on the data
+
+A note on the data is a part of a screen that tells about the data, not
+about the machine: a value whose meaning is not stated, a fact that was
+inferred, how a fact was obtained, or a legend for such marks.
+
+- The viewer does not show notes at first. Each note keeps its place on the
+  screen, so nothing else moves.
+- The **Notes** button in the row shows how many notes the open screen has,
+  for example **Notes 7**. Notes in the screens that it embeds are included.
+  A click on the button shows all the notes. A second click hides them
+  again.
+- The choice is for all screens. It stays when you open a different screen
+  or tab. When you reload the viewer, the notes are hidden again.
+- A print shows the notes only when they are shown on the screen.
+- A screen with no notes has no **Notes** button.
+
+A screen generator marks a node as a note with the text `item: note` in the
+`meta.comment` of the node:
+
+```json
+{ "id": "w-0042", "type": "text-label", "meta": { "comment": "layer: over; item: note" } }
+```
+
+The comment can also hold other text. Only `item: note` marks a note:
+`item: legend`, `item: notes` and `subitem: note` do not. Everything inside
+a note is part of that note.
 
 ## Links in a screen
 

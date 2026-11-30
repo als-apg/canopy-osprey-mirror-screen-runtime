@@ -1,15 +1,18 @@
 // ScreenPage's page row: a screen that states its page (tabs, way up,
 // identifier) gets the row above its content; one that states none gets no
 // row; and a screen that is opened shows the row while its document is
-// still on the way.
+// still on the way. Notes on the data are not drawn until the row's Notes
+// button turns them on, and that choice stays from screen to screen.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { LocalPVService, MockPVService } from '@slaclab/canopy-client';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 import '../test/memoryStorage.js';
 import type { Manifest } from '../api.js';
+import { resetNotes } from '../notes.js';
+import { NOTES_LABEL } from '../PageTabs.js';
 import { resetPages } from '../pageTabs.js';
 import { resetScreenDocuments } from '../screenDocuments.js';
 import { ServicesContext } from '../services.js';
@@ -39,8 +42,28 @@ const TABS = [
 
 const UP = { label: 'Sector 1', file: '../sector/sr01.screen.json' };
 
-/** A document; `tab` names its tab of TABS, `page` adds to what it states. */
-function doc(id: Id, text: string, tab?: string, page: Record<string, unknown> = {}) {
+/** A text label on the screen; `comment` is its `meta.comment`. */
+function text(id: string, shown: string, comment?: string) {
+  return {
+    id,
+    type: 'text-label',
+    props: { text: shown },
+    geometry: { x: 0, y: 30, width: 200, height: 20 },
+    ...(comment === undefined ? {} : { meta: { comment } }),
+  };
+}
+
+/**
+ * A document; `tab` names its tab of TABS, `page` adds to what it states,
+ * `more` are nodes after its label.
+ */
+function doc(
+  id: Id,
+  shown: string,
+  tab?: string,
+  page: Record<string, unknown> = {},
+  more: unknown[] = []
+) {
   const stated = { ...(tab === undefined ? {} : { tab, tabs: TABS }), ...page };
   return {
     schemaVersion: '1.1',
@@ -53,14 +76,7 @@ function doc(id: Id, text: string, tab?: string, page: Record<string, unknown> =
       type: 'absolute-canvas',
       props: Object.keys(stated).length === 0 ? {} : { page: stated },
       geometry: { x: 0, y: 0, width: 200, height: 50 },
-      children: [
-        {
-          id: 'label',
-          type: 'text-label',
-          props: { text },
-          geometry: { x: 0, y: 0, width: 200, height: 20 },
-        },
-      ],
+      children: [text('label', shown), ...more],
     },
   };
 }
@@ -120,6 +136,7 @@ const row = () => screen.queryByTestId('page-tabs');
 const current = () => tabs()?.querySelector('[aria-current="page"]')?.textContent;
 const up = () => screen.queryByRole('button', { name: 'Up to Sector 1' });
 const chip = () => screen.queryByTestId('page-id');
+const notesButton = () => screen.queryByRole('button', { name: NOTES_LABEL });
 
 describe('ScreenPage page row', () => {
   it('shows the tabs a screen names, above its content, with its own marked', async () => {
@@ -187,5 +204,67 @@ describe('ScreenPage page row', () => {
     expect(up()).not.toBeNull();
     expect(chip()?.textContent).toBe('QF1');
     expect(current()).toBe('Channels');
+  });
+});
+
+describe('ScreenPage notes on the data', () => {
+  beforeEach(() => resetNotes());
+
+  const NOTES = [
+    text('n1', 'meaning not stated', 'item: note'),
+    text('n2', 'inferred from located_in', 'layer: over; item: note'),
+    text('legend', 'ENTRY / ACTION', 'item: legend'),
+    text('plain', 'a plain label', 'layer: back'),
+  ];
+
+  it('draws no note at first, and every other node, the other `item:` values included', async () => {
+    render(page('card/plain'));
+    await answer('card/plain', doc('card/plain', 'alone', undefined, {}, NOTES));
+    expect(await screen.findByText('alone')).toBeTruthy();
+    expect(screen.queryByText('meaning not stated')).toBeNull();
+    expect(screen.queryByText('inferred from located_in')).toBeNull();
+    expect(screen.getByText('ENTRY / ACTION')).toBeTruthy();
+    expect(screen.getByText('a plain label')).toBeTruthy();
+  });
+
+  it('shows the count in the row of a screen with no page, and draws the notes when on', async () => {
+    render(page('card/plain'));
+    await answer('card/plain', doc('card/plain', 'alone', undefined, {}, NOTES));
+    const button = await screen.findByRole('button', { name: NOTES_LABEL });
+    expect(button.textContent).toBe('Notes 2');
+    expect(tabs()).toBeNull();
+
+    fireEvent.click(button);
+    expect(screen.getByText('meaning not stated')).toBeTruthy();
+    expect(screen.getByText('inferred from located_in')).toBeTruthy();
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(button);
+    expect(screen.queryByText('meaning not stated')).toBeNull();
+  });
+
+  it('has no Notes button, and no row, for a screen with no notes', async () => {
+    render(page('card/plain'));
+    await answer('card/plain', doc('card/plain', 'alone'));
+    expect(await screen.findByText('alone')).toBeTruthy();
+    // The count is taken after the document is here; give it its turn.
+    await act(async () => {});
+    expect(notesButton()).toBeNull();
+    expect(row()).toBeNull();
+  });
+
+  it('keeps the notes on when another tab opens', async () => {
+    const view = render(page('card/qf1'));
+    await answer('card/qf1', doc('card/qf1', 'controls', 'Operate', {}, NOTES));
+    fireEvent.click(await screen.findByRole('button', { name: NOTES_LABEL }));
+    expect(screen.getByText('meaning not stated')).toBeTruthy();
+
+    view.rerender(page('channels/qf1'));
+    await answer('channels/qf1', doc('channels/qf1', 'list', 'Channels', {}, NOTES.slice(0, 1)));
+    expect(await screen.findByText('list')).toBeTruthy();
+    expect(screen.getByText('meaning not stated')).toBeTruthy();
+    const button = await screen.findByRole('button', { name: NOTES_LABEL });
+    expect(button.textContent).toBe('Notes 1');
+    expect(button.getAttribute('aria-pressed')).toBe('true');
   });
 });

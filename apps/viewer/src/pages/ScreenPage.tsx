@@ -28,7 +28,9 @@
 // A screen that states its page (pageTabs.ts: its tabs, its way up, the
 // identifier of its thing) gets the page row (PageTabs.tsx) on the pane's
 // top edge, above the loading bar. A screen that is opened shows the row at
-// once, from what a screen of the page stated before.
+// once, from what a screen of the page stated before. A screen with notes on
+// the data (notes.ts) gets the row too, for its Notes button; its notes are
+// not drawn, and so not printed, until that button turns them on.
 //
 // Loading: inside the workspace the document's path comes from the manifest
 // the workspace already keeps (SharedManifestContext), so the document is
@@ -80,8 +82,10 @@ import { ErrorPanel, ScreenErrorBoundary } from '../ErrorPanel.js';
 import { InvalidScreenNotice } from '../InvalidScreenNotice.js';
 import { LOADING_TEXT_DELAY_MS, LoadingStatus } from '../LoadingBar.js';
 import { macrosFromSearch, RENDER_QUERY_PARAM } from '../macros.js';
+import { countNotes, isNote, useNotesShown } from '../notes.js';
 import { PageTabs } from '../PageTabs.js';
 import { heldPage, holdPage, readPage } from '../pageTabs.js';
+import type { StatedPage } from '../pageTabs.js';
 import { ScreenHeader } from '../ScreenHeader.js';
 import { usePrintFit } from '../screenActions/print.js';
 import type { ScreenActionContext, ScreenTarget } from '../screenActions/types.js';
@@ -106,6 +110,9 @@ const CANVAS_PADDING = 16;
 
 /** Reserved query parameter (`_canopy*`, never a macro): `width`, `fit` (fit page) or a percentage. */
 export const ZOOM_PARAM = '_canopyZoom';
+
+/** The page row of a screen that states no page but has notes: the Notes button alone. */
+const NO_PAGE: StatedPage = { tabs: null, id: null, up: null };
 
 /** A `?_canopyZoom` value: 'width', 'fit', a scale (percent / 100), or null when unusable. */
 export function zoomFromParam(value: string | null): 'width' | 'fit' | number | null {
@@ -621,6 +628,24 @@ export function ScreenPage({
     () => (ready ? () => collectScreenPVs(ready.screen, { macros, resolveScreen }) : undefined),
     [ready, macros, resolveScreen]
   );
+  // Notes on the data (notes.ts): how many the open screen has, its embeds
+  // included, counted once its document is here; drawn only while shown.
+  const [notes, setNotes] = useState<{ of: LoadState; count: number } | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    countNotes(ready.screen, { macros, resolveScreen }).then(
+      (count) => {
+        if (live) setNotes({ of: ready, count });
+      },
+      () => {}
+    );
+    return () => {
+      live = false;
+    };
+  }, [ready, macros, resolveScreen]);
+  const noteCount = notes !== null && notes.of === ready ? notes.count : 0;
+  const notesShown = useNotesShown();
   const target = useMemo<ScreenTarget | null>(
     () =>
       ready && category !== undefined && id !== undefined
@@ -673,6 +698,7 @@ export function ScreenPage({
         resolveAsset={resolveAsset}
         colorScheme={colorScheme}
         renderMode={renderMode}
+        hideNode={notesShown ? undefined : isNote}
       />
     ) : null;
 
@@ -695,7 +721,7 @@ export function ScreenPage({
         // box, so the notice takes its height from the column, not the fit.
         <InvalidScreenNotice path={state.entry.path} problems={state.problems} />
       )}
-      {pageRow && <PageTabs page={pageRow} />}
+      {(pageRow || noteCount > 0) && <PageTabs page={pageRow ?? NO_PAGE} notes={noteCount} />}
       <ScreenLoading
         signal={settleSignal}
         wanted={wanted}

@@ -31,7 +31,8 @@
 }
 
 .page-tabs__tab,
-.page-tabs__up {
+.page-tabs__up,
+.page-tabs__notes {
   flex: none;
   padding: 0 0.75rem;
   border: 0;
@@ -52,13 +53,15 @@
 }
 
 .page-tabs__tab:hover,
-.page-tabs__up:hover {
+.page-tabs__up:hover,
+.page-tabs__notes:hover {
   color: var(--canopy-text-primary);
   background: var(--canopy-hover-tint);
 }
 
 .page-tabs__tab:focus-visible,
-.page-tabs__up:focus-visible {
+.page-tabs__up:focus-visible,
+.page-tabs__notes:focus-visible {
   outline: 2px solid var(--canopy-focus);
   outline-offset: -2px;
 }
@@ -69,6 +72,22 @@
   background: transparent;
   border-bottom-color: var(--canopy-accent);
   cursor: default;
+}
+
+/* The Notes button: at the right end, before the identifier; marked as a
+   current tab is while the notes show. */
+.page-tabs__notes {
+  margin-inline-start: auto;
+  padding: 0 0.5rem;
+}
+
+.page-tabs__notes[aria-pressed='true'] {
+  color: var(--canopy-text-primary);
+  border-bottom-color: var(--canopy-accent);
+}
+
+.page-tabs__notes + .page-tabs__id {
+  margin-inline-start: 0;
 }
 
 /* The identifier: at the right end, in a small monospace chip. */
