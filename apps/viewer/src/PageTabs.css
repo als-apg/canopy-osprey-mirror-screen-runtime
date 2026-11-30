@@ -1,0 +1,60 @@
+/* The tab row of a page (PageTabs.tsx): one row on the pane's top edge that
+   scrolls sideways. Height, font and colours come from the host contract
+   variables. */
+
+.page-tabs {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 0.125rem;
+  min-width: 0;
+  box-sizing: border-box;
+  block-size: var(--canopy-control-h-sm);
+  padding: 0 0.75rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  white-space: nowrap;
+  background: var(--canopy-bg-base);
+  border-bottom: 1px solid var(--canopy-border);
+  font-family: var(--canopy-font-ui);
+  font-size: var(--canopy-text-sm);
+  scrollbar-width: none;
+}
+
+.page-tabs__tab {
+  flex: none;
+  padding: 0 0.75rem;
+  border: 0;
+  /* The mark of the current tab sits on the row's own border. */
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--canopy-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.page-tabs__tab:hover {
+  color: var(--canopy-text-primary);
+  background: var(--canopy-hover-tint);
+}
+
+.page-tabs__tab:focus-visible {
+  outline: 2px solid var(--canopy-focus);
+  outline-offset: -2px;
+}
+
+.page-tabs__tab--current,
+.page-tabs__tab--current:hover {
+  color: var(--canopy-text-primary);
+  background: transparent;
+  border-bottom-color: var(--canopy-accent);
+  cursor: default;
+}
+
+/* A print is of the screen alone. */
+@media print {
+  .page-tabs {
+    display: none !important;
+  }
+}
