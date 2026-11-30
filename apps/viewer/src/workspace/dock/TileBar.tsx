@@ -1,7 +1,8 @@
 // The tile bar: one bar per tile, listing the tile's tabs. It is
 // mounted as the group's prefix header action (tabAdapter), so dockview's own per-panel tabs
-// are hidden and N tabs never give N bars. The showing tab's header controls and the window
-// menu (☰) slot are not in the bar: `TileActions` renders them in the right header actions.
+// are hidden and N tabs never give N bars. A showing tool's controls and the window menu (☰)
+// slot are not in the bar: `TileActions` renders them in the right header actions. A screen's
+// controls are in its head, in the pane (PageHead.tsx).
 //
 // Parts, left to right:
 // - the **grip**, HTML5-draggable, which starts a drag of the whole tile (`{tile: id}`), so
@@ -26,12 +27,9 @@
 // right container, and neither container is ours to style. So the shares are measured here
 // (`shareTileHeader`) and handed to TileBar.css as two custom properties on our own elements.
 // The tabs come first: each tab is 96 to 220 px wide, and the tab list takes its own width,
-// up to what leaves the showing screen's header its floor (◀ ▶, the zoom button and "⋯");
-// several tabs take no more than half the row; one tab always fits. Tabs that do not fit
-// scroll sideways in the list, which keeps the showing tab, × included, in view whenever it,
-// the tabs or the sizes change; a vertical wheel scrolls it sideways. The actions take the
-// rest, and a screen header under them (`TileHeaderContext`) collapses within that lane in
-// the tile's order (ScreenHeader.tsx).
+// up to half the row; one tab always fits. Tabs that do not fit scroll sideways in the list,
+// which keeps the showing tab, × included, in view whenever it, the tabs or the sizes change;
+// a vertical wheel scrolls it sideways. The actions take the rest.
 //
 // The focused hairline is painted only when `focused && multiTile && documentFocused`:
 // one tile alone, or a window without focus, shows no focus mark.
@@ -39,7 +37,7 @@
 // the capture phase, so it also runs for the buttons whose `pointerdown` is stopped.
 //
 // `measureTabRects` reads every mounted bar's rect and its tabs' rects for hit testing.
-import { createContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
   bindTileFocus,
   focusTilePanel,
@@ -68,28 +66,6 @@ const ENTER_TILE_KEYS = new Set(['Enter', 'ArrowDown']);
 /** Keys that close the showing tab. */
 const CLOSE_KEYS = new Set(['Delete', 'Backspace']);
 
-/** How a screen header fits a tile's header slot. */
-export interface TileHeaderFit {
-  /** The "More controls" button's width in a tile; TileBar.css sets it (px). */
-  triggerPx: number;
-  /** The compact zoom button ("41 % ▾") width in a tile; TileBar.css sets it (px). */
-  zoomButtonPx: number;
-  /**
-   * The header's floor: what it keeps in the bar at its narrowest ordinary step (◀ ▶, the zoom
-   * button and "⋯"); 0 when it needs nothing (it unmounted). Set per tile by `TileActions`.
-   */
-  reportNeed?(px: number): void;
-}
-
-/** The tile header's fit: TileBar.css gives the two buttons these widths. */
-export const TILE_HEADER_FIT: Readonly<TileHeaderFit> = Object.freeze({
-  triggerPx: 32,
-  zoomButtonPx: 72,
-});
-
-/** Set by `TileActions` around its header slot; null (a standalone header) elsewhere. */
-export const TileHeaderContext = createContext<Readonly<TileHeaderFit> | null>(null);
-
 /** The least the tab list keeps: the grip (20 px), the bar's 4 px padding and one 96 px tab. */
 export const TILE_TABS_MIN_PX = 120;
 
@@ -101,21 +77,15 @@ export const TILE_BAR_CAP = '--canopy-tile-bar-cap';
 
 /**
  * The shares of a tile's header row `width`, in whole pixels. The tab list keeps its natural
- * width (`tabs`) up to what leaves the header its `floor`, and with several tabs (`lone`
- * false) or no floor (a tool's controls) no more than half the row; never less than
- * `TILE_TABS_MIN_PX`. The actions may take what the tab list leaves; the bar takes what the
- * actions, `actions` wide, leave.
+ * width (`tabs`) up to half the row, never less than `TILE_TABS_MIN_PX`. The actions may take
+ * what the tab list leaves; the bar takes what the actions, `actions` wide, leave.
  */
 export function tileHeaderCaps(
   width: number,
   tabs: number,
-  actions: number,
-  floor = 0,
-  lone = false
+  actions: number
 ): { actions: number; bar: number } {
-  const room = width - floor;
-  const share = floor > 0 && lone ? room : Math.min(room, width / 2);
-  const list = Math.min(tabs, Math.max(TILE_TABS_MIN_PX, share));
+  const list = Math.min(tabs, Math.max(TILE_TABS_MIN_PX, width / 2));
   return {
     actions: Math.max(0, Math.floor(width - list)),
     bar: Math.max(0, Math.floor(width - actions)),
@@ -200,16 +170,8 @@ export function shareTileHeader(element: Element): void {
     setCap(bar, TILE_BAR_CAP, Math.floor(width));
     return;
   }
-  // A header's floor is its slot's; the actions add the ☰ slot, gap and padding.
-  const headerFloor = Number(actions.dataset.headerNeed) || 0;
-  const slot = actions.querySelector('.canopy-tile-bar__header');
-  const extras = slot
-    ? actions.getBoundingClientRect().width - slot.getBoundingClientRect().width
-    : 0;
-  const lone = (list?.querySelectorAll('[role="tab"]').length ?? 0) <= 1;
-  const floor = headerFloor > 0 ? Math.ceil(headerFloor + Math.max(0, extras)) : 0;
   // The actions' cap first: their width under it is what the bar's cap is read from.
-  setCap(actions, TILE_ACTIONS_CAP, tileHeaderCaps(width, tabs, 0, floor, lone).actions);
+  setCap(actions, TILE_ACTIONS_CAP, tileHeaderCaps(width, tabs, 0).actions);
   const used = Math.ceil(actions.getBoundingClientRect().width);
   setCap(bar, TILE_BAR_CAP, tileHeaderCaps(width, tabs, used).bar);
 }
@@ -526,18 +488,9 @@ export function TileBar({
   );
 }
 
-/** Records a header's need (0: none) on its actions; true when that changed it. */
-function applyNeed(actions: HTMLElement, px: number): boolean {
-  const value = px > 0 ? String(px) : undefined;
-  if (actions.dataset.headerNeed === value) return false;
-  if (value === undefined) delete actions.dataset.headerNeed;
-  else actions.dataset.headerNeed = value;
-  return true;
-}
-
 export interface TileActionsProps {
   tile: string;
-  /** The showing tab's own header controls (the screen header, a tool's actions). */
+  /** The showing tab's own header controls (a tool's Save view). */
   header?: ReactNode;
   /** The window menu (☰) slot; filled only on the tile at the dock's top-right corner. */
   menu?: ReactNode;
@@ -558,28 +511,11 @@ export interface TileActionsProps {
  */
 export function TileActions({ tile, header, menu, panelKey, onFocus }: TileActionsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
-  // The header slot's fit: the tile's, plus where its screen header reports its need. A
-  // report before this root is attached (a child's layout effect) is applied by ours below.
-  const need = useRef(0);
-  const fit = useMemo<TileHeaderFit>(
-    () => ({
-      ...TILE_HEADER_FIT,
-      reportNeed(px: number) {
-        need.current = px > 0 ? Math.ceil(px) : 0;
-        const root = rootRef.current;
-        if (root && applyNeed(root, need.current)) shareTileHeader(root);
-      },
-    }),
-    []
-  );
   const latest = useRef({ tile, panelKey, onFocus });
   useLayoutEffect(() => {
     latest.current = { tile, panelKey, onFocus };
-    // The actions' content changed (a screen header, a tool's buttons, the ☰): share again.
-    if (rootRef.current) {
-      applyNeed(rootRef.current, need.current);
-      shareTileHeader(rootRef.current);
-    }
+    // The actions' content changed (a tool's buttons, the ☰): share again.
+    if (rootRef.current) shareTileHeader(rootRef.current);
   });
   useEffect(() => {
     const root = rootRef.current;
@@ -623,11 +559,7 @@ export function TileActions({ tile, header, menu, panelKey, onFocus }: TileActio
       data-tile={tile}
       data-testid="tile-actions"
     >
-      {header !== undefined && (
-        <div className="canopy-tile-bar__header">
-          <TileHeaderContext.Provider value={fit}>{header}</TileHeaderContext.Provider>
-        </div>
-      )}
+      {header !== undefined && <div className="canopy-tile-bar__header">{header}</div>}
       {menu !== undefined && <div className="canopy-tile-bar__menu">{menu}</div>}
     </div>
   );
@@ -644,7 +576,7 @@ export const HEADER_ROW = '.dv-tabs-and-actions-container';
 /**
  * The bar and tab rects of every mounted tile bar under `scope`, keyed by tile id, in client
  * coordinates (the `TabRects` input of `hitTest`). The bar rect is the tile's whole header
- * row (tabs and the screen's toolbar), one drop target; the bar alone when it has no row.
+ * row (tabs and the tile's actions), one drop target; the bar alone when it has no row.
  * With one tile the strip stands in for the bar; the strip measures itself.
  */
 export function measureTabRects(scope: ParentNode = document): TabRects {

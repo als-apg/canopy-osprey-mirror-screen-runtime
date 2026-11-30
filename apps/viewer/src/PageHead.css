@@ -1,0 +1,335 @@
+/* The head of a screen (PageHead.tsx): row 1 with the history, the path and
+   title, the identifier and the controls at the right end; row 2 with the
+   tabs and the line about the thing. Fonts, colours and sizes come from the
+   host contract variables, so the head follows the host's light and dark
+   themes. */
+
+.page-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--canopy-bg-base);
+  border-bottom: 1px solid var(--canopy-border);
+  color: var(--canopy-text-primary);
+  font-family: var(--canopy-font-ui);
+  font-size: var(--canopy-text-md);
+}
+
+/* Buttons take the head's font; each part below sets its own colour. */
+:where(.page-head) button {
+  font: inherit;
+  color: inherit;
+}
+
+.page-head__row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  box-sizing: border-box;
+  min-block-size: 2.75rem;
+  padding: 0 0.75rem;
+  white-space: nowrap;
+}
+
+.page-head__row > * {
+  flex: none;
+}
+
+.page-head__history,
+.page-head__zoom,
+.page-head__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+/* An icon button: Back, Forward, the zoom steps, the screen actions, More. */
+.page-head__icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--canopy-radius-md);
+  background: transparent;
+  color: var(--canopy-text-secondary);
+  cursor: pointer;
+}
+
+.page-head__icon:hover:not(:disabled) {
+  background: var(--canopy-hover-tint);
+  color: var(--canopy-text-primary);
+}
+
+.page-head__icon:disabled {
+  color: var(--canopy-text-muted);
+  opacity: 0.5;
+  cursor: default;
+}
+
+.page-head__icon[aria-pressed='true'],
+.page-head__icon[aria-expanded='true'] {
+  background: var(--canopy-accent-tint);
+  color: var(--canopy-accent);
+}
+
+.page-head button:focus-visible {
+  outline: 2px solid var(--canopy-focus);
+  outline-offset: -2px;
+}
+
+/* The path and the title: the steps give way first, then the title. */
+.page-head__row > .page-head__path {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-inline-start: 0.25rem;
+  overflow: hidden;
+}
+
+.page-head__steps {
+  flex: 0 1000 auto;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.page-head__crumb {
+  display: flex;
+  align-items: center;
+  min-width: 2.5em;
+  overflow: hidden;
+}
+
+.page-head__step {
+  min-width: 0;
+  padding: 0.125rem 0.375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 0;
+  border-radius: var(--canopy-radius-md);
+  background: transparent;
+  color: var(--canopy-text-secondary);
+  cursor: pointer;
+}
+
+.page-head__step:hover,
+.page-head__step[aria-expanded='true'] {
+  background: var(--canopy-hover-tint);
+  color: var(--canopy-text-primary);
+}
+
+.page-head__step--menu {
+  flex: none;
+}
+
+.page-head__sep {
+  flex: none;
+  color: var(--canopy-text-muted);
+}
+
+.page-head__title {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0.125rem 0.375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--canopy-text-primary);
+  font-size: var(--canopy-text-lg, 1rem);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* The identifier: a small monospace chip; its text can be selected. */
+.page-head__row > .page-head__id {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-inline-start: 0.25rem;
+  padding: 0.0625rem 0.4375rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid var(--canopy-border);
+  border-radius: var(--canopy-radius-md);
+  color: var(--canopy-text-secondary);
+  font-family: var(--canopy-font-mono);
+  font-size: var(--canopy-text-sm);
+  line-height: 1.5;
+  user-select: text;
+  cursor: text;
+}
+
+.page-head__row > .page-head__grow {
+  flex: 1 1 0.5rem;
+}
+
+.page-head__status {
+  overflow: hidden;
+  color: var(--canopy-text-secondary);
+  font-size: var(--canopy-text-sm);
+}
+
+.page-head__status:empty {
+  display: none;
+}
+
+.page-head__status--error {
+  color: var(--canopy-status-error);
+}
+
+/* The Notes button: pressed while the notes show. */
+.page-head__notes {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  block-size: 1.5rem;
+  margin-inline-end: 0.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--canopy-border);
+  border-radius: var(--canopy-radius-md);
+  background: transparent;
+  color: var(--canopy-text-secondary);
+  font-size: var(--canopy-text-sm);
+  cursor: pointer;
+}
+
+.page-head__notes:hover {
+  color: var(--canopy-text-primary);
+}
+
+.page-head__notes[aria-pressed='true'] {
+  border-color: var(--canopy-accent);
+  background: var(--canopy-accent-tint);
+  color: var(--canopy-accent);
+}
+
+.page-head__count {
+  color: var(--canopy-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.page-head__zoom {
+  padding-inline: 0.25rem;
+  border-inline: 1px solid var(--canopy-border);
+  margin-inline: 0.25rem;
+}
+
+.page-head__percent {
+  min-inline-size: 2.75rem;
+  color: var(--canopy-text-secondary);
+  font-size: var(--canopy-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* Fit and 100%: one pressed pair. */
+.page-head__pair {
+  display: inline-flex;
+  block-size: 1.5rem;
+  margin-inline-start: 0.25rem;
+  overflow: hidden;
+  border: 1px solid var(--canopy-border);
+  border-radius: var(--canopy-radius-md);
+}
+
+.page-head__pair > button {
+  padding: 0 0.5625rem;
+  border: 0;
+  background: transparent;
+  color: var(--canopy-text-secondary);
+  font-size: var(--canopy-text-sm);
+  cursor: pointer;
+}
+
+.page-head__pair > button + button {
+  border-inline-start: 1px solid var(--canopy-border);
+}
+
+.page-head__pair > button:hover {
+  background: var(--canopy-hover-tint);
+  color: var(--canopy-text-primary);
+}
+
+.page-head__pair > button[aria-pressed='true'] {
+  background: var(--canopy-accent-tint);
+  color: var(--canopy-accent);
+}
+
+/* Row 2: the tabs, and the line about the thing at the right end. */
+.page-head__sub {
+  display: flex;
+  align-items: stretch;
+  gap: 1rem;
+  min-width: 0;
+  min-block-size: 2.25rem;
+  padding: 0 0.75rem;
+  white-space: nowrap;
+}
+
+.page-head__tabs {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: stretch;
+  gap: 0.125rem;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.page-head__tab {
+  position: relative;
+  flex: none;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--canopy-radius-md) var(--canopy-radius-md) 0 0;
+  background: transparent;
+  color: var(--canopy-text-secondary);
+  cursor: pointer;
+}
+
+.page-head__tab:hover {
+  background: var(--canopy-hover-tint);
+  color: var(--canopy-text-primary);
+}
+
+.page-head__tab--current,
+.page-head__tab--current:hover {
+  background: transparent;
+  color: var(--canopy-text-primary);
+  font-weight: var(--canopy-weight-medium, 500);
+  cursor: default;
+}
+
+/* The mark of the open tab sits on the head's bottom border. */
+.page-head__tab--current::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0.625rem;
+  inset-block-end: 0;
+  block-size: 2px;
+  background: var(--canopy-accent);
+}
+
+.page-head__about {
+  flex: 0 1 auto;
+  align-self: center;
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--canopy-text-secondary);
+  font-size: var(--canopy-text-sm);
+}
+
+/* A print is of the screen alone. */
+@media print {
+  .page-head {
+    display: none !important;
+  }
+}

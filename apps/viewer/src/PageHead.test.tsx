@@ -1,0 +1,453 @@
+// The head of a screen: the path and title, the identifier and its model
+// stamp, the tabs and the line about the thing, what a click, a click with
+// Ctrl or Cmd and a middle click on a tab or a path step do through the
+// action host, the Notes button, and with controls: Back and Forward, the
+// zoom group, the screen actions (icon buttons and More), the pin, the
+// shortcut relay and the verbs a host header reads.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { ActionHostContext } from '@slaclab/canopy-screen-runtime';
+import type { ActionHost } from '@slaclab/canopy-screen-runtime';
+import './test/memoryStorage.js';
+import { PageHeadContext } from './headControls.js';
+import type { PageHeadControls, ScreenHistory, ScreenZoom } from './headControls.js';
+import { MORE_LABEL, NOTES_LABEL, PATH_MENU_LABEL, PIN_LABEL, PageHead } from './PageHead.js';
+import type { PageHeadProps } from './PageHead.js';
+import { resetNotes } from './notes.js';
+import { EMPTY_PAGE } from './pageTabs.js';
+import type { StatedPage } from './pageTabs.js';
+import { downloadAction, exportPngAction, printAction } from './screenActions/actions.js';
+import type { ScreenAction, ScreenTarget } from './screenActions/types.js';
+import { ScreenVerbRegistry, actionLabel } from './screenActions/useScreenActions.js';
+
+const PAGE: StatedPage = {
+  ...EMPTY_PAGE,
+  tabs: {
+    current: 0,
+    tabs: [
+      { label: 'Operate', path: 'screens/card/qf1.screen.json' },
+      { label: 'Channels', path: 'screens/channels/qf1.screen.json' },
+    ],
+  },
+};
+
+const UP = { label: 'Sector 1', path: 'screens/sector/sr01.screen.json' };
+const PATH = [
+  { label: 'Facility overview', path: 'screens/home.screen.json' },
+  { label: 'Accumulator ring', path: 'screens/ring/ar.screen.json' },
+  UP,
+];
+
+const TARGET: ScreenTarget = {
+  category: 'drafts',
+  id: 'card/qf1',
+  title: 'Quadrupole QF1',
+  macros: {},
+  element: document.createElement('div'),
+  documentUrl: 'http://host/drafts/screens/card/qf1.screen.json',
+  reload: vi.fn(),
+  collectPVs: () => Promise.resolve([]),
+};
+
+function host(resolve: (file: string) => string | null = (file) => `/s/drafts/${file}`) {
+  return {
+    resolveManifest: vi.fn((file: string) => Promise.resolve(resolve(file))),
+    navigate: vi.fn<(url: string) => void>(),
+    openWindow: vi.fn<(url: string) => void>(),
+    close: vi.fn<() => void>(),
+    showError: vi.fn<(message: string) => void>(),
+  } satisfies ActionHost;
+}
+
+function head(actions: ActionHost, props: Partial<PageHeadProps> = {}) {
+  return render(
+    <ActionHostContext.Provider value={actions}>
+      <PageHead page={PAGE} title="Quadrupole QF1" {...props} />
+    </ActionHostContext.Provider>
+  );
+}
+
+function zoom(over: Partial<ScreenZoom> = {}): ScreenZoom {
+  return {
+    scale: 1,
+    fitWidth: true,
+    fit: false,
+    onZoomOut: vi.fn(),
+    onZoomIn: vi.fn(),
+    onFitWidth: vi.fn(),
+    onFit: vi.fn(),
+    onActualSize: vi.fn(),
+    ...over,
+  };
+}
+
+function history(back: boolean, forward: boolean): ScreenHistory {
+  return {
+    back: { enabled: back, onClick: vi.fn() },
+    forward: { enabled: forward, onClick: vi.fn() },
+  };
+}
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const middleClick = () => new MouseEvent('auxclick', { bubbles: true, button: 1 });
+
+afterEach(() => cleanup());
+
+describe('the tabs', () => {
+  it('lists the tabs in order and marks the open screen’s', () => {
+    head(host());
+    const nav = screen.getByRole('navigation', { name: 'Views of this page' });
+    expect([...nav.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Operate',
+      'Channels',
+    ]);
+    expect(button('Operate').getAttribute('aria-current')).toBe('page');
+    expect(button('Channels').getAttribute('aria-current')).toBeNull();
+  });
+
+  it('opens a tab in place of the open screen', async () => {
+    const actions = host();
+    head(actions);
+    fireEvent.click(button('Channels'));
+    await vi.waitFor(() => expect(actions.navigate).toHaveBeenCalledTimes(1));
+    expect(actions.resolveManifest).toHaveBeenCalledWith('screens/channels/qf1.screen.json');
+    expect(actions.navigate).toHaveBeenCalledWith('/s/drafts/screens/channels/qf1.screen.json');
+    expect(actions.openWindow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Ctrl', { ctrlKey: true }],
+    ['Cmd', { metaKey: true }],
+  ])('opens a tab beside the open screen with %s held', async (_key, modifier) => {
+    const actions = host();
+    head(actions);
+    fireEvent.click(button('Channels'), modifier);
+    await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(1));
+    expect(actions.openWindow).toHaveBeenCalledWith('/s/drafts/screens/channels/qf1.screen.json');
+    expect(actions.navigate).not.toHaveBeenCalled();
+  });
+
+  it('opens a tab beside the open screen on a middle click', async () => {
+    const actions = host();
+    head(actions);
+    fireEvent(button('Channels'), middleClick());
+    await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(1));
+    expect(actions.navigate).not.toHaveBeenCalled();
+  });
+
+  it('does nothing on a click on the open screen’s own tab', async () => {
+    const actions = host();
+    head(actions);
+    fireEvent.click(button('Operate'));
+    await Promise.resolve();
+    expect(actions.resolveManifest).not.toHaveBeenCalled();
+    expect(actions.navigate).not.toHaveBeenCalled();
+  });
+
+  it('says so when a tab’s screen does not exist', async () => {
+    const actions = host(() => null);
+    head(actions);
+    fireEvent.click(button('Channels'));
+    await vi.waitFor(() => expect(actions.showError).toHaveBeenCalledTimes(1));
+    expect(actions.showError).toHaveBeenCalledWith(
+      'No screen for screens/channels/qf1.screen.json'
+    );
+  });
+
+  it('has a second row only for tabs or a line about the thing', () => {
+    const { container } = head(host(), { page: { ...EMPTY_PAGE, id: 'QF1' } });
+    expect(container.querySelector('.page-head__sub')).toBeNull();
+    cleanup();
+    head(host(), { page: { ...EMPTY_PAGE, about: 'powered by A0101:UPC4' } });
+    const about = screen.getByTestId('page-about');
+    expect(about.textContent).toBe('powered by A0101:UPC4');
+    expect(about.getAttribute('title')).toBe('powered by A0101:UPC4');
+    expect(screen.queryByRole('navigation', { name: 'Views of this page' })).toBeNull();
+  });
+});
+
+describe('the path and the title', () => {
+  const path = () => screen.getByRole('navigation', { name: 'Path' });
+
+  it('lists the pages above, the top first, and ends in the title', () => {
+    head(host(), { page: { ...PAGE, path: PATH, up: UP } });
+    const steps = [...path().querySelectorAll('button')].map((b) => b.textContent);
+    expect(steps).toEqual(['Facility overview', 'Accumulator ring', 'Sector 1']);
+    const title = screen.getByTestId('page-head-title');
+    expect(title.tagName).toBe('H1');
+    expect(title.textContent).toBe('Quadrupole QF1');
+    expect(path().lastElementChild).toBe(title);
+  });
+
+  it('shows the way up as the path when no path is stated, and nothing with neither', () => {
+    head(host(), { page: { ...PAGE, up: UP } });
+    expect([...path().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Sector 1']);
+    cleanup();
+    head(host());
+    expect(path().querySelectorAll('button')).toHaveLength(0);
+    expect(screen.getByTestId('page-head-title').textContent).toBe('Quadrupole QF1');
+  });
+
+  it('opens a step in place, and beside it with Ctrl, Cmd or a middle click', async () => {
+    const actions = host();
+    head(actions, { page: { ...PAGE, path: PATH } });
+    fireEvent.click(button('Accumulator ring'));
+    await vi.waitFor(() => expect(actions.navigate).toHaveBeenCalledTimes(1));
+    expect(actions.navigate).toHaveBeenCalledWith('/s/drafts/screens/ring/ar.screen.json');
+    fireEvent.click(button('Facility overview'), { ctrlKey: true });
+    fireEvent.click(button('Facility overview'), { metaKey: true });
+    fireEvent(button('Sector 1'), middleClick());
+    await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(3));
+    expect(actions.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the screen’s detail in the title’s tooltip', () => {
+    head(host(), { detail: 'drafts/card/qf1?SECTOR=1' });
+    expect(screen.getByTestId('page-head-title').getAttribute('title')).toBe(
+      'Quadrupole QF1\ndrafts/card/qf1?SECTOR=1'
+    );
+  });
+
+  it('offers no path menu while the row has room', () => {
+    head(host(), { page: { ...PAGE, path: PATH } });
+    expect(screen.queryByRole('button', { name: PATH_MENU_LABEL })).toBeNull();
+  });
+});
+
+describe('the identifier', () => {
+  it('shows the identifier after the title, named as one', () => {
+    head(host(), { page: { ...PAGE, id: 'SR01C:QF1' } });
+    const chip = screen.getByTestId('page-id');
+    expect(chip.textContent).toBe('SR01C:QF1');
+    expect(chip.getAttribute('title')).toBe('Identifier');
+    const title = screen.getByTestId('page-head-title');
+    expect(title.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('names the model stamp in its tooltip', () => {
+    head(host(), { page: { ...PAGE, id: 'QF1', model: '2e89c696' } });
+    expect(screen.getByTestId('page-id').getAttribute('title')).toBe('Identifier\nmodel 2e89c696');
+  });
+
+  it('is not there when the screen states none; the model stamp goes to the title', () => {
+    head(host(), { page: { ...PAGE, model: '2e89c696' } });
+    expect(screen.queryByTestId('page-id')).toBeNull();
+    expect(screen.getByTestId('page-head-title').getAttribute('title')).toBe(
+      'Quadrupole QF1\nmodel 2e89c696'
+    );
+  });
+});
+
+describe('the Notes button', () => {
+  beforeEach(() => resetNotes());
+  const notes = () => screen.queryByRole('button', { name: NOTES_LABEL });
+
+  it('shows how many notes the screen has, says what it does, and is off at first', () => {
+    head(host(), { page: { ...PAGE, id: 'QF1' }, notes: 7 });
+    expect(notes()?.textContent).toBe('Notes 7');
+    expect(notes()?.getAttribute('title')).toBe(NOTES_LABEL);
+    expect(notes()?.getAttribute('aria-pressed')).toBe('false');
+    // At the right, after the identifier.
+    const chip = screen.getByTestId('page-id');
+    expect(chip.compareDocumentPosition(notes()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('turns the notes on and off', () => {
+    head(host(), { notes: 2 });
+    fireEvent.click(notes()!);
+    expect(notes()?.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(notes()!);
+    expect(notes()?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('is not there when the screen has no notes', () => {
+    head(host(), { notes: 0 });
+    expect(notes()).toBeNull();
+  });
+});
+
+describe('the zoom group', () => {
+  it('steps the zoom and shows the scale', () => {
+    const z = zoom({ scale: 0.75, fitWidth: false });
+    head(host(), { zoom: z });
+    expect(screen.getByTestId('zoom-percent').textContent).toBe('75%');
+    fireEvent.click(button('Zoom in'));
+    fireEvent.click(button('Zoom out'));
+    expect(z.onZoomIn).toHaveBeenCalledTimes(1);
+    expect(z.onZoomOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('presses Fit while the screen fits the width, 100% at the drawn size', () => {
+    head(host(), { zoom: zoom() });
+    const fit = button('Fit width');
+    expect(fit.textContent).toBe('Fit');
+    expect(fit.getAttribute('aria-pressed')).toBe('true');
+    expect(button('100%').getAttribute('aria-pressed')).toBe('false');
+    cleanup();
+    const z = zoom({ fitWidth: false });
+    head(host(), { zoom: z });
+    expect(button('Fit width').getAttribute('aria-pressed')).toBe('false');
+    expect(button('100%').getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(button('Fit width'));
+    fireEvent.click(button('100%'));
+    expect(z.onFitWidth).toHaveBeenCalledTimes(1);
+    expect(z.onActualSize).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps Fit page in More', () => {
+    const z = zoom();
+    head(host(), { zoom: z });
+    fireEvent.click(button(MORE_LABEL));
+    const item = screen.getByRole('menuitemcheckbox', { name: 'Fit page' });
+    expect(item.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item);
+    expect(z.onFit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('with controls', () => {
+  function withControls(controls: Partial<PageHeadControls>, props: Partial<PageHeadProps> = {}) {
+    const source = vi.fn(() => ({ relay: { attach: () => () => {} }, ...controls }));
+    const view = render(
+      <ActionHostContext.Provider value={host()}>
+        <PageHeadContext.Provider value={source}>
+          <PageHead
+            page={PAGE}
+            title="Quadrupole QF1"
+            tabKey="drafts/card/qf1"
+            screen={TARGET}
+            link="http://host/embed/drafts/card/qf1"
+            {...props}
+          />
+        </PageHeadContext.Provider>
+      </ActionHostContext.Provider>
+    );
+    return { view, source };
+  }
+
+  it('takes its tab’s controls from the context', () => {
+    const { source } = withControls({});
+    expect(source).toHaveBeenCalledWith('drafts/card/qf1');
+  });
+
+  it('shows Back and Forward, disabled when their stack is empty', () => {
+    const steps = history(true, false);
+    withControls({ history: steps });
+    expect(button('Back').hasAttribute('disabled')).toBe(false);
+    expect(button('Forward').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button('Back'));
+    expect(steps.back.onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the tab a step switches to', () => {
+    withControls({
+      history: {
+        back: { enabled: true, switchTo: 'Sector 1', onClick: vi.fn() },
+        forward: { enabled: false, onClick: vi.fn() },
+      },
+    });
+    expect(button('Back').getAttribute('title')).toBe('Switch to Sector 1');
+  });
+
+  it('shows Copy link as an icon, and Plot in Data Browser only with a data browser', () => {
+    withControls({});
+    const group = screen.getByRole('group', { name: 'Screen actions' });
+    expect(within(group).getByRole('button', { name: 'Copy link' })).toBeTruthy();
+    expect(within(group).queryByRole('button', { name: 'Plot in Data Browser' })).toBeNull();
+    cleanup();
+    const plot = vi.fn();
+    withControls({ plotInDataBrowser: plot });
+    fireEvent.click(button('Plot in Data Browser'));
+    return vi.waitFor(() => expect(plot).toHaveBeenCalledWith(TARGET));
+  });
+
+  it('holds Reload, Download screen, Export PNG and Print in More', () => {
+    withControls({});
+    fireEvent.click(button(MORE_LABEL));
+    const menu = screen.getByRole('menu', { name: MORE_LABEL });
+    const names = within(menu)
+      .getAllByRole('menuitem')
+      .map((item) => item.textContent);
+    expect(names).toEqual([
+      'Reload screen',
+      actionLabel(downloadAction),
+      actionLabel(exportPngAction),
+      actionLabel(printAction),
+    ]);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Reload screen' }));
+    return vi.waitFor(() => expect(TARGET.reload).toHaveBeenCalled());
+  });
+
+  it('pins and unpins the screen', () => {
+    const toggle = vi.fn();
+    withControls({ pin: { pinned: false, toggle } });
+    expect(button(PIN_LABEL).getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(button(PIN_LABEL));
+    expect(toggle).toHaveBeenCalledTimes(1);
+    cleanup();
+    withControls({ pin: { pinned: true, toggle } });
+    expect(button(PIN_LABEL).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows no pin without collections', () => {
+    withControls({});
+    expect(screen.queryByRole('button', { name: PIN_LABEL })).toBeNull();
+  });
+
+  it('hands its runner to the relay, and the relay runs its actions', async () => {
+    let attached: ((action: ScreenAction) => void) | null = null;
+    const relay = {
+      attach: (run: (action: ScreenAction) => void) => {
+        attached = run;
+        return () => {};
+      },
+    };
+    withControls({ relay });
+    expect(attached).not.toBeNull();
+    const ran = vi.fn(async () => ({ message: 'Done' }));
+    await act(async () => attached?.({ ...printAction, run: ran }));
+    expect(ran).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('screen-action-status').textContent).toBe('Done');
+  });
+
+  it('publishes its verbs under its tab key, and withdraws them when it goes', () => {
+    const verbs = new ScreenVerbRegistry();
+    const { view } = withControls({ verbs });
+    const published = verbs.get('drafts/card/qf1');
+    expect(published?.view.verbs.find((verb) => verb.id === 'copy-link')?.available).toBe(true);
+    view.unmount();
+    expect(verbs.get('drafts/card/qf1')).toBeUndefined();
+  });
+
+  it('binds the shortcuts itself without a relay', async () => {
+    const ran = vi.fn();
+    const own: PageHeadControls = { relay: null };
+    render(
+      <ActionHostContext.Provider value={host()}>
+        <PageHead
+          page={PAGE}
+          title="Quadrupole QF1"
+          screen={{ ...TARGET, reload: ran }}
+          controls={own}
+        />
+      </ActionHostContext.Provider>
+    );
+    // Reload has no shortcut; Print (⌘P) does, and runs window.print.
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'p', ctrlKey: true });
+    });
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
+  });
+});
+
+describe('without controls', () => {
+  it('shows no history, no actions and no More without a zoom', () => {
+    head(host(), { screen: TARGET });
+    expect(screen.queryByRole('group', { name: 'History' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Screen actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: MORE_LABEL })).toBeNull();
+  });
+});

@@ -15,7 +15,7 @@
 // pass-through only to reach the api and the bridge. Multi-tile docks are
 // seeded through the stored dock value (a reload), or made by a drop.
 
-import { createElement, useEffect } from 'react';
+import { Fragment, createElement, useEffect, useMemo } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useNavigate } from 'react-router-dom';
@@ -85,7 +85,9 @@ vi.mock('../screenActions/shortcuts.js', async (importOriginal) => {
 
 vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../pages/ScreenPage.js')>();
+  const { ProbeHead } = await import('../test/headProbe.js');
   function ScreenProbe(props: {
+    tabKey?: string;
     category?: string;
     id?: string;
     active?: boolean;
@@ -96,18 +98,25 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
     // With reportScreen: the open screen, with a document (download, ⌘S) and
     // a reload that records which screen it reloaded.
     const { onScreen } = props;
+    const reportScreen = probe.reportScreen;
+    const target = useMemo(
+      () =>
+        reportScreen
+          ? {
+              category: props.category ?? '',
+              id: props.id ?? '',
+              title: `Rendered ${props.id ?? ''}`,
+              macros: {},
+              element: null,
+              documentUrl: `https://host/doc/${name}.screen.json`,
+              reload: () => probe.reloads.push(name),
+            }
+          : null,
+      [reportScreen, name, props.category, props.id]
+    );
     useEffect(() => {
-      if (!probe.reportScreen) return;
-      onScreen?.({
-        category: props.category ?? '',
-        id: props.id ?? '',
-        title: `Rendered ${props.id ?? ''}`,
-        macros: {},
-        element: null,
-        documentUrl: `https://host/doc/${name}.screen.json`,
-        reload: () => probe.reloads.push(name),
-      });
-    }, [onScreen, name, props.category, props.id]);
+      if (target) onScreen?.(target);
+    }, [onScreen, target]);
     useEffect(() => {
       probe.mounts.set(name, (probe.mounts.get(name) ?? 0) + 1);
       // Mount-only on purpose: a remount is what this counts.
@@ -118,12 +127,21 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
     useEffect(() => {
       if (!probe.silent.has(name)) onTitle?.(`Rendered ${props.id ?? ''}`);
     }, [onTitle, name, props.id]);
-    return createElement('div', {
-      'data-testid': 'screen-probe',
-      'data-id': props.id,
-      'data-print': String(props.active),
-      'data-reports': String(onTitle !== undefined),
-    });
+    return createElement(
+      Fragment,
+      null,
+      createElement(ProbeHead, {
+        tabKey: props.tabKey,
+        title: `Rendered ${props.id ?? ''}`,
+        screen: target,
+      }),
+      createElement('div', {
+        'data-testid': 'screen-probe',
+        'data-id': props.id,
+        'data-print': String(props.active),
+        'data-reports': String(onTitle !== undefined),
+      })
+    );
   }
   return { ...actual, ScreenPage: ScreenProbe };
 });
@@ -370,15 +388,22 @@ function actions(key: string): HTMLElement {
   return el;
 }
 
-/** The title the header of `key`'s tile shows, or null without one. */
+/** The head of the screen tab `key`, in its pane. */
+function head(key: string): HTMLElement {
+  const el = document.querySelector<HTMLElement>(
+    `.workspace__screen[data-tab-key="${key}"] [data-testid="page-head"]`
+  );
+  if (!el) throw new Error(`no head for ${key}`);
+  return el;
+}
+
+/** The title the head of `key`'s screen shows, or null without one. */
 function headerTitle(key: string): string | null {
-  const header = document.querySelector<HTMLElement>(
-    `[data-testid="tile-bar"][data-panel-key="${key}"]`
-  )
-    ? actions(key).querySelector('[data-testid="screen-header-title"]')
-    : null;
-  // The header's title text comes before its detail span.
-  return header?.childNodes[0]?.textContent ?? null;
+  return (
+    document.querySelector<HTMLElement>(
+      `.workspace__screen[data-tab-key="${key}"] [data-testid="page-head-title"]`
+    )?.textContent ?? null
+  );
 }
 
 /** The dock root's client box, which hit testing reads. */
@@ -537,17 +562,15 @@ describe('WorkspacePage dock', () => {
     expect(headerTitle(KNOB)).toBe('Rendered knob');
   });
 
-  it('shows no tile bar with one tile; the header sits above the content', async () => {
+  it('shows no tile bar with one tile; the head sits in the pane', async () => {
     probe.reportScreen = true;
     storeTabs([KNOB, MAGNET], KNOB);
     renderAt('/embed/');
     await screen.findByTestId('screen-probe');
-    await waitFor(() => expect(screen.getAllByTestId('screen-header')).toHaveLength(1));
+    await waitFor(() => expect(headerTitle(KNOB)).toBe('Rendered knob'));
     expect(document.querySelector('[data-testid="tile-bar"]')).toBeNull();
     expect(document.querySelector('[data-testid="tile-actions"] *')).toBeNull();
-    const header = screen.getByTestId('screen-header');
-    expect(header.closest('.workspace__content')).toBeNull();
-    expect(header.closest('.workspace__main')).not.toBeNull();
+    expect(head(KNOB).closest('.workspace__content')).not.toBeNull();
   });
 
   it('gives the document the focused tile title, switching with focus', async () => {
@@ -782,11 +805,11 @@ describe('resetTiles', () => {
   });
 });
 
-// Every screen tile's header has its own actions and zoom;
+// Every screen tile's head has its own actions and zoom;
 // the workspace binds the one shortcut listener, for the focused tile.
-describe('WorkspacePage tile bar actions', () => {
+describe('WorkspacePage screen heads in tiles', () => {
   const barActions = (key: string) =>
-    Array.from(actions(key).querySelectorAll<HTMLElement>('[data-screen-action]')).map(
+    Array.from(head(key).querySelectorAll<HTMLElement>('[data-screen-action]')).map(
       (b) => b.dataset.screenAction
     );
 
@@ -800,7 +823,7 @@ describe('WorkspacePage tile bar actions', () => {
     await waitFor(() => expect(groups()).toEqual([[KNOB], [MAGNET], [GUN]]));
     await waitFor(() => expect(screenOf(GUN)!.dataset.active).toBe('true'));
     for (const key of [KNOB, MAGNET, GUN]) {
-      await waitFor(() => expect(barActions(key)).toEqual(['reload', 'download', 'copy-link']));
+      await waitFor(() => expect(barActions(key)).toEqual(['copy-link']));
     }
   }
 
@@ -825,14 +848,15 @@ describe('WorkspacePage tile bar actions', () => {
   it('gives every screen tile its own actions and zoom, with exactly one shortcut listener', async () => {
     await threeTiles();
     for (const key of [KNOB, MAGNET, GUN]) {
-      expect(within(actions(key)).getAllByTestId('screen-header')).toHaveLength(1);
-      expect(within(actions(key)).getByTestId('zoom-percent')).toBeTruthy();
-      // Plain buttons with native titles; nothing a header opens renders in it.
-      for (const button of actions(key).querySelectorAll<HTMLElement>('[data-screen-action]')) {
+      expect(within(head(key)).getByTestId('zoom-percent')).toBeTruthy();
+      // Plain buttons with native titles; no tooltip renders in it.
+      for (const button of head(key).querySelectorAll<HTMLElement>('[data-screen-action]')) {
         expect(button.tagName).toBe('BUTTON');
         expect(button.getAttribute('title')).toBeTruthy();
       }
-      expect(actions(key).querySelector('[role="tooltip"]')).toBeNull();
+      expect(head(key).querySelector('[role="tooltip"]')).toBeNull();
+      // Nothing of a screen's in its tile's actions slot.
+      expect(actions(key).querySelector('[data-screen-action]')).toBeNull();
     }
     expect(probe.shortcutMounts).toBe(1);
     // Focus moves: still the one listener.
@@ -867,28 +891,28 @@ describe('WorkspacePage tile bar actions', () => {
         `https://host/doc/${KNOB}.screen.json`,
       ])
     );
-    // The shortcut's outcome shows in the focused tile's header, not another's.
+    // The shortcut's outcome shows in the focused tile's head, not another's.
     await waitFor(() =>
-      expect(within(actions(KNOB)).getByTestId('screen-action-status').textContent).toBe(
+      expect(within(head(KNOB)).getByTestId('screen-action-status').textContent).toBe(
         'Download screen failed: 404 Not Found fetching the screen'
       )
     );
-    expect(within(actions(GUN)).getByTestId('screen-action-status').textContent).toBe('');
-    expect(within(actions(MAGNET)).getByTestId('screen-action-status').textContent).toBe('');
+    expect(within(head(GUN)).getByTestId('screen-action-status').textContent).toBe('');
+    expect(within(head(MAGNET)).getByTestId('screen-action-status').textContent).toBe('');
   });
 
-  it('acts on its own tile when an action in an unfocused header is clicked', async () => {
+  it('acts on its own tile when an action in an unfocused head is clicked', async () => {
     await threeTiles();
-    const reload = actions(KNOB).querySelector<HTMLElement>('[data-screen-action="reload"]')!;
-    await act(async () => {
-      fireEvent.pointerDown(reload);
-      fireEvent.click(reload);
-    });
+    const reloadIn = async (key: string) => {
+      fireEvent.click(within(head(key)).getByRole('button', { name: 'More' }));
+      const item = screen.getByRole('menuitem', { name: 'Reload screen' });
+      await act(async () => {
+        fireEvent.click(item);
+      });
+    };
+    await reloadIn(KNOB);
     await waitFor(() => expect(probe.reloads).toEqual([KNOB]));
-    const middle = actions(MAGNET).querySelector<HTMLElement>('[data-screen-action="reload"]')!;
-    await act(async () => {
-      fireEvent.click(middle);
-    });
+    await reloadIn(MAGNET);
     await waitFor(() => expect(probe.reloads).toEqual([KNOB, MAGNET]));
   });
 

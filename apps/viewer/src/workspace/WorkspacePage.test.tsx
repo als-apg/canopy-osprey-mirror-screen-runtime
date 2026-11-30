@@ -6,7 +6,7 @@
 // chrome off, the action mapping) without rendering screens. The manifest is
 // a fetch stub; the router is a MemoryRouter whose location a probe exposes.
 
-import { createElement, useContext, useEffect } from 'react';
+import { Fragment, createElement, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -83,7 +83,9 @@ vi.mock('../screenActions/shortcuts.js', async (importOriginal) => {
 
 vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../pages/ScreenPage.js')>();
+  const { ProbeHead } = await import('../test/headProbe.js');
   function ScreenProbe(props: {
+    tabKey?: string;
     category?: string;
     id?: string;
     macros?: Record<string, string>;
@@ -96,8 +98,8 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
       onTitle?.(`Rendered ${props.id ?? ''}`);
     }, [onTitle, props.id]);
     // The open screen, for the header's actions: two groups of PVs.
-    useEffect(() => {
-      onScreen?.({
+    const target = useMemo(
+      () => ({
         category: props.category ?? '',
         id: props.id ?? '',
         title: `Rendered ${props.id ?? ''}`,
@@ -111,8 +113,8 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
             detail: '',
             depth: 0,
             pvs: [
-              { name: 'TOP:I', role: 'readback' },
-              { name: 'TOP:SET', role: 'control' },
+              { name: 'TOP:I', role: 'readback' as const },
+              { name: 'TOP:SET', role: 'control' as const },
             ],
           },
           {
@@ -120,50 +122,63 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
             title: 'BPM',
             detail: 'BPM=1',
             depth: 1,
-            pvs: [{ name: 'BPM1:X', role: 'readback' }],
+            pvs: [{ name: 'BPM1:X', role: 'readback' as const }],
           },
         ],
-      });
-    }, [onScreen, props.category, props.id]);
+      }),
+      [props.category, props.id]
+    );
+    useEffect(() => {
+      onScreen?.(target);
+    }, [onScreen, target]);
     return createElement(
-      'div',
-      {
-        'data-testid': 'screen-probe',
-        'data-category': props.category,
-        'data-id': props.id,
-        'data-macros': JSON.stringify(props.macros ?? {}),
-      },
+      Fragment,
+      null,
+      createElement(ProbeHead, {
+        tabKey: props.tabKey,
+        title: `Rendered ${props.id ?? ''}`,
+        screen: target,
+      }),
       createElement(
-        'button',
-        { type: 'button', onClick: () => host.navigate('/embed/common/magnet?X=1') },
-        'action-navigate'
-      ),
-      createElement(
-        'button',
-        { type: 'button', onClick: () => host.navigate('/embed/@correlation/2') },
-        'action-navigate-tool'
-      ),
-      createElement(
-        'button',
+        'div',
         {
-          type: 'button',
-          onClick: async () => {
-            const url = await host.resolveManifest('../common/magnet.screen.json');
-            if (url) host.openWindow(`${url}?Y=2`);
-          },
+          'data-testid': 'screen-probe',
+          'data-category': props.category,
+          'data-id': props.id,
+          'data-macros': JSON.stringify(props.macros ?? {}),
         },
-        'action-open-tab'
-      ),
-      createElement(
-        'button',
-        { type: 'button', onClick: () => host.openWindow('https://example.org/') },
-        'action-open-web'
-      ),
-      createElement('button', { type: 'button', onClick: () => host.close() }, 'action-close'),
-      createElement(
-        'button',
-        { type: 'button', onClick: () => host.showError('No screen for x.screen.json') },
-        'action-fail'
+        createElement(
+          'button',
+          { type: 'button', onClick: () => host.navigate('/embed/common/magnet?X=1') },
+          'action-navigate'
+        ),
+        createElement(
+          'button',
+          { type: 'button', onClick: () => host.navigate('/embed/@correlation/2') },
+          'action-navigate-tool'
+        ),
+        createElement(
+          'button',
+          {
+            type: 'button',
+            onClick: async () => {
+              const url = await host.resolveManifest('../common/magnet.screen.json');
+              if (url) host.openWindow(`${url}?Y=2`);
+            },
+          },
+          'action-open-tab'
+        ),
+        createElement(
+          'button',
+          { type: 'button', onClick: () => host.openWindow('https://example.org/') },
+          'action-open-web'
+        ),
+        createElement('button', { type: 'button', onClick: () => host.close() }, 'action-close'),
+        createElement(
+          'button',
+          { type: 'button', onClick: () => host.showError('No screen for x.screen.json') },
+          'action-fail'
+        )
       )
     );
   }
@@ -389,12 +404,21 @@ function tileActions(key: string): HTMLElement {
   return slot;
 }
 
-/** With one tile there is no bar: the one screen header, in the row above the dock. */
+/** The head of the screen tab `key`, in its pane; null when the tab has no mounted screen. */
+function headOf(key: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(
+    `.workspace__screen[data-tab-key="${key}"] [data-testid="page-head"]`
+  );
+}
+
+/** With one tile there is no bar: the head of the showing screen, in its pane. */
 function oneTileHeader(): HTMLElement {
   expect(tileBars()).toHaveLength(0);
-  const header = screen.getByTestId('screen-header');
-  expect(header.closest('[data-testid="workspace-dock"]')).toBeNull();
-  return header;
+  const head = document.querySelector<HTMLElement>(
+    '.workspace__screen:not(.workspace__screen--hidden) [data-testid="page-head"]'
+  );
+  if (!head) throw new Error('no head on the showing screen');
+  return head;
 }
 
 /** A stored v2 dock (storage.ts StoredDock): one tile per key, in a row. */
@@ -436,9 +460,12 @@ function fitButton(): HTMLElement {
   return screen.getByRole('button', { name: 'Fit width' });
 }
 
-/** The only screen header's Fit page button. */
-function fitPageButton(): HTMLElement {
-  return screen.getByRole('button', { name: 'Fit page' });
+/** The showing head's Fit page, an entry of its More menu (opened when it is not). */
+function fitPageItem(): HTMLElement {
+  if (!screen.queryByRole('menu', { name: 'More' })) {
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+  }
+  return screen.getByRole('menuitemcheckbox', { name: 'Fit page' });
 }
 
 /** Lets the tab adapter's portals settle (it re-applies on a microtask). */
@@ -566,11 +593,10 @@ describe('WorkspacePage tabs', () => {
     expect(hidden.classList.contains('workspace__screen--hidden')).toBe(true);
     expect(hidden.getAttribute('aria-hidden')).toBe('true');
     expect(hidden.hasAttribute('inert')).toBe(true);
-    // Only the active screen reports: with one tile (no bar) the
-    // header row above the dock names the knob.
+    // The showing screen's head names the knob.
     await waitFor(() =>
       expect(
-        oneTileHeader().querySelector('[data-testid="screen-header-title"]')?.textContent
+        oneTileHeader().querySelector('[data-testid="page-head-title"]')?.textContent
       ).toContain('Rendered knob')
     );
 
@@ -579,7 +605,7 @@ describe('WorkspacePage tabs', () => {
     expect(activeProbe()).toBe(magnet);
     await waitFor(() =>
       expect(
-        oneTileHeader().querySelector('[data-testid="screen-header-title"]')?.textContent
+        oneTileHeader().querySelector('[data-testid="page-head-title"]')?.textContent
       ).toContain('Rendered magnet')
     );
   });
@@ -611,9 +637,9 @@ describe('WorkspacePage tabs', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Close / }));
     expect(screen.getByTestId('workspace-empty')).toBeTruthy();
     expect(screen.queryByTestId('screen-probe')).toBeNull();
-    // No tab, no header: the empty-state text replaces it.
+    // No tab, no head: the empty-state text replaces it.
     await settle();
-    expect(screen.queryByTestId('screen-header')).toBeNull();
+    expect(screen.queryByTestId('page-head')).toBeNull();
     expect(tileBars()).toHaveLength(0);
     await waitFor(() => expect(here()).toBe('/embed/'));
     expect(stored()?.keys).toEqual([]);
@@ -628,13 +654,14 @@ describe('WorkspacePage tabs', () => {
     expect(screen.getByTestId('workspace-empty')).toBeTruthy();
   });
 
-  it("shows the screen title the page reports in the one tile's header row", async () => {
+  it("shows the screen's title in its head, in its pane", async () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
     await settle();
-    const toolbar = oneTileHeader();
-    await waitFor(() => expect(toolbar.textContent).toContain('Rendered knob'));
-    expect(toolbar.textContent).toContain('bts/knob');
+    const head = oneTileHeader();
+    await waitFor(() => expect(head.textContent).toContain('Rendered knob'));
+    // No header row above the content: the head is the screen's controls.
+    expect(head.closest('.workspace__screen')).not.toBeNull();
   });
 
   it('opens a tab for a URL it did not write', async () => {
@@ -784,7 +811,9 @@ describe('WorkspacePage chrome and zoom', () => {
     expect(screen.queryByRole('navigation', { name: 'Screens' })).toBeNull();
     expect(screen.queryByRole('separator')).toBeNull();
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.queryByTestId('screen-header')).toBeNull();
+    // The head shows the page and the zoom, and no history or screen actions.
+    expect(screen.queryByRole('group', { name: 'History' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Screen actions' })).toBeNull();
 
     // An action still switches the shown screen, but nothing is mirrored.
     fireEvent.click(screen.getByRole('button', { name: 'action-navigate' }));
@@ -837,7 +866,7 @@ describe('WorkspacePage chrome and zoom', () => {
     renderAt('/embed/bts/knob?_canopyZoom=fit');
     await screen.findByTestId('screen-probe');
     await waitFor(() => expect(here()).toBe('/embed/bts/knob'));
-    expect(fitPageButton().getAttribute('aria-pressed')).toBe('true');
+    expect(fitPageItem().getAttribute('aria-checked')).toBe('true');
     expect(zoomRecord()).toEqual({ 'bts/knob': { mode: 'manual', scale: 2 } });
   });
 
@@ -856,8 +885,8 @@ describe('WorkspacePage chrome and zoom', () => {
   it('Fit page is remembered once for the viewer: another screen and a new session open in it', async () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
-    fireEvent.click(fitPageButton());
-    expect(fitPageButton().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(fitPageItem());
+    expect(fitPageItem().getAttribute('aria-checked')).toBe('true');
     expect(fitButton().getAttribute('aria-pressed')).toBe('false');
     expect(localStorage.getItem(ZOOM_MODE)).toBe('fit');
     // Nothing per screen.
@@ -867,7 +896,7 @@ describe('WorkspacePage chrome and zoom', () => {
     sessionStorage.clear();
     renderAt('/embed/common/magnet');
     await screen.findByTestId('screen-probe');
-    expect(fitPageButton().getAttribute('aria-pressed')).toBe('true');
+    expect(fitPageItem().getAttribute('aria-checked')).toBe('true');
     fireEvent.click(fitButton());
     expect(fitButton().getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem(ZOOM_MODE)).toBeNull();
@@ -1011,9 +1040,9 @@ describe('WorkspacePage Trace tab', () => {
     expect(src.searchParams.get('embedded')).toBe('true');
     await waitFor(() => expect(here()).toBe('/embed/@trace'));
     expect(tabTitles()).toEqual(['Data Browser']);
-    // The data browser brings its own header (Trace's); no screen header.
+    // The data browser brings its own header (Trace's); no screen head.
     // One tile has no bar: its strip tab carries the title and the ×.
-    expect(screen.queryByTestId('screen-header')).toBeNull();
+    expect(screen.queryByTestId('page-head')).toBeNull();
     await settle();
     expect(tileBars()).toHaveLength(0);
     const tab = stripTabs()[0]!;
@@ -1863,7 +1892,7 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     await settle();
     await waitFor(() => expect(tileBars()).toHaveLength(2));
     await waitFor(() =>
-      expect(within(tileActions('common/magnet')).getAllByRole('button').length).toBeGreaterThan(5)
+      expect(within(headOf('common/magnet')!).getAllByRole('button').length).toBeGreaterThan(5)
     );
   }
 
@@ -1886,29 +1915,27 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     for (const bar of tileBars()) expect(dock.contains(bar)).toBe(true);
     // Two or more tiles: each has its bar, and the strip row is gone.
     expect(screen.queryByRole('tablist', { name: 'Open tabs' })).toBeNull();
-    // One header per screen tile, each in its own tile's actions slot; none anywhere else.
-    const headers = screen.getAllByTestId('screen-header');
-    expect(headers).toHaveLength(2);
+    // One head per screen tile, each in its own pane; none in a tile's actions slot.
+    expect(screen.getAllByTestId('page-head')).toHaveLength(2);
     for (const key of ['bts/knob', 'common/magnet']) {
-      expect(within(tileActions(key)).getAllByTestId('screen-header')).toHaveLength(1);
+      expect(headOf(key)).not.toBeNull();
+      expect(within(tileActions(key)).queryByTestId('page-head')).toBeNull();
     }
-    expect(screen.getByTestId('workspace').querySelectorAll('header')).toHaveLength(2);
   });
 
   it('gives an unfocused screen tile its own title, zoom and actions besides its ×', async () => {
     await twoTiles();
     const knob = tileBar('bts/knob');
-    // Its screen reports while showing, so its tile shows the screen's title.
-    await waitFor(() => expect(tileActions('bts/knob').textContent).toContain('Rendered knob'));
-    expect(within(tileActions('bts/knob')).getByTestId('screen-header')).toBeTruthy();
-    expect(within(tileActions('bts/knob')).getByTestId('zoom-percent')).toBeTruthy();
+    // Its screen's head shows the screen's title, its zoom and its actions.
+    await waitFor(() => expect(headOf('bts/knob')!.textContent).toContain('Rendered knob'));
+    expect(within(headOf('bts/knob')!).getByTestId('zoom-percent')).toBeTruthy();
     // Its tab's × closes the tab (there is no "remove from layout" any more).
     expect(within(knob).getByRole('button', { name: /^Close tab: / })).toBeTruthy();
     expect(within(knob).queryByRole('button', { name: /Remove from layout/ })).toBeNull();
     // Both tiles hold a zoom group and the actions (the probe screen has no
     // document or element, so copy-link is the one that applies).
     for (const key of ['bts/knob', 'common/magnet']) {
-      const slot = tileActions(key);
+      const slot = headOf(key)!;
       expect(within(slot).getByTestId('zoom-percent')).toBeTruthy();
       expect(
         Array.from(slot.querySelectorAll<HTMLElement>('[data-screen-action]')).map(
@@ -1926,15 +1953,15 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     focusTile('bts/knob');
     await waitFor(() => expect(here()).toBe('/embed/bts/knob'));
     await settle();
-    expect(tileActions('bts/knob').querySelectorAll('[data-screen-action]')).toHaveLength(1);
-    expect(within(tileActions('bts/knob')).getByTestId('zoom-percent')).toBeTruthy();
-    expect(tileActions('common/magnet').querySelectorAll('[data-screen-action]')).toHaveLength(1);
+    expect(headOf('bts/knob')!.querySelectorAll('[data-screen-action]')).toHaveLength(1);
+    expect(within(headOf('bts/knob')!).getByTestId('zoom-percent')).toBeTruthy();
+    expect(headOf('common/magnet')!.querySelectorAll('[data-screen-action]')).toHaveLength(1);
     expect(dockProbe.shortcutMounts).toBe(1);
   });
 
-  it('renders no tooltip in a tile: actions are labelled by their native title', async () => {
+  it('renders no tooltip in a head: actions are labelled by their native title', async () => {
     await twoTiles();
-    const magnet = tileActions('common/magnet');
+    const magnet = headOf('common/magnet')!;
     const actions = Array.from(magnet.querySelectorAll<HTMLElement>('[data-screen-action]'));
     expect(actions.length).toBeGreaterThan(0);
     for (const action of actions) {
@@ -1950,20 +1977,20 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     }
     for (const key of ['bts/knob', 'common/magnet']) {
       expect(tileBar(key).querySelector('[role="tooltip"]')).toBeNull();
-      expect(tileActions(key).querySelector('[role="tooltip"]')).toBeNull();
+      expect(headOf(key)!.querySelector('[role="tooltip"]')).toBeNull();
     }
   });
 
   // A tile whose chrome grew when it gained focus would move its content
   // under the pointer. jsdom lays nothing out, so this pins the rule the
-  // browser spec measures: the header sits in the tile's actions slot, never
-  // in its bar, whichever tile has focus.
-  it('keeps every screen header in its tile across a focus change', async () => {
+  // browser spec measures: the head sits in the tile's pane, never in its
+  // bar, whichever tile has focus.
+  it('keeps every screen head in its pane across a focus change', async () => {
     await twoTiles();
     const rows = () =>
       ['bts/knob', 'common/magnet'].map((key) => [
-        within(tileActions(key)).queryAllByTestId('screen-header').length,
-        within(tileBar(key)).queryAllByTestId('screen-header').length,
+        headOf(key) === null ? 0 : 1,
+        within(tileBar(key)).queryAllByTestId('page-head').length,
       ]);
     expect(rows()).toEqual([
       [1, 0],
@@ -1979,8 +2006,8 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     ]);
   });
 
-  it('gives a tile without the header its tab title and no header', async () => {
-    // A screen the manifest lacks has no header: its tile shows only its tab.
+  it('gives a tile without a screen its tab title and no head', async () => {
+    // A screen the manifest lacks has no head: its tile shows only its tab.
     sessionStorage.setItem(
       tabsStorageKey('/'),
       JSON.stringify({ keys: ['bts/knob', 'bts/gone'], active: 'bts/knob' })
@@ -1994,24 +2021,22 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     expect(
       tileBar('bts/gone').querySelector('[role="tab"][data-tab-key="bts/gone"]')
     ).not.toBeNull();
-    expect(within(tileActions('bts/gone')).queryByTestId('screen-header')).toBeNull();
-    expect(within(tileActions('bts/knob')).getByTestId('screen-header')).toBeTruthy();
+    expect(headOf('bts/gone')).toBeNull();
+    expect(within(tileActions('bts/gone')).queryByTestId('page-head')).toBeNull();
+    expect(headOf('bts/knob')).not.toBeNull();
   });
 
-  it('shows the header above the content with one tile', async () => {
+  it('shows the head in the pane with one tile, and no header row above the content', async () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
     await settle();
     expect(tileBars()).toHaveLength(0);
-    const headers = screen.getAllByTestId('screen-header');
+    const headers = screen.getAllByTestId('page-head');
     expect(headers).toHaveLength(1);
     const header = headers[0]!;
-    expect(header.closest('[data-testid="workspace-dock"]')).toBeNull();
-    expect(header.closest('.workspace__content')).toBeNull();
-    expect(header.parentElement!.classList).toContain('workspace__main');
-    expect(within(header).getByTestId('screen-header-title').textContent).toContain(
-      'Rendered knob'
-    );
+    expect(header.closest('.workspace__screen')).not.toBeNull();
+    expect(screen.getByTestId('workspace').querySelector('.workspace__main > [style]')).toBeNull();
+    expect(within(header).getByTestId('page-head-title').textContent).toContain('Rendered knob');
     expect(within(header).getByTestId('zoom-percent')).toBeTruthy();
     expect(header.querySelectorAll('[data-screen-action]').length).toBeGreaterThan(0);
     expect(dockProbe.shortcutMounts).toBe(1);

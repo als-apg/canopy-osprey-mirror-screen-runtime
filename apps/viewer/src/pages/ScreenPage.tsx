@@ -1,16 +1,16 @@
 // /s/:category/* — render one IR screen with ?MACRO=value query macros. The
 // screen id is the splat, so nested ids ("CBXFEL/Landing") match.
 //
-// The workspace renders it with chrome={false} (no page header), explicit
-// `category`/`id`/`macros` (its tab, not the route) and `zoomable` (fit width
-// by default, see zoom.ts / ZoomContext.tsx), and takes the title and the
-// zoom scale back through `onTitle`/`onZoom` for its tile bar, and the open
-// screen (document URL, displayed element, reload) through `onScreen` for
-// that bar's actions. The callbacks are the report flag: a docked screen gets
-// them, so every tile reports, and new ones make it report again at once; a
-// hidden one gets none. `active` is separate: only the focused screen fits
-// the print. With the chrome, the page renders its header (ScreenHeader)
-// itself and fits every print to the open screen.
+// The workspace renders it with chrome={false}, explicit `category`/`id`/
+// `macros` and `tabKey` (its tab, not the route) and `zoomable` (fit width by
+// default, see zoom.ts / ZoomContext.tsx), and takes the title and the zoom
+// scale back through `onTitle`/`onZoom` for its tab and the host header, and
+// the open screen (document URL, displayed element, reload) through
+// `onScreen` for the workspace's shortcuts. The callbacks are the report
+// flag: a docked screen gets them, so every tile reports, and new ones make
+// it report again at once; a hidden one gets none. `active` is separate:
+// only the focused screen fits the print. With the chrome (the /s/ page) the
+// page fits every print to the open screen.
 //
 // `onReady` is the screen-ready signal: called once per loaded document (and
 // once for a load error) after it has rendered and every embed its renderer
@@ -25,12 +25,15 @@
 // bar is a component of its own (ScreenLoading), so its coming and going
 // re-renders nothing of the screen.
 //
-// A screen that states its page (pageTabs.ts: its tabs, its way up, the
-// identifier of its thing) gets the page row (PageTabs.tsx) on the pane's
-// top edge, above the loading bar. A screen that is opened shows the row at
-// once, from what a screen of the page stated before. A screen with notes on
-// the data (notes.ts) gets the row too, for its Notes button; its notes are
-// not drawn, and so not printed, until that button turns them on.
+// Every screen has its head (PageHead.tsx) on the pane's top edge, above the
+// loading bar: the history, the path and title, the identifier and the
+// Notes button, the zoom and the screen actions, and the tabs of its page
+// (pageTabs.ts). A screen that is opened shows the head of its page at once,
+// from what a screen of the page stated before, and its title from the
+// manifest. Its notes on the data (notes.ts) are not drawn, and so not
+// printed, until the Notes button turns them on. In the workspace the head
+// takes its tab's controls from PageHeadContext; the /s/ page gives it its
+// own, with the way to every screen before it and the target badge after.
 //
 // Loading: inside the workspace the document's path comes from the manifest
 // the workspace already keeps (SharedManifestContext), so the document is
@@ -82,13 +85,12 @@ import { ErrorPanel, ScreenErrorBoundary } from '../ErrorPanel.js';
 import { InvalidScreenNotice } from '../InvalidScreenNotice.js';
 import { LOADING_TEXT_DELAY_MS, LoadingStatus } from '../LoadingBar.js';
 import { macrosFromSearch, RENDER_QUERY_PARAM } from '../macros.js';
+import type { PageHeadControls, ScreenZoom } from '../headControls.js';
 import { countNotes, isNote, useNotesShown } from '../notes.js';
-import { PageTabs } from '../PageTabs.js';
-import { heldPage, holdPage, readPage } from '../pageTabs.js';
-import type { StatedPage } from '../pageTabs.js';
-import { ScreenHeader } from '../ScreenHeader.js';
+import { PageHead } from '../PageHead.js';
+import { EMPTY_PAGE, heldPage, holdPage, readPage } from '../pageTabs.js';
 import { usePrintFit } from '../screenActions/print.js';
-import type { ScreenActionContext, ScreenTarget } from '../screenActions/types.js';
+import type { ScreenTarget } from '../screenActions/types.js';
 import { useServices } from '../services.js';
 import { fetchManifestShared, loadScreenDocument } from '../screenDocuments.js';
 import { SharedManifestContext, useManifestPoll } from '../useManifestPoll.js';
@@ -102,17 +104,15 @@ import {
 } from '../writeGate/toastHost.js';
 import type { WriteToastHost } from '../writeGate/toastHost.js';
 import { TargetBadge } from '../workspace/TargetBadge.js';
+import { urlForKey } from '../workspace/workspaceUrl.js';
 import { useZoom } from '../ZoomContext.js';
-import { fitScale, fitWidthScale } from '../zoom.js';
+import { fitScale, fitWidthScale, stepZoom } from '../zoom.js';
 
 /** .viewer-canvas padding (index.css, 1rem) — the fit area excludes it on each side. */
 const CANVAS_PADDING = 16;
 
 /** Reserved query parameter (`_canopy*`, never a macro): `width`, `fit` (fit page) or a percentage. */
 export const ZOOM_PARAM = '_canopyZoom';
-
-/** The page row of a screen that states no page but has notes: the Notes button alone. */
-const NO_PAGE: StatedPage = { tabs: null, id: null, up: null };
 
 /** A `?_canopyZoom` value: 'width', 'fit', a scale (percent / 100), or null when unusable. */
 export function zoomFromParam(value: string | null): 'width' | 'fit' | number | null {
@@ -151,7 +151,7 @@ function useClientSize(element: HTMLElement | null): { width: number; height: nu
   return size;
 }
 
-/** Header detail: `category/id`, plus `?MACRO=value` when macros are set. */
+/** What the head's title tooltip adds: `category/id`, plus `?MACRO=value` when macros are set. */
 function screenDetail({ category, id, macros }: ScreenTarget): string {
   const query = new URLSearchParams(macros as Record<string, string>).toString();
   return query ? `${category}/${id}?${query}` : `${category}/${id}`;
@@ -397,6 +397,7 @@ export function ScreenPage({
   category: categoryProp,
   id: idProp,
   macros: macrosProp,
+  tabKey,
   zoomable = false,
   onTitle,
   onZoom,
@@ -406,7 +407,7 @@ export function ScreenPage({
   onReady,
 }: {
   screensBaseUrl: string;
-  /** Render the page header (ScreenHeader) and the target badge. */
+  /** A page of its own (/s/): its head has its own controls and the target badge. */
   chrome: boolean;
   /** The screen's category; defaults to the route's `:category`. */
   category?: string;
@@ -414,6 +415,8 @@ export function ScreenPage({
   id?: string;
   /** Macro values; default from the URL query (see macros.ts). */
   macros?: Record<string, string>;
+  /** The workspace tab that shows the screen: its head's controls and its link. */
+  tabKey?: string;
   /**
    * With chrome={false}: zoom the screen (the host renders the controls from
    * onZoom and the ZoomContext, and owns `?_canopyZoom`).
@@ -425,7 +428,7 @@ export function ScreenPage({
   onZoom?: (scale: number) => void;
   /** Called with the open screen whenever it changes, and null while there is none. */
   onScreen?: (screen: ScreenTarget | null) => void;
-  /** The viewer config, passed on to the header's actions (chrome only). */
+  /** The viewer config, passed on to the head's actions (chrome only). */
   config?: Readonly<Partial<ViewerConfig>>;
   /**
    * False while a workspace keeps this screen mounted but hidden, or shows it
@@ -608,7 +611,7 @@ export function ScreenPage({
   const element = zoomed ? zoomBox : screenBox;
 
   const ready = state.status === 'ready' ? state : undefined;
-  // The page row: the open screen's, and while a document loads, the row a
+  // The page: the open screen's, and while a document loads, the page a
   // screen stated for it before (none when no such screen was open).
   const statedPage = useMemo(
     () => (ready ? readPage(ready.screen, ready.entry.path) : null),
@@ -618,7 +621,7 @@ export function ScreenPage({
   useEffect(() => {
     if (statedPage && readyPath !== undefined) holdPage(screensBaseUrl, readyPath, statedPage);
   }, [screensBaseUrl, readyPath, statedPage]);
-  const pageRow =
+  const headPage =
     ready || state.status !== 'loading' || category === undefined || id === undefined
       ? statedPage
       : heldPage(screensBaseUrl, listedDocumentPath({ category, id }));
@@ -671,22 +674,37 @@ export function ScreenPage({
   // Only the shown screen fits the print (hidden workspace tabs stay mounted).
   usePrintFit(active ? ready?.screen.metadata.size : undefined);
 
-  // The /s/ page's own header actions; its URL is the link that reopens it.
+  // The link that reopens the screen: its workspace tab's URL, or the /s/
+  // page's own.
   const location = useLocation();
-  const href = useHref(location.pathname + location.search);
-  const headerActions = useMemo<ScreenActionContext | undefined>(
-    () =>
-      chrome && target
-        ? {
-            screen: target,
-            // The page with the chrome is never zoomed (`zoomed` is false).
-            zoom: { scale: 1, fit: false },
-            config,
-            link: new URL(href, window.location.href).href,
-          }
-        : undefined,
-    [chrome, target, config, href]
+  const href = useHref(
+    tabKey !== undefined ? urlForKey(tabKey) : location.pathname + location.search
   );
+  const link = useMemo(() => new URL(href, window.location.href).href, [href]);
+  // The /s/ page's head binds its own shortcuts.
+  const ownControls = useMemo<PageHeadControls | undefined>(
+    () => (chrome ? { config, relay: null } : undefined),
+    [chrome, config]
+  );
+  const headZoom: ScreenZoom | undefined = zoomed
+    ? {
+        scale,
+        fitWidth: fittingWidth,
+        fit: fitting,
+        onZoomOut: () => zoom.setManual(stepZoom(scale, -1)),
+        onZoomIn: () => zoom.setManual(stepZoom(scale, 1)),
+        onFitWidth: zoom.setFitWidth,
+        onFit: zoom.setFit,
+        onActualSize: zoom.setActual,
+      }
+    : undefined;
+  // The title: the open screen's, and while it loads or fails, the manifest's.
+  const shared = useContext(SharedManifestContext);
+  const listedTitle =
+    shared !== null && shared.base === screensBaseUrl
+      ? shared.manifest?.screens.find((s) => s.category === category && s.id === id)?.title
+      : undefined;
+  const headTitle = ready ? title : (listedTitle ?? id ?? '');
 
   const renderer =
     state.status === 'ready' ? (
@@ -704,24 +722,30 @@ export function ScreenPage({
 
   const page = (
     <div className="viewer-page">
-      {chrome && (
-        <ScreenHeader
-          title={title}
-          detail={target ? screenDetail(target) : undefined}
-          actions={headerActions}
-        >
-          <Link className="viewer-back" to="/">
-            All screens
-          </Link>
-          <TargetBadge />
-        </ScreenHeader>
-      )}
+      <PageHead
+        page={headPage ?? EMPTY_PAGE}
+        title={headTitle}
+        detail={target ? screenDetail(target) : undefined}
+        notes={noteCount}
+        zoom={headZoom}
+        screen={target}
+        link={link}
+        tabKey={tabKey}
+        controls={ownControls}
+        lead={
+          chrome ? (
+            <Link className="viewer-back" to="/">
+              All screens
+            </Link>
+          ) : undefined
+        }
+        trail={chrome ? <TargetBadge /> : undefined}
+      />
       {state.status === 'ready' && state.problems.length > 0 && (
         // Above <main>, not inside it: the zoom fit measures <main>'s client
         // box, so the notice takes its height from the column, not the fit.
         <InvalidScreenNotice path={state.entry.path} problems={state.problems} />
       )}
-      {(pageRow || noteCount > 0) && <PageTabs page={pageRow ?? NO_PAGE} notes={noteCount} />}
       <ScreenLoading
         signal={settleSignal}
         wanted={wanted}

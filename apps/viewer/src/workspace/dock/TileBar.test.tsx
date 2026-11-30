@@ -9,7 +9,6 @@
 // stylesheet is anchored on the bar's own classes.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { useContext, useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import {
@@ -23,11 +22,9 @@ import {
   TILE_TAB_CLOSE_TITLE,
   TILE_ACTIONS_CAP,
   TILE_BAR_CAP,
-  TILE_HEADER_FIT,
   TILE_TABS_MIN_PX,
   HEADER_ROW,
   TileActions,
-  TileHeaderContext,
   TileBar,
   measureTabRects,
   revealScrollLeft,
@@ -712,25 +709,6 @@ describe('TileBar', () => {
     expect(screen.getByTestId('tile-actions').children).toHaveLength(0);
   });
 
-  it('TileActions tells its header, and only its header, that it sits in a tile bar', () => {
-    function Probe({ id }: { id: string }) {
-      const fit = useContext(TileHeaderContext);
-      const text = fit === null ? 'standalone' : `${fit.zoomButtonPx}/${fit.triggerPx}`;
-      return <span data-testid={id}>{text}</span>;
-    }
-    render(
-      <>
-        <TileActions tile="t1" header={<Probe id="header" />} menu={<Probe id="menu" />} />
-        <Probe id="outside" />
-      </>
-    );
-    expect(screen.getByTestId('header').textContent).toBe(
-      `${TILE_HEADER_FIT.zoomButtonPx}/${TILE_HEADER_FIT.triggerPx}`
-    );
-    expect(screen.getByTestId('menu').textContent).toBe('standalone');
-    expect(screen.getByTestId('outside').textContent).toBe('standalone');
-  });
-
   it('TileActions reports its own panelKey and onFocus when given, without a bar', () => {
     const onFocus = vi.fn<(key: string) => void>();
     render(
@@ -955,31 +933,17 @@ describe('the header row is shared', () => {
     expect(bar.style.getPropertyValue(TILE_BAR_CAP)).toBe('300px');
   });
 
-  // The tabs come first: a lone tab keeps its whole width up to what leaves the header its
-  // floor (◀ ▶, the zoom button, "⋯"), and never less than one 96 px tab.
-  it('tileHeaderCaps: a lone tab keeps its width up to what leaves the header its floor', () => {
-    // Plenty of room: the tab list keeps its natural width, the header takes the rest.
-    expect(tileHeaderCaps(1600, 170, 0, 168, true).actions).toBe(1430);
-    // A lone tab may take more than half the row, as long as the floor stays.
-    expect(tileHeaderCaps(335, 170, 0, 160, true).actions).toBe(165);
-    // The floor beats the tab's width, down to the list's minimum.
-    expect(tileHeaderCaps(335, 240, 0, 292, true).actions).toBe(335 - TILE_TABS_MIN_PX);
+  // The tabs come first: a lone tab keeps its whole width up to half the row, and never
+  // less than one 96 px tab.
+  it('tileHeaderCaps: a lone tab keeps its width up to half the row', () => {
+    // Plenty of room: the tab list keeps its natural width, the actions take the rest.
+    expect(tileHeaderCaps(1600, 170, 0).actions).toBe(1430);
+    // A narrow row: the tab list takes half of it.
+    expect(tileHeaderCaps(336, 240, 0).actions).toBe(168);
+    // Never less than the list's minimum.
+    expect(tileHeaderCaps(200, 240, 0).actions).toBe(200 - TILE_TABS_MIN_PX);
     // The minimum: the grip (20 px), the bar's 4 px padding and one 96 px tab.
     expect(TILE_TABS_MIN_PX).toBe(20 + 4 + 96);
-  });
-
-  it('shareTileHeader adds the actions’ own extras to the header floor it was given', () => {
-    const { bar, actions } = headerRow(300, 200, 800);
-    const slot = actions.querySelector('.canopy-tile-bar__header')!;
-    // The ☰ menu, the gap and the padding: 124 px beside the header slot.
-    box(slot, 800 - 200, 76);
-    // One tab is at most 220 px: the list keeps 244, the header takes the rest.
-    actions.dataset.headerNeed = '168';
-    shareTileHeader(bar);
-    expect(actions.style.getPropertyValue(TILE_ACTIONS_CAP)).toBe('556px');
-    actions.dataset.headerNeed = '600';
-    shareTileHeader(bar);
-    expect(actions.style.getPropertyValue(TILE_ACTIONS_CAP)).toBe(`${800 - TILE_TABS_MIN_PX}px`);
   });
 
   it('shareTileHeader gives several tabs no more than half the row', () => {
@@ -989,22 +953,8 @@ describe('the header row is shared', () => {
     ];
     const { bar, actions } = headerRow(700, 300, 800, tabs);
     box(actions.querySelector('.canopy-tile-bar__header')!, 800 - 300, 256);
-    actions.dataset.headerNeed = '168';
     shareTileHeader(bar);
     expect(actions.style.getPropertyValue(TILE_ACTIONS_CAP)).toBe('400px');
-  });
-
-  it('a header reports its need through the tile context, which shares the row again', () => {
-    function Needy({ need }: { need: number }) {
-      const fit = useContext(TileHeaderContext);
-      useLayoutEffect(() => fit?.reportNeed?.(need), [fit, need]);
-      return <span>h</span>;
-    }
-    const { rerender } = render(<TileActions tile="t1" header={<Needy need={310} />} />);
-    const actions = screen.getByTestId('tile-actions');
-    expect(actions.dataset.headerNeed).toBe('310');
-    rerender(<TileActions tile="t1" header={<Needy need={0} />} />);
-    expect(actions.dataset.headerNeed).toBeUndefined();
   });
 
   it('shareTileHeader leaves a bar outside a header row, or an unlaid-out row, alone', () => {
@@ -1082,29 +1032,6 @@ describe('TileBar.css', () => {
     expect(body('.canopy-tile-bar__actions')).toMatch(
       /max-width\s*:\s*var\(--canopy-tile-actions-cap/
     );
-    // A screen header is given the whole lane, so it can grow back as it widens.
-    expect(body('.canopy-tile-bar__actions:has(.screen-header--tile)')).toMatch(
-      /width\s*:\s*var\(--canopy-tile-actions-cap/
-    );
-  });
-
-  it('a tile header shows no SCREEN label: the tab names the screen', () => {
-    expect(body('.canopy-tile-bar__header .canopy-header__name')).toMatch(/display\s*:\s*none/);
-  });
-
-  it('the "More controls" button in a tile is as wide as TILE_HEADER_FIT counts', () => {
-    const more = body('.canopy-tile-bar__header .screen-header__more');
-    const rem = `${TILE_HEADER_FIT.triggerPx / 16}rem`;
-    expect(more).toMatch(new RegExp(`(^|;)\\s*width\\s*:\\s*${rem}`));
-    expect(more).toMatch(new RegExp(`inline-size\\s*:\\s*${rem}`));
-    expect(more).toMatch(new RegExp(`min-width\\s*:\\s*${rem}`));
-  });
-
-  it('the zoom button in a tile is as wide as TILE_HEADER_FIT counts', () => {
-    const button = body('.canopy-tile-bar__header .screen-header__zoom-menu');
-    const rem = `${TILE_HEADER_FIT.zoomButtonPx / 16}rem`;
-    expect(button).toMatch(new RegExp(`(^|;)\\s*width\\s*:\\s*${rem}`));
-    expect(button).toMatch(new RegExp(`min-width\\s*:\\s*${rem}`));
   });
 
   it('a tab is 96 to 220 px wide, never a letter', () => {

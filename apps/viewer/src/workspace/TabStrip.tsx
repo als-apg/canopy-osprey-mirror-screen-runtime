@@ -29,9 +29,8 @@
 // newest closed group (isReopenClosedShortcut, bound once by the page); ⌘W
 // stays the browser's. Every close is offered for Undo by the page (one toast,
 // "Closed N tabs · Undo"), not by the strip. There is no workspace title bar:
-// the focused tab's header sits in its own row (one tile) or its tile's bar
-// (dock/TileBar), whose screen detail comes from tabDetail below. The strip
-// row carries no action of a single panel.
+// each screen has its head in its pane (PageHead.tsx). The strip row carries
+// no action of a single panel.
 
 import { useContext, useEffect, useRef, useState } from 'react';
 import type {
@@ -41,7 +40,6 @@ import type {
 } from 'react';
 import { Menu, MenuItem } from '@carbon/react';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
-import { parseTabKey } from './tabs.js';
 import { closedMessage, UNDO } from './useToasts.js';
 import './TabStrip.css';
 
@@ -435,13 +433,4 @@ export function TabStrip({
       )}
     </div>
   );
-}
-
-/** Screen-header detail for a tab: `category/id` plus `?macros`; none for a tool. */
-export function tabDetail(key: string | null): string | undefined {
-  if (key === null) return undefined;
-  const parsed = parseTabKey(key);
-  if (!parsed || parsed.kind !== 'screen') return undefined;
-  const base = `${parsed.category}/${parsed.id}`;
-  return parsed.query ? `${base}?${parsed.query}` : base;
 }

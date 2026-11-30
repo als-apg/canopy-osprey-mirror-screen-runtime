@@ -197,7 +197,7 @@
    control of the screen it zoomed. An outline, so no layout moves. */
 .tab-strip [data-agent-touched],
 .canopy-tile-bar[data-agent-touched],
-.screen-header__zoom[data-agent-touched] {
+.page-head__zoom[data-agent-touched] {
   outline: 2px solid var(--canopy-accent);
   outline-offset: -2px;
   animation: workspace-agent-touched 1.5s ease-out forwards;
@@ -216,7 +216,7 @@
 @media (prefers-reduced-motion: reduce) {
   .tab-strip [data-agent-touched],
   .canopy-tile-bar[data-agent-touched],
-  .screen-header__zoom[data-agent-touched] {
+  .page-head__zoom[data-agent-touched] {
     animation: none;
   }
 }

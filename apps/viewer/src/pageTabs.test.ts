@@ -1,17 +1,23 @@
-// The `page` prop of a screen's root node: what each part (tabs, way up,
-// identifier) reads as, what is ignored, where each document is, and the rows
-// remembered for a screen that opens.
+// The `page` prop of a screen's root node: what each part (tabs, path, way
+// up, identifier, line about the thing, model stamp) reads as, what is
+// ignored, where each document is, and the pages remembered for a screen that
+// opens.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScreenJSON } from '@slaclab/canopy-screen-ir';
 import {
+  EMPTY_PAGE,
   MAX_HELD_ROWS,
+  MAX_PAGE_ABOUT,
   MAX_PAGE_ID,
+  MAX_PAGE_MODEL,
+  MAX_PAGE_PATH,
   MAX_PAGE_TABS,
   MAX_PAGE_TAB_LABEL,
   heldPage,
   holdPage,
   parsePage,
+  pathOf,
   readPage,
   resetPages,
 } from './pageTabs.js';
@@ -23,6 +29,11 @@ const TABS = [
   { label: 'About', file: './about/qf1.screen.json' },
 ];
 const UP = { label: 'Sector 1', file: '../sector/sr01.screen.json' };
+const PATH = [
+  { label: 'Facility overview', file: '../home.screen.json' },
+  { label: 'Accumulator ring', file: '../ring/ar.screen.json' },
+  UP,
+];
 
 function screen(page: unknown): ScreenJSON {
   return {
@@ -51,6 +62,9 @@ describe('parsePage', () => {
       tabs: { tabs: TABS, current: 1 },
       id: null,
       up: null,
+      path: null,
+      about: null,
+      model: null,
       problems: [],
     });
   });
@@ -60,12 +74,18 @@ describe('parsePage', () => {
       tabs: { tabs: TABS, current: 0 },
       id: 'SR01C:QF1',
       up: UP,
+      path: null,
+      about: null,
+      model: null,
       problems: [],
     });
     expect(parsePage({ id: 'SR01C:QF1', up: UP })).toEqual({
       tabs: null,
       id: 'SR01C:QF1',
       up: UP,
+      path: null,
+      about: null,
+      model: null,
       problems: [],
     });
   });
@@ -80,6 +100,9 @@ describe('parsePage', () => {
       tabs: null,
       id: 'QF1',
       up: null,
+      path: null,
+      about: null,
+      model: null,
       problems: [],
     });
   });
@@ -89,6 +112,9 @@ describe('parsePage', () => {
       tabs: null,
       id: null,
       up: null,
+      path: null,
+      about: null,
+      model: null,
       problems: ['page: not an object'],
     });
   });
@@ -160,6 +186,104 @@ describe('parsePage', () => {
   });
 });
 
+describe('parsePage: the path, the line about the thing and the model stamp', () => {
+  it('reads the path in order, the line about the thing and the model stamp', () => {
+    expect(
+      parsePage({
+        id: 'QF1',
+        path: PATH,
+        up: UP,
+        about: 'powered by A0101:UPC4',
+        model: '2e89c696',
+      })
+    ).toEqual({
+      tabs: null,
+      id: 'QF1',
+      path: PATH,
+      up: UP,
+      about: 'powered by A0101:UPC4',
+      model: '2e89c696',
+      problems: [],
+    });
+  });
+
+  it('takes an empty path and one of the longest length', () => {
+    expect(parsePage({ path: [] })?.path).toEqual([]);
+    const longest = Array.from({ length: MAX_PAGE_PATH }, (_, n) => ({
+      label: `p${n}`,
+      file: 'f',
+    }));
+    expect(parsePage({ path: longest })?.path).toHaveLength(MAX_PAGE_PATH);
+  });
+
+  it.each([
+    ['a text', 'Sector 1', 'page.path: not a list'],
+    [
+      'longer than allowed',
+      Array.from({ length: MAX_PAGE_PATH + 1 }, (_, n) => ({ label: `p${n}`, file: 'f' })),
+      `more than ${MAX_PAGE_PATH} pages`,
+    ],
+    ['a step that is no object', [PATH[0], 'x'], 'page.path[1]: not an object'],
+    ['a step without a label', [{ file: 'f' }], 'page.path[0]: label'],
+    [
+      'a label longer than allowed',
+      [{ label: 'x'.repeat(MAX_PAGE_TAB_LABEL + 1), file: 'f' }],
+      'page.path[0]: label',
+    ],
+    ['a step without a file', [{ label: 'Home' }], 'page.path[0]: no file'],
+  ])('ignores a path that is %s and keeps the other parts', (_what, path, message) => {
+    const parsed = parsePage({ id: 'QF1', up: UP, path });
+    expect(parsed?.path).toBeNull();
+    expect(parsed?.up).toEqual(UP);
+    expect(parsed?.id).toBe('QF1');
+    expect(parsed?.problems).toHaveLength(1);
+    expect(parsed?.problems[0]).toContain(message);
+  });
+
+  it.each([
+    ['a number', 42],
+    ['an empty text', ''],
+    ['two lines', 'one\ntwo'],
+    ['a text longer than allowed', 'x'.repeat(MAX_PAGE_ABOUT + 1)],
+  ])('ignores a line about the thing that is %s', (_what, about) => {
+    const parsed = parsePage({ id: 'QF1', about });
+    expect(parsed?.about).toBeNull();
+    expect(parsed?.id).toBe('QF1');
+    expect(parsed?.problems).toEqual([
+      `page.about: not one line of 1 to ${MAX_PAGE_ABOUT} characters`,
+    ]);
+  });
+
+  it.each([
+    ['a number', 7],
+    ['two lines', 'a\nb'],
+    ['a text longer than allowed', 'x'.repeat(MAX_PAGE_MODEL + 1)],
+  ])('ignores a model stamp that is %s', (_what, model) => {
+    const parsed = parsePage({ id: 'QF1', model });
+    expect(parsed?.model).toBeNull();
+    expect(parsed?.problems).toEqual([
+      `page.model: not one line of 1 to ${MAX_PAGE_MODEL} characters`,
+    ]);
+  });
+});
+
+describe('pathOf', () => {
+  const step = (label: string) => ({ label, path: `screens/${label}.screen.json` });
+
+  it('is the path when stated, else the way up, else none', () => {
+    expect(pathOf({ ...EMPTY_PAGE, path: [step('a'), step('b')], up: step('b') })).toEqual([
+      step('a'),
+      step('b'),
+    ]);
+    expect(pathOf({ ...EMPTY_PAGE, up: step('b') })).toEqual([step('b')]);
+    expect(pathOf(EMPTY_PAGE)).toEqual([]);
+  });
+
+  it('shows no step for a stated empty path, even with a way up', () => {
+    expect(pathOf({ ...EMPTY_PAGE, path: [], up: step('b') })).toEqual([]);
+  });
+});
+
 describe('readPage', () => {
   it('gives each tab and the way up the manifest path of its document', () => {
     const page = readPage(
@@ -177,7 +301,24 @@ describe('readPage', () => {
       },
       id: 'SR01C:QF1',
       up: { label: 'Sector 1', path: 'library/screens/sector/sr01.screen.json' },
+      path: null,
+      about: null,
+      model: null,
     });
+  });
+
+  it('gives each step of the path the manifest path of its document', () => {
+    const page = readPage(
+      screen({ path: PATH, about: 'powered by A0101:UPC4', model: '2e89c696' }),
+      'library/screens/card/qf1.screen.json'
+    );
+    expect(page?.path).toEqual([
+      { label: 'Facility overview', path: 'library/screens/home.screen.json' },
+      { label: 'Accumulator ring', path: 'library/screens/ring/ar.screen.json' },
+      { label: 'Sector 1', path: 'library/screens/sector/sr01.screen.json' },
+    ]);
+    expect(page?.about).toBe('powered by A0101:UPC4');
+    expect(page?.model).toBe('2e89c696');
   });
 
   it('reads a screen with an identifier alone', () => {
@@ -185,6 +326,9 @@ describe('readPage', () => {
       tabs: null,
       id: 'QF1',
       up: null,
+      path: null,
+      about: null,
+      model: null,
     });
   });
 
@@ -209,6 +353,9 @@ describe('readPage', () => {
       tabs: null,
       id: null,
       up: { label: 'Sector 1', path: 'screens/sector/sr01.screen.json' },
+      path: null,
+      about: null,
+      model: null,
     });
     expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
       "[canopy-viewer] screen 'qf1': page.tabs: not a list; ignored",
@@ -256,8 +403,7 @@ describe('the rows remembered for a screen that opens', () => {
     holdPage(BASE, OWN, page);
     for (let n = 0; n < MAX_HELD_ROWS; n += 2) {
       holdPage(BASE, `screens/a${n}.screen.json`, {
-        id: null,
-        up: null,
+        ...EMPTY_PAGE,
         tabs: {
           current: 0,
           tabs: [

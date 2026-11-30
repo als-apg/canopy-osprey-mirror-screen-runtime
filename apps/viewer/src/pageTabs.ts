@@ -1,34 +1,43 @@
 // What a screen states about its page: the tabs of the page (several screens
 // about one thing: a device's controls, its channels, its calibration, shown
-// as one page with a tab for each), the way up to the screen the thing
-// belongs to, and the identifier of the thing.
+// as one page with a tab for each), the path of pages above it, the way up to
+// the screen the thing belongs to, the identifier of the thing, one line about
+// it, and the stamp of the model the screen was drawn from.
 //
 // A screen states its page in a prop of its root node:
 //
 //   "page": {
 //     "id": "SR01C:QF1",
+//     "path": [
+//       { "label": "Facility overview", "file": "../home.screen.json" },
+//       { "label": "Sector 1", "file": "../sector/sr01.screen.json" }
+//     ],
 //     "up": { "label": "Sector 1", "file": "../sector/sr01.screen.json" },
 //     "tab": "Channels",
 //     "tabs": [
 //       { "label": "Operate",  "file": "../card/qf1.screen.json" },
 //       { "label": "Channels", "file": "../channels/qf1.screen.json" }
-//     ]
+//     ],
+//     "about": "powered by A0101:UPC4",
+//     "model": "2e89c696"
 //   }
 //
 // Every key is optional. `tabs` lists every screen of the page in display
-// order, this screen included; `file` (also in `up`) is a display file as an
-// `open_display` action names one, relative to the screen that states it.
-// `tab` is the label of this screen's own entry. Every screen of a page
-// states the same labels in the same order, and the same `id` and `up`, so
-// the row does not move when a tab is opened. `id` and `up` are valid on a
-// screen with no tabs.
+// order, this screen included; `file` (also in `path` and `up`) is a display
+// file as an `open_display` action names one, relative to the screen that
+// states it. `tab` is the label of this screen's own entry. `path` lists the
+// pages above this one, the top first; `up` is the page directly above (the
+// last of `path` when both are stated). Every screen of a page states the
+// same labels in the same order, and the same `id`, `path` and `up`, so the
+// head does not move when a tab is opened. Each part is valid on a screen
+// with no tabs.
 //
 // Each part is read alone: a part of any other shape is ignored, the console
 // names what is wrong with it, and the parts that are right still show.
 // Unknown keys are ignored.
 //
-// The rows the open screens stated are remembered by the document each tab
-// opens (holdPage), so a tab that is opened shows its row at once, with its
+// The pages the open screens stated are remembered by the document each tab
+// opens (holdPage), so a tab that is opened shows its head at once, with its
 // own entry marked, while its document loads.
 
 import type { ScreenJSON } from '@slaclab/canopy-screen-ir';
@@ -39,11 +48,17 @@ import { directoryOf } from './api.js';
 export const PAGE_PROP = 'page';
 /** The most tabs a page has. */
 export const MAX_PAGE_TABS = 12;
-/** The longest tab or way-up label, in characters. */
+/** The longest label of a tab, a path step or the way up, in characters. */
 export const MAX_PAGE_TAB_LABEL = 40;
 /** The longest identifier, in characters. */
 export const MAX_PAGE_ID = 80;
-/** The most documents a row is remembered for. */
+/** The most pages a path lists. */
+export const MAX_PAGE_PATH = 8;
+/** The longest line about the thing, in characters. */
+export const MAX_PAGE_ABOUT = 120;
+/** The longest model stamp, in characters. */
+export const MAX_PAGE_MODEL = 40;
+/** The most documents a page is remembered for. */
 export const MAX_HELD_ROWS = 256;
 
 /** A tab or the way up, as written. */
@@ -57,7 +72,10 @@ export interface StatedTab {
 export interface ParsedPage {
   readonly tabs: { readonly tabs: readonly StatedTab[]; readonly current: number } | null;
   readonly id: string | null;
+  readonly path: readonly StatedTab[] | null;
   readonly up: StatedTab | null;
+  readonly about: string | null;
+  readonly model: string | null;
   /** What is wrong with each ignored part. */
   readonly problems: readonly string[];
 }
@@ -75,13 +93,35 @@ export interface PageTabs {
   readonly current: number;
 }
 
-/** The row of a page as it shows: each part null when the screen states none. */
+/** The page as it shows: each part null when the screen states none. */
 export interface StatedPage {
   readonly tabs: PageTabs | null;
   /** The identifier of the thing the screen is about. */
   readonly id: string | null;
+  /** The pages above this one, the top first. */
+  readonly path: readonly PageTab[] | null;
   /** The screen the thing belongs to. */
   readonly up: PageTab | null;
+  /** One line about the thing. */
+  readonly about: string | null;
+  /** The stamp of the model the screen was drawn from. */
+  readonly model: string | null;
+}
+
+/** A page that states nothing. */
+export const EMPTY_PAGE: StatedPage = {
+  tabs: null,
+  id: null,
+  path: null,
+  up: null,
+  about: null,
+  model: null,
+};
+
+/** The links above the page, the top first: its path, else its way up, else none. */
+export function pathOf(page: StatedPage): readonly PageTab[] {
+  if (page.path !== null) return page.path;
+  return page.up !== null ? [page.up] : [];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -90,6 +130,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isText(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.trim() !== '' && value.length <= max;
+}
+
+function isLine(value: unknown, max: number): value is string {
+  return isText(value, max) && !/[\r\n]/.test(value);
 }
 
 function isFile(value: unknown): value is string {
@@ -131,10 +175,37 @@ function parseUp(up: unknown): StatedTab | string {
   return { label, file };
 }
 
+/** The path of a page, or what is wrong with it. */
+function parsePath(path: unknown): StatedTab[] | string {
+  if (!Array.isArray(path)) return 'page.path: not a list';
+  if (path.length > MAX_PAGE_PATH) return `page.path: more than ${MAX_PAGE_PATH} pages`;
+  const out: StatedTab[] = [];
+  for (const [index, item] of path.entries()) {
+    const here = `page.path[${index}]`;
+    if (!isRecord(item)) return `${here}: not an object`;
+    const { label, file } = item;
+    if (!isText(label, MAX_PAGE_TAB_LABEL)) {
+      return `${here}: label is not a text of 1 to ${MAX_PAGE_TAB_LABEL} characters`;
+    }
+    if (!isFile(file)) return `${here}: no file`;
+    out.push({ label, file });
+  }
+  return out;
+}
+
+const NOTHING: Omit<ParsedPage, 'problems'> = {
+  tabs: null,
+  id: null,
+  path: null,
+  up: null,
+  about: null,
+  model: null,
+};
+
 /** A root node's `page` prop, part by part; null when the prop is absent. */
 export function parsePage(raw: unknown): ParsedPage | null {
   if (raw === undefined || raw === null) return null;
-  if (!isRecord(raw)) return { tabs: null, id: null, up: null, problems: ['page: not an object'] };
+  if (!isRecord(raw)) return { ...NOTHING, problems: ['page: not an object'] };
   const problems: string[] = [];
   let tabs: ParsedPage['tabs'] = null;
   if (raw.tab !== undefined || raw.tabs !== undefined) {
@@ -153,7 +224,23 @@ export function parsePage(raw: unknown): ParsedPage | null {
     if (typeof parsed === 'string') problems.push(parsed);
     else up = parsed;
   }
-  return { tabs, id, up, problems };
+  let path: StatedTab[] | null = null;
+  if (raw.path !== undefined) {
+    const parsed = parsePath(raw.path);
+    if (typeof parsed === 'string') problems.push(parsed);
+    else path = parsed;
+  }
+  let about: string | null = null;
+  if (raw.about !== undefined) {
+    if (isLine(raw.about, MAX_PAGE_ABOUT)) about = raw.about;
+    else problems.push(`page.about: not one line of 1 to ${MAX_PAGE_ABOUT} characters`);
+  }
+  let model: string | null = null;
+  if (raw.model !== undefined) {
+    if (isLine(raw.model, MAX_PAGE_MODEL)) model = raw.model;
+    else problems.push(`page.model: not one line of 1 to ${MAX_PAGE_MODEL} characters`);
+  }
+  return { tabs, id, path, up, about, model, problems };
 }
 
 /**
@@ -168,8 +255,17 @@ export function readPage(screen: ScreenJSON, screenPath: string): StatedPage | n
   for (const problem of parsed.problems) {
     console.warn(`[canopy-viewer] screen '${screen.id}': ${problem}; ignored`);
   }
-  const { tabs, id, up } = parsed;
-  if (tabs === null && id === null && up === null) return null;
+  const { tabs, id, path, up, about, model } = parsed;
+  if (
+    tabs === null &&
+    id === null &&
+    path === null &&
+    up === null &&
+    about === null &&
+    model === null
+  ) {
+    return null;
+  }
   const directory = directoryOf(screenPath);
   const at = ({ label, file }: StatedTab): PageTab => ({
     label,
@@ -178,11 +274,14 @@ export function readPage(screen: ScreenJSON, screenPath: string): StatedPage | n
   return {
     tabs: tabs && { tabs: tabs.tabs.map(at), current: tabs.current },
     id,
+    path: path && path.map(at),
     up: up && at(up),
+    about,
+    model,
   };
 }
 
-// The row last stated for each document a tab opens, newest last.
+// The page last stated for each document a tab opens, newest last.
 const held = new Map<string, StatedPage>();
 
 function heldKey(screensBaseUrl: string, path: string): string {
@@ -213,12 +312,12 @@ export function holdPage(screensBaseUrl: string, screenPath: string, page: State
   }
 }
 
-/** The row remembered for the document at `path`, or null. */
+/** The page remembered for the document at `path`, or null. */
 export function heldPage(screensBaseUrl: string, path: string): StatedPage | null {
   return held.get(heldKey(screensBaseUrl, path)) ?? null;
 }
 
-/** Forget every remembered row (tests). */
+/** Forget every remembered page (tests). */
 export function resetPages(): void {
   held.clear();
 }

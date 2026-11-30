@@ -140,67 +140,16 @@
   overflow: hidden;
 }
 
-/* A screen header is given the whole lane the tab list leaves: it collapses within that lane,
-   and content-sized it would shrink the lane as it collapsed and never see room to grow. */
-.canopy-tile-bar__actions:has(.screen-header--tile) {
-  width: var(--canopy-tile-actions-cap, auto);
-}
-
-/* Clamped (D-3): a zero basis keeps the header's own width out of the actions' min-content;
-   the header's content shrinks (the screen title ellipsizes) and the rest is clipped. */
+/* Clamped: a zero basis keeps the header's own width out of the actions' min-content;
+   the header's content shrinks and the rest is clipped. */
 .canopy-tile-bar__header {
   flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
 }
 
-/* In a tile the tab names the screen: the header shows no "SCREEN" label. */
-.canopy-tile-bar__header .canopy-header__name {
-  display: none;
-}
-
-/* A tile's header packs its control groups a little closer than a standalone one. */
-.canopy-tile-bar__header .screen-header__history {
-  padding-right: 0.5rem;
-}
-
-.canopy-tile-bar__header .screen-header__zoom {
-  padding-right: 0.25rem;
-}
-
-/* The tile's "More controls" button is as wide as its ☰, not Carbon's 3rem header action,
-   and the compact zoom button is 4.5rem: TILE_HEADER_FIT (TileBar.tsx) counts them at these
-   widths. */
-.canopy-tile-bar__header .screen-header__more {
-  width: 2rem;
-  min-width: 2rem;
-  inline-size: 2rem;
-}
-
-/* A tile's header buttons (the actions, "⋯") centre their icons on the row, level with ◀ ▶ and
-   the zoom group. */
-.canopy-tile-bar__header .cds--header__action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.canopy-tile-bar__header .screen-header__zoom-menu {
-  flex: none;
-  box-sizing: border-box;
-  width: 4.5rem;
-  min-width: 4.5rem;
-}
-
 .canopy-tile-bar__menu {
   flex: none;
-}
-
-/* A screen header here is Carbon's Header, whose z-index (8000) would lift it over the sash
-   of the split above the tile and leave that sash ungrabbable over the header's width. In a
-   tile it is an inline row: no stacking level of its own, so the dock's sashes stay on top. */
-.canopy-tile-bar__header .cds--header {
-  z-index: auto;
 }
 
 /* A tool's Save view outcome beside its button: one line, ellipsized, which may break

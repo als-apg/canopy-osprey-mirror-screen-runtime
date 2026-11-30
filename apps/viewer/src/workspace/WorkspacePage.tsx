@@ -104,7 +104,8 @@ import type { ViewerConfig } from '../config.js';
 import { ErrorPanel } from '../ErrorPanel.js';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import { ZOOM_PARAM, zoomFromParam } from '../pages/ScreenPage.js';
-import type { ScreenHistory } from '../ScreenHeader.js';
+import { PageHeadContext } from '../headControls.js';
+import type { PageHeadSource, ScreenHistory } from '../headControls.js';
 import { SCREEN_ACTIONS, availableActions } from '../screenActions/actions.js';
 import { isMac, shortcutBindings, useShortcuts } from '../screenActions/shortcuts.js';
 import type { ScreenAction, ScreenActionContext, ScreenTarget } from '../screenActions/types.js';
@@ -168,13 +169,7 @@ import {
   tilesOf,
   useScreenReports,
 } from './mountSet.js';
-import {
-  SINGLE_TILE_TOOL_ROW,
-  ScreenTileHeader,
-  ScreenTileRunner,
-  TileRunners,
-  barPlacement,
-} from './tileHeaders.js';
+import { SINGLE_TILE_TOOL_ROW, TileRunners, barPlacement } from './tileHeaders.js';
 import { useWorkspaceManifest } from './useWorkspaceManifest.js';
 import { reportPageReady } from './host/pageReady.js';
 import {
@@ -952,19 +947,11 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   );
 
   // The one shortcut listener: bound to the focused screen's available
-  // actions, which it runs through that tile's bar (its relay's runner), so
-  // the outcome shows in that bar as a click's would. The bars bind none.
+  // actions, which it runs through that tab's head (its relay's runner), so
+  // the outcome shows in that head as a click's would. The heads bind none.
   const [runners] = useState(() => new TileRunners());
-  // While the host owns the header, every mounted screen also has a headless
-  // runner; its verbs are published here for the host header and its
-  // outcomes are toasts.
+  // Every mounted screen's head publishes its verbs here, for the host header.
   const [screenVerbs] = useState(() => new ScreenVerbRegistry());
-  const toastVerbOutcome = useCallback(
-    (text: string) => {
-      toasts.show({ message: text });
-    },
-    [toasts]
-  );
   const shortcutKeys = useMemo(
     () =>
       chrome && actions ? shortcutBindings(availableActions(actions, SCREEN_ACTIONS)) : NO_BINDINGS,
@@ -1704,28 +1691,39 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     };
   };
 
-  // A screen tab's header (its zoom, ◀ ▶ and actions), or null for a tool or a
-  // screen the manifest lacks. Its action bar binds no shortcut listener.
-  const headerFor = (key: string, keyTitle: string): ReactNode =>
-    parseTabKey(key)?.kind === 'screen' && !isMissing(key) ? (
-      <ScreenTileHeader
-        tileKey={key}
-        title={keyTitle}
-        report={reported[key]}
-        zoomStore={zoomStore}
-        config={config}
-        plotInDataBrowser={plotInDataBrowser}
-        relay={runners.relayFor(key)}
-        history={historyFor(key)}
-      />
-    ) : null;
+  // A screen tab's head (PageHead.tsx, in its pane) takes its controls from
+  // here: its ◀ ▶, its pin, the relay the shortcut listener runs it
+  // through, and the registry the host header reads its verbs from. A bare
+  // workspace gives none unless the host owns the header, whose verbs need
+  // the heads' runners.
+  const headSource: PageHeadSource | null =
+    chrome || headerOwnedByHost
+      ? (key) => {
+          const member = screenMemberOfKey(key);
+          const pinned = member !== null && collections.pinnedKeys.has(memberKey(member));
+          return {
+            config,
+            plotInDataBrowser,
+            history: historyFor(key),
+            pin:
+              collections.enabled && member !== null
+                ? {
+                    pinned,
+                    toggle: () =>
+                      void (pinned ? collections.unpin(member) : collections.pin(member)),
+                  }
+                : undefined,
+            relay: runners.relayFor(key),
+            verbs: screenVerbs,
+          };
+        }
+      : null;
   // One tile shows its tabs in the strip row and has no bar; two or more
   // tiles each have a bar (tileHeaders.ts). With one tile and a header the
-  // viewer draws itself, the focused tab's header sits in a row above the
-  // content: a screen's ScreenHeader, or a tool's Save view.
+  // viewer draws itself, a focused tool's Save view sits in a row above the
+  // content.
   const bars = barPlacement(tileCount, { chrome, headerOwnedByHost });
   const tileChrome = bars.tileBars;
-  const singleTileHeader = active !== null ? headerFor(active, title) : null;
   const singleTileSave = active !== null ? saveButtonFor(active) : null;
   const singleTileToolRow =
     singleTileSave !== null ? <div style={SINGLE_TILE_TOOL_ROW}>{singleTileSave}</div> : null;
@@ -1820,20 +1818,18 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     },
   });
 
-  // One bar and one actions slot per tile (only with two or more tiles). The bar lists the tile's tabs, marks the showing one and is the
-  // drag handle (tabs and grip); a tab click shows it and focuses its tile,
-  // a tab's × closes it through the one close path. The actions slot holds
-  // the showing tab's header: a screen's own ScreenHeader (its title, zoom,
-  // ◀ ▶ and actions, which act on that tile whether or not it has focus),
-  // or a tool's Save view. Every tile holds one header at most, so one
-  // runner per relay.
+  // One bar and one actions slot per tile (only with two or more tiles). The
+  // bar lists the tile's tabs, marks the showing one and is the drag handle
+  // (tabs and grip); a tab click shows it and focuses its tile, a tab's ×
+  // closes it through the one close path. The actions slot holds a showing
+  // tool's Save view; a screen's controls are in its head.
   const renderTileHeader = (entry: TileHeaderEntry) => {
     if (!tileChrome) return null;
     const key = entry.showing;
     if (key === null) return null;
     const keyTitle = (k: string) => reported[k]?.title ?? tabTitle(manifest, k, state, views);
     if (entry.slot === 'actions') {
-      const header = headerFor(key, keyTitle(key)) ?? saveButtonFor(key);
+      const header = saveButtonFor(key);
       return (
         <TileActions
           tile={entry.tile}
@@ -1985,28 +1981,6 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // Every panel, once, in strip order, each in its own overlay item: mounted
   // screens, showing screens the manifest lacks (their tab-missing in their
   // tile) and every configured tool instance.
-  // While the host owns the header, every mounted screen's headless runner: with one tile
-  // there is no bar, so it holds the key's relay and the shortcuts reach it;
-  // with bars it leaves the relay to the bar and only publishes its verbs.
-  const tileRunners = headerOwnedByHost
-    ? mounted
-        .filter((key) => !isMissing(key))
-        .map((key) => (
-          <ScreenTileRunner
-            key={key}
-            tileKey={key}
-            report={reported[key]}
-            zoomStore={zoomStore}
-            config={config}
-            plotInDataBrowser={plotInDataBrowser}
-            history={historyFor(key)}
-            relay={tileChrome ? null : runners.relayFor(key)}
-            notify={toastVerbOutcome}
-            verbs={screenVerbs}
-          />
-        ))
-    : null;
-
   const dockContent = (
     <div className="workspace__content">
       <div
@@ -2062,7 +2036,6 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         onClear={bridge.clearPreview}
       />
       <TileBarPortals registry={tileHeaders} renderBar={renderTileHeader} />
-      {tileRunners}
       {state.keys.length === 0 && (
         <div className="workspace__empty workspace__dock-notice" data-testid="workspace-empty">
           <p>No tab open.</p>
@@ -2107,7 +2080,6 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         />
       ))}
       {state.keys.filter(isToolKey).map((key) => toolFrame(key, showing.includes(key)))}
-      {tileRunners}
     </div>
   );
 
@@ -2117,96 +2089,98 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         <MachineGatesContext.Provider value={machineGates}>
           <ToastContext.Provider value={toasts}>
             <ActionHostContext.Provider value={host}>
-              <FocusSentinels>
-                {chrome ? (
-                  <div className="workspace" data-testid="workspace" ref={workspaceRef}>
-                    <WorkspaceSidebar
-                      basename={basename}
-                      collections={collections.enabled}
-                      header={
-                        <>
-                          <CollectionsPopover
-                            api={collections}
-                            onSave={onSaveCollection}
-                            trigger={!compactSidebar}
-                          />
-                          <QuickOpen
-                            screens={manifest?.screens ?? null}
-                            tools={tools}
-                            views={views}
-                            collections={collections}
-                            onOpen={onOpen}
-                            onOpenTool={onOpenTool}
-                            onNewTool={onNewTool}
-                            onOpenView={viewsEnabled ? onOpenView : undefined}
-                            tabs={stripTabs}
-                            activeKey={active}
-                            onFocusTab={onFocus}
-                            trigger={!compactSidebar}
-                          />
-                        </>
-                      }
-                    >
-                      <ScreenTree
-                        screens={manifest?.screens ?? []}
-                        listing={listingStatus}
-                        navigation={manifest?.navigation}
-                        tools={toolEntries}
-                        onOpen={onOpen}
-                        onOpenTool={onOpenTool}
-                        onNewTool={onNewTool}
-                        activeKey={active}
-                        views={views}
-                        activeViewId={activeView}
-                        onOpenView={viewsEnabled ? onOpenView : undefined}
-                        revertable={revertable}
-                        onRevertView={viewsEnabled ? onRevertView : undefined}
-                        onDeleteView={viewsEnabled ? onDeleteView : undefined}
-                        onIntent={onScreenIntent}
-                        onDragStart={dockApi ? onBrowserDragStart : undefined}
-                        tabs={state}
-                        collections={collections}
-                        onRenderedKeys={onRenderedKeys}
-                        onNotice={setNotice}
-                      />
-                    </WorkspaceSidebar>
-                    <section className="workspace__main" aria-label="Workspace">
-                      {stripShown && (
-                        <div className="workspace__strip">
-                          <TabStrip
-                            tabs={stripTabs}
-                            activeKey={active}
-                            onFocus={onFocus}
-                            onClose={onClose}
-                            onDragStart={dockApi ? onStripDragStart : undefined}
-                            onDragOver={dockApi ? onStripDragOver : undefined}
-                            onDrop={dockApi ? onStripDrop : undefined}
-                            onCloseOthers={onCloseOthers}
-                            onCloseToRight={onCloseToRight}
-                          />
-                          {windowEnd}
-                        </div>
-                      )}
-                      {bars.headerRow && (singleTileHeader ?? singleTileToolRow)}
+              <PageHeadContext.Provider value={headSource}>
+                <FocusSentinels>
+                  {chrome ? (
+                    <div className="workspace" data-testid="workspace" ref={workspaceRef}>
+                      <WorkspaceSidebar
+                        basename={basename}
+                        collections={collections.enabled}
+                        header={
+                          <>
+                            <CollectionsPopover
+                              api={collections}
+                              onSave={onSaveCollection}
+                              trigger={!compactSidebar}
+                            />
+                            <QuickOpen
+                              screens={manifest?.screens ?? null}
+                              tools={tools}
+                              views={views}
+                              collections={collections}
+                              onOpen={onOpen}
+                              onOpenTool={onOpenTool}
+                              onNewTool={onNewTool}
+                              onOpenView={viewsEnabled ? onOpenView : undefined}
+                              tabs={stripTabs}
+                              activeKey={active}
+                              onFocusTab={onFocus}
+                              trigger={!compactSidebar}
+                            />
+                          </>
+                        }
+                      >
+                        <ScreenTree
+                          screens={manifest?.screens ?? []}
+                          listing={listingStatus}
+                          navigation={manifest?.navigation}
+                          tools={toolEntries}
+                          onOpen={onOpen}
+                          onOpenTool={onOpenTool}
+                          onNewTool={onNewTool}
+                          activeKey={active}
+                          views={views}
+                          activeViewId={activeView}
+                          onOpenView={viewsEnabled ? onOpenView : undefined}
+                          revertable={revertable}
+                          onRevertView={viewsEnabled ? onRevertView : undefined}
+                          onDeleteView={viewsEnabled ? onDeleteView : undefined}
+                          onIntent={onScreenIntent}
+                          onDragStart={dockApi ? onBrowserDragStart : undefined}
+                          tabs={state}
+                          collections={collections}
+                          onRenderedKeys={onRenderedKeys}
+                          onNotice={setNotice}
+                        />
+                      </WorkspaceSidebar>
+                      <section className="workspace__main" aria-label="Workspace">
+                        {stripShown && (
+                          <div className="workspace__strip">
+                            <TabStrip
+                              tabs={stripTabs}
+                              activeKey={active}
+                              onFocus={onFocus}
+                              onClose={onClose}
+                              onDragStart={dockApi ? onStripDragStart : undefined}
+                              onDragOver={dockApi ? onStripDragOver : undefined}
+                              onDrop={dockApi ? onStripDrop : undefined}
+                              onCloseOthers={onCloseOthers}
+                              onCloseToRight={onCloseToRight}
+                            />
+                            {windowEnd}
+                          </div>
+                        )}
+                        {bars.headerRow && singleTileToolRow}
+                        {banner}
+                        {noticeBar}
+                        {dockContent}
+                      </section>
+                      {plotDialog}
+                      {saveDialog}
+                      {collectionDialog}
+                      <WriteToastColumn onElement={setToastColumn} />
+                      <MachineToasts column={toastColumn} gates={machineGates} />
+                      <ToastRegion store={toasts} />
+                    </div>
+                  ) : (
+                    <div className="workspace workspace--bare" data-testid="workspace">
                       {banner}
                       {noticeBar}
-                      {dockContent}
-                    </section>
-                    {plotDialog}
-                    {saveDialog}
-                    {collectionDialog}
-                    <WriteToastColumn onElement={setToastColumn} />
-                    <MachineToasts column={toastColumn} gates={machineGates} />
-                    <ToastRegion store={toasts} />
-                  </div>
-                ) : (
-                  <div className="workspace workspace--bare" data-testid="workspace">
-                    {banner}
-                    {noticeBar}
-                    {bareContent}
-                  </div>
-                )}
-              </FocusSentinels>
+                      {bareContent}
+                    </div>
+                  )}
+                </FocusSentinels>
+              </PageHeadContext.Provider>
             </ActionHostContext.Provider>
           </ToastContext.Provider>
         </MachineGatesContext.Provider>

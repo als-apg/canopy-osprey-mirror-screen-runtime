@@ -9,37 +9,80 @@ controls, a list of its channels and a screen with its calibration. A set of
 such screens is a **page**. The viewer shows a page as one screen with a row
 of tabs above it, one tab for each screen of the page.
 
-The same row can also show the way up to the screen that the thing is part
-of, and the identifier of the thing. A screen with no tabs can show these
-too.
+## The head of a screen
 
-## What it does
+Each screen has a head at the top of its pane, above the screen and outside
+its zoom. The head has one or two rows.
 
-- A click on a tab opens that screen in place of the open one. **Back**
-  returns to the tab before.
-- A click with **Ctrl** or **Cmd** held, or a middle click, opens the tab
-  beside the open screen: in a new workspace tab, or in a window where there
-  is no workspace.
-- The tab of the open screen is marked. A click on it does nothing.
-- The way up, for example **‹ Sector 1**, is at the left end of the row. A
-  click on it opens that screen in place of the open one. A click with
-  **Ctrl** or **Cmd** held, or a middle click, opens it beside the open
-  screen.
-- The identifier of the thing, for example `SR01C:QF1`, is at the right end
-  of the row, in a small monospace box. You can select and copy its text.
-- The **Notes** button is before the identifier when the screen has notes
-  on the data (see below).
-- The row stays in place while a tab loads. It is above the screen and
-  outside its zoom, and it is not printed.
-- In a narrow pane the tabs scroll sideways.
+The first row has these parts, from left to right:
 
-The row is in the pane, not in the header with the title of the screen. A
-workspace with one tile, or with a header that its host draws, shows no
-header of the viewer, and the header of a narrow tile does not show the
-title.
+- **Back** and **Forward** of the tab. A button is disabled when there is
+  no screen to go to.
+- The path: the pages above the screen, for example **Facility overview ›
+  Accumulator ring › Sector 1**. Each step is a link.
+- The title of the screen, in bold, as the last step of the path.
+- The identifier of the thing, for example `SR01C:QF1`, in a small
+  monospace box. You can select and copy its text. When the screen states
+  the model that it was made from, the tooltip of the box shows it.
+- At the right end:
+  - The **Notes** button, when the screen has notes on the data (see
+    below).
+  - The zoom: zoom out, the scale, zoom in, then **Fit** and **100%**.
+    **Fit** makes the screen as wide as the pane. **100%** shows the screen
+    at the size that it was drawn. The button of the zoom in use is shown
+    pressed.
+  - **Plot in Data Browser** (only when the viewer has a data browser),
+    **Copy link** and **Pin**. **Pin** puts the screen in **Pinned** in the
+    sidebar. A second click removes it.
+  - **More**: **Reload screen**, **Download screen**, **Export PNG**,
+    **Print** and **Fit page** (the whole screen in the pane).
 
-A screen that states no tabs, no way up and no identifier, and that has no
-notes on the data, has no row.
+The second row is there only when the page has tabs or a line about the
+thing:
+
+- One tab for each screen of the page. The tab of the open screen is
+  underlined.
+- At the right end, one line about the thing, for example **powered by
+  A0101:UPC4**. When the line is too long for the pane, it is cut short, and
+  its tooltip shows all of it.
+
+A screen that states no page has a head with its title and its controls,
+and no second row.
+
+### What the links do
+
+- A click on a tab or on a step of the path opens that screen in place of
+  the open one. **Back** returns to the screen before.
+- A click with **Ctrl** or **Cmd** held, or a middle click, opens the
+  screen beside the open screen: in a new workspace tab, or in a window
+  where there is no workspace.
+- A click on the tab of the open screen does nothing.
+
+### When the pane is narrow
+
+The head keeps all its controls. When the first row is too short:
+
+1. **Plot in Data Browser**, **Copy link** and **Pin** move into **More**.
+2. The path shows only its last step. The steps above it are in a small
+   menu, **…**, before that step.
+3. The zoom moves into **More**.
+4. The title is cut short.
+
+The tabs scroll sideways, and the tab of the open screen stays in view.
+
+### Other places
+
+- The head stays in place while the next screen loads. It shows the tabs,
+  the path and the identifier that a screen of the same page stated.
+- The head is not printed.
+- In a workspace that an application (the host) shows in a frame, the host
+  draws the bar above the workspace. The head is below that bar, in the
+  pane of each screen.
+- The page of one screen (`/s/...`) has the same head, with **All screens**
+  before it and the control target at its right end. It has no **Back**,
+  **Forward**, zoom or **Pin**.
+- With `?_canopyChrome=0` the head shows the page, the title, the
+  **Notes** button and the zoom, and no other controls.
 
 ## Notes on the data
 
@@ -49,7 +92,7 @@ inferred, how a fact was obtained, or a legend for such marks.
 
 - The viewer does not show notes at first. Each note keeps its place on the
   screen, so nothing else moves.
-- The **Notes** button in the row shows how many notes the open screen has,
+- The **Notes** button in the head shows how many notes the open screen has,
   for example **Notes 7**. Notes in the screens that it embeds are included.
   A click on the button shows all the notes. A second click hides them
   again.
@@ -96,13 +139,20 @@ A screen states its page in the `page` prop of its root node:
   "props": {
     "page": {
       "id": "SR01C:QF1",
+      "path": [
+        { "label": "Facility overview", "file": "../home.screen.json" },
+        { "label": "Accumulator ring", "file": "../ring/ar.screen.json" },
+        { "label": "Sector 1", "file": "../sector/sr01.screen.json" }
+      ],
       "up": { "label": "Sector 1", "file": "../sector/sr01.screen.json" },
       "tab": "Channels",
       "tabs": [
         { "label": "Operate", "file": "../card/qf1.screen.json" },
         { "label": "Channels", "file": "../channels/qf1.screen.json" },
         { "label": "Calibration", "file": "../calibration/qf1.screen.json" }
-      ]
+      ],
+      "about": "powered by A0101:UPC4",
+      "model": "2e89c696"
     }
   }
 }
@@ -119,14 +169,26 @@ All keys are optional.
 - `tab` is the `label` of this screen's own entry. Use it together with
   `tabs`.
 - `id` is the identifier of the thing: 1 to 80 characters.
-- `up` is the screen that the thing is part of. Its `label` is 1 to 40
-  characters, and its `file` is written as the `file` of a tab.
+- `path` lists the pages above this one, the top page first: 0 to 8
+  entries. Each entry has a `label` of 1 to 40 characters and a `file`,
+  written as the `file` of a tab.
+- `up` is the page directly above, written as an entry of `path`. When the
+  screen states `path` too, `up` is the last entry of `path`. The head shows
+  `up` as the path only when the screen states no `path`. A `path` with no
+  entries shows no path.
+- `about` is one line about the thing: 1 to 120 characters, with no line
+  break.
+- `model` is a short stamp of the model that the screen was made from: 1 to
+  40 characters, with no line break. The tooltip of the identifier shows it
+  (the tooltip of the title, when there is no identifier).
 
 Each screen of a page states the same labels in the same order, and the
-same `id` and `up`. The viewer does not check this; a page whose screens
-disagree shows a row that changes from tab to tab.
+same `id`, `path`, `up`, `about` and `model`. The viewer does not check
+this; a page whose screens disagree shows a head that changes from tab to
+tab.
 
-The viewer reads each part alone: `tab` and `tabs` together, `id`, and
-`up`. A part of a different shape is ignored, and the browser console says
-what is wrong with it. The other parts still show. The viewer ignores keys
-that it does not know. A `page` that is not an object is ignored.
+The viewer reads each part alone: `tab` and `tabs` together, `id`, `path`,
+`up`, `about` and `model`. A part of a different shape is ignored, and the
+browser console says what is wrong with it. The other parts still show. The
+viewer ignores keys that it does not know. A `page` that is not an object is
+ignored.

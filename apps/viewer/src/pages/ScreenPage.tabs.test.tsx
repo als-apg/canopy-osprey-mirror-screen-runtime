@@ -1,7 +1,7 @@
-// ScreenPage's page row: a screen that states its page (tabs, way up,
-// identifier) gets the row above its content; one that states none gets no
-// row; and a screen that is opened shows the row while its document is
-// still on the way. Notes on the data are not drawn until the row's Notes
+// ScreenPage's head: every screen has one above its content, with its title;
+// a screen that states its page (tabs, way up, identifier) shows it there;
+// and a screen that is opened shows the head of its page while its document
+// is still on the way. Notes on the data are not drawn until the head's Notes
 // button turns them on, and that choice stays from screen to screen.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,7 @@ import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 import '../test/memoryStorage.js';
 import type { Manifest } from '../api.js';
 import { resetNotes } from '../notes.js';
-import { NOTES_LABEL } from '../PageTabs.js';
+import { NOTES_LABEL } from '../PageHead.js';
 import { resetPages } from '../pageTabs.js';
 import { resetScreenDocuments } from '../screenDocuments.js';
 import { ServicesContext } from '../services.js';
@@ -132,42 +132,48 @@ async function answer(id: Id, body: unknown): Promise<void> {
 }
 
 const tabs = () => screen.queryByRole('navigation', { name: 'Views of this page' });
-const row = () => screen.queryByTestId('page-tabs');
+const head = () => screen.queryByTestId('page-head');
+const title = () => screen.queryByTestId('page-head-title')?.textContent;
 const current = () => tabs()?.querySelector('[aria-current="page"]')?.textContent;
-const up = () => screen.queryByRole('button', { name: 'Up to Sector 1' });
+const up = () => screen.queryByRole('button', { name: 'Sector 1' });
 const chip = () => screen.queryByTestId('page-id');
 const notesButton = () => screen.queryByRole('button', { name: NOTES_LABEL });
 
-describe('ScreenPage page row', () => {
+describe('ScreenPage head', () => {
   it('shows the tabs a screen names, above its content, with its own marked', async () => {
     const view = render(page('card/qf1'));
-    expect(row()).toBeNull();
+    // At once, with the title the manifest lists, before the document is here.
+    expect(head()).not.toBeNull();
+    expect(title()).toBe('card/qf1');
+    expect(tabs()).toBeNull();
     await answer('card/qf1', doc('card/qf1', 'controls', 'Operate'));
     expect(await screen.findByText('controls')).toBeTruthy();
     expect(current()).toBe('Operate');
     // A child of the page column, before the content it belongs to.
     const column = view.container.querySelector('.viewer-page')!;
-    expect(row()!.parentElement).toBe(column);
+    expect(head()!.parentElement).toBe(column);
     expect(
-      row()!.compareDocumentPosition(column.querySelector('main')!) &
+      head()!.compareDocumentPosition(column.querySelector('main')!) &
         Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
   });
 
-  it('shows no row for a screen that names no page', async () => {
+  it('shows the title and no tabs for a screen that names no page', async () => {
     render(page('card/plain'));
     await answer('card/plain', doc('card/plain', 'alone'));
     expect(await screen.findByText('alone')).toBeTruthy();
-    expect(row()).toBeNull();
+    expect(title()).toBe('card/plain');
+    expect(tabs()).toBeNull();
+    expect(chip()).toBeNull();
   });
 
-  it('keeps the row, with the opened tab marked, while that tab’s document loads', async () => {
+  it('keeps the tabs, with the opened tab marked, while that tab’s document loads', async () => {
     const view = render(page('card/qf1'));
     await answer('card/qf1', doc('card/qf1', 'controls', 'Operate'));
     expect(await screen.findByText('controls')).toBeTruthy();
 
     view.rerender(page('channels/qf1'));
-    // Nothing of the new screen has arrived; the row is there already.
+    // Nothing of the new screen has arrived; the tabs are there already.
     expect(screen.queryByText('controls')).toBeNull();
     expect(current()).toBe('Channels');
 
@@ -176,22 +182,44 @@ describe('ScreenPage page row', () => {
     expect(current()).toBe('Channels');
   });
 
-  it('shows no row while a screen outside the page loads', async () => {
+  it('shows no tabs while a screen outside the page loads', async () => {
     const view = render(page('card/qf1'));
     await answer('card/qf1', doc('card/qf1', 'controls', 'Operate'));
     expect(await screen.findByText('controls')).toBeTruthy();
 
     view.rerender(page('card/plain'));
-    expect(row()).toBeNull();
+    expect(tabs()).toBeNull();
+    expect(title()).toBe('card/plain');
   });
 
   it('shows the way up and the identifier of a screen with no tabs', async () => {
     render(page('card/plain'));
     await answer('card/plain', doc('card/plain', 'alone', undefined, { id: 'QD1', up: UP }));
     expect(await screen.findByText('alone')).toBeTruthy();
-    expect(up()?.textContent).toBe('‹ Sector 1');
+    expect(up()?.textContent).toBe('Sector 1');
     expect(chip()?.textContent).toBe('QD1');
     expect(tabs()).toBeNull();
+  });
+
+  it('shows the path, the line about the thing and the model stamp a screen states', async () => {
+    render(page('card/plain'));
+    await answer(
+      'card/plain',
+      doc('card/plain', 'alone', undefined, {
+        id: 'QD1',
+        path: [{ label: 'Facility overview', file: '../home.screen.json' }, UP],
+        about: 'powered by A0101:UPC4',
+        model: '2e89c696',
+      })
+    );
+    expect(await screen.findByText('alone')).toBeTruthy();
+    const path = screen.getByRole('navigation', { name: 'Path' });
+    expect([...path.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
+      'Facility overview',
+      'Sector 1',
+    ]);
+    expect(screen.getByTestId('page-about').textContent).toBe('powered by A0101:UPC4');
+    expect(chip()?.getAttribute('title')).toBe('Identifier\nmodel 2e89c696');
   });
 
   it('keeps the way up and the identifier while the next tab’s document loads', async () => {
@@ -227,7 +255,7 @@ describe('ScreenPage notes on the data', () => {
     expect(screen.getByText('a plain label')).toBeTruthy();
   });
 
-  it('shows the count in the row of a screen with no page, and draws the notes when on', async () => {
+  it('shows the count in the head of a screen with no page, and draws the notes when on', async () => {
     render(page('card/plain'));
     await answer('card/plain', doc('card/plain', 'alone', undefined, {}, NOTES));
     const button = await screen.findByRole('button', { name: NOTES_LABEL });
@@ -243,14 +271,13 @@ describe('ScreenPage notes on the data', () => {
     expect(screen.queryByText('meaning not stated')).toBeNull();
   });
 
-  it('has no Notes button, and no row, for a screen with no notes', async () => {
+  it('has no Notes button for a screen with no notes', async () => {
     render(page('card/plain'));
     await answer('card/plain', doc('card/plain', 'alone'));
     expect(await screen.findByText('alone')).toBeTruthy();
     // The count is taken after the document is here; give it its turn.
     await act(async () => {});
     expect(notesButton()).toBeNull();
-    expect(row()).toBeNull();
   });
 
   it('keeps the notes on when another tab opens', async () => {

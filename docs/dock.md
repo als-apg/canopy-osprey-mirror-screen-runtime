@@ -71,7 +71,7 @@ places are the same whichever tile you drag from:
 
 | #   | Place                  | Where                                                                                                           | Result                                                                 |
 | --- | ---------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 1   | **Header row**         | The tile's tabs and the toolbar beside them (with one tile, the strip). Always wins.                            | Added as a tab at the marker (right of the tabs: at the end).          |
+| 1   | **Header row**         | The tile's tabs and the controls beside them (with one tile, the strip). Always wins.                           | Added as a tab at the marker (right of the tabs: at the end).          |
 | 2   | **Dock edge**          | The outermost 48 px of the dock on the left, right and bottom, and the first 48 px under the top row's headers. | A new tile a third of the dock deep, across its whole width or height. |
 | 3   | **Left or right edge** | 31 % of the tile deep, at least 80 px. Wins at the corners.                                                     | The tile splits into two halves; the item takes that half.             |
 | 4   | **Top or bottom edge** | The same, along the tile's height.                                                                              | As above.                                                              |
@@ -89,12 +89,11 @@ places are the same whichever tile you drag from:
 
 ## The tile header
 
-A tile's header holds its tabs and the showing screen's toolbar. The tabs
+A tile's header holds its tabs and, for a tool, its **Save view**. The tabs
 come first: each is 96 to 220 px wide, and when they do not fit they
-scroll sideways. As the tile narrows, the toolbar gives way in this order:
-the screen's path, then its title, then the zoom controls fold into one
-**41 % ▾** button (the steps and the Fit width, Fit page, 100% switch inside), then the action buttons
-move into one **⋯** menu, and last ◀ ▶ join them there.
+scroll sideways. The controls of a screen are not in the tile's header:
+they are in the head of the screen, in the tile (see
+[Pages and tabs](pages.md)).
 
 ## The 40 px floor
 

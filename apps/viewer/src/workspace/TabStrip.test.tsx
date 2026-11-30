@@ -1,14 +1,12 @@
 // TabStrip is presentational: it takes the tab list, the active key and
 // callbacks as props, so these tests drive it with vi.fn() callbacks and
-// assert the calls. tabDetail feeds the ScreenHeader the focused screen's
-// tile bar holds; the last block pins that composition. jsdom has no scrollIntoView, so it
-// is stubbed per test and restored afterwards.
+// assert the calls. jsdom has no scrollIntoView, so it is stubbed per test and
+// restored afterwards.
 
 import '../test/memoryStorage.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ScreenHeader } from '../ScreenHeader.js';
-import { TabStrip, tabDetail } from './TabStrip.js';
+import { TabStrip } from './TabStrip.js';
 import type { TabStripTab } from './TabStrip.js';
 
 const TABS: TabStripTab[] = [
@@ -289,57 +287,5 @@ describe('TabStrip scrolling', () => {
     // @ts-expect-error -- simulate jsdom without the method
     delete Element.prototype.scrollIntoView;
     expect(() => renderStrip('@trace')).not.toThrow();
-  });
-});
-
-describe('tabDetail', () => {
-  it('gives category/id for a screen without macros', () => {
-    expect(tabDetail('ops/main')).toBe('ops/main');
-  });
-
-  it('appends the macro query', () => {
-    expect(tabDetail('bts/bpm?SECTOR=3')).toBe('bts/bpm?SECTOR=3');
-  });
-
-  it('gives no detail for the trace tab or no tab', () => {
-    expect(tabDetail('@trace')).toBeUndefined();
-    expect(tabDetail(null)).toBeUndefined();
-  });
-});
-
-describe('the screen header of a tile bar (ScreenHeader with tabDetail)', () => {
-  it('shows the SCREEN label, the title and the macro detail without a router', () => {
-    render(<ScreenHeader title="BPM" detail={tabDetail('bts/bpm?SECTOR=3')} />);
-    const bar = screen.getByTestId('screen-header');
-    expect(bar.textContent).toContain('SCREEN');
-    expect(screen.getByTestId('screen-header-title').textContent).toContain('BPM');
-    expect(bar.querySelector('.screen-header__detail')?.textContent).toBe('bts/bpm?SECTOR=3');
-    expect(screen.queryByText('All screens')).toBeNull();
-    // No action context, no action buttons.
-    expect(bar.querySelectorAll('[data-screen-action]')).toHaveLength(0);
-  });
-
-  it('renders zoom controls when given', () => {
-    const zoom = {
-      scale: 1,
-      fitWidth: false,
-      fit: false,
-      onZoomOut: vi.fn(),
-      onZoomIn: vi.fn(),
-      onFitWidth: vi.fn(),
-      onFit: vi.fn(),
-      onActualSize: vi.fn(),
-    };
-    render(<ScreenHeader title="Main" detail={tabDetail('ops/main')} zoom={zoom} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
-    expect(zoom.onZoomIn).toHaveBeenCalled();
-    expect(screen.getByTestId('zoom-percent')).toBeTruthy();
-  });
-
-  it('renders a markup title as text', () => {
-    const { container } = render(
-      <ScreenHeader title="<img src=x onerror=alert(1)>" detail={tabDetail('x/y')} />
-    );
-    expect(container.querySelector('img')).toBeNull();
   });
 });

@@ -16,7 +16,7 @@
 // entry) always toasts its reason; a disabled tool entry toasts the reason
 // from the tool's canopy:tool-actions report and is never sent to the tool.
 
-import type { ScreenHistory } from '../../ScreenHeader.js';
+import type { ScreenHistory } from '../../headControls.js';
 import { DOWNLOAD_ACTION_ID, type ScreenVerbs } from '../../screenActions/useScreenActions.js';
 import {
   DOWNLOAD_SCREEN_LABEL,

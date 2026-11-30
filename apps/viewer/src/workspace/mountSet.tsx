@@ -233,6 +233,7 @@ export const MountedScreen = memo(function MountedScreen({
       category={parsed.category}
       id={parsed.id}
       macros={parsed.macros}
+      tabKey={tab}
       onReady={onReady}
       {...reports}
     />
