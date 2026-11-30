@@ -164,11 +164,9 @@ const stripTab = (frame: FrameLocator, key: string): Locator =>
 const tileTab = (frame: FrameLocator, key: string): Locator =>
   frame.locator(`.canopy-tile-bar__tab[data-tab-key="${key}"]`);
 /**
- * A point on the uncovered left end of `key`'s tile-bar tab, 6 px in: the
- * tab's centre lies under the showing screen's header in a narrow tile (see
- * `grip`), where a press would drag the header's link instead. In the
- * nested-docks page a tile is about 265 px wide and only the tab's first
- * letter is left uncovered.
+ * A point on the left end of `key`'s tile-bar tab, 6 px in, clear of its close
+ * button. In the nested-docks page a tile is about 265 px wide and the tab is
+ * squeezed.
  */
 async function tileTabStart(frame: FrameLocator, key: string): Promise<{ x: number; y: number }> {
   const box = await tileTab(frame, key).boundingBox();
@@ -176,10 +174,7 @@ async function tileTabStart(frame: FrameLocator, key: string): Promise<{ x: numb
   return { x: box.x + Math.min(6, box.width / 2), y: box.y + box.height / 2 };
 }
 /**
- * The grip of the tile showing `key`. A press on it focuses that tile. The
- * specs click the grip, not the tab: in the 1200 px frame each tile is about
- * 470 px wide and the showing screen's header (the right header actions,
- * about 410 px) covers the bar's tabs (reported as a viewer layout defect).
+ * The grip of the tile showing `key`. A press on it focuses that tile.
  */
 const grip = (frame: FrameLocator, key: string): Locator =>
   bar(frame, key).locator('.canopy-tile-bar__grip');

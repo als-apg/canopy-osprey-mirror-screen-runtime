@@ -226,8 +226,8 @@ async function anyTab(page: Page, key: string) {
 }
 
 /**
- * A real click on `key`'s tab, 8 px in from its left end: in a narrow tile the
- * showing tab's header controls cover the right part of a tile-bar tab.
+ * A real click on `key`'s tab, 8 px in from its left end, clear of the close
+ * button at its right end.
  */
 async function clickTab(page: Page, key: string): Promise<void> {
   await (await anyTab(page, key)).click({ position: { x: 8, y: 8 } });

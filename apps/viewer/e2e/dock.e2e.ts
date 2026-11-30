@@ -31,17 +31,18 @@ import {
   dropPreview,
   edgePoint,
   holdDrag,
+  iconAction,
   layoutKeys,
   layoutShape,
   moveHeldDrag,
   overlayItem,
+  pageHead,
   releaseDrag,
   seedDock,
   seedTabs,
   settled,
   showingKeys,
   stripTab,
-  tileBar,
   tileContentRect,
   tileOf,
   tileRect,
@@ -159,9 +160,8 @@ async function tabSource(page: Page, key: string): Promise<DragFrom> {
 }
 
 /**
- * Clicks `key`'s tile-bar tab near its left end: in a narrow tile the showing
- * screen's header controls squeeze the tab list, so the tab's centre can sit
- * under them while its start stays visible.
+ * Clicks `key`'s tile-bar tab near its left end, clear of the × at its right
+ * end.
  */
 async function clickTab(page: Page, key: string): Promise<void> {
   await tileTab(page, key).click({ position: { x: 8, y: 12 } });
@@ -495,8 +495,8 @@ test.describe('dock mechanic', () => {
       .toEqual([PANEL, LABELS, WIDE].filter((k) => k !== other).sort());
 
     // --- One tile, three tabs: the × on the showing tab shows its right
-    // neighbour in that tile; the other tab is still a tab of it. Then a bar
-    // action's hover keeps the bar unscrolled.
+    // neighbour in that tile; the other tab is still a tab of it. Then a head
+    // action's hover keeps the strip unscrolled.
     const one = await freshPage();
     await openSeeded(one, [PANEL, LABELS, WIDE], LABELS);
     const oneRect = await settledRect(one, LABELS);
@@ -509,7 +509,7 @@ test.describe('dock mechanic', () => {
     ]);
     expectSameRect(await settledRect(one, WIDE), oneRect, 'right neighbour tile');
 
-    const action = tileBar(one, WIDE).locator('[data-screen-action]').first();
+    const action = await iconAction(pageHead(one, WIDE), 'copy-link');
     await expect(action).toBeVisible();
     await action.hover();
     await expect
@@ -590,18 +590,10 @@ test.describe('dock mechanic', () => {
     await expect.poll(() => storedToolMru(plot)).toEqual([TRACE, TRACE3]);
 
     // Plot from the screen: the pick lands in TRACE, not in the focused TRACE3.
-    const plotBar = tileBar(plot, PLOT);
     await clickTab(plot, PLOT);
     await expect.poll(() => activeKey(plot)).toBe(PLOT);
-    // A narrow bar puts its actions in its "More controls" menu, portalled to the body.
-    const more = plotBar.getByRole('button', { name: 'More controls' });
-    if ((await more.count()) > 0) {
-      await more.click();
-      const menu = plot.locator(`[id="${await more.getAttribute('aria-controls')}"]`);
-      await menu.locator('[data-screen-action="plot-data-browser"]').click();
-    } else {
-      await plotBar.locator('[data-screen-action="plot-data-browser"]').click();
-    }
+    // A narrow head puts its icon actions in its More menu, portalled to the body.
+    await (await iconAction(pageHead(plot, PLOT), 'plot-data-browser')).click();
     const dialog = plot.getByRole('dialog', { name: 'Plot in Data Browser' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: /^Plot \d+ PVs?$/ }).click();

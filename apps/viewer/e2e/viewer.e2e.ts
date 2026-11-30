@@ -8,11 +8,16 @@ import { expect, test, type Page } from '@playwright/test';
 import {
   dragTo,
   dragToEdge,
+  expectPercent,
+  expectZoomMode,
   overlayItem,
+  pageHead,
   seedTabs,
   storedZoom,
   stripTab,
-  tileBar,
+  tileTab,
+  zoomControl,
+  zoomPercent,
 } from './dockHelpers';
 
 const PREFIX = '/x/y/';
@@ -169,25 +174,26 @@ test.describe('static label fit', () => {
 test.describe('embed toolbar and zoom', () => {
   const WIDE = `${PREFIX}embed/drafts/wide-panel`;
   const root = (page: Page) => page.locator('.viewer-canvas [data-testid="screen-root"]');
-  const percent = (page: Page) => page.getByTestId('zoom-percent');
-  /** The page's percentage label as a number. */
+  /** The head of the screen shown in the pane (a tab behind it has its own, hidden). */
+  const shownHead = (page: Page) => page.getByTestId('page-head').locator('visible=true');
+  /** The head's percentage label as a number. */
   const percentValue = async (page: Page) =>
-    Number((await percent(page).textContent())!.replace('%', ''));
+    Number((await zoomPercent(shownHead(page))).replace('%', ''));
 
   test.use({ viewport: { width: 1200, height: 800 } });
 
-  test('shows the 48 px screen header, without a back link @embed', async ({ page }) => {
+  test('shows the page head in the pane, without a back link @embed', async ({ page }) => {
     await page.goto(`${PREFIX}embed/${SCREEN}`);
     await expect(root(page)).toBeVisible();
-    // The header sits in the focused screen's tile bar.
-    const header = tileBar(page, SCREEN).getByTestId('screen-header');
-    await expect(header).toBeVisible();
+    // The head sits in the screen's pane.
+    const bar = pageHead(page, SCREEN);
+    await expect(bar).toBeVisible();
     // The tree replaces the screen list, so there is no back link.
     await expect(page.getByRole('link', { name: 'All screens' })).toHaveCount(0);
-    await expect(header).toContainText('E2E Panel');
-    const box = await header.boundingBox();
-    expect(box!.height).toBe(48);
-    await expect(page.locator('header')).toHaveCount(1);
+    await expect(bar.getByTestId('page-head-title')).toHaveText('E2E Panel');
+    const box = await bar.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+    await expect(page.locator('header')).toHaveCount(0);
   });
 
   test('a panel wider than the frame opens at fit width, with no scrolling @embed', async ({
@@ -195,10 +201,7 @@ test.describe('embed toolbar and zoom', () => {
   }) => {
     await page.goto(WIDE);
     await expect(root(page)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Fit width', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    await expectZoomMode(shownHead(page), 'Fit width', true);
 
     const box = (await root(page).boundingBox())!;
     expect(box.width).toBeLessThanOrEqual(1200);
@@ -222,8 +225,8 @@ test.describe('embed toolbar and zoom', () => {
   }) => {
     await page.goto(WIDE);
     await expect(root(page)).toBeVisible();
-    await page.getByRole('button', { name: '100%', exact: true }).click();
-    await expect(percent(page)).toHaveText('100%');
+    await (await zoomControl(shownHead(page), '100%')).click();
+    await expectPercent(shownHead(page), '100%');
     const box = (await root(page).boundingBox())!;
     expect(Math.round(box.width)).toBe(2400);
 
@@ -232,9 +235,9 @@ test.describe('embed toolbar and zoom', () => {
     // Nothing is clipped: the far edge (2400 px + padding) is reachable.
     expect(await main.evaluate((el) => el.scrollWidth)).toBeGreaterThanOrEqual(2400);
 
-    await page.getByRole('button', { name: 'Zoom in' }).click();
-    await expect(percent(page)).toHaveText('110%');
-    await page.getByRole('button', { name: 'Fit width', exact: true }).click();
+    await (await zoomControl(shownHead(page), 'Zoom in')).click();
+    await expectPercent(shownHead(page), '110%');
+    await (await zoomControl(shownHead(page), 'Fit width')).click();
     expect(await percentValue(page)).toBeLessThan(100);
   });
 
@@ -261,43 +264,25 @@ test.describe('embed toolbar and zoom', () => {
     await page.goto(WIDE);
     await expect(root(page)).toBeVisible();
     // A stepped zoom is the wide panel's own.
-    const fitted = await percent(page).textContent();
-    await page.getByRole('button', { name: 'Zoom in' }).click();
-    await expect(percent(page)).not.toHaveText(fitted!);
-    const stepped = (await percent(page).textContent())!;
+    const fitted = await zoomPercent(shownHead(page));
+    await (await zoomControl(shownHead(page), 'Zoom in')).click();
+    await expect.poll(() => zoomPercent(shownHead(page))).not.toBe(fitted);
+    const stepped = await zoomPercent(shownHead(page));
     // A screen with no zoom of its own opens at fit width, not at the zoom before it.
     await page.locator('[data-screen-key="drafts/e2e-panel"]').click();
     await expect(root(page)).toHaveAttribute('data-screen-id', 'e2e-panel');
-    await expect(page.getByRole('button', { name: 'Fit width', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    await expectZoomMode(shownHead(page), 'Fit width', true);
     expect(await storedZoom(page, SCREEN)).toBeNull();
     // The wide panel, opened again, has its own zoom.
     await page.locator('[data-screen-key="drafts/wide-panel"]').click();
     await expect(root(page)).toHaveAttribute('data-screen-id', 'wide-panel');
-    await expect(percent(page)).toHaveText(stepped);
+    await expectPercent(shownHead(page), stepped);
   });
 
   // Per tile: every docked screen has its own zoom.
   const WIDE_KEY = 'drafts/wide-panel';
   const tileRoot = (page: Page, key: string) =>
     overlayItem(page, key).locator('[data-testid="screen-root"]');
-  const barPercent = (page: Page, key: string) => tileBar(page, key).getByTestId('zoom-percent');
-  /**
-   * A zoom control of `key`'s tile bar: inline, or in the menu its compact "NN % ▾" button
-   * opens when the tile is too narrow for the zoom group.
-   */
-  async function barZoom(page: Page, key: string, name: string) {
-    const inline = tileBar(page, key).getByRole('button', { name, exact: true });
-    const compact = tileBar(page, key).locator('.screen-header__zoom-menu');
-    await expect(inline.or(compact).first()).toBeVisible();
-    if ((await compact.count()) === 0) return inline;
-    if ((await compact.getAttribute('aria-expanded')) !== 'true') await compact.click();
-    const menu = page.locator(`[id="${await compact.getAttribute('aria-controls')}"]`);
-    await expect(menu).toBeVisible();
-    return menu.getByRole('button', { name, exact: true });
-  }
   /** The two screens side by side: `SCREEN` left, the wide panel right. */
   async function twoTiles(page: Page, query = '') {
     await seedTabs(page, { keys: [SCREEN, WIDE_KEY], active: SCREEN });
@@ -312,65 +297,58 @@ test.describe('embed toolbar and zoom', () => {
    */
   async function stepTo100(page: Page, key: string) {
     for (let i = 0; i < 20; i += 1) {
-      const now = parseInt((await barPercent(page, key).textContent()) ?? '', 10);
+      const now = parseInt(await zoomPercent(pageHead(page, key)), 10);
       if (now === 100) return;
-      await (await barZoom(page, key, now < 100 ? 'Zoom in' : 'Zoom out')).click();
+      await (await zoomControl(pageHead(page, key), now < 100 ? 'Zoom in' : 'Zoom out')).click();
     }
     throw new Error(`${key} did not reach 100%`);
   }
   const width = async (page: Page, key: string) =>
     Math.round((await tileRoot(page, key).boundingBox())!.width);
-  /** Focuses `key`'s tile through its bar (a focused screen's bar shows its header instead). */
+  /** Focuses `key`'s tile with a click on its tab in the tile bar. */
   async function focusTile(page: Page, key: string) {
-    const title = tileBar(page, key).getByTestId('tile-bar-title');
-    if ((await title.count()) > 0) await title.click();
-    await expect(barPercent(page, key)).toBeVisible();
+    await tileTab(page, key).click({ position: { x: 8, y: 8 } });
+    await expect(pageHead(page, key)).toBeVisible();
   }
 
   test('a zoom in one tile leaves the other tile unchanged @embed', async ({ page }) => {
     await twoTiles(page);
     // The wide panel opens fitted.
     await focusTile(page, WIDE_KEY);
-    await expect(await barZoom(page, WIDE_KEY, 'Fit width')).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    await expectZoomMode(pageHead(page, WIDE_KEY), 'Fit width', true);
     const panelBefore = await width(page, SCREEN);
     await stepTo100(page, WIDE_KEY);
-    await expect(barPercent(page, WIDE_KEY)).toHaveText('100%');
+    await expectPercent(pageHead(page, WIDE_KEY), '100%');
     await expect.poll(() => width(page, WIDE_KEY)).toBe(2400);
     expect(await width(page, SCREEN)).toBe(panelBefore);
 
     // The other tile, focused: its own (fit width) zoom; zooming it leaves the wide one at 100%.
     await focusTile(page, SCREEN);
-    await expect(await barZoom(page, SCREEN, 'Fit width')).toHaveAttribute('aria-pressed', 'true');
+    await expectZoomMode(pageHead(page, SCREEN), 'Fit width', true);
     await stepTo100(page, SCREEN);
-    await (await barZoom(page, SCREEN, 'Zoom out')).click();
-    await expect(barPercent(page, SCREEN)).toHaveText('90%');
+    await (await zoomControl(pageHead(page, SCREEN), 'Zoom out')).click();
+    await expectPercent(pageHead(page, SCREEN), '90%');
     expect(await width(page, WIDE_KEY)).toBe(2400);
     expect(await storedZoom(page, SCREEN)).toEqual({ mode: 'manual', scale: 0.9 });
     expect(await storedZoom(page, WIDE_KEY)).toEqual({ mode: 'manual', scale: 1 });
 
     // Focus back: the wide tile still shows its own 100%.
     await focusTile(page, WIDE_KEY);
-    await expect(barPercent(page, WIDE_KEY)).toHaveText('100%');
+    await expectPercent(pageHead(page, WIDE_KEY), '100%');
   });
 
   test('?_canopyZoom reaches only the URL-named tile @embed', async ({ page }) => {
     await twoTiles(page, '?_canopyZoom=100');
     // The URL-named tile shows the latched 100%, held for this page view only.
     await focusTile(page, SCREEN);
-    await expect(await barZoom(page, SCREEN, 'Fit width')).toHaveAttribute('aria-pressed', 'false');
-    await expect(barPercent(page, SCREEN)).toHaveText('100%');
+    await expectZoomMode(pageHead(page, SCREEN), 'Fit width', false);
+    await expectPercent(pageHead(page, SCREEN), '100%');
     expect(await storedZoom(page, SCREEN)).toBeNull();
     // The wide panel uses its own zoom: fit width, not the latched 100%.
     await focusTile(page, WIDE_KEY);
-    await expect(await barZoom(page, WIDE_KEY, 'Fit width')).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-    // Every screen bar has a percentage now, so read the wide tile's own.
-    const widePercent = Number((await barPercent(page, WIDE_KEY).textContent())!.replace('%', ''));
+    await expectZoomMode(pageHead(page, WIDE_KEY), 'Fit width', true);
+    // Every screen head has a percentage, so read the wide tile's own.
+    const widePercent = Number((await zoomPercent(pageHead(page, WIDE_KEY))).replace('%', ''));
     expect(widePercent).toBeLessThan(100);
     expect(await storedZoom(page, WIDE_KEY)).toBeNull();
   });
@@ -378,8 +356,8 @@ test.describe('embed toolbar and zoom', () => {
   test('a tab hidden behind another keeps its zoom when shown again @embed', async ({ page }) => {
     await page.goto(WIDE);
     await expect(root(page)).toBeVisible();
-    await page.getByRole('button', { name: '100%', exact: true }).click();
-    await expect(percent(page)).toHaveText('100%');
+    await (await zoomControl(shownHead(page), '100%')).click();
+    await expectPercent(shownHead(page), '100%');
     // Another screen dropped on the strip (the one tile's bar) is a tab that shows in front.
     const strip = (await page.locator('.tab-strip').boundingBox())!;
     await dragTo(
@@ -390,7 +368,7 @@ test.describe('embed toolbar and zoom', () => {
     );
     await expect(stripTab(page, 'drafts/e2e-panel')).toHaveAttribute('aria-selected', 'true');
     await stripTab(page, WIDE_KEY).click();
-    await expect(barPercent(page, WIDE_KEY)).toHaveText('100%');
+    await expectPercent(pageHead(page, WIDE_KEY), '100%');
     await expect.poll(() => width(page, WIDE_KEY)).toBe(2400);
   });
 });
@@ -403,8 +381,9 @@ test.describe('embed screen tree', () => {
     await expect(page.getByRole('link', { name: '← All screens' })).toHaveCount(0);
     const tree = page.getByRole('navigation', { name: 'Screens' });
     await expect(tree.getByText('Wide Panel', { exact: true })).toBeVisible();
-    // The only header is the screen header, not the /s/ page's chrome.
-    await expect(page.locator('header')).toHaveCount(1);
+    // The page head is the screen's only chrome: no header of the /s/ page's kind.
+    await expect(page.getByTestId('page-head')).toHaveCount(1);
+    await expect(page.locator('header')).toHaveCount(0);
     await expect(tree.getByText('Sub Screen')).toHaveCount(0);
 
     await tree.getByText('Show sub-screens (1)').click();
@@ -419,8 +398,6 @@ test.describe('embed screen tree', () => {
       .click();
     await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/drafts/label-fit$`));
     await expect(page.locator('.viewer-canvas [data-testid="screen-root"]')).toBeVisible();
-    await expect(page.locator('.workspace__main').getByTestId('screen-header')).toContainText(
-      'Label Fit'
-    );
+    await expect(pageHead(page, 'drafts/label-fit')).toContainText('Label Fit');
   });
 });

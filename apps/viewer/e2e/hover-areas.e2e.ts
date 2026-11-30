@@ -8,6 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { canopyDefaultFlat, parseFlatScheme } from '@slaclab/canopy-screen-ir';
 import type { FlatScheme } from '@slaclab/canopy-screen-ir';
+import { zoomControl } from './dockHelpers';
 
 const PREFIX = '/x/y/';
 const SCREEN = 'drafts/hover-panel';
@@ -132,7 +133,7 @@ test.describe('Fit page fills the tile', () => {
     const right = pane.x + pane.width - (capped.x + capped.width);
     expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
 
-    await page.getByRole('button', { name: 'Fit page', exact: true }).click();
+    await (await zoomControl(page.getByTestId('page-head'), 'Fit page')).click();
     await expect
       .poll(async () => parseInt((await percent.textContent()) ?? '0', 10))
       .toBeGreaterThan(200);

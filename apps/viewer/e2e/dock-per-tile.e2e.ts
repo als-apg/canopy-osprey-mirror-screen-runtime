@@ -6,15 +6,15 @@
 //   focused tile's screen and nothing else, and the print shortcut prints
 //   exactly one screen, the focused tile's.
 // - zoom: a zoom in one tile leaves the other tile's scale unchanged, in
-//   both directions, with the press landing on an unfocused tile's bar.
+//   both directions, with the press landing on an unfocused tile's head.
 // - Save view: clicked in the bar of a tool tile narrower than 320 px, it
 //   opens that tool's dialog centred in the viewport, outside the dock, with
 //   both dialog buttons hit-testable; the button stays reachable in that bar
 //   while the outcome of a save is shown beside it.
 // - keyboard: Enter on a bar goes into its tile and focuses it, an
 //   unhandled Escape returns to the bar, and a button of an unfocused tile
-//   activated from the keyboard (a bar action, a bar zoom control, a button of
-//   the screen itself) acts on that tile and leaves the other alone.
+//   activated from the keyboard (a More entry or a zoom control of the head, a
+//   button of the screen itself) acts on that tile and leaves the other alone.
 //
 // Tiles are made with dockHelpers' synthetic drag; the sash is dragged with
 // the real pointer; every click and key press is a real one, on a control the
@@ -28,8 +28,12 @@ import {
   dockLayout,
   dragTo,
   edgePoint,
+  expectPercent,
+  expectZoomMode,
   layoutKeys,
+  menuAction,
   overlayItem,
+  pageHead,
   seedTabs,
   showingKeys,
   storedZoom,
@@ -37,6 +41,8 @@ import {
   tileBar,
   tileContentRect,
   tileTab,
+  zoomControl,
+  zoomPercent,
   type DragFrom,
   type DropEdge,
   type Rect,
@@ -54,47 +60,6 @@ const tree = (page: Page) => page.getByRole('navigation', { name: 'Screens' });
 const screenRoots = (page: Page) => page.locator('.viewer-canvas [data-testid="screen-root"]');
 const tileRoot = (page: Page, key: string) =>
   overlayItem(page, key).locator('[data-testid="screen-root"]');
-/**
- * `key`'s bar action `id`. A bar too narrow for its actions (two tiles side by
- * side at the 1280 px default) moves them into its "More controls" menu,
- * portalled to the body; that menu is opened from the keyboard, so no press
- * moves the tile focus, and the action is looked up in the menu that bar's
- * trigger controls, never in another tile's.
- */
-async function barAction(page: Page, key: string, id: string): Promise<Locator> {
-  const inline = tileBar(page, key).locator(`[data-screen-action="${id}"]`);
-  const more = tileBar(page, key).getByRole('button', { name: 'More controls' });
-  await expect(inline.or(more).first()).toBeVisible();
-  if ((await more.count()) === 0) return inline;
-  if ((await more.getAttribute('aria-expanded')) !== 'true') {
-    await more.focus();
-    await page.keyboard.press('Enter');
-    await expect(more).toHaveAttribute('aria-expanded', 'true');
-  }
-  const menu = page.locator(`[id="${await more.getAttribute('aria-controls')}"]`);
-  await expect(menu).toBeVisible();
-  return menu.locator(`[data-screen-action="${id}"]`);
-}
-/**
- * A zoom control of `key`'s tile bar: inline when the bar shows the zoom group, else in the
- * menu its compact "NN % ▾" button controls (portalled to the body), opened from the keyboard
- * so no press moves the tile focus.
- */
-async function barZoom(page: Page, key: string, name: string): Promise<Locator> {
-  const inline = tileBar(page, key).getByRole('button', { name, exact: true });
-  const compact = tileBar(page, key).locator('.screen-header__zoom-menu');
-  await expect(inline.or(compact).first()).toBeVisible();
-  if ((await compact.count()) === 0) return inline;
-  if ((await compact.getAttribute('aria-expanded')) !== 'true') {
-    await compact.focus();
-    await page.keyboard.press('Enter');
-    await expect(compact).toHaveAttribute('aria-expanded', 'true');
-  }
-  const menu = page.locator(`[id="${await compact.getAttribute('aria-controls')}"]`);
-  await expect(menu).toBeVisible();
-  return menu.getByRole('button', { name, exact: true });
-}
-const barPercent = (page: Page, key: string) => tileBar(page, key).getByTestId('zoom-percent');
 const saveViewButton = (page: Page, key: string) =>
   tileBar(page, key).getByRole('button', { name: 'Save view' });
 
@@ -197,9 +162,9 @@ async function expectFocused(page: Page, key: string): Promise<void> {
  */
 async function stepTo100(page: Page, key: string): Promise<void> {
   for (let i = 0; i < 20; i += 1) {
-    const now = parseInt((await barPercent(page, key).textContent()) ?? '', 10);
+    const now = parseInt(await zoomPercent(pageHead(page, key)), 10);
     if (now === 100) return;
-    await (await barZoom(page, key, now < 100 ? 'Zoom in' : 'Zoom out')).click();
+    await (await zoomControl(pageHead(page, key), now < 100 ? 'Zoom in' : 'Zoom out')).click();
   }
   throw new Error(`${key} did not reach 100%`);
 }
@@ -280,7 +245,7 @@ const printedTiles = (page: Page) =>
 /** The scale a tile's screen is drawn at: its bar's percent, its root's width, its transform. */
 async function scaleOf(page: Page, key: string) {
   return {
-    percent: await barPercent(page, key).textContent(),
+    percent: await zoomPercent(pageHead(page, key)),
     width: Math.round((await tileRoot(page, key).boundingBox())!.width),
     transform: await overlayItem(page, key)
       .locator('.viewer-zoom__scaled')
@@ -404,9 +369,13 @@ test.describe('per-tile instances', () => {
     await twoTiles(page, PANEL, WIDE);
     await expect(screenRoots(page).filter({ visible: true })).toHaveCount(2);
 
-    // Each screen bar carries its own actions; the shortcut still has one owner.
-    await expect(await barAction(page, PANEL, 'download')).toBeVisible();
-    await expect(await barAction(page, WIDE, 'download')).toBeVisible();
+    // Each screen head carries its own actions; the shortcut still has one owner.
+    for (const key of [PANEL, WIDE]) {
+      const download = await menuAction(pageHead(page, key), /^Download screen /, 'keyboard');
+      await expect(download).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(download).toBeHidden();
+    }
 
     // Save: the focused tile's screen, and only that one.
     const [wide] = await Promise.all([
@@ -476,17 +445,17 @@ test.describe('per-tile instances', () => {
 
   test("a zoom in one tile leaves the other tile's scale unchanged", async ({ page }) => {
     await twoTiles(page, PANEL, WIDE);
-    // Both bars show their own zoom, focused or not.
-    await expect(barPercent(page, PANEL)).toBeVisible();
-    await expect(barPercent(page, WIDE)).toBeVisible();
-    await expect(await barZoom(page, WIDE, 'Fit width')).toHaveAttribute('aria-pressed', 'true');
+    // Both heads show their own zoom, focused or not.
+    await expect(pageHead(page, PANEL)).toBeVisible();
+    await expect(pageHead(page, WIDE)).toBeVisible();
+    await expectZoomMode(pageHead(page, WIDE), 'Fit width', true);
     await settledRect(page, PANEL);
     await settledRect(page, WIDE);
 
     // Zoom the focused tile: the unfocused one keeps its scale.
     const panelBefore = await scaleOf(page, PANEL);
     await stepTo100(page, WIDE);
-    await expect(barPercent(page, WIDE)).toHaveText('100%');
+    await expectPercent(pageHead(page, WIDE), '100%');
     await expect
       .poll(async () => Math.round((await tileRoot(page, WIDE).boundingBox())!.width))
       .toBe(2400);
@@ -495,15 +464,15 @@ test.describe('per-tile instances', () => {
       panelBefore
     );
 
-    // Zoom the unfocused tile from its own bar: the press reaches that tile's
+    // Zoom the unfocused tile from its own head: the press reaches that tile's
     // zoom, and the wide tile, focused until then, keeps its 100%.
     await expectFocused(page, WIDE);
     const wideBefore = await scaleOf(page, WIDE);
     expect(wideBefore.percent).toBe('100%');
     await stepTo100(page, PANEL);
-    await expect(barPercent(page, PANEL)).toHaveText('100%');
-    await (await barZoom(page, PANEL, 'Zoom out')).click();
-    await expect(barPercent(page, PANEL)).toHaveText('90%');
+    await expectPercent(pageHead(page, PANEL), '100%');
+    await (await zoomControl(pageHead(page, PANEL), 'Zoom out')).click();
+    await expectPercent(pageHead(page, PANEL), '90%');
     await expect
       .poll(async () => Math.round((await tileRoot(page, PANEL).boundingBox())!.width))
       .toBe(360);
@@ -631,32 +600,32 @@ test.describe('per-tile instances', () => {
     await page.keyboard.press('Escape');
     await expect(tabBarOf(page, ACTIONS)).toBeFocused();
 
-    // A bar action of the unfocused tile, activated from the keyboard, saves that tile's screen.
+    // A More entry of the unfocused tile's head, activated from the keyboard, saves that tile's screen.
     await focusTile(page, WIDE);
-    await (await barAction(page, ACTIONS, 'download')).focus();
+    await (await menuAction(pageHead(page, ACTIONS), /^Download screen /, 'keyboard')).focus();
     const [json] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
     expect(json.suggestedFilename()).toBe('actions-panel.screen.json');
     await expectFocused(page, ACTIONS);
 
-    // Print from the unfocused tile's bar prints that tile, once.
+    // Print from the unfocused tile's head prints that tile, once.
     await focusTile(page, WIDE);
-    await (await barAction(page, ACTIONS, 'print')).focus();
+    await (await menuAction(pageHead(page, ACTIONS), /^Print /, 'keyboard')).focus();
     await page.keyboard.press('Enter');
     await expect.poll(() => printedTiles(page)).toEqual([[ACTIONS]]);
     await expectFocused(page, ACTIONS);
 
-    // A zoom control of the unfocused tile's bar zooms that tile and not the other.
+    // A zoom control of the unfocused tile's head zooms that tile and not the other.
     // (100% is the display mode of every screen; the step after it is that tile's own.)
     await focusTile(page, WIDE);
-    await (await barZoom(page, ACTIONS, '100%')).focus();
+    await (await zoomControl(pageHead(page, ACTIONS), '100%', 'keyboard')).focus();
     await page.keyboard.press('Enter');
-    await expect(barPercent(page, ACTIONS)).toHaveText('100%');
-    await expect(barPercent(page, WIDE)).toHaveText('100%');
+    await expectPercent(pageHead(page, ACTIONS), '100%', 'keyboard');
+    await expectPercent(pageHead(page, WIDE), '100%', 'keyboard');
     await settledRect(page, WIDE);
     const wideBefore = await scaleOf(page, WIDE);
-    await (await barZoom(page, ACTIONS, 'Zoom out')).focus();
-    await page.keyboard.press('Space');
-    await expect(barPercent(page, ACTIONS)).toHaveText('90%');
+    await (await zoomControl(pageHead(page, ACTIONS), 'Zoom out', 'keyboard')).focus();
+    await page.keyboard.press('Enter');
+    await expectPercent(pageHead(page, ACTIONS), '90%', 'keyboard');
     await frames(page);
     expect(await scaleOf(page, WIDE), 'the other tile keeps its scale').toEqual(wideBefore);
 
