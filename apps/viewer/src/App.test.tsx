@@ -709,6 +709,31 @@ describe('embed page (/embed/:category/*)', () => {
       expect(open).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [
+        'a click with Ctrl held',
+        (go: HTMLElement) => fireEvent.click(go, { ctrlKey: true, detail: 1 }),
+      ],
+      [
+        'a middle click',
+        (go: HTMLElement) =>
+          fireEvent(go, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })),
+      ],
+    ])(
+      '%s on a replace link appends a workspace tab and keeps the screen',
+      async (_what, click) => {
+        const open = vi.fn(() => null);
+        vi.stubGlobal('open', open);
+        stubDrafts([{ type: 'open_display', file: 'b.screen.json', target: 'replace' }]);
+        renderUnderBasename('/embed/drafts/a');
+        await screen.findByText('Screen a');
+        click(screen.getByRole('button', { name: 'Go' }));
+        await waitFor(() => expect(tabTitles()).toEqual(['Draft a', 'Draft b']));
+        expect(screen.getAllByRole('tab')[0]!.getAttribute('aria-selected')).toBe('false');
+        expect(open).not.toHaveBeenCalled();
+      }
+    );
+
     it('a miss refetches the manifest, so a screen published since then opens', async () => {
       const routes = stubDrafts(
         [{ type: 'open_display', file: 'b.screen.json', target: 'replace' }],

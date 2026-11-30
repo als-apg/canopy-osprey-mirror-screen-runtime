@@ -202,6 +202,78 @@ describe('widget actions', () => {
     expect(host.resolveManifest).toHaveBeenCalledWith('a/b/details.screen.json');
   });
 
+  describe('a link opened beside the screen', () => {
+    const link = (target: string) =>
+      doc('top', [button('open', 'Details', [{ type: 'open_display', file: 'd', target }])]);
+    // A pointer click counts one (`detail` 1); Enter or Space on the widget counts none.
+    const pointer = { detail: 1 };
+    const middleClick = () =>
+      new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
+
+    it('a plain click follows the target', async () => {
+      const host = makeHost();
+      render(wrap(<ScreenRenderer screen={link('replace')} />, host));
+      fireEvent.click(screen.getByRole('button', { name: 'Details' }), pointer);
+      await waitFor(() => expect(host.navigate).toHaveBeenCalledWith('/view/details'));
+      expect(host.openWindow).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Ctrl', { ctrlKey: true }],
+      ['Cmd', { metaKey: true }],
+    ])('a click with %s held opens a replace link beside', async (_key, modifier) => {
+      const host = makeHost();
+      render(wrap(<ScreenRenderer screen={link('replace')} />, host));
+      fireEvent.click(screen.getByRole('button', { name: 'Details' }), { ...pointer, ...modifier });
+      await waitFor(() => expect(host.openWindow).toHaveBeenCalledWith('/view/details'));
+      expect(host.navigate).not.toHaveBeenCalled();
+    });
+
+    it('a middle click opens a replace link beside', async () => {
+      const host = makeHost();
+      render(wrap(<ScreenRenderer screen={link('replace')} />, host));
+      fireEvent(screen.getByRole('button', { name: 'Details' }), middleClick());
+      await waitFor(() => expect(host.openWindow).toHaveBeenCalledWith('/view/details'));
+      expect(host.navigate).not.toHaveBeenCalled();
+    });
+
+    it('Ctrl held on Enter (a click with no pointer) still follows the target', async () => {
+      const host = makeHost();
+      render(wrap(<ScreenRenderer screen={link('replace')} />, host));
+      fireEvent.click(screen.getByRole('button', { name: 'Details' }), { ctrlKey: true });
+      await waitFor(() => expect(host.navigate).toHaveBeenCalledWith('/view/details'));
+      expect(host.openWindow).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing on a click that opens beside', async () => {
+      const put = vi.spyOn(service, 'put');
+      const host = makeHost();
+      const node = button('open', 'Details', [
+        { type: 'write_pv', pvName: 'X:MODE', value: 1 },
+        { type: 'open_display', file: 'd', target: 'replace' },
+      ]);
+      render(wrap(<ScreenRenderer screen={doc('top', [node])} />, host));
+      fireEvent.click(screen.getByRole('button', { name: 'Details' }), {
+        ...pointer,
+        ctrlKey: true,
+      });
+      await waitFor(() => expect(host.openWindow).toHaveBeenCalledWith('/view/details'));
+      expect(put).not.toHaveBeenCalled();
+    });
+
+    it('a node that opens no display takes a Ctrl click as a plain one and ignores a middle click', async () => {
+      const put = vi.spyOn(service, 'put');
+      const host = makeHost();
+      const node = button('w', 'Write', [{ type: 'write_pv', pvName: 'X:A', value: 1 }]);
+      render(wrap(<ScreenRenderer screen={doc('top', [node])} />, host));
+      const target = screen.getByRole('button', { name: 'Write' });
+      fireEvent(target, middleClick());
+      fireEvent.click(target, { ...pointer, ctrlKey: true });
+      await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      expect(host.openWindow).not.toHaveBeenCalled();
+    });
+  });
+
   describe('props.confirmWrites', () => {
     function gated(node: WidgetNode) {
       const options: unknown[] = [];

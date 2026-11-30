@@ -37,6 +37,11 @@
 // other scheme (`javascript:`, `data:`, ...) and protocol-relative `//host`
 // URLs are refused with an error, since a URL may carry macro values taken
 // from the viewer's query string.
+//
+// A click that opens beside (`ctx.beside`: Ctrl, Cmd or a middle click on a
+// node) runs only the list's `open_display` actions, each through
+// `openWindow` whatever its target, and nothing else: no write, no close, so
+// the screen it was made on stays as it was.
 
 import type { Action, MacroValues } from '@slaclab/canopy-screen-ir';
 import type {
@@ -133,6 +138,12 @@ export interface ActionContext {
    * with none, both do nothing.
    */
   readonly staging?: StagingStore | null;
+  /**
+   * The click opens beside the screen (Ctrl, Cmd or a middle click): only
+   * the list's `open_display` actions run, each through `openWindow`
+   * whatever its target.
+   */
+  readonly beside?: boolean;
 }
 
 // Action kinds the runtime refuses to run; each is warned about once.
@@ -195,9 +206,9 @@ async function openDisplay(
   const url = withQuery(base, macros);
   if (!checkUrl(url, ctx)) return;
   // Only tab/window open elsewhere; replace, a missing target, or an unknown
-  // one all replace the current screen.
+  // one all replace the current screen, unless the click opens beside.
   const target: unknown = action.target;
-  if (target === 'tab' || target === 'window') ctx.openWindow(url);
+  if (ctx.beside === true || target === 'tab' || target === 'window') ctx.openWindow(url);
   else ctx.navigate(url);
 }
 
@@ -339,6 +350,11 @@ export async function dispatchActions(
   actions: readonly RuntimeAction[],
   ctx: ActionContext
 ): Promise<void> {
+  if (ctx.beside === true) {
+    for (const action of actions)
+      if (action.type === 'open_display') await openDisplay(action, ctx);
+    return;
+  }
   const gate = ctx.gate ?? null;
   // The stretch each action belongs to: a new one starts after an apply_staged.
   let stretch = 0;

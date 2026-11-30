@@ -23,6 +23,23 @@ of tabs above it, one tab for each screen of the page.
 
 A screen that belongs to no page has no row.
 
+## Links in a screen
+
+A widget whose action opens a display (`open_display`) is a link. A click
+on it obeys the `target` of the action.
+
+- A click with **Ctrl** or **Cmd** held, or a middle click, opens the
+  display beside the open screen, whatever the `target` is: in a new
+  workspace tab, or in a window where there is no workspace.
+- This click opens the displays of the action list and does nothing else.
+  It does not write to a channel and it does not close the open screen.
+- **Enter** or **Space** on a focused widget is a usual click, also with
+  **Ctrl** held.
+- A widget that opens no display takes a click with **Ctrl** or **Cmd**
+  held as a usual click. A middle click on it does nothing.
+- On a widget that shows its actions as a menu, a click with **Ctrl** or
+  **Cmd** held opens the menu, as a usual click does.
+
 ## For screen authors
 
 A screen states its page in the `page` prop of its root node:

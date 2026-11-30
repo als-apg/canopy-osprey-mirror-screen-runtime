@@ -643,7 +643,7 @@ function MountedNodeView({
     attrs['aria-disabled'] = 'true';
     attrs.title = inertReason;
   }
-  let onClick: ((e: { clientX: number; clientY: number }) => void) | undefined;
+  let onClick: ((e: MouseEvent<HTMLDivElement>) => void) | undefined;
   // A polygon met on its shape (`hitArea: 'shape'`) leaves its box to what
   // lies under it: the widget's own target takes the pointer, and its events
   // reach this wrapper as a box's do. A shape with nothing to click or link
@@ -684,6 +684,7 @@ function MountedNodeView({
         onMouseEnter: () => void;
         onMouseLeave: () => void;
         onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
+        onAuxClick?: (e: MouseEvent<HTMLDivElement>) => void;
       }
     | undefined;
   if (clickable || deviceHover !== null || grouped) {
@@ -738,7 +739,9 @@ function MountedNodeView({
   if (ownDevice !== null && hitShape === null) style.pointerEvents = 'auto';
   if (clickable) style.cursor = 'pointer';
   // `label`: what was clicked, when it is not the node itself (a menu item).
-  const run = (chosen: readonly RuntimeAction[], label?: string) => {
+  // `beside`: the click opens the list's displays beside the screen and runs
+  // nothing else (dispatch.ts).
+  const run = (chosen: readonly RuntimeAction[], label?: string, beside = false) => {
     const dialog = dialogText(effective.props, {
       label: label ?? effective.props.label ?? effective.props.text,
       action: 'press',
@@ -759,6 +762,7 @@ function MountedNodeView({
       // What the node says in that dialog, and its label for a built title.
       ...(dialog === undefined ? {} : { dialog }),
       staging,
+      ...(beside ? { beside } : {}),
     }).catch((err: unknown) => {
       host.showError(err instanceof Error ? err.message : String(err));
     });
@@ -767,8 +771,23 @@ function MountedNodeView({
   const asMenu = clickable && offersMenu(effective.props, actions);
   // A menu stays only while it can run: writes turned off close it.
   if (menuAt !== null && !asMenu) setMenuAt(null);
+  // A link to a display opens beside the screen on a click with Ctrl or Cmd
+  // held, or on a middle click, whatever its target; a node that opens no
+  // display takes such a click as a plain one (a middle click does nothing).
+  // Enter or Space on a focused widget clicks with no pointer (`detail` 0)
+  // and stays a plain click.
+  const opensDisplay = actions.some((action) => action.type === 'open_display');
   if (clickable) {
-    onClick = asMenu ? (e) => setMenuAt({ x: e.clientX, y: e.clientY }) : () => run(actions);
+    onClick = asMenu
+      ? (e) => setMenuAt({ x: e.clientX, y: e.clientY })
+      : (e) => run(actions, undefined, opensDisplay && (e.ctrlKey || e.metaKey) && e.detail > 0);
+  }
+  if (clickable && !asMenu && opensDisplay && pointerHandlers !== undefined) {
+    pointerHandlers.onAuxClick = (e) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      run(actions, undefined, true);
+    };
   }
   // Carrier props the wrapper applies (parity with the builder's preview).
   const rotation = typeof effective.props.rotation === 'number' ? effective.props.rotation : 0;
