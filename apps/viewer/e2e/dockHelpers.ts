@@ -217,6 +217,24 @@ export function tileBar(page: Page, key: string): Locator {
   return multi.or(single);
 }
 
+/**
+ * The "New <label> tab" button of a tool's row in the screen tree. It is
+ * hidden until the row is hovered or holds the focus, so it is found with
+ * hidden elements included.
+ */
+export function newToolTabButton(page: Page, label: string): Locator {
+  return page
+    .getByRole('navigation', { name: 'Screens' })
+    .getByRole('button', { name: `New ${label} tab`, includeHidden: true });
+}
+
+/** Presses the "New <label> tab" button of a tool's tree row, hovering the row first so the button shows. */
+export async function newToolTab(page: Page, label: string): Promise<void> {
+  const button = newToolTabButton(page, label);
+  await button.locator('xpath=ancestor::*[contains(@class, "nav-tree__row")][1]').hover();
+  await button.click();
+}
+
 /** The page head in the pane of the screen `key`: every mounted screen has its own. */
 export function pageHead(page: Page, key: string): Locator {
   return page.locator(

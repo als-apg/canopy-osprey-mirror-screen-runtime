@@ -47,6 +47,7 @@ import {
   edgePoint,
   layoutKeys,
   layoutShape,
+  newToolTab,
   overlayItem,
   seedDock,
   settled,
@@ -480,7 +481,7 @@ test.describe('dock persistence', () => {
     await focusTab(page, PANEL);
     const panelTile = tileOf(await dockLayout(page), PANEL)!.tile;
     const rectsBefore = await settledTiles(page);
-    await tree(page).getByRole('button', { name: 'New Correlation tab' }).click();
+    await newToolTab(page, 'Correlation');
     await expect(tileTab(page, CORRELATION2)).toHaveCount(1);
     await expect
       .poll(async () => tileOf(await dockLayout(page), CORRELATION2)?.tile)

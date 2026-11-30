@@ -24,11 +24,20 @@
 /* The default width until the operator drags the splitter (paneSplitter.css,
    usePaneSplitter.ts), which then sets flex-basis and max-width inline. */
 .workspace__sidebar {
+  display: flex;
   flex: 0 0 16rem;
+  flex-direction: column;
   min-width: 0;
   max-width: 40%;
   min-height: 0;
   overflow: hidden;
+}
+
+/* The header row on top, the tree below it down to the bottom edge, where
+   the tree's "All screens" row sits. */
+.workspace__sidebar > .screen-tree {
+  flex: 1 1 auto;
+  height: auto;
 }
 
 .workspace__main {

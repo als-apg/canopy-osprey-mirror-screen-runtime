@@ -16,7 +16,15 @@
 
 import type { APIRequestContext, Frame, Locator, Page } from '@playwright/test';
 import { expect, test, PREFIX } from './collectionsFixture';
-import { dockedKeys, dockLayout, layoutKeys, layoutShape, seedTabs, stripTab } from './dockHelpers';
+import {
+  dockedKeys,
+  dockLayout,
+  layoutKeys,
+  layoutShape,
+  pageHead,
+  seedTabs,
+  stripTab,
+} from './dockHelpers';
 
 test.describe.configure({ timeout: 20_000 });
 
@@ -201,8 +209,8 @@ test.describe('collections popover', () => {
   });
 });
 
-test.describe('All screens collapse rule', () => {
-  // All screens is expanded unless the operator collapses it; showing a
+test.describe('Browse collapse rule', () => {
+  // Browse is expanded unless the operator collapses it; showing a
   // collection never collapses it, and a search always shows it.
   test('stays expanded when collections are shown; a manual collapse holds across selection changes and is forgotten on reload', async ({
     page,
@@ -242,7 +250,7 @@ test.describe('All screens collapse rule', () => {
   test.describe('with a facility default', () => {
     test.use({ collectionsMode: 'default' });
 
-    test('the default collection is shown and All screens starts expanded', async ({ page }) => {
+    test('the default collection is shown and Browse starts expanded', async ({ page }) => {
       await openWorkspace(page);
       await expect(collectionBranch(page, 'facility:control-assistant')).toBeVisible();
       await expect(allScreens(page)).toHaveAttribute('aria-expanded', 'true');
@@ -255,24 +263,31 @@ test.describe('All screens collapse rule', () => {
 });
 
 test.describe('Pinned', () => {
-  test('Pinned is always first; pinning with nothing ticked replaces its placeholder', async ({
+  test('Pinned is always first; pinning from the row menu replaces its placeholder', async ({
     page,
     collectionsApi,
   }) => {
     await openWorkspace(page);
-    // Pinned always renders, with an inert placeholder while empty.
-    await expect.poll(() => topBranches(page)).toEqual(['Pinned', 'Tools', 'All screens']);
-    await expect(tree(page).getByText('Pin a screen with ☆')).toBeVisible();
+    // Pinned always renders, with an inert placeholder while empty; Tools follow Browse.
+    await expect.poll(() => topBranches(page)).toEqual(['Pinned', 'Browse', 'Tools']);
+    await expect(
+      tree(page).getByText('The pin in the head of a screen keeps it here.')
+    ).toBeVisible();
+    // No row carries a star: Pin is on the row's context menu.
     const row = leaf(page, 'drafts/e2e-panel');
     await row.locator(':scope > .nav-tree__row').hover();
-    await row.locator(':scope > .nav-tree__row').getByRole('button', { name: 'Pin' }).click();
+    await expect(row.getByRole('button', { name: 'Pin' })).toHaveCount(0);
+    await row.locator(':scope > .nav-tree__row').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
 
     await expect(branch(page, 'pinned')).toBeVisible();
-    await expect.poll(() => topBranches(page)).toEqual(['Pinned', 'Tools', 'All screens']);
+    await expect.poll(() => topBranches(page)).toEqual(['Pinned', 'Browse', 'Tools']);
     await expect(
       page.locator('li[data-group="pinned"][data-member-key="screen:drafts/e2e-panel"]')
     ).toBeVisible();
-    await expect(tree(page).getByText('Pin a screen with ☆')).toHaveCount(0);
+    await expect(
+      tree(page).getByText('The pin in the head of a screen keeps it here.')
+    ).toHaveCount(0);
     await expect
       .poll(async () => (await collectionsState(collectionsApi)).pinned)
       .toEqual([{ screen: 'drafts/e2e-panel' }]);
@@ -281,6 +296,27 @@ test.describe('Pinned', () => {
     // The pin is the store's, so it survives a reload.
     await page.reload();
     await expect(branch(page, 'pinned')).toBeVisible();
+  });
+
+  test('the Pin button in the head of the open screen pins it, and its state follows the pin', async ({
+    page,
+    collectionsApi,
+  }) => {
+    await openWorkspace(page);
+    await leaf(page, 'drafts/e2e-panel').locator(':scope > .nav-tree__row').click();
+    const pin = pageHead(page, 'drafts/e2e-panel').getByRole('button', {
+      name: 'Pin',
+      exact: true,
+    });
+    await expect(pin).toHaveAttribute('aria-pressed', 'false');
+    await pin.click();
+    await expect(pin).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      page.locator('li[data-group="pinned"][data-member-key="screen:drafts/e2e-panel"]')
+    ).toBeVisible();
+    await expect
+      .poll(async () => (await collectionsState(collectionsApi)).pinned)
+      .toEqual([{ screen: 'drafts/e2e-panel' }]);
   });
 });
 
@@ -467,7 +503,7 @@ test.describe('browser keys', () => {
     await openWorkspace(page);
     const read = (key: string) => page.evaluate((k) => localStorage.getItem(k), key);
 
-    // The unscoped values are not read: sub-screens stay hidden, All screens open.
+    // The unscoped values are not read: sub-screens stay hidden, Browse open.
     const toggle = tree(page).getByRole('checkbox', { name: /^Show sub-screens/ });
     await expect(toggle).not.toBeChecked();
     await expect(allScreens(page)).toHaveAttribute('aria-expanded', 'true');

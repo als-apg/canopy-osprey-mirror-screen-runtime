@@ -64,7 +64,15 @@ test('End and Home move the focus across rows that were not rendered @embed', as
   // The tree item is what holds the focus, not the row inside it.
   await leaf(page, 0).focus();
   await page.keyboard.press('End');
-  await expect(leaf(page, COUNT - 1)).toBeFocused();
+  // End reaches the last row of the tree: a Tools row below the last screen, if any.
+  await expect(leaf(page, COUNT - 1)).toBeVisible();
+  await expect
+    .poll(async () => {
+      if (await leaf(page, COUNT - 1).evaluate((el) => el === document.activeElement)) return true;
+      await page.keyboard.press('ArrowUp');
+      return false;
+    })
+    .toBe(true);
   await expect(leaf(page, COUNT - 1)).toBeInViewport();
   await page.keyboard.press('ArrowUp');
   await expect(leaf(page, COUNT - 2)).toBeFocused();

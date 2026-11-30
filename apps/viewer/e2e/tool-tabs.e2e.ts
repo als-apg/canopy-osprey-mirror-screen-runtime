@@ -13,7 +13,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { Frame, Page } from '@playwright/test';
-import { tileBar } from './dockHelpers';
+import { newToolTab, newToolTabButton, tileBar } from './dockHelpers';
 
 const PREFIX = '/x/y/';
 // The workspace keeps its tabs under a key scoped to the mount path
@@ -67,9 +67,6 @@ function srcOf(page: Page, key: string): Promise<URL> {
     .then((src) => new URL(src ?? '', page.url()));
 }
 
-const plus = (page: Page, label: string) =>
-  tree(page).getByRole('button', { name: `New ${label} tab` });
-
 /** The tree's entry for tool `key` (its row, not its saved views). */
 const toolRow = (page: Page, key: string) =>
   tree(page).locator(`[data-screen-key="${key}"] > .nav-tree__row`);
@@ -86,8 +83,8 @@ const stored = (page: Page) =>
 test('two correlation instances side by side survive a reload', async ({ page }, info) => {
   const tag = `${info.workerIndex}-${Date.now()}`;
   await page.goto(`${PREFIX}embed/drafts/e2e-panel`);
-  await plus(page, 'Correlation').click();
-  await plus(page, 'Correlation').click();
+  await newToolTab(page, 'Correlation');
+  await newToolTab(page, 'Correlation');
   await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/@correlation/2$`));
   await expect(page.getByRole('tab')).toHaveCount(3);
 
@@ -143,7 +140,7 @@ test('a saved correlation view reopens in a correlation tab', async ({ page }, i
   const name = `Corr view ${info.workerIndex}-${Date.now()}`;
   const query = `x=PROBE:saved-${info.workerIndex}&y=E2E:Y1&y=E2E:Y2`;
   await page.goto(`${PREFIX}embed/drafts/e2e-panel`);
-  await plus(page, 'Correlation').click();
+  await newToolTab(page, 'Correlation');
   await expect(page).toHaveURL(/\/embed\/@correlation(\/\d+)?$/);
   const key = new URL(page.url()).pathname.slice(`${PREFIX}embed/`.length);
   await postQuery(page, key, query);
@@ -191,7 +188,7 @@ test('a saved waveform view survives a reload and reopens', async ({ page }, inf
   const name = `Wave view ${tag}`;
   const query = `pv=PROBE:wave-${tag}`;
   await page.goto(`${PREFIX}embed/drafts/e2e-panel`);
-  await plus(page, 'Waveform').click();
+  await newToolTab(page, 'Waveform');
   await expect(page).toHaveURL(/\/embed\/@waveform(\/\d+)?$/);
   const key = activeKey(page);
   await postQuery(page, key, query);
@@ -247,10 +244,10 @@ test('canopy:trace-open at the instance cap loads into the most recent waveform 
   const pv = `PROBE:cap-${info.workerIndex}-${Date.now()}`;
   await page.goto(`${PREFIX}embed/drafts/e2e-panel`);
   for (let n = 1; n <= 10; n++) {
-    await plus(page, 'Waveform').click();
+    await newToolTab(page, 'Waveform');
     await expect(toolFrame(page, n === 1 ? '@waveform' : `@waveform/${n}`)).toHaveCount(1);
   }
-  await expect(plus(page, 'Waveform')).toBeDisabled();
+  await expect(newToolTabButton(page, 'Waveform')).toBeDisabled();
 
   // Focus instance 3 so the most recently used is not simply the newest,
   // then ask from the data browser.

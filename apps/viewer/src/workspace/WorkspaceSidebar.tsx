@@ -17,11 +17,12 @@
 //
 // With the compactSidebar host capability the header is one row: the search field
 // ("Search screens & tools", the platform's ⌘K / Ctrl+K kbd inside) · a
-// sidebar ⋯ (Show sub-screens ✓, and Collections… when collections are on) ·
-// the collapse chevron. The field keeps the tree search's id (TREE_SEARCH_ID),
+// sidebar ⋯ (Show sub-screens ✓, Browse all files ✓, and Collections… when
+// collections are on) · the collapse chevron. The field keeps the tree search's id (TREE_SEARCH_ID),
 // so primary+K typed in it still opens quick open; typing only filters:
 // the query reaches ScreenTree through SidebarQueryContext, re-rendering the
-// tree and nothing else. Show sub-screens is the screenList.ts store. The
+// tree and nothing else. Show sub-screens and Browse all files are
+// screenList.ts stores. The
 // page's `header` (a trigger-less Collections popover and QuickOpen) sits
 // between the field and the ⋯, so Collections… opens the popover anchored
 // here (openCollections()). Either way the
@@ -35,7 +36,12 @@ import { ChevronLeft, ChevronRight, OverflowMenuVertical } from '@carbon/icons-r
 import { Menu, MenuItem, MenuItemSelectable, Search } from '@carbon/react';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import { formatShortcut, isMac } from '../screenActions/shortcuts.js';
-import { setShowSubScreens, useShowSubScreens } from '../screenList.js';
+import {
+  setBrowseAllFiles,
+  setShowSubScreens,
+  useBrowseAllFiles,
+  useShowSubScreens,
+} from '../screenList.js';
 import { storageKey } from '../storageScope.js';
 import { openCollections, registerCollectionsSidebar } from './CollectionsPopover.js';
 import { useHostCapabilities } from './host/hostCapabilities.js';
@@ -54,6 +60,8 @@ export const SIDEBAR_SEARCH_LABEL = 'Search screens & tools';
 /** The sidebar ⋯ button's accessible name. */
 export const SIDEBAR_MENU_LABEL = 'Screen browser options';
 export const SHOW_SUB_SCREENS_LABEL = 'Show sub-screens';
+/** Shows the folder tree of every screen file at the end of Browse. */
+export const BROWSE_ALL_FILES_LABEL = 'Browse all files';
 export const COLLECTIONS_ENTRY_LABEL = 'Collections\u2026';
 
 /** Bounds of the screen browser's width, in px. */
@@ -72,10 +80,11 @@ export function sidebarStorageKey(basename: string): string {
   return storageKey('canopy-workspace-sidebar', basename);
 }
 
-/** The one-row header's ⋯: Show sub-screens ✓ and, when on, Collections…. */
+/** The one-row header's ⋯: Show sub-screens ✓, Browse all files ✓ and, when on, Collections…. */
 function SidebarMenu({ collections }: { collections: boolean }) {
   const { anchorRef } = useContext(EmbedThemeContext);
   const showSubScreens = useShowSubScreens();
+  const browseAllFiles = useBrowseAllFiles();
   const button = useRef<HTMLButtonElement | null>(null);
   const [place, setPlace] = useState<{ x: number; y: number; target: Element | null } | null>(null);
   const toggle = () => {
@@ -112,6 +121,11 @@ function SidebarMenu({ collections }: { collections: boolean }) {
             label={SHOW_SUB_SCREENS_LABEL}
             selected={showSubScreens}
             onChange={(checked) => setShowSubScreens(checked)}
+          />
+          <MenuItemSelectable
+            label={BROWSE_ALL_FILES_LABEL}
+            selected={browseAllFiles}
+            onChange={(checked) => setBrowseAllFiles(checked)}
           />
           {collections && (
             <MenuItem

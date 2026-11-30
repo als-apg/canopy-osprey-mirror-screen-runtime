@@ -139,7 +139,7 @@ test.describe('workspace tree', () => {
 
     const folders = tree(page).locator('li.screen-tree__folder > .nav-tree__row .nav-tree__label');
     // Categories sorted, each nested folder under its category; the drafts
-    // category has no node, its folders sit at All screens' top level beside them.
+    // category has no node, its folders sit at Browse's top level beside them.
     const top = await tree(page)
       .locator('li.screen-tree__screens ~ li.screen-tree__folder[aria-level="2"]')
       .evaluateAll((els) =>
@@ -689,11 +689,11 @@ test.describe('workspace data browser default', () => {
     await expect(anyHead(page)).toHaveCount(0);
     await expect(traceIframe(page)).toHaveAttribute('data-visible', 'true');
 
-    // The top-level branches (no collections served): Tools, then All screens.
+    // The top-level branches (no collections served): Browse, then Tools.
     const branches = tree(page).locator(
       '[role="tree"] > [role="treeitem"][aria-level="1"] > .nav-tree__row .nav-tree__label'
     );
-    await expect(branches).toHaveText(['Tools', 'All screens']);
+    await expect(branches).toHaveText(['Browse', 'Tools']);
     await expect(leaf(page, '@trace')).toContainText('Data Browser (Trace)');
     await expect(leaf(page, '@trace')).toHaveAttribute('aria-selected', 'true');
   });

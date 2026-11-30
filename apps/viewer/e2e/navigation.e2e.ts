@@ -24,11 +24,19 @@ const itemAfter = (page: Page, parent: string, name: string) =>
     .first();
 const screenRoot = (page: Page) =>
   page.locator('.viewer-canvas [data-testid="screen-root"]').locator('visible=true');
-/** The labels of the Screens branch's rows, in order. */
+/** The labels of Browse's rows, in order (up to the next top-level branch). */
 const screenRows = (page: Page) =>
   tree(page)
-    .locator('[data-branch="screens"] ~ [role="treeitem"] > .nav-tree__row .nav-tree__label')
-    .allTextContents();
+    .locator('[data-branch="screens"]')
+    .evaluate((branch) => {
+      const labels: string[] = [];
+      for (let el = branch.nextElementSibling; el; el = el.nextElementSibling) {
+        if (el.hasAttribute('data-branch')) break;
+        const label = el.querySelector(':scope > .nav-tree__row .nav-tree__label');
+        if (label) labels.push(label.textContent ?? '');
+      }
+      return labels;
+    });
 
 /** Serve the manifest with `navigation` (the fixture file unless given). */
 async function withNavigation(page: Page, navigation?: unknown) {
@@ -48,7 +56,7 @@ async function openWorkspace(page: Page) {
 }
 
 test.describe('library navigation', () => {
-  test("the Screens branch shows the library's tree, then All screens, collapsed @embed", async ({
+  test("the Browse branch shows the library's tree, collapsed past the first two entries @embed", async ({
     page,
   }) => {
     const warnings: string[] = [];
@@ -57,7 +65,27 @@ test.describe('library navigation', () => {
     });
     await withNavigation(page);
     await openWorkspace(page);
-    await expect(item(page, 'Screens')).toBeVisible();
+    await expect(item(page, 'Browse')).toBeVisible();
+    // Tools follow Browse.
+    const branches = await tree(page)
+      .locator('[data-branch]')
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-branch')));
+    expect(branches.indexOf('screens')).toBeGreaterThanOrEqual(0);
+    expect(branches.indexOf('tools')).toBeGreaterThan(branches.indexOf('screens'));
+    // The third top-level entry (Operations) starts collapsed; the folder tree is not there.
+    expect(await screenRows(page)).toEqual([
+      'Start here',
+      'Lines',
+      'Beta C',
+      'First of line A',
+      'Operations',
+    ]);
+    await expect(item(page, 'Lines')).toHaveAttribute('aria-expanded', 'true');
+    await expect(item(page, 'Operations')).toHaveAttribute('aria-expanded', 'false');
+    await expect(item(page, 'All screens')).toHaveCount(0);
+    // Below the top level a group starts open.
+    await row(page, 'Operations').getByTestId('nav-tree-chevron').click();
+    await expect(item(page, 'Checks')).toHaveAttribute('aria-expanded', 'true');
     expect(await screenRows(page)).toEqual([
       'Start here',
       'Lines',
@@ -66,11 +94,8 @@ test.describe('library navigation', () => {
       'Operations',
       'Ops Panel',
       'Checks',
-      'All screens',
+      'Label Fit',
     ]);
-    // Two levels show: a group below the top level starts collapsed.
-    await expect(item(page, 'Checks')).toHaveAttribute('aria-expanded', 'false');
-    await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'false');
     // The id the library names without listing it: skipped, in one warning.
     await page.waitForTimeout(2_500); // two manifest polls later
     const named = warnings.filter((text) => text.includes('drafts/not-in-this-library'));
@@ -100,8 +125,9 @@ test.describe('library navigation', () => {
   }) => {
     await withNavigation(page);
     await seedTabs(page, { keys: [], active: null });
-    // The open screen sits in a group that starts collapsed: its path is opened and it is marked.
+    // The open screen sits under a top-level group that starts collapsed: its path is opened and it is marked.
     await page.goto(`${PREFIX}embed/drafts/label-fit`);
+    await expect(item(page, 'Operations')).toHaveAttribute('aria-expanded', 'true');
     await expect(item(page, 'Checks')).toHaveAttribute('aria-expanded', 'true');
     await expect(itemAfter(page, 'Checks', 'Label Fit')).toHaveAttribute('aria-selected', 'true');
 
@@ -129,27 +155,51 @@ test.describe('library navigation', () => {
     expect(await screenRows(page)).not.toContain('First of line A');
   });
 
-  test('All screens holds the folder tree; search finds a screen the navigation leaves out @embed', async ({
+  test('Browse all files appends the folder tree as All screens; search finds a screen the navigation leaves out @embed', async ({
     page,
   }) => {
     await withNavigation(page);
     await openWorkspace(page);
     await expect(item(page, 'Macro Panel')).toHaveCount(0);
+    await expect(item(page, 'All screens')).toHaveCount(0);
+
+    // A search appends the folder tree, opened, for as long as it lasts.
+    const box = tree(page).getByRole('searchbox');
+    await box.fill('macro');
+    expect(await screenRows(page)).toEqual(['All screens', 'Macro Panel']);
+    await row(page, 'Macro Panel').click();
+    await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'macro-panel');
+    await box.fill('');
+    await expect(item(page, 'All screens')).toHaveCount(0);
+
+    // The remembered "Browse all files" choice appends it as the last group, collapsed.
+    await tree(page).getByText('Browse all files', { exact: true }).click();
+    await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'false');
+    expect((await screenRows(page)).at(-1)).toBe('All screens');
     await row(page, 'All screens').click();
     await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'true');
     for (const name of ['lines', 'ops', 'Macro Panel', 'E2E Panel']) {
       await expect(itemAfter(page, 'All screens', name)).toBeVisible();
     }
-    // Remembered across a reload.
+    // Both the choice and the opening are remembered across a reload.
     await page.reload();
     await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'true');
     await row(page, 'All screens').click();
     await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'false');
+  });
 
-    await tree(page).getByRole('searchbox').fill('macro');
-    expect(await screenRows(page)).toEqual(['All screens', 'Macro Panel']);
-    await row(page, 'Macro Panel').click();
-    await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'macro-panel');
+  test('the footer row lists every screen in Quick open @embed', async ({ page }) => {
+    await withNavigation(page);
+    await openWorkspace(page);
+    const all = tree(page).locator('.screen-tree__all');
+    await expect(all).toContainText('All screens');
+    await all.click();
+    const dialog = page.getByRole('dialog', { name: 'Quick open' });
+    await expect(dialog.getByRole('combobox')).toHaveAttribute(
+      'placeholder',
+      'Search every screen'
+    );
+    await expect(dialog.getByRole('option').first()).toBeVisible();
   });
 
   test('a navigation leaf keeps its menu: Open in new tab @embed', async ({ page }) => {
@@ -157,6 +207,8 @@ test.describe('library navigation', () => {
     await openWorkspace(page);
     await row(page, 'Start here').click();
     await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'e2e-panel');
+    // Operations is the third top-level entry: it starts collapsed.
+    await row(page, 'Operations').getByTestId('nav-tree-chevron').click();
     await row(page, 'Ops Panel').click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Open in new tab' }).click();
     await expect(page.locator('[role="tab"][data-tab-key="ops/ops-panel"]')).toHaveAttribute(
@@ -175,8 +227,9 @@ test.describe('library navigation', () => {
     });
     await withNavigation(page, [{ label: 'Neither a screen nor a group' }]);
     await openWorkspace(page);
-    await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'true');
-    await expect(item(page, 'Screens')).toHaveCount(0);
+    // Without a navigation, Browse is the folder tree itself: no "All screens" group.
+    await expect(item(page, 'Browse')).toHaveAttribute('aria-expanded', 'true');
+    await expect(item(page, 'All screens')).toHaveCount(0);
     expect((await screenRows(page)).slice(0, 2)).toEqual(['lines', 'line-a']);
     await page.waitForTimeout(2_500);
     expect(warnings.filter((text) => text.includes("library's navigation"))).toHaveLength(1);

@@ -7,7 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ManifestScreen } from '../api.js';
 import { formatShortcut } from '../screenActions/shortcuts.js';
-import { resetShowSubScreensStore, setShowSubScreens } from '../screenList.js';
+import {
+  getBrowseAllFiles,
+  resetShowSubScreensStore,
+  setBrowseAllFiles,
+  setShowSubScreens,
+} from '../screenList.js';
 import { CollectionsPopover } from './CollectionsPopover.js';
 import {
   HOST_SHELL_CAPABILITIES,
@@ -19,6 +24,7 @@ import { QuickOpen } from './QuickOpen.js';
 import { ScreenTree } from './ScreenTree.js';
 import { parseSplitterState } from './usePaneSplitter.js';
 import {
+  BROWSE_ALL_FILES_LABEL,
   SIDEBAR_DEFAULT,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
@@ -491,6 +497,19 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Collections\u2026' }));
     expect(pane().hasAttribute('data-collapsed')).toBe(false);
     expect(document.querySelector('.collections-popover__body')).not.toBeNull();
+  });
+
+  it('Browse all files in the menu toggles the remembered choice', () => {
+    setBrowseAllFiles(false);
+    renderCompact();
+    fireEvent.click(menuButton());
+    const menu = screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL });
+    const item = within(menu).getByRole('menuitemcheckbox', { name: BROWSE_ALL_FILES_LABEL });
+    expect(item.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item);
+    expect(getBrowseAllFiles()).toBe(true);
+    expect(localStorage.getItem('canopy-viewer:browse-all-files:/')).toBe('1');
+    act(() => setBrowseAllFiles(false));
   });
 
   it('omits Collections\u2026 when collections are off', () => {

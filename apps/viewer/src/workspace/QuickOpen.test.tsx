@@ -543,6 +543,31 @@ describe('Esc and focus return', () => {
   });
 });
 
+describe('on every screen (the sidebar\u2019s All screens)', () => {
+  it('lists the screens alone, no open tab, and searches them', () => {
+    setup({ tabs: [{ key: 'examples/legacy', title: 'Legacy wrapper' }] });
+    act(() => {
+      expect(openQuickOpen(trigger(), { scope: 'screens' })).toBe(true);
+    });
+    const input = screen.getByRole('combobox');
+    expect(input.getAttribute('placeholder')).toBe('Search every screen');
+    expect(options().map((option) => option.dataset.kind)).toEqual(['screen', 'screen']);
+    type(input, 'bts');
+    expect(options().map((option) => option.textContent)).toEqual(['BTS magnetsbts/magnets']);
+  });
+
+  it('lists everything again when opened the usual way', () => {
+    setup({ tabs: [{ key: 'examples/legacy', title: 'Legacy wrapper' }] });
+    act(() => {
+      openQuickOpen(trigger(), { scope: 'screens' });
+    });
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' });
+    openPalette();
+    expect(options()[0]!.dataset.kind).toBe('tab');
+    expect(new Set(options().map((option) => option.dataset.kind)).size).toBeGreaterThan(2);
+  });
+});
+
 describe('primary+K', () => {
   it('opens the palette from the document', () => {
     setup();

@@ -1,4 +1,4 @@
-/* Workspace left panel: search + sub-screen toggle on top, a scrolling tree below. */
+/* Workspace left panel: the search and toggles on top (standalone), a scrolling tree, and the "All screens" row on the bottom edge. */
 
 .screen-tree {
   display: flex;
@@ -24,36 +24,96 @@
   overflow: auto;
 }
 
-/* A top-level branch row (Pinned, Recent, a collection, Tools, All screens):
-   the host contract's `.canopy-section-heading` recipe on the row gives its
-   size, weight and colour at the row's height; every branch, collections
-   included, adds the letter-spaced capitals, and a long name ellipsises (its
-   row's title carries it in full). Every branch after the first is set off by
-   a rule; the tree is a flat list, so a branch says which it is in its set. */
+/* A section (Pinned, Recent, a collection, Browse, Tools): a small-capitals
+   caption, muted, set off from the section above by space. Its row is a
+   branch for the keyboard; its chevron shows only while the section is
+   collapsed, or under the pointer or the focus. A long name ellipsises (its
+   row's title carries it in full). */
 .screen-tree [role='tree'] > .screen-tree__branch:not([aria-posinset='1']) {
-  border-top: 1px solid var(--canopy-border);
+  margin-top: 0.75rem;
+}
+
+.screen-tree__heading > .nav-tree__row,
+.screen-tree__heading > .nav-tree__row:hover {
+  background: transparent;
+  color: var(--canopy-text-muted);
 }
 
 .screen-tree__heading > .nav-tree__row .nav-tree__label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: var(--canopy-text-sm);
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-/* The Pin star: visible but dim on every member row, full on row hover
-   or keyboard focus, and always full when it marks a pinned row (then it
-   unpins). The pinned marker beside a trailing action is always shown. */
-.screen-tree .nav-tree__action--hover {
-  opacity: 0.35;
+.screen-tree__heading[aria-expanded='true'] > .nav-tree__row .nav-tree__chevron {
+  visibility: hidden;
 }
 
-.screen-tree .nav-tree__row:hover .nav-tree__action--hover,
-.screen-tree .nav-tree__item:focus-visible > .nav-tree__row .nav-tree__action--hover,
-.screen-tree .nav-tree__action--hover:focus-visible,
-.screen-tree .nav-tree__action--persistent {
-  opacity: 1;
+.screen-tree__heading[aria-expanded='true'] > .nav-tree__row:hover .nav-tree__chevron,
+.screen-tree__heading[aria-expanded='true']:focus-visible > .nav-tree__row .nav-tree__chevron {
+  visibility: visible;
+}
+
+/* A collection keeps the colour of its badge and its summary beside the name. */
+.screen-tree__collection > .nav-tree__row,
+.screen-tree__collection > .nav-tree__row:hover {
+  color: var(--canopy-text-secondary);
+}
+
+/* A row of a section is plain text, in the primary colour. */
+.screen-tree .nav-tree__item:not(.screen-tree__heading) > .nav-tree__row {
+  color: var(--canopy-text-primary);
+}
+
+.screen-tree .nav-tree__item:not(.screen-tree__heading) > .nav-tree__row--selected {
+  color: var(--canopy-accent);
+}
+
+/* A navigation group below the top level: a muted caption, its children as
+   plain rows (or chips) beneath it. Its chevron shows like a section's. */
+.screen-tree .nav-tree__item.screen-tree__caption > .nav-tree__row,
+.screen-tree .nav-tree__item.screen-tree__caption > .nav-tree__row:hover {
+  color: var(--canopy-text-muted);
+  font-size: var(--canopy-text-sm);
+}
+
+.screen-tree__caption[aria-expanded='true'] > .nav-tree__row .nav-tree__chevron {
+  visibility: hidden;
+}
+
+.screen-tree__caption[aria-expanded='true'] > .nav-tree__row:hover .nav-tree__chevron,
+.screen-tree__caption[aria-expanded='true']:focus-visible > .nav-tree__row .nav-tree__chevron {
+  visibility: visible;
+}
+
+/* The sidebar draws no guide lines: a row's depth is its indent. */
+.screen-tree .nav-tree__guide {
+  display: none;
+}
+
+/* A chip (a numbered screen of a group): secondary until it is the open one. */
+.screen-tree .nav-tree__item.screen-tree__chip > .nav-tree__row {
+  color: var(--canopy-text-secondary);
+  font-size: var(--canopy-text-sm);
+}
+
+.screen-tree .nav-tree__item.screen-tree__chip > .nav-tree__row--selected {
+  color: var(--canopy-accent);
+}
+
+/* A tool's '+' shows under the pointer or the focus only. */
+.screen-tree__tool > .nav-tree__row .nav-tree__action {
+  visibility: hidden;
+}
+
+.screen-tree__tool > .nav-tree__row:hover .nav-tree__action,
+.screen-tree__tool:focus-visible > .nav-tree__row .nav-tree__action,
+.screen-tree__tool > .nav-tree__row .nav-tree__action:focus-visible {
+  visibility: visible;
 }
 
 .screen-tree .nav-tree__action--hover svg,
@@ -61,15 +121,63 @@
   fill: currentColor;
 }
 
-.screen-tree .nav-tree__action--persistent,
-.screen-tree .nav-tree__marker {
-  color: var(--canopy-accent);
-}
-
 .screen-tree .nav-tree__marker {
   display: inline-flex;
   flex: none;
   align-items: center;
+}
+
+/* The member rows' × (a personal collection's): on row hover or focus. */
+.screen-tree .nav-tree__action--hover {
+  opacity: 0.35;
+}
+
+.screen-tree .nav-tree__row:hover .nav-tree__action--hover,
+.screen-tree .nav-tree__item:focus-visible > .nav-tree__row .nav-tree__action--hover,
+.screen-tree .nav-tree__action--hover:focus-visible {
+  opacity: 1;
+}
+
+/* The empty Pinned's one line: a muted hint. */
+.screen-tree .nav-tree__item.screen-tree__placeholder > .nav-tree__row,
+.screen-tree .nav-tree__item.screen-tree__placeholder > .nav-tree__row:hover {
+  background: transparent;
+  color: var(--canopy-text-muted);
+  font-size: var(--canopy-text-sm);
+  cursor: default;
+}
+
+/* The footer: "All screens" and their count, on the sidebar's bottom edge. */
+.screen-tree__footer {
+  flex: none;
+  padding: 0.25rem;
+  border-top: 1px solid var(--canopy-border);
+}
+
+.screen-tree__all {
+  inline-size: 100%;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--canopy-radius-md);
+  background: transparent;
+  color: var(--canopy-text-secondary);
+  font-family: var(--canopy-font-ui);
+  text-align: start;
+  cursor: pointer;
+}
+
+.screen-tree__all:hover {
+  background: var(--canopy-hover-tint);
+  color: var(--canopy-text-primary);
+}
+
+.screen-tree__all:focus-visible {
+  outline: 2px solid var(--canopy-focus);
+  outline-offset: -2px;
+}
+
+.screen-tree__all .canopy-row__meta {
+  font-variant-numeric: tabular-nums;
 }
 
 /* The data browser is a tool, not a screen: its glyph carries the accent. */

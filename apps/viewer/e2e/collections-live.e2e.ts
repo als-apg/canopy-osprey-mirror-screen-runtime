@@ -198,8 +198,8 @@ test.describe('collections on a live canopy_mcp', () => {
         .click();
     }
     const row = leaf(page, PIN_KEY).locator(':scope > .nav-tree__row');
-    await row.hover();
-    await row.getByRole('button', { name: 'Pin' }).click();
+    await row.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
     await expect(branch(page, 'pinned')).toBeVisible();
     await expect
       .poll(async () => (await collectionsState(request)).pinned)

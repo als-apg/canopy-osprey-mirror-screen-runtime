@@ -1,44 +1,50 @@
-// The workspace's Browse tree: one NavTree whose top-level branches are, in
-// order, Pinned, Recent, each shown collection (list order, members in array
-// order), Tools and All screens. Each branch is omitted when empty; their rows
-// carry the host contract's `.canopy-section-heading`.
+// The workspace's sidebar tree: one NavTree whose top-level branches are
+// section captions, in order: Pinned, Recent, each shown collection (list
+// order, members in array order), Browse and Tools. Each section but Pinned
+// is omitted when empty; their rows carry the host contract's
+// `.canopy-section-heading` and are drawn as small capitals (ScreenTree.css),
+// still branches for the keyboard. Under the tree a footer row, "All screens"
+// with the count of the screens, opens Quick open on every screen.
 //
-//   All screens  the manifest grouped by category and, within a category,
-//                nested by the id's `/` segments (`bts/foo` sits in folder
-//                `bts`). The `drafts` category, where canopy_mcp serves every
-//                screen, is not a node of its own: its folders and screens sit
-//                directly under the branch. Sub-screens hide behind the
-//                remembered toggle (screenList.ts), which filters this branch
-//                only; non-ir entries are disabled leaves; `@`-categories
-//                (internal stores) are dropped with one console warning. The
-//                branch starts expanded and stays as the operator left it: a
-//                manual toggle holds for the session (ticks and unticks keep
-//                it), never stored; a search opens it while the query lasts.
-//                With a navigation in the manifest (navigation.ts) the branch
-//                is labelled Screens and shows that tree instead: its groups
-//                and leaves in the library's order, a leaf under the label the
-//                library gives it, a group that names a screen opening it from
-//                its row. The folder tree described above then sits unchanged
-//                in a last group "All screens", collapsed until opened or
-//                searched, so every screen stays reachable. The navigation
-//                opens on its top entries and their direct children: deeper
-//                groups start collapsed, the path to the open screen is
-//                opened when that screen becomes the open one, and every
-//                toggle is remembered in the collapsed set. A group that
-//                names a screen opens it, and itself, from its row; its arrow
-//                only toggles. An invalid
-//                navigation is ignored with one console warning; screens it
-//                names that the manifest does not list are skipped and listed
-//                in one warning.
+//   Browse       with a navigation in the manifest (navigation.ts): that tree,
+//                its groups and leaves in the library's order, a leaf under
+//                the label the library gives it, a group that names a screen
+//                opening it from its row (its arrow only toggles). A top-level
+//                entry has a disclosure chevron and one neutral icon; every
+//                top-level group starts collapsed but the first two. Below
+//                the top level, a group whose children are all leaves named
+//                alike but for a number at the end (AR01 to AR12, Sector 1 to
+//                Sector 12) shows them as a grid of numbered chips (NavTree
+//                `chip`: the number shown, the full label its name and
+//                tooltip); any other group is a muted caption with its
+//                children as plain rows beneath; both start open. Every
+//                toggle is remembered in the collapsed set, and the path to
+//                the open screen is opened when that screen becomes the open
+//                one. An invalid navigation is ignored with one console
+//                warning; screens it names that the manifest does not list are
+//                skipped and listed in one warning.
+//                The folder tree of every file (the manifest grouped by
+//                category and, within a category, nested by the id's `/`
+//                segments; the `drafts` category's folders sit directly under
+//                the group) is the last group "All screens" while the
+//                remembered "Browse all files" choice (screenList.ts) is on,
+//                or a search is under way; it starts collapsed. Without a
+//                navigation, Browse is that folder tree itself. Sub-screens
+//                hide behind the remembered toggle (screenList.ts), which
+//                filters the folder tree only; non-ir entries are disabled
+//                leaves; `@`-categories (internal stores) are dropped with one
+//                console warning. Browse rows are plain text, with no folder
+//                or file icon.
 //   Tools        one entry per configured tool, in registry order, with that
 //                tool's saved views beneath it, and an "Other views" group of
 //                the views whose tool is not served here (unknown kinds
 //                included): listed disabled ("<label> is not available here"),
 //                never opened, Delete kept. A tool entry opens or focuses the
-//                tool, its '+' — and its menu's "New <label> tab" — opens a
-//                blank instance ('+' is disabled at the instance cap). A saved
-//                view's menu offers Open, Open in new tab, Revert to saved (when
-//                its instance has drifted from it) and Delete.
+//                tool, its '+' (shown on hover or focus) — and its menu's "New
+//                <label> tab" — opens a blank instance ('+' is disabled at the
+//                instance cap). A saved view's menu offers Open, Open in new
+//                tab, Revert to saved (when its instance has drifted from it)
+//                and Delete.
 //   Pinned,      collection members (useCollections.ts): a member renders
 //   Recent,      plain while the manifest is pending, disabled with its reason
 //   collections  when it does not resolve here. A collection row runs Open all;
@@ -60,13 +66,12 @@
 // Row rules: a member row (screens and tools included) opens through
 // the collections' `openMember` when the feature is on, else through
 // `onOpen` / `onOpenTool`: click or Enter replaces, Shift (click or Enter) or
-// "Open in new tab" appends. Pin and Unpin are on every member row's menu (Unpin
-// also on an unresolved one); a pinned row shows a star, and a member row
-// without a trailing action shows a dim Pin star, full on hover or focus. Saved
-// views and collections have no Pin. Pinned always renders: empty, it holds the
-// inert row "Pin a screen with ☆" (no action, not disabled) — except with the
-// compactSidebar host capability, where an empty Pinned is omitted. Under the
-// one-row sidebar header its search field and ⋯ replace the controls row
+// "Open in new tab" appends. Pin and Unpin are on the menu of every member row
+// and every screen row (Unpin also on an unresolved one); the head of a screen
+// pins it too. No row carries a star. Saved views and collections have no Pin.
+// Pinned always renders while the collections are on: empty, it holds the
+// inert row PINNED_PLACEHOLDER (no action, not disabled). Under the one-row
+// sidebar header its search field and ⋯ replace the controls row
 // (SidebarQueryContext).
 //
 // Node ids are `<group>:<key>`: the group is `pinned`, `recent`, a collection
@@ -81,7 +86,7 @@
 // Search is the omnibox matcher (match.ts: word prefixes, case-
 // insensitive) and filters rows in every branch: a member row of Pinned,
 // Recent or a collection by its label, with its screen id (or tool label) as
-// a keyword; an All screens row by title, with its id as a keyword, among the
+// a keyword; a folder tree row by title, with its id as a keyword, among the
 // searchable screens (match.ts: ir only, sub-screens per the toggle); a tool
 // entry by its label, a saved view by its name. A collection whose name
 // matches keeps all its members. A branch left without rows is omitted (the
@@ -92,20 +97,12 @@
 // (EmbedThemeContext), where a host stylesheet reaches it; outside an embed
 // layout it keeps Carbon's default, document.body.
 //
-// Compact sections (the compactSidebar host capability): the order is Pinned (only when non-empty), the ticked
-// collections, Tools, Screens (All screens renamed) and Recent last. Recent
-// starts collapsed, its opening remembered as RECENT_EXPANDED_MARKER in the
-// collapsed set, shows its count after the label and keeps Clear recent on
-// its heading menu. Screens folds single-child folder chains into breadcrumb
-// rows (treeCompaction.ts) after the Show sub-screens filter. With
-// collections on, no query, and Pinned, Recent and the ticked collections all
-// empty, the footer hint "☆ on any row pins it here · ⌘K jumps to any screen
-// or tool" closes the tree (the firstOpenHint capability). Sections follow
-// content and the query only, never hover or timing. Without the capabilities
-// the tree keeps the standard order, labels and folders.
+// With the compactSidebar host capability the folder tree folds
+// single-child folder chains into breadcrumb rows (treeCompaction.ts) after
+// the Show sub-screens filter.
 //
 // One browser key persists the collapsed branches and folders (dock
-// scheme, per user); All screens' own state is never stored.
+// scheme, per user); the folder tree branch's own state is never stored.
 
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
@@ -114,11 +111,9 @@ import {
   Bookmark,
   ChartLineData,
   Close,
-  Document,
-  Folder as FolderIcon,
-  FolderOpen,
-  Star,
-  StarFilled,
+  HexagonOutline,
+  ListTree,
+  Pin,
   Time,
 } from '@carbon/icons-react';
 import { Checkbox, Menu, MenuItem, Modal, Search } from '@carbon/react';
@@ -128,7 +123,9 @@ import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import {
   browserStorage,
   isSubScreen,
+  setBrowseAllFiles,
   setShowSubScreens,
+  useBrowseAllFiles,
   useShowSubScreens,
 } from '../screenList.js';
 import { storageKey } from '../storageScope.js';
@@ -164,9 +161,9 @@ import { matchEntry, searchable } from './match.js';
 import { parseNavigation, resolveNavigation } from './navigation.js';
 import type { ResolvedEntry } from './navigation.js';
 import { openQuickOpen } from './QuickOpen.js';
-import { SidebarQueryContext } from './WorkspaceSidebar.js';
+import { BROWSE_ALL_FILES_LABEL, SidebarQueryContext } from './WorkspaceSidebar.js';
 import { useHostCapabilities } from './host/hostCapabilities.js';
-import { formatShortcut, isMac } from '../screenActions/shortcuts.js';
+import { formatShortcut } from '../screenActions/shortcuts.js';
 import { compactChains } from './treeCompaction.js';
 import type { Collection, CollectionsApi } from './useCollections.js';
 import type { ListingStatus } from './useWorkspaceManifest.js';
@@ -267,24 +264,41 @@ export const OTHER_VIEWS_LABEL = 'Other views';
 /** Labels of the fixed top-level branches. */
 export const PINNED_LABEL = 'Pinned';
 /** The empty Pinned branch's one inert row (no member, no action). */
-export const PINNED_PLACEHOLDER = 'Pin a screen with \u2606';
+export const PINNED_PLACEHOLDER = 'The pin in the head of a screen keeps it here.';
 export const PINNED_PLACEHOLDER_ID = 'pinned-placeholder';
 export const RECENT_LABEL = 'Recent';
+export const BROWSE_LABEL = 'Browse';
 export const TOOLS_LABEL = 'Tools';
+/** The folder tree's group in Browse, and the footer row that searches every screen. */
 export const ALL_SCREENS_LABEL = 'All screens';
-/** The screens branch's label in the compact sections. */
-export const SCREENS_LABEL = 'Screens';
+/** The footer row's tooltip. */
+export const ALL_SCREENS_TITLE = 'Search every screen';
+
+/** How many top-level navigation entries start open (their groups); the rest start collapsed. */
+export const OPEN_TOP_ENTRIES = 2;
+
+/** The longest number a chip shows (a sector's, say), in digits. */
+const MAX_CHIP_DIGITS = 3;
 
 /**
- * Stored in the collapsed set when the compact RECENT has been opened: there
- * RECENT starts collapsed, so its remembered state is the inverse of
- * every other branch's and gets its own id.
+ * The numbers of a group's children when they are named alike but for a
+ * number at the end (AR01 to AR12, Sector 1 to Sector 12), each without its
+ * leading zeros, in order; null for any other list, or one of fewer than two.
  */
-export const RECENT_EXPANDED_MARKER = 'recent:expanded';
-
-/** The tree's first-open footer hint (the firstOpenHint capability). */
-export function sidebarHint(mac: boolean = isMac): string {
-  return `\u2606 on any row pins it here \u00b7 ${formatShortcut('k', mac)} jumps to any screen or tool`;
+export function numberedLabels(labels: readonly string[]): string[] | null {
+  if (labels.length < 2) return null;
+  let stem: string | null = null;
+  const numbers: string[] = [];
+  for (const label of labels) {
+    const match = /^(.*?)(\d+)$/.exec(label.trim());
+    if (!match) return null;
+    const number = String(Number(match[2]));
+    if (number.length > MAX_CHIP_DIGITS) return null;
+    if (stem === null) stem = match[1]!;
+    else if (match[1] !== stem) return null;
+    numbers.push(number);
+  }
+  return numbers;
 }
 
 /** The filter's no-match message, before the Quick open button. */
@@ -313,8 +327,9 @@ const NAV_GROUP_PREFIX = 'navigation-group:';
 /** Stored in the collapsed set once the "All screens" group has been opened (it starts collapsed). */
 export const NAV_ALL_EXPANDED_MARKER = 'navigation-all:expanded';
 /**
- * Appended to the id of a navigation group below the top level, and stored in
- * the collapsed set once it has been opened: such a group starts collapsed.
+ * Appended to the id of a navigation group that starts collapsed (a
+ * top-level one after the first OPEN_TOP_ENTRIES), and stored in the
+ * collapsed set once it has been opened.
  */
 export const NAV_OPENED_SUFFIX = ':expanded';
 
@@ -334,7 +349,7 @@ function navigationNodeId(entry: ResolvedEntry): string {
 function navigationPathTo(
   entries: readonly ResolvedEntry[],
   key: string,
-  isOpen: (id: string, top: boolean) => boolean
+  isOpen: (id: string) => boolean
 ): string[] {
   let first: string[] | null = null;
   let shown = false;
@@ -347,7 +362,7 @@ function navigationPathTo(
       }
       if (entry.children) {
         const id = navigationNodeId(entry);
-        walk(entry.children, [...above, id], visible && isOpen(id, above.length === 0));
+        walk(entry.children, [...above, id], visible && isOpen(id));
       }
     }
   };
@@ -661,7 +676,8 @@ export function ScreenTree({
   // are host capabilities.
   const headerQuery = useContext(SidebarQueryContext);
   const inHeader = headerQuery !== null;
-  const { compactSidebar: compact, firstOpenHint } = useHostCapabilities();
+  const { compactSidebar: compact } = useHostCapabilities();
+  const browseAllFiles = useBrowseAllFiles();
   const [ownQuery, setQuery] = useState('');
   const query = headerQuery ?? ownQuery;
   const showSubScreens = useShowSubScreens();
@@ -716,16 +732,14 @@ export function ScreenTree({
       setScreensOpen(expanded);
       return;
     }
-    // Compact RECENT, a navigation's "All screens" and its groups below the
-    // top level are collapsed by default, so the stored fact is the opening.
+    // A navigation's "All screens" and its top-level groups after the first
+    // ones are collapsed by default, so the stored fact is the opening.
     const opened =
-      compact && id === BRANCH_RECENT
-        ? RECENT_EXPANDED_MARKER
-        : id === NAV_ALL_SCREENS
-          ? NAV_ALL_EXPANDED_MARKER
-          : navigationDeep.has(id)
-            ? id + NAV_OPENED_SUFFIX
-            : null;
+      id === NAV_ALL_SCREENS
+        ? NAV_ALL_EXPANDED_MARKER
+        : navigationClosed.has(id)
+          ? id + NAV_OPENED_SUFFIX
+          : null;
     if (opened !== null) {
       setCollapsed((prev) => {
         if (prev.has(opened) === expanded) return prev;
@@ -796,41 +810,37 @@ export function ScreenTree({
   }, [navigationError, missingScreens]);
   /** The branch shows the library's tree, with the folders in its last group. */
   const navigated = resolved !== null && resolved.entries.length > 0;
-  // The navigation shows its top entries and their direct children: a top
-  // group starts open (stored when collapsed), a group below it starts
-  // collapsed (stored, with NAV_OPENED_SUFFIX, when opened).
-  const navigationDeep = useMemo(() => {
-    const deep = new Set<string>();
-    const walk = (entries: readonly ResolvedEntry[], top: boolean): void => {
-      for (const entry of entries) {
-        if (!entry.children) continue;
-        if (!top) deep.add(navigationNodeId(entry));
-        walk(entry.children, false);
-      }
-    };
-    walk(resolved?.entries ?? [], true);
-    return deep;
-  }, [resolved]);
-  const navigationOpen = (id: string, top: boolean): boolean =>
-    top ? !collapsed.has(id) : collapsed.has(id + NAV_OPENED_SUFFIX);
+  // A top-level group after the first OPEN_TOP_ENTRIES entries starts
+  // collapsed (stored, with NAV_OPENED_SUFFIX, when opened); every other
+  // group starts open (stored when collapsed).
+  // A handful of top-level entries: cheap enough for every render.
+  const navigationClosed = new Set(
+    (resolved?.entries ?? [])
+      .filter((entry, index) => entry.children && index >= OPEN_TOP_ENTRIES)
+      .map(navigationNodeId)
+  );
+  const navigationOpen = (id: string): boolean =>
+    navigationClosed.has(id) ? collapsed.has(id + NAV_OPENED_SUFFIX) : !collapsed.has(id);
   // The path to the open screen is opened once for each screen that becomes
   // the open one (also on load), and stays the operator's to collapse again.
   useEffect(() => {
     if (activeKey === null || resolved === null || revealed.current === activeKey) return;
     revealed.current = activeKey;
     setCollapsed((prev) => {
-      const path = navigationPathTo(resolved.entries, activeKey, (id, top) =>
-        top ? !prev.has(id) : prev.has(id + NAV_OPENED_SUFFIX)
+      const path = navigationPathTo(resolved.entries, activeKey, (id) =>
+        navigationClosed.has(id) ? prev.has(id + NAV_OPENED_SUFFIX) : !prev.has(id)
       );
       if (path.length === 0) return prev;
       const next = new Set(prev);
-      path.forEach((id, depth) => {
-        if (depth === 0) next.delete(id);
-        else next.add(id + NAV_OPENED_SUFFIX);
-      });
+      for (const id of path) {
+        if (navigationClosed.has(id)) next.add(id + NAV_OPENED_SUFFIX);
+        else next.delete(id);
+      }
       writeCollapsed(next);
       return next;
     });
+    // navigationClosed follows `resolved`, a new set on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeKey, resolved]);
 
   const subScreenCount = useMemo(
@@ -865,19 +875,6 @@ export function ScreenTree({
             : { label: 'Pin', run: () => void live.pin(member) },
         ]
       : [];
-
-  /** The star of a member row: Pin on hover/focus, or the pinned marker that unpins. */
-  const starOf = (member: Member, pinned: boolean): NavNode['hoverAction'] =>
-    live
-      ? pinned
-        ? {
-            label: 'Unpin',
-            icon: <StarFilled size={16} />,
-            persistent: true,
-            onClick: () => void live.unpin(member),
-          }
-        : { label: 'Pin', icon: <Star size={16} />, onClick: () => void live.pin(member) }
-      : undefined;
 
   /** Opens a member row by the row rules. */
   const openRow = (group: string, member: Member, newTab: boolean) => {
@@ -931,7 +928,13 @@ export function ScreenTree({
     return {
       id,
       label,
-      icon: isTool ? <ChartLineData size={16} /> : <Document size={16} />,
+      icon: isTool ? (
+        <ChartLineData size={16} />
+      ) : group === GROUP_PINNED ? (
+        <Pin size={16} />
+      ) : group === GROUP_RECENT ? (
+        <Time size={16} />
+      ) : undefined,
       disabled,
       title: disabled ? `${label}: ${status.reason}` : label,
       className:
@@ -953,7 +956,6 @@ export function ScreenTree({
             : []),
           ...(editing?.items ?? []),
         ]),
-      hoverAction: disabled && !pinned ? undefined : starOf(member, pinned),
       ...(editing
         ? {
             removeAction: editing.removeAction,
@@ -1044,20 +1046,24 @@ export function ScreenTree({
     meta: screenMeta,
     byTabKey: screenByTabKey,
     keysId: screenKeysId,
+    fileKeysId,
   } = useMemo(() => {
     const meta = new Map<string, NodeMeta>();
     /** The rows that show a screen, by the tab key it opens under, in build order. */
     const byTabKey = new Map<string, string[]>();
     const keys = new Set<MemberKey>();
-    // A screen's row, in the folder tree or (with `place`) in the library's navigation.
-    const leafNode = (leaf: Leaf, place?: { id: string; label: string }): NavNode => {
+    /** The folder tree's own keys: rendered only while its rows are in the tree. */
+    const fileKeys = new Set<MemberKey>();
+    // A screen's row, in the folder tree or (with `place`) in the library's
+    // navigation, where a top-level entry has the neutral icon.
+    const leafNode = (leaf: Leaf, place?: { id: string; label: string; top: boolean }): NavNode => {
       const group = place ? GROUP_NAVIGATION : GROUP_SCREENS;
       const member: Member = { screen: leaf.screen };
       const key = memberKey(member);
       const id = place?.id ?? memberNodeId(GROUP_SCREENS, key);
       if (!leaf.disabled) {
         meta.set(id, { group, member });
-        keys.add(key);
+        (place ? keys : fileKeys).add(key);
         const opens = screenMemberTabKey(member);
         if (opens !== null) byTabKey.set(opens, [...(byTabKey.get(opens) ?? []), id]);
       }
@@ -1070,28 +1076,15 @@ export function ScreenTree({
                 : { label: 'Pin', run: () => void rows.current.live?.pin(member) },
             ]
           : [];
-      const star: NavNode['hoverAction'] = !hasLive
-        ? undefined
-        : pinned
-          ? {
-              label: 'Unpin',
-              icon: <StarFilled size={16} />,
-              persistent: true,
-              onClick: () => void rows.current.live?.unpin(member),
-            }
-          : {
-              label: 'Pin',
-              icon: <Star size={16} />,
-              onClick: () => void rows.current.live?.pin(member),
-            };
       return {
         id,
         label: place?.label ?? leaf.title,
-        icon: <Document size={16} />,
+        icon: place?.top ? <HexagonOutline size={16} /> : undefined,
         disabled: leaf.disabled,
         title: leaf.disabled ? 'code screen — not yet viewable' : leaf.title,
         className:
           'screen-tree__leaf' +
+          (place?.top ? ' screen-tree__top' : '') +
           (leaf.disabled ? ' screen-tree__leaf--disabled' : '') +
           (pinned ? ' screen-tree__member--pinned' : ''),
         data: leaf.disabled
@@ -1108,7 +1101,6 @@ export function ScreenTree({
                 { label: 'Open in new tab', run: () => rows.current.openRow(group, member, true) },
                 ...pinItem(),
               ]),
-        hoverAction: leaf.disabled ? undefined : star,
         onDragStart:
           leaf.disabled || !canDrag
             ? undefined
@@ -1132,17 +1124,33 @@ export function ScreenTree({
                 title: screen.title,
                 disabled: screen.kind !== 'ir',
               },
-              { id, label: entry.label }
+              { id, label: entry.label, top }
             )
           : undefined;
         const matches = screen
           ? hit(q, entry.label, [screen.id, screen.title])
           : hit(q, entry.label);
         if (entry.children === undefined) return own && matches ? [own] : [];
-        const kids = walk(entry.children, false);
+        // Below the top level, leaves named alike but for their numbers are chips.
+        const numbers =
+          !top && entry.children.every((child) => child.children === undefined)
+            ? numberedLabels(entry.children.map((child) => child.label))
+            : null;
+        const chipOf = new Map(
+          numbers === null ? [] : entry.children.map((child, i) => [child.label, numbers[i]!])
+        );
+        const kids = walk(entry.children, false).map((kid) => {
+          const chip = chipOf.get(kid.label);
+          return chip === undefined
+            ? kid
+            : {
+                ...kid,
+                chip,
+                title: kid.disabled ? kid.title : kid.label,
+                className: `${kid.className ?? ''} screen-tree__chip`,
+              };
+        });
         if (kids.length === 0 && (q !== '' ? !(own && matches) : own === undefined)) return [];
-        const stored = top ? !collapsed.has(id) : collapsed.has(id + NAV_OPENED_SUFFIX);
-        const open = kids.length > 0 && (q !== '' || stored);
         // A group that names a screen: its row opens the screen and the group.
         const activate = own?.onActivate;
         return [
@@ -1156,8 +1164,10 @@ export function ScreenTree({
               : undefined,
             id,
             label: entry.label,
-            icon: open ? <FolderOpen size={16} /> : <FolderIcon size={16} />,
-            className: 'screen-tree__folder screen-tree__navigation-group',
+            icon: top ? <HexagonOutline size={16} /> : undefined,
+            className:
+              'screen-tree__folder screen-tree__navigation-group' +
+              (top ? ' screen-tree__top' : ' screen-tree__caption'),
             children: kids.length > 0 ? kids : undefined,
           },
         ];
@@ -1171,11 +1181,9 @@ export function ScreenTree({
         .sort((a, b) => byName(a.name, b.name))
         .map((child): NavNode => {
           const here = `${path}/${child.name}`;
-          const open = q !== '' || !collapsed.has(FOLDER_PREFIX + here);
           return {
             id: FOLDER_PREFIX + here,
             label: child.name,
-            icon: open ? <FolderOpen size={16} /> : <FolderIcon size={16} />,
             className: 'screen-tree__folder',
             children: children(child, here),
           };
@@ -1191,8 +1199,9 @@ export function ScreenTree({
       meta,
       byTabKey,
       keysId: [...keys].sort().join('\n'),
+      fileKeysId: [...fileKeys].sort().join('\n'),
     };
-  }, [root, resolved, compact, collapsed, q, pinnedKeys, hasLive, canDrag, hasIntent]);
+  }, [root, resolved, compact, q, pinnedKeys, hasLive, canDrag, hasIntent]);
 
   // --- Tools ---
 
@@ -1287,8 +1296,6 @@ export function ScreenTree({
           : undefined,
       onMenu: onNewTool || live ? (x, y) => openMenu(x, y, menuItems()) : undefined,
       action,
-      marker: action && pinned ? <StarFilled size={16} /> : undefined,
-      hoverAction: action ? undefined : starOf(member, pinned),
       children: shownViews.map(viewNode),
     });
   }
@@ -1297,7 +1304,6 @@ export function ScreenTree({
     toolNodes.push({
       id: OTHER_NODE,
       label: OTHER_VIEWS_LABEL,
-      icon: <FolderIcon size={16} />,
       className: 'screen-tree__folder',
       children: shownOther.map((view): NavNode => {
         meta.set(VIEW_PREFIX + view.id, { group: GROUP_TOOLS });
@@ -1324,12 +1330,11 @@ export function ScreenTree({
     const recentMembers = live.recent.filter(memberHit);
     // Pinned always renders unless a query leaves it empty; empty, it holds
     // one inert placeholder leaf (a NavTree node is a branch only with
-    // children). In the compact sections an empty Pinned is omitted.
-    if (pinnedMembers.length > 0 || (q === '' && !compact)) {
+    // children).
+    if (pinnedMembers.length > 0 || q === '') {
       selectionNodes.push({
         id: BRANCH_PINNED,
         label: PINNED_LABEL,
-        icon: <StarFilled size={16} />,
         className: 'screen-tree__branch screen-tree__heading',
         rowClassName: BRANCH_ROW,
         data: { 'data-branch': 'pinned' },
@@ -1351,11 +1356,9 @@ export function ScreenTree({
       selectionNodes.push({
         id: BRANCH_RECENT,
         label: RECENT_LABEL,
-        icon: <Time size={16} />,
         className: 'screen-tree__branch screen-tree__heading',
         rowClassName: BRANCH_ROW,
         data: { 'data-branch': 'recent' },
-        ...(compact ? { count: recentMembers.length } : {}),
         children: recentMembers.map((m) => memberNode(GROUP_RECENT, m)),
         onMenu: live.recentClear
           ? (x, y) =>
@@ -1410,11 +1413,38 @@ export function ScreenTree({
     }
   }
 
-  // Standard: Pinned, Recent, collections, Tools, All screens. Compact:
-  // Pinned, collections, Tools, Screens, then Recent last.
-  const recentNode = compact ? selectionNodes.find((n) => n.id === BRANCH_RECENT) : undefined;
-  const nodes: NavNode[] = selectionNodes.filter((n) => n !== recentNode);
+  // Pinned, Recent, the collections, Browse, Tools.
+  const nodes: NavNode[] = [...selectionNodes];
 
+  // With a navigation: its tree, then the folders in one last group while
+  // "Browse all files" is on or a search is under way.
+  const allOpen = q !== '' || collapsed.has(NAV_ALL_EXPANDED_MARKER);
+  const allFiles = browseAllFiles || q !== '';
+  const screensChildren: NavNode[] = !navigated
+    ? screenNodes
+    : [
+        ...navigationNodes,
+        ...(allFiles && screenNodes.length > 0
+          ? [
+              {
+                id: NAV_ALL_SCREENS,
+                label: ALL_SCREENS_LABEL,
+                className: 'screen-tree__folder screen-tree__navigation-all',
+                children: screenNodes,
+              },
+            ]
+          : []),
+      ];
+  if (screensChildren.length > 0) {
+    nodes.push({
+      id: BRANCH_SCREENS,
+      label: BROWSE_LABEL,
+      className: 'screen-tree__branch screen-tree__heading screen-tree__screens',
+      rowClassName: BRANCH_ROW,
+      data: { 'data-branch': 'screens' },
+      children: screensChildren,
+    });
+  }
   if (toolNodes.length > 0) {
     nodes.push({
       id: BRANCH_TOOLS,
@@ -1425,48 +1455,6 @@ export function ScreenTree({
       children: toolNodes,
     });
   }
-  // With a navigation: its tree, then the folders in one last group.
-  const allOpen = q !== '' || collapsed.has(NAV_ALL_EXPANDED_MARKER);
-  const screensChildren: NavNode[] = !navigated
-    ? screenNodes
-    : [
-        ...navigationNodes,
-        ...(screenNodes.length > 0
-          ? [
-              {
-                id: NAV_ALL_SCREENS,
-                label: ALL_SCREENS_LABEL,
-                icon: allOpen ? <FolderOpen size={16} /> : <FolderIcon size={16} />,
-                className: 'screen-tree__folder screen-tree__navigation-all',
-                children: screenNodes,
-              },
-            ]
-          : []),
-      ];
-  if (screensChildren.length > 0) {
-    nodes.push({
-      id: BRANCH_SCREENS,
-      label: compact || navigated ? SCREENS_LABEL : ALL_SCREENS_LABEL,
-      className: 'screen-tree__branch screen-tree__heading screen-tree__screens',
-      rowClassName: BRANCH_ROW,
-      data: { 'data-branch': 'screens' },
-      children: screensChildren,
-    });
-  }
-
-  if (recentNode) nodes.push(recentNode);
-
-  // The first-open hint (firstOpenHint), with collections (the ☆ is
-  // theirs), no query, and nothing pinned or recent. A shown collection —
-  // a deployment's facility collection is ticked by default — does not hide
-  // it: the ☆ and ⌘K are still news on first open. Content only — never
-  // hover or timing.
-  const showHint =
-    firstOpenHint &&
-    live !== undefined &&
-    q === '' &&
-    live.state.pinned.length === 0 &&
-    live.recent.length === 0;
 
   const screensExpanded = q !== '' || (screensOpen ?? true);
   const expandedIds = new Set<string>();
@@ -1479,11 +1467,9 @@ export function ScreenTree({
           : node.id === NAV_ALL_SCREENS
             ? allOpen
             : q !== '' ||
-              (compact && node.id === BRANCH_RECENT
-                ? collapsed.has(RECENT_EXPANDED_MARKER)
-                : node.id.startsWith(NAV_GROUP_PREFIX)
-                  ? navigationOpen(node.id, !navigationDeep.has(node.id))
-                  : !collapsed.has(node.id));
+              (node.id.startsWith(NAV_GROUP_PREFIX)
+                ? navigationOpen(node.id)
+                : !collapsed.has(node.id));
       if (open) expandedIds.add(node.id);
       walkExpanded(node.children);
     }
@@ -1543,17 +1529,20 @@ export function ScreenTree({
 
   // --- rendered member keys (drop trust) ---
 
+  // The folder tree's rows are in the tree without a navigation, else while
+  // its group is.
+  const filesShown = !navigated || allFiles;
   // `meta` holds every row but the navigation's and All screens', whose keys
   // the memo above sorted once.
   const renderedId = [...renderedKeysOf(meta)].sort().join('\n');
   const renderedKeys = useMemo(
     () =>
       new Set(
-        [renderedId, screenKeysId].flatMap((id) =>
+        [renderedId, screenKeysId, filesShown ? fileKeysId : ''].flatMap((id) =>
           id === '' ? [] : (id.split('\n') as MemberKey[])
         )
       ),
-    [renderedId, screenKeysId]
+    [renderedId, screenKeysId, filesShown, fileKeysId]
   );
   // Reported when the set's content changes, not on every render.
   useEffect(() => onRenderedKeys?.(renderedKeys), [renderedKeys, onRenderedKeys]);
@@ -1573,6 +1562,11 @@ export function ScreenTree({
 
   // Without a query: an empty library. With one: no row left in any branch.
   const empty = q === '' ? screenNodes.length === 0 : nodes.length === 0;
+  // The footer's count: every screen Quick open lists.
+  const allCount = useMemo(
+    () => listed.filter((entry) => searchable(entry, { showSubScreens })).length,
+    [listed, showSubScreens]
+  );
   const quickOpenLabel = `Quick open (${formatShortcut('k')})`;
 
   return (
@@ -1594,6 +1588,14 @@ export function ScreenTree({
               labelText={`Show sub-screens (${subScreenCount})`}
               checked={showSubScreens}
               onChange={(_event, { checked }) => toggleSubScreens(checked)}
+            />
+          )}
+          {navigated && (
+            <Checkbox
+              id="screen-tree-browse-all-files"
+              labelText={BROWSE_ALL_FILES_LABEL}
+              checked={browseAllFiles}
+              onChange={(_event, { checked }) => setBrowseAllFiles(checked)}
             />
           )}
         </div>
@@ -1647,8 +1649,23 @@ export function ScreenTree({
             )}
           </p>
         )}
-        {showHint && <p className="screen-tree__hint">{sidebarHint()}</p>}
       </div>
+      {allCount > 0 && (
+        <div className="screen-tree__footer">
+          <button
+            type="button"
+            className="canopy-row screen-tree__all"
+            title={ALL_SCREENS_TITLE}
+            onClick={(event) => openQuickOpen(event.currentTarget, { scope: 'screens' })}
+          >
+            <span className="canopy-row__icon" aria-hidden="true">
+              <ListTree size={16} />
+            </span>
+            <span className="canopy-row__label">{ALL_SCREENS_LABEL}</span>
+            <span className="canopy-row__meta">{allCount.toLocaleString('en')}</span>
+          </button>
+        </div>
+      )}
       {menu && menu.items.length > 0 && (
         <Menu
           label="Tree actions"

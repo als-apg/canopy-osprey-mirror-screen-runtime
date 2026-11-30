@@ -3,12 +3,14 @@
 // starting with `_`): not meant to be opened on their own, so the list hides
 // them until the operator asks, and remembers that choice in browser storage
 // (storageScope.ts), per mount and per host scope, so one user's choice never
-// seeds another's.
+// seeds another's. The "Browse all files" choice (the folder tree of every
+// file in the sidebar) is remembered the same way.
 
 import { useSyncExternalStore } from 'react';
 import { storageKey } from './storageScope.js';
 
 const SHOW_SUB_SCREENS_NAME = 'canopy-viewer:show-sub-screens';
+const BROWSE_ALL_FILES_NAME = 'canopy-viewer:browse-all-files';
 
 /** A sub-screen id: an `embedded` path segment, or a basename starting with `_`. */
 export function isSubScreen(id: string): boolean {
@@ -29,70 +31,90 @@ export function browserStorage(): Storage | undefined {
   }
 }
 
-/** The key the show-sub-screens choice is stored under on this page. */
-export function showSubScreensKey(basename?: string): string {
-  return storageKey(SHOW_SUB_SCREENS_NAME, basename);
-}
-
-export function readShowSubScreens(basename?: string): boolean {
-  try {
-    return browserStorage()?.getItem(showSubScreensKey(basename)) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function writeShowSubScreens(show: boolean, basename?: string): void {
-  try {
-    const store = browserStorage();
-    if (!store) return;
-    const key = showSubScreensKey(basename);
-    if (show) store.setItem(key, '1');
-    else store.removeItem(key);
-  } catch {
-    // Not remembered; the current page still shows the choice.
-  }
-}
-
-// --- the show-sub-screens store ----------------------------------------------
+// --- remembered choices ------------------------------------------------------
 //
-// One subscribable choice over the key above, read by the tree, both ⋯ menus
-// and the host header composer, so a toggle in any of them re-renders the rest.
-// The stored key stays the truth; a write the storage refuses is held in
-// memory for this page view, never persisted.
+// A choice of the screen list, stored under a storageKey name: one
+// subscribable value read by the tree, both ⋯ menus and the host header
+// composer, so a toggle in any of them re-renders the rest. The stored key
+// stays the truth; a write the storage refuses is held in memory for this
+// page view, never persisted.
 
-const showSubScreensListeners = new Set<() => void>();
 /** Per key: the choice a refused write could not store. */
 const unstored = new Map<string, boolean>();
 
-/** The current show-sub-screens choice on this page (stored, or held after a refused write). */
-export function getShowSubScreens(basename?: string): boolean {
-  const held = unstored.get(showSubScreensKey(basename));
-  return held ?? readShowSubScreens(basename);
-}
-
-/** Stores the choice and notifies every subscriber. */
-export function setShowSubScreens(show: boolean, basename?: string): void {
-  writeShowSubScreens(show, basename);
-  const key = showSubScreensKey(basename);
-  if (readShowSubScreens(basename) === show) unstored.delete(key);
-  else unstored.set(key, show);
-  for (const listener of [...showSubScreensListeners]) listener();
-}
-
-/** Calls `listener` after every setShowSubScreens(); returns the unsubscribe. */
-export function subscribeShowSubScreens(listener: () => void): () => void {
-  showSubScreensListeners.add(listener);
-  return () => {
-    showSubScreensListeners.delete(listener);
+function storedChoice(name: string) {
+  const listeners = new Set<() => void>();
+  const keyOf = (basename?: string) => storageKey(name, basename);
+  const read = (basename?: string): boolean => {
+    try {
+      return browserStorage()?.getItem(keyOf(basename)) === '1';
+    } catch {
+      return false;
+    }
   };
+  const write = (on: boolean, basename?: string): void => {
+    try {
+      const store = browserStorage();
+      if (!store) return;
+      if (on) store.setItem(keyOf(basename), '1');
+      else store.removeItem(keyOf(basename));
+    } catch {
+      // Not remembered; the current page still shows the choice.
+    }
+  };
+  const get = (basename?: string): boolean => unstored.get(keyOf(basename)) ?? read(basename);
+  const set = (on: boolean, basename?: string): void => {
+    write(on, basename);
+    const key = keyOf(basename);
+    if (read(basename) === on) unstored.delete(key);
+    else unstored.set(key, on);
+    for (const listener of [...listeners]) listener();
+  };
+  const subscribe = (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  return { keyOf, read, write, get, set, subscribe };
 }
+
+const subScreens = storedChoice(SHOW_SUB_SCREENS_NAME);
+
+/** The key the show-sub-screens choice is stored under on this page. */
+export const showSubScreensKey = subScreens.keyOf;
+export const readShowSubScreens = subScreens.read;
+export const writeShowSubScreens = subScreens.write;
+/** The current show-sub-screens choice on this page (stored, or held after a refused write). */
+export const getShowSubScreens = subScreens.get;
+/** Stores the choice and notifies every subscriber. */
+export const setShowSubScreens = subScreens.set;
+/** Calls `listener` after every setShowSubScreens(); returns the unsubscribe. */
+export const subscribeShowSubScreens = subScreens.subscribe;
 
 /** The show-sub-screens choice, re-rendering on every change. */
 export function useShowSubScreens(basename?: string): boolean {
   return useSyncExternalStore(
     subscribeShowSubScreens,
     () => getShowSubScreens(basename),
+    () => false
+  );
+}
+
+// "Browse all files": the folder tree of every screen file shown at the end
+// of the sidebar's Browse section, beside the library's navigation.
+const allFiles = storedChoice(BROWSE_ALL_FILES_NAME);
+
+/** The current "Browse all files" choice on this page. */
+export const getBrowseAllFiles = allFiles.get;
+/** Stores the "Browse all files" choice and notifies every subscriber. */
+export const setBrowseAllFiles = allFiles.set;
+
+/** The "Browse all files" choice, re-rendering on every change. */
+export function useBrowseAllFiles(basename?: string): boolean {
+  return useSyncExternalStore(
+    allFiles.subscribe,
+    () => getBrowseAllFiles(basename),
     () => false
   );
 }

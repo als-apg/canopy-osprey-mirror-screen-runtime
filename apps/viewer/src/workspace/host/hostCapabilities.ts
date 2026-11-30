@@ -7,15 +7,11 @@
 //                      draws no header row and no target badge of its own,
 //                      and tells tool frames so (`&hostbar=1` in their URL)
 //   compactSidebar     the sidebar header is one row (search · ⋯ · chevron,
-//                      no Quick open or Collections button) and the tree uses
-//                      its compact sections: Pinned only when non-empty, the
-//                      ticked collections, Tools, Screens (folder chains as
-//                      breadcrumbs), Recent last and collapsed
+//                      no Quick open or Collections button) and the tree's
+//                      folder chains fold into breadcrumb rows
 //   homeOnFirstOpen    a first visit opens the configured home screen (else
 //                      the first screen of the tree) instead of the data
 //                      browser
-//   firstOpenHint      the tree ends in the first-open hint while nothing is
-//                      pinned or recent
 //
 // Standalone has none of them. Inside the host shell (hostEmbed.ts) the page
 // has all of them. A deployment can set its own through
@@ -29,7 +25,6 @@ export interface HostCapabilities {
   headerOwnedByHost: boolean;
   compactSidebar: boolean;
   homeOnFirstOpen: boolean;
-  firstOpenHint: boolean;
 }
 
 /** A standalone page: the viewer draws its own chrome. */
@@ -37,7 +32,6 @@ export const STANDALONE_CAPABILITIES: HostCapabilities = Object.freeze({
   headerOwnedByHost: false,
   compactSidebar: false,
   homeOnFirstOpen: false,
-  firstOpenHint: false,
 });
 
 /** Inside the host shell. */
@@ -45,7 +39,6 @@ export const HOST_SHELL_CAPABILITIES: HostCapabilities = Object.freeze({
   headerOwnedByHost: true,
   compactSidebar: true,
   homeOnFirstOpen: true,
-  firstOpenHint: true,
 });
 
 /** The capabilities the embedding implies (latched with isHostEmbedded). */

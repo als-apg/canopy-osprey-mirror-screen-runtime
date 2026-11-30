@@ -1,8 +1,9 @@
 // The Browse tree: Pinned, Recent, the shown
-// collections, Tools and All screens in one NavTree; All screens' selection-
-// driven expansion; `<group>:<key>` node ids; the aria-selected rule; the Pin
-// star; member and collection row menus; row rules through openMember; the
-// sub-screen toggle scoped to All screens; the rendered member-key set; the
+// collections, Browse and Tools in one NavTree; the Browse branch's session-only
+// expansion; `<group>:<key>` node ids; the aria-selected rule; no star, Pin and
+// Unpin on the row menus; the section icons of member rows; member and
+// collection row menus; row rules through openMember; the sub-screen toggle
+// scoped to the folder tree; the rendered member-key set; the
 // scoped browser keys; personal-collection editing: Rename as an
 // inline field held across polls, Delete and × at once with an Undo toast,
 // Move up/down and Alt+Up/Down, the same-collection drop zone, the
@@ -10,6 +11,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { ChartLineData, Pin, Time } from '@carbon/icons-react';
 import type { ManifestScreen } from '../api.js';
 import { showSubScreensKey } from '../screenList.js';
 import {
@@ -214,6 +218,13 @@ function row(group: string, member: Member): HTMLElement {
 
 const rowOf = (item: HTMLElement) => item.querySelector<HTMLElement>(':scope > .nav-tree__row')!;
 
+/** The inner markup of an icon's svg, to tell the rows' icons apart. */
+function svgOf(icon: ReactElement): string {
+  const host = document.createElement('div');
+  host.innerHTML = renderToStaticMarkup(icon);
+  return host.querySelector('svg')!.innerHTML;
+}
+
 beforeEach(() => {
   globalThis.localStorage?.clear();
 });
@@ -225,18 +236,11 @@ afterEach(() => {
 });
 
 describe('Browse tree branches', () => {
-  it('orders Pinned, Recent, the shown collections, Tools, All screens', () => {
+  it('orders Pinned, Recent, the shown collections, Browse, Tools', () => {
     tree({
       collections: withPinned([OVERVIEW], { recent: [BTS], shown: [OPS, MINE] }),
     });
-    expect(topLabels()).toEqual([
-      'Pinned',
-      'Recent',
-      'Operations',
-      'My panels',
-      'Tools',
-      'All screens',
-    ]);
+    expect(topLabels()).toEqual(['Pinned', 'Recent', 'Operations', 'My panels', 'Browse', 'Tools']);
     for (const item of topItems()) {
       expect(rowOf(item).classList.contains('canopy-section-heading')).toBe(true);
       expect(item.getAttribute('aria-level')).toBe('1');
@@ -250,18 +254,18 @@ describe('Browse tree branches', () => {
 
   it('sets a collection heading like the fixed branches, its full name on hover', () => {
     tree({ collections: api({ shown: [OPS, MINE] }) });
-    for (const name of ['Operations', 'My panels', 'Tools', 'All screens']) {
+    for (const name of ['Operations', 'My panels', 'Browse', 'Tools']) {
       expect(branch(name).classList.contains('screen-tree__heading')).toBe(true);
     }
     expect(branch('Operations').getAttribute('title')).toContain('Operations');
   });
 
-  it('omits each empty branch but Pinned; without the feature only Tools and All screens', () => {
+  it('omits each empty branch but Pinned; without the feature only Browse and Tools', () => {
     tree({ collections: api() });
-    expect(topLabels()).toEqual(['Pinned', 'Tools', 'All screens']);
+    expect(topLabels()).toEqual(['Pinned', 'Browse', 'Tools']);
     cleanup();
     tree({ collections: api({ enabled: false, shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual(['Tools', 'All screens']);
+    expect(topLabels()).toEqual(['Browse', 'Tools']);
     expect(screen.queryByRole('button', { name: 'Pin' })).toBeNull();
     cleanup();
     tree({ tools: [], screens: [] });
@@ -283,20 +287,20 @@ describe('Browse tree branches', () => {
     tree({ collections: withPinned([OVERVIEW], { recent: [BTS], shown: [OPS] }) });
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'overview' } });
     // Pinned keeps its matching row; Recent and Operations have none left.
-    expect(topLabels()).toEqual(['Pinned', 'All screens']);
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('true');
-    // The Pinned row and the All screens row.
+    expect(topLabels()).toEqual(['Pinned', 'Browse']);
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('true');
+    // The Pinned row and the Browse row.
     expect(screen.getAllByText('SR Overview')).toHaveLength(2);
   });
 });
 
-describe('All screens expansion', () => {
+describe('Browse expansion without a navigation', () => {
   it('is expanded by default, with or without a shown selection', () => {
     tree({ collections: api() });
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('true');
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('true');
     cleanup();
     tree({ collections: api({ shown: [OPS] }) });
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('true');
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('true');
   });
 
   it('stays expanded across a tick', () => {
@@ -309,14 +313,14 @@ describe('All screens expansion', () => {
         collections={api({ shown: [OPS] })}
       />
     );
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('true');
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('true');
   });
 
   it('keeps a manual collapse across ticks and unticks for the session, never storing it', () => {
     const one = api({ shown: [OPS] });
     const { rerender } = tree({ collections: one });
-    fireEvent.click(rowOf(branch('All screens')));
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(rowOf(branch('Browse')));
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('false');
     expect(globalThis.localStorage.getItem(collapsedStorageKey()) ?? '[]').not.toContain(
       BRANCH_SCREENS
     );
@@ -329,19 +333,19 @@ describe('All screens expansion', () => {
         collections={api({ shown: [OPS, MINE] })}
       />
     );
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('false');
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('false');
     // So does an untick of everything.
     rerender(<ScreenTree screens={SCREENS} tools={TOOLS} onOpen={() => {}} collections={api()} />);
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('false');
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('false');
     // A search opens it while the query lasts.
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'overview' } });
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('true');
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('true');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('false');
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('false');
     // A fresh mount (reload) starts expanded again.
     cleanup();
     tree({ collections: api({ shown: [OPS] }) });
-    expect(branch('All screens').getAttribute('aria-expanded')).toBe('true');
+    expect(branch('Browse').getAttribute('aria-expanded')).toBe('true');
   });
 
   it('remembers other collapsed branches under the one scoped key', () => {
@@ -371,7 +375,7 @@ describe('Browse tree storage keys', () => {
 });
 
 describe('Browse tree sub-screen toggle', () => {
-  it('filters All screens only, never a collection member', () => {
+  it('filters the folder tree only, never a collection member', () => {
     tree({ collections: api({ shown: [OPS] }) });
     expect(row('facility:ops', PART)).toBeTruthy();
     expect(() => row('screens', PART)).toThrow();
@@ -412,7 +416,7 @@ describe('Browse tree member rows', () => {
     item.focus();
     fireEvent.keyDown(item, { key: 'Enter', shiftKey: true });
     expect(c.openMember).toHaveBeenLastCalledWith(BTS, { newTab: true });
-    // The Tools row and an All screens leaf follow the same rules.
+    // The Tools row and a folder tree leaf follow the same rules.
     fireEvent.click(rowOf(row('tools', { tool: 'trace' })));
     expect(c.openMember).toHaveBeenLastCalledWith({ tool: 'trace' }, {});
     fireEvent.click(rowOf(row('screens', OVERVIEW)), { shiftKey: true });
@@ -452,25 +456,43 @@ describe('Browse tree member rows', () => {
     expect(screen.queryByText('Pin')).toBeNull();
   });
 
-  it('show a Pin star without a trailing action, and the pinned star that unpins', () => {
+  it('carry no star: Pin and Unpin stay on the menu, the Tools row keeps its +', () => {
     const c = withPinned([OVERVIEW, { tool: 'trace' }], { shown: [OPS] });
     tree({ collections: c, onNewTool: () => {} });
-    const pin = row('facility:ops', BTS).querySelector<HTMLElement>('.nav-tree__action--hover')!;
-    expect(pin.getAttribute('aria-label')).toBe('Pin');
-    expect(pin.classList.contains('nav-tree__action--persistent')).toBe(false);
-    fireEvent.click(pin);
+    for (const item of [row('facility:ops', BTS), row('pinned', OVERVIEW), row('screens', BTS)]) {
+      expect(item.querySelector('.nav-tree__action--hover')).toBeNull();
+      expect(item.querySelector('.nav-tree__marker')).toBeNull();
+    }
+    fireEvent.contextMenu(rowOf(row('facility:ops', BTS)));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
     expect(c.pin).toHaveBeenLastCalledWith(BTS);
-    expect(c.openMember).not.toHaveBeenCalled();
-    const star = row('pinned', OVERVIEW).querySelector<HTMLElement>('.nav-tree__action--hover')!;
-    expect(star.getAttribute('aria-label')).toBe('Unpin');
-    expect(star.classList.contains('nav-tree__action--persistent')).toBe(true);
-    fireEvent.click(star);
+    fireEvent.contextMenu(rowOf(row('pinned', OVERVIEW)));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unpin' }));
     expect(c.unpin).toHaveBeenLastCalledWith(OVERVIEW);
-    // The Tools row keeps its '+': the pinned star is an icon-only marker there.
+    expect(c.openMember).not.toHaveBeenCalled();
+    // A pinned tool: no marker, its '+' still there, Unpin on its menu.
     const tool = row('tools', { tool: 'trace' });
+    expect(tool.querySelector('.nav-tree__marker')).toBeNull();
     expect(tool.querySelector('.nav-tree__action--hover')).toBeNull();
-    expect(tool.querySelector('.nav-tree__marker svg')).not.toBeNull();
-    expect(tool.querySelector('.nav-tree__marker')!.getAttribute('aria-hidden')).toBe('true');
+    expect(rowOf(tool).querySelector('button[aria-label="New Data Browser tab"]')).not.toBeNull();
+    fireEvent.contextMenu(rowOf(tool));
+    expect(screen.getByRole('menuitem', { name: 'Unpin' })).toBeTruthy();
+  });
+
+  it('carry their section icon: Pin in Pinned, Time in Recent, a chart for a tool, none in a collection', () => {
+    tree({ collections: withPinned([OVERVIEW], { recent: [BTS], shown: [OPS] }) });
+    const icon = (item: HTMLElement) =>
+      rowOf(item).querySelector('.nav-tree__icon svg')?.innerHTML ?? null;
+    expect(icon(row('pinned', OVERVIEW))).toBe(svgOf(<Pin size={16} />));
+    expect(icon(row('recent', BTS))).toBe(svgOf(<Time size={16} />));
+    expect(icon(row('facility:ops', NAMED_TRACE))).toBe(svgOf(<ChartLineData size={16} />));
+    expect(icon(row('tools', { tool: 'trace' }))).toBe(svgOf(<ChartLineData size={16} />));
+    expect(icon(row('facility:ops', BTS))).toBeNull();
+    expect(icon(row('screens', BTS))).toBeNull();
+    // The fixed sections have no icon (a collection heading carries its badge).
+    for (const name of ['Pinned', 'Recent', 'Browse', 'Tools']) {
+      expect(rowOf(branch(name)).querySelector('.nav-tree__icon'), name).toBeNull();
+    }
   });
 
   it('drag their member', () => {

@@ -28,6 +28,9 @@
 // feature on, screens and tools open through the collections' openMember too,
 // so the palette posts Recent like any single explicit open.
 //
+// Opened on every screen (openQuickOpen with `scope: 'screens'`, the
+// sidebar's "All screens" row), it lists the screens alone, no open tab.
+//
 // Esc (and a click on the backdrop) closes the dialog and returns focus to the
 // opener, or to the tree search when the opener was a tool frame (focus inside
 // an iframe, or a forward from one). Opening an entry closes it and moves
@@ -204,7 +207,10 @@ function nextPaint(callback: () => void): void {
 
 // --- the open action ---------------------------------------------------------
 
-type Opener = (opener: Element | null) => void;
+/** What the palette lists: everything, or (`screens`) the screens alone. */
+export type QuickOpenScope = 'all' | 'screens';
+
+type Opener = (opener: Element | null, scope: QuickOpenScope) => void;
 let mounted: Opener | null = null;
 
 /**
@@ -212,9 +218,12 @@ let mounted: Opener | null = null;
  * (or no argument while focus is inside one) sends it to the tree search.
  * False when no palette is mounted.
  */
-export function openQuickOpen(opener?: Element | null): boolean {
+export function openQuickOpen(
+  opener?: Element | null,
+  { scope = 'all' }: { scope?: QuickOpenScope } = {}
+): boolean {
   if (!mounted) return false;
-  mounted(opener === undefined ? document.activeElement : opener);
+  mounted(opener === undefined ? document.activeElement : opener, scope);
   return true;
 }
 
@@ -283,6 +292,7 @@ export function QuickOpen({
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [subScreens, setSubScreens] = useState(false);
+  const [scope, setScope] = useState<QuickOpenScope>('all');
   const [target, setTarget] = useState<Element | null>(null);
   const openerRef = useRef<Element | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -292,8 +302,9 @@ export function QuickOpen({
 
   const anchorRef = theme.anchorRef;
   const show = useCallback(
-    (opener: Element | null) => {
+    (opener: Element | null, scope: QuickOpenScope = 'all') => {
       openerRef.current = opener;
+      setScope(scope);
       setTarget(anchorRef.current ?? document.body);
       setSubScreens(showSubScreens ?? getShowSubScreens());
       setQuery('');
@@ -326,27 +337,28 @@ export function QuickOpen({
         return;
       }
       event.preventDefault();
-      mounted?.(document.activeElement);
+      mounted?.(document.activeElement, 'all');
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
   const enabled = collections?.enabled === true;
-  const entries = useMemo(
-    () =>
-      open
-        ? quickOpenEntries({
-            screens,
-            tools,
-            views,
-            collections: enabled ? collections!.collections : undefined,
-            showSubScreens: subScreens,
-          })
-        : [],
-    [open, screens, tools, views, enabled, collections, subScreens]
+  const entries = useMemo(() => {
+    if (!open) return [];
+    const all = quickOpenEntries({
+      screens,
+      tools,
+      views,
+      collections: enabled ? collections!.collections : undefined,
+      showSubScreens: subScreens,
+    });
+    return scope === 'screens' ? all.filter((entry) => entry.kind === 'screen') : all;
+  }, [open, screens, tools, views, enabled, collections, subScreens, scope]);
+  const tabList = useMemo(
+    () => (open && scope === 'all' ? tabEntries(tabs) : []),
+    [open, scope, tabs]
   );
-  const tabList = useMemo(() => (open ? tabEntries(tabs) : []), [open, tabs]);
   const listed = useMemo(() => listEntries(tabList, entries, query), [tabList, entries, query]);
   const current = listed.length > 0 ? listed[Math.min(active, listed.length - 1)] : undefined;
 
@@ -519,7 +531,11 @@ export function QuickOpen({
                 aria-activedescendant={current ? optionId(current) : undefined}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="Open a screen, tool, view or collection"
+                placeholder={
+                  scope === 'screens'
+                    ? 'Search every screen'
+                    : 'Open a screen, tool, view or collection'
+                }
                 value={query}
                 onChange={(event) => {
                   setQuery(event.target.value);

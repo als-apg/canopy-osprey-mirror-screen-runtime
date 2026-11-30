@@ -35,6 +35,7 @@ import {
   layoutKeys,
   layoutShape,
   moveHeldDrag,
+  newToolTab,
   overlayItem,
   pageHead,
   releaseDrag,
@@ -278,9 +279,9 @@ test.describe('dock mechanic', () => {
     // A screen, then a data browser and a correlation instance: tabs of its tile.
     await page.goto(`${PREFIX}/embed/${PANEL}`);
     await expectShowing(page, [PANEL]);
-    await tree(page).getByRole('button', { name: 'New Data Browser tab' }).click();
+    await newToolTab(page, 'Data Browser');
     await expect(stripTab(page, TRACE)).toHaveCount(1);
-    await tree(page).getByRole('button', { name: 'New Correlation tab' }).click();
+    await newToolTab(page, 'Correlation');
     await expect(stripTab(page, CORRELATION)).toHaveCount(1);
     expect(await stripKeys(page)).toEqual([PANEL, TRACE, CORRELATION]);
     // Every tab is in the one tile; the last opened is showing.

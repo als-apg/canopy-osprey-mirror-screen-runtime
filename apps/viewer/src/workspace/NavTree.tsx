@@ -67,6 +67,13 @@
 //               the label, joined by ›, and are part of the row's name.
 //   count       a number after the label (RECENT's size); it is the row's
 //               description (aria-describedby), not part of its name.
+//   chip        a node with `chip` is drawn as a small box showing that short
+//               text (a sector's number), CHIPS_PER_LINE to a line with the
+//               chip siblings next to it, in place of a row; its `label`
+//               stays its name and its tooltip. It is a treeitem like any
+//               row: the keys, the selection and the menu work the same. The
+//               window counts the lines the rows take, so a run of chips takes
+//               the room of its lines, not of its rows.
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -133,6 +140,8 @@ export interface NavNode {
   onMove?: (delta: -1 | 1) => void;
   /** Makes the row a drop target for the drags it accepts. */
   dropZone?: NavDropZone;
+  /** Draws the node as a chip showing this short text (see the header); `label` names it. */
+  chip?: string;
 }
 
 export interface NavDropZone {
@@ -226,6 +235,47 @@ function sameWindow(a: RowWindow, b: RowWindow): boolean {
 
 const INDENT_REM = 1;
 
+/** How many chips share a line. */
+export const CHIPS_PER_LINE = 6;
+
+/** The space between two chips, rem. */
+const CHIP_GAP_REM = 0.25;
+
+/**
+ * The line each row starts on, and at `rows.length` the number of lines: a
+ * row takes a line of its own, a chip shares one with up to CHIPS_PER_LINE - 1
+ * chips of the same parent right before it.
+ */
+export function lineStarts(rows: readonly TreeRow<NavNode>[]): number[] {
+  const lines: number[] = [];
+  let line = -1;
+  let run = 0;
+  rows.forEach((row, index) => {
+    const prev = rows[index - 1];
+    const inRun =
+      row.node.chip !== undefined &&
+      prev?.node.chip !== undefined &&
+      prev.parent === row.parent &&
+      run % CHIPS_PER_LINE !== 0;
+    run = row.node.chip !== undefined ? (inRun ? run + 1 : 1) : 0;
+    if (!inRun) line += 1;
+    lines.push(line);
+  });
+  lines.push(line + 1);
+  return lines;
+}
+
+/** The rows that start on the lines of `lines` (a window of lines). */
+function rowsOfLines(starts: readonly number[], lines: RowWindow): RowWindow {
+  const count = starts.length - 1;
+  const first = (line: number) => {
+    let index = 0;
+    while (index < count && starts[index]! < line) index += 1;
+    return index;
+  };
+  return { start: first(lines.start), end: first(lines.end) };
+}
+
 export function NavTree({
   label,
   nodes,
@@ -246,11 +296,22 @@ export function NavTree({
     return { indexById, editing };
   }, [rows]);
   const count = rows.length;
+  /** The line each row starts on (chips share lines), and the number of lines. */
+  const starts = useMemo(() => lineStarts(rows), [rows]);
+  const lineCount = starts[count]!;
   /** One row's height as laid out, px. */
   const [rowPx, setRowPx] = useState(DEFAULT_ROW_PX);
   /** The rows in or near the viewport. */
   const [win, setWin] = useState<RowWindow>(() =>
-    rowWindow({ count, rowPx: DEFAULT_ROW_PX, offsetPx: 0, viewportPx: UNMEASURED_VIEWPORT_PX })
+    rowsOfLines(
+      starts,
+      rowWindow({
+        count: lineCount,
+        rowPx: DEFAULT_ROW_PX,
+        offsetPx: 0,
+        viewportPx: UNMEASURED_VIEWPORT_PX,
+      })
+    )
   );
   const [focusId, setFocusId] = useState<string | null>(null);
   /** The row a control inside it (its pin or remove button) holds the focus in, if any. */
@@ -286,14 +347,17 @@ export function NavTree({
       .sort((a, b) => a - b);
     const sample = heights[heights.length >> 1] ?? 0;
     if (sample > 0) setRowPx((prev) => (Math.abs(prev - sample) < 0.01 ? prev : sample));
-    const next = rowWindow({
-      count,
-      rowPx,
-      offsetPx: viewportTop - tree.getBoundingClientRect().top,
-      viewportPx,
-    });
+    const next = rowsOfLines(
+      starts,
+      rowWindow({
+        count: lineCount,
+        rowPx,
+        offsetPx: viewportTop - tree.getBoundingClientRect().top,
+        viewportPx,
+      })
+    );
     setWin((prev) => (sameWindow(prev, next) ? prev : next));
-  }, [count, rowPx]);
+  }, [starts, lineCount, rowPx]);
 
   // Measured before the first paint and again whenever the list scrolls, the
   // element that scrolls it is resized (a panel shown again, a splitter moved)
@@ -429,14 +493,32 @@ export function NavTree({
     openMenu(row, rect.left + 16, rect.top + rect.height);
   };
 
-  const renderRow = (row: Row) => {
+  /**
+   * A chip's box: CHIPS_PER_LINE share the line beside the indent of their
+   * depth, the first of each line set in by it.
+   */
+  const chipPlace = (index: number, depth: number) => {
+    const indent = `${depth * INDENT_REM + 1.25}rem`;
+    const first = starts[index - 1] !== starts[index];
+    const last = starts[index + 1] !== starts[index] || rows[index + 1]?.node.chip === undefined;
+    const gaps = `${(CHIPS_PER_LINE - 1) * CHIP_GAP_REM}rem`;
+    return {
+      width: `calc((100% - ${indent} - ${gaps} - 0.5rem) / ${CHIPS_PER_LINE})`,
+      marginInlineStart: first ? indent : 0,
+      marginInlineEnd: last ? 0 : `${CHIP_GAP_REM}rem`,
+    };
+  };
+
+  const renderRow = (row: Row, index: number) => {
     const { node, depth } = row;
+    const chip = node.chip !== undefined;
     const labelId = `${domId(node.id)}__label`;
     const countId = `${domId(node.id)}__count`;
     const selected = selectedId === node.id;
     const classes = [
       'nav-tree__item',
       row.branch ? 'nav-tree__item--branch' : 'nav-tree__item--leaf',
+      chip ? 'nav-tree__item--chip' : '',
       node.disabled ? 'nav-tree__item--disabled' : '',
       node.className ?? '',
     ]
@@ -466,7 +548,8 @@ export function NavTree({
         id={domId(node.id)}
         role="treeitem"
         className={classes}
-        aria-labelledby={labelId}
+        aria-labelledby={chip ? undefined : labelId}
+        aria-label={chip ? node.label : undefined}
         aria-describedby={node.count !== undefined ? countId : undefined}
         aria-level={depth + 1}
         aria-setsize={row.setSize}
@@ -475,7 +558,8 @@ export function NavTree({
         aria-selected={selected}
         aria-disabled={node.disabled ? true : undefined}
         tabIndex={tabId === node.id ? 0 : -1}
-        title={node.title}
+        title={chip ? (node.title ?? node.label) : node.title}
+        style={chip ? chipPlace(index, depth) : undefined}
         onKeyDown={(event) => {
           if (event.target === event.currentTarget) onKeyDown(event, row);
         }}
@@ -500,7 +584,7 @@ export function NavTree({
         <div
           className={rowClasses}
           style={{
-            paddingLeft: `${depth * INDENT_REM + 0.25}rem`,
+            paddingLeft: chip ? undefined : `${depth * INDENT_REM + 0.25}rem`,
             ...(dropId === node.id
               ? { boxShadow: 'inset 0 0 0 2px var(--canopy-focus, currentColor)' }
               : {}),
@@ -582,15 +666,16 @@ export function NavTree({
             openMenu(row, event.clientX, event.clientY);
           }}
         >
-          {Array.from({ length: depth }, (_, level) => (
-            <span
-              key={level}
-              className="nav-tree__guide"
-              aria-hidden="true"
-              style={{ left: `${level * INDENT_REM + 0.75}rem` }}
-            />
-          ))}
-          {row.branch ? (
+          {!chip &&
+            Array.from({ length: depth }, (_, level) => (
+              <span
+                key={level}
+                className="nav-tree__guide"
+                aria-hidden="true"
+                style={{ left: `${level * INDENT_REM + 0.75}rem` }}
+              />
+            ))}
+          {chip ? null : row.branch ? (
             <span
               className={'nav-tree__chevron' + (row.open ? ' nav-tree__chevron--open' : '')}
               aria-hidden="true"
@@ -615,6 +700,10 @@ export function NavTree({
               style={{ display: 'flex', overflow: 'visible' }}
             >
               {node.editor}
+            </span>
+          ) : chip ? (
+            <span className="canopy-row__label nav-tree__label nav-tree__chip" aria-hidden="true">
+              {node.chip}
             </span>
           ) : (
             <span className="canopy-row__label nav-tree__label" id={labelId}>
@@ -725,14 +814,16 @@ export function NavTree({
     <ul ref={treeRef} role="tree" aria-label={label} className="nav-tree">
       {plan.map((step) =>
         step.kind === 'row' ? (
-          renderRow(rows[step.index]!)
+          renderRow(rows[step.index]!, step.index)
         ) : (
           <li
             key={`gap:${step.before}`}
             role="none"
             aria-hidden="true"
             className="nav-tree__gap"
-            style={{ height: `${step.rows * rowPx}px` }}
+            style={{
+              height: `${(starts[step.before]! - starts[step.before - step.rows]!) * rowPx}px`,
+            }}
           />
         )
       )}

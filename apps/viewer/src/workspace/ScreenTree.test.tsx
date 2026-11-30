@@ -4,19 +4,18 @@
 // disabled non-ir leaves, a Trace entry with its saved views, keyboard
 // navigation, remembered folder state and a right-click menu.
 
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ManifestScreen } from '../api.js';
 import {
+  ALL_SCREENS_TITLE,
   BRANCH_PINNED,
   NO_MATCHES_PREFIX,
   PINNED_PLACEHOLDER,
   ScreenTree,
   collapsedStorageKey,
 } from './ScreenTree.js';
-import { showSubScreensKey } from '../screenList.js';
+import { resetShowSubScreensStore, setBrowseAllFiles, showSubScreensKey } from '../screenList.js';
 const COLLAPSED_STORAGE_KEY = collapsedStorageKey();
 import type { SavedView } from './savedViews.js';
 import { TRACE_KEY, tabKey } from './tabs.js';
@@ -99,7 +98,7 @@ function labels(): string[] {
   );
 }
 
-/** A top-level branch row (Tools, All screens, ...), or null. */
+/** A top-level branch row (Tools, Browse, ...), or null. */
 function branch(name: string): HTMLElement | null {
   return screen.queryByRole('treeitem', { name });
 }
@@ -109,6 +108,8 @@ let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   globalThis.localStorage?.removeItem(showSubScreensKey());
   globalThis.localStorage?.removeItem(COLLAPSED_STORAGE_KEY);
+  setBrowseAllFiles(false);
+  resetShowSubScreensStore();
   warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 
@@ -190,7 +191,7 @@ describe('ScreenTree folders', () => {
     expect(treeItem('gtl').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('toggle from a click on the label, and rotate the chevron and swap the icon', () => {
+  it('toggle from a click on the label and rotate the chevron; no row carries an icon', () => {
     render(<ScreenTree screens={SCREENS} onOpen={() => {}} />);
     fireEvent.click(screen.getByText('gtl'));
     expect(treeItem('gtl').getAttribute('aria-expanded')).toBe('false');
@@ -202,6 +203,9 @@ describe('ScreenTree folders', () => {
     expect(
       treeItem('gtl').querySelector(':scope > .nav-tree__row .nav-tree__chevron--open')
     ).toBeNull();
+    for (const row of ['transfer', 'bts', 'Alpha BTS', 'Vacuum System']) {
+      expect(treeItem(row).querySelector('.nav-tree__icon'), row).toBeNull();
+    }
   });
 
   it('remember the closed folders across mounts, and survive broken storage', () => {
@@ -235,16 +239,16 @@ describe('ScreenTree drafts', () => {
     entry('examples', 'vacuum', 'Vacuum System'),
   ];
 
-  it('has no drafts node: its folders and screens are the top level of All screens', () => {
+  it('has no drafts node: its folders and screens are the top level of Browse', () => {
     render(<ScreenTree screens={DRAFTS} onOpen={() => {}} />);
     expect(screen.queryByText('drafts')).toBeNull();
     const top = Array.from(
       topItems(),
       (item) => item.querySelector(':scope > .nav-tree__row .nav-tree__label')?.textContent
     );
-    expect(top).toEqual(['All screens']);
+    expect(top).toEqual(['Browse']);
     const under = Array.from(
-      childItems(branch('All screens')),
+      childItems(branch('Browse')),
       (item) => item.querySelector(':scope > .nav-tree__row .nav-tree__label')?.textContent
     );
     expect(under).toEqual(['bts', 'examples', 'gtb', 'Loose Draft']);
@@ -271,7 +275,7 @@ describe('ScreenTree keyboard', () => {
     const tabbable = document.querySelectorAll('[role="treeitem"][tabindex="0"]');
     expect(tabbable).toHaveLength(1);
     (tabbable[0] as HTMLElement).focus();
-    expect(focused()).toBe('All screens');
+    expect(focused()).toBe('Browse');
     key('ArrowDown');
     expect(focused()).toBe('examples');
     key('ArrowDown');
@@ -279,9 +283,9 @@ describe('ScreenTree keyboard', () => {
     key('End');
     expect(focused()).toBe('GTL Overview');
     key('Home');
-    expect(focused()).toBe('All screens');
+    expect(focused()).toBe('Browse');
     key('ArrowUp');
-    expect(focused()).toBe('All screens');
+    expect(focused()).toBe('Browse');
   });
 
   it('closes and opens folders with Left and Right, and walks to parent and child', () => {
@@ -399,18 +403,18 @@ describe('ScreenTree opening', () => {
 describe('ScreenTree Tools section', () => {
   const LABEL = 'Data Browser (Trace)';
 
-  it('is absent without a trace config; All screens is the only branch', () => {
+  it('is absent without a trace config; Browse is the only branch', () => {
     render(<ScreenTree screens={SCREENS} onOpen={() => {}} />);
     expect(screen.queryByText(LABEL)).toBeNull();
     expect(branch('Tools')).toBeNull();
-    expect(branch('All screens')).not.toBeNull();
+    expect(branch('Browse')).not.toBeNull();
     expect(document.querySelector('[data-screen-key="@trace"]')).toBeNull();
   });
 
-  it('puts the data browser under a Tools branch above an All screens branch', () => {
+  it('puts the data browser under a Tools branch below the Browse branch', () => {
     render(<ScreenTree screens={SCREENS} tools={TRACE} onOpen={() => {}} />);
     const tools = branch('Tools')!;
-    const screens = branch('All screens')!;
+    const screens = branch('Browse')!;
     for (const row of [tools, screens]) {
       expect(row.querySelector(':scope > .nav-tree__row')!.className).toContain(
         'canopy-section-heading'
@@ -422,9 +426,9 @@ describe('ScreenTree Tools section', () => {
     expect(entry.querySelector('svg')).not.toBeNull();
     const follows = (a: Node, b: Node) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(screens, tools)).toBe(true);
     expect(follows(tools, entry)).toBe(true);
     expect(childItems(tools)).toContain(entry);
-    expect(follows(entry, screens)).toBe(true);
     expect(descendantItems(screens)).toContain(treeItem('bts'));
   });
 
@@ -509,7 +513,7 @@ describe('ScreenTree Tools section', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'bts' } });
     expect(screen.queryByText(LABEL)).toBeNull();
     expect(branch('Tools')).toBeNull();
-    expect(branch('All screens')).not.toBeNull();
+    expect(branch('Browse')).not.toBeNull();
   });
 });
 
@@ -743,7 +747,7 @@ describe('ScreenTree drag sources', () => {
   });
 });
 
-describe('ScreenTree Pinned branch and Pin star', () => {
+describe('ScreenTree Pinned branch and pinning', () => {
   const VACUUM: Member = { screen: 'examples/vacuum' };
 
   function collections(pinned: Member[], over: Partial<BrowseCollections> = {}): BrowseCollections {
@@ -780,8 +784,8 @@ describe('ScreenTree Pinned branch and Pin star', () => {
     expect(rows).toHaveLength(1);
     const placeholder = rows[0]!;
     expect(placeholder.textContent).toBe(PINNED_PLACEHOLDER);
-    expect(PINNED_PLACEHOLDER).toBe('Pin a screen with \u2606');
-    // Inert, not disabled: no italic class, no aria-disabled, no member, no star.
+    expect(PINNED_PLACEHOLDER).toBe('The pin in the head of a screen keeps it here.');
+    // Inert, not disabled: no italic class, no aria-disabled, no member, no button.
     expect(placeholder.classList.contains('nav-tree__item--disabled')).toBe(false);
     expect(placeholder.getAttribute('aria-disabled')).not.toBe('true');
     expect(placeholder.hasAttribute('data-member-key')).toBe(false);
@@ -821,33 +825,7 @@ describe('ScreenTree Pinned branch and Pin star', () => {
     expect(screen.queryByText(PINNED_PLACEHOLDER)).toBeNull();
   });
 
-  it('shows the hover star dimmed on every member row, full on hover, focus or pinned', () => {
-    const css = readFileSync(
-      createRequire(import.meta.url).resolve('./ScreenTree.css'),
-      'utf8'
-    ).replace(/\/\*[\s\S]*?\*\//g, '');
-    const block = (selector: string): string => {
-      const at = css.indexOf(selector);
-      expect(at, selector).toBeGreaterThanOrEqual(0);
-      return css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at));
-    };
-    // Never hidden any more: reduced opacity instead of visibility.
-    expect(css).not.toMatch(/visibility\s*:\s*hidden/);
-    const dim = block('.screen-tree .nav-tree__action--hover {');
-    const dimOpacity = Number(/opacity:\s*([\d.]+)/.exec(dim)?.[1]);
-    expect(dimOpacity).toBeGreaterThan(0);
-    expect(dimOpacity).toBeLessThan(1);
-    // One rule restores full opacity for row hover, keyboard focus and pinned.
-    const full = /([^{}]+)\{\s*opacity:\s*1;?\s*\}/.exec(css);
-    expect(full).not.toBeNull();
-    const selectors = full![1]!;
-    expect(selectors).toContain('.nav-tree__row:hover .nav-tree__action--hover');
-    expect(selectors).toContain(
-      '.nav-tree__item:focus-visible > .nav-tree__row .nav-tree__action--hover'
-    );
-    expect(selectors).toContain('.nav-tree__action--persistent');
-
-    // Every member row carries the star (in the DOM, not hidden).
+  it('puts no star on any row; Pin and Unpin stay on the row menus', () => {
     render(
       <ScreenTree
         screens={SCREENS}
@@ -856,13 +834,20 @@ describe('ScreenTree Pinned branch and Pin star', () => {
         collections={collections([VACUUM], { recent: [{ screen: 'transfer/gtl/c' }] })}
       />
     );
+    expect(document.querySelector('.nav-tree__action--hover')).toBeNull();
+    expect(document.querySelector('.nav-tree__marker')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(Pin|Unpin)$/ })).toBeNull();
+    const menuOf = (row: HTMLElement): string[] => {
+      fireEvent.contextMenu(row.querySelector(':scope > .nav-tree__row')!);
+      return screen.getAllByRole('menuitem').map((item) => item.textContent ?? '');
+    };
     const recentRow = childItems(document.querySelector('[data-branch="recent"]'))[0]!;
-    const star = recentRow.querySelector<HTMLElement>('.nav-tree__action--hover')!;
-    expect(star.getAttribute('aria-label')).toBe('Pin');
-    expect(star.classList.contains('nav-tree__action--persistent')).toBe(false);
-    const pinnedStar = pinnedRows()[0]!.querySelector<HTMLElement>('.nav-tree__action--hover')!;
-    expect(pinnedStar.getAttribute('aria-label')).toBe('Unpin');
-    expect(pinnedStar.classList.contains('nav-tree__action--persistent')).toBe(true);
+    expect(menuOf(recentRow)).toContain('Pin');
+    expect(menuOf(pinnedRows()[0]!)).toContain('Unpin');
+    expect(menuOf(treeItem('Alpha BTS'))).toContain('Pin');
+    expect(menuOf(document.querySelector<HTMLElement>('[data-screen-key="@trace"]')!)).toContain(
+      'Pin'
+    );
   });
 });
 
@@ -943,7 +928,7 @@ describe('ScreenTree filter over every branch', () => {
     expect(screen.queryByText(/No matches/)).toBeNull();
   });
 
-  it('filters Pinned, Recent, collections and All screens rows instead of hiding branches', () => {
+  it('filters Pinned, Recent, collections and Browse rows instead of hiding branches', () => {
     render(
       <ScreenTree
         screens={SCREENS}
@@ -957,11 +942,11 @@ describe('ScreenTree filter over every branch', () => {
       />
     );
     search('alpha');
-    expect(topLabels()).toEqual(['Pinned', 'Recent', 'Injector', 'All screens']);
+    expect(topLabels()).toEqual(['Pinned', 'Recent', 'Injector', 'Browse']);
     expect(membersOf('pinned')).toEqual([memberKey(ALPHA)]);
     expect(membersOf('recent')).toEqual([memberKey(ALPHA)]);
     expect(membersOf('collection')).toEqual([memberKey(ALPHA)]);
-    for (const name of ['Pinned', 'Recent', 'Injector', 'All screens']) {
+    for (const name of ['Pinned', 'Recent', 'Injector', 'Browse']) {
       expect(branch(name)!.getAttribute('aria-expanded')).toBe('true');
     }
     expect(screen.queryByText('Vacuum System')).toBeNull();
@@ -982,7 +967,7 @@ describe('ScreenTree filter over every branch', () => {
       />
     );
     search('vacuum');
-    expect(topLabels()).toEqual(['Recent', 'All screens']);
+    expect(topLabels()).toEqual(['Recent', 'Browse']);
   });
 
   it('matches a member by its screen path as well as its label', () => {
@@ -1020,6 +1005,37 @@ describe('ScreenTree filter over every branch', () => {
     render(<ScreenTree screens={[]} onOpen={() => {}} />);
     expect(screen.getByText('No screens to show.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Quick open/ })).toBeNull();
+  });
+});
+
+describe('ScreenTree All screens footer', () => {
+  const footer = () => document.querySelector<HTMLButtonElement>('.screen-tree__all');
+  const count = () => footer()!.querySelector('.canopy-row__meta')?.textContent;
+
+  it('counts the searchable screens and opens Quick open on screens only', () => {
+    vi.mocked(openQuickOpen).mockClear();
+    render(<ScreenTree screens={SCREENS} tools={TRACE} onOpen={() => {}} />);
+    const button = footer()!;
+    expect(button.querySelector('.canopy-row__label')?.textContent).toBe('All screens');
+    // The ir screens but the hidden sub-screen; the code screen and drafts store are not listed.
+    expect(count()).toBe('5');
+    expect(button.title).toBe(ALL_SCREENS_TITLE);
+    expect(button.closest('[role="tree"]')).toBeNull();
+    fireEvent.click(button);
+    expect(openQuickOpen).toHaveBeenCalledWith(button, { scope: 'screens' });
+  });
+
+  it('counts sub-screens once they are shown, with thousands separated', () => {
+    const many = Array.from({ length: 1200 }, (_, i) => entry('lib', `s${i}`, `Screen ${i}`));
+    render(<ScreenTree screens={[...many, ...SCREENS]} onOpen={() => {}} />);
+    expect(count()).toBe('1,205');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Show sub-screens/ }));
+    expect(count()).toBe('1,206');
+  });
+
+  it('is absent from an empty library', () => {
+    render(<ScreenTree screens={[]} onOpen={() => {}} />);
+    expect(footer()).toBeNull();
   });
 });
 

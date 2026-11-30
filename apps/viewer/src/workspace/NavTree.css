@@ -5,9 +5,18 @@
    row is an accent bar on the accent tint, with accent text. */
 
 .nav-tree {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Every row takes a line of its own; chips share one (below). */
+.nav-tree > li {
+  flex: 0 0 100%;
+  min-width: 0;
 }
 
 /* Stands in for a run of rows that are not rendered (treeWindow.ts); its
@@ -117,4 +126,34 @@
 .nav-tree__row--selected .nav-tree__icon,
 .nav-tree__row--selected:hover .nav-tree__icon {
   color: var(--canopy-accent);
+}
+
+/* A chip (a node with `chip`): a small box with its short text, several to a
+   line; the box sizes are set inline. Selected, it takes the accent. */
+.nav-tree > .nav-tree__item--chip {
+  flex: none;
+  padding-block: 0.125rem;
+}
+
+.nav-tree__item--chip > .nav-tree__row {
+  justify-content: center;
+  block-size: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--canopy-border);
+  border-radius: var(--canopy-radius-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-tree__item--chip > .nav-tree__row:hover {
+  border-color: var(--canopy-text-muted);
+}
+
+.nav-tree__item--chip > .nav-tree__row--selected,
+.nav-tree__item--chip > .nav-tree__row--selected:hover {
+  border-color: var(--canopy-accent);
+  font-weight: normal;
+}
+
+.nav-tree__chip {
+  text-align: center;
 }
