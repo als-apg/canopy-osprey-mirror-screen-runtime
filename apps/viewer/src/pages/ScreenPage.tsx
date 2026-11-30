@@ -25,9 +25,10 @@
 // bar is a component of its own (ScreenLoading), so its coming and going
 // re-renders nothing of the screen.
 //
-// A screen that names the tabs of its page (pageTabs.ts) gets the tab row
-// (PageTabs.tsx) on the pane's top edge, above the loading bar. A tab that is
-// opened shows the row at once, from what a screen of the page stated before.
+// A screen that states its page (pageTabs.ts: its tabs, its way up, the
+// identifier of its thing) gets the page row (PageTabs.tsx) on the pane's
+// top edge, above the loading bar. A screen that is opened shows the row at
+// once, from what a screen of the page stated before.
 //
 // Loading: inside the workspace the document's path comes from the manifest
 // the workspace already keeps (SharedManifestContext), so the document is
@@ -80,7 +81,7 @@ import { InvalidScreenNotice } from '../InvalidScreenNotice.js';
 import { LOADING_TEXT_DELAY_MS, LoadingStatus } from '../LoadingBar.js';
 import { macrosFromSearch, RENDER_QUERY_PARAM } from '../macros.js';
 import { PageTabs } from '../PageTabs.js';
-import { heldPageTabs, holdPageTabs, readPageTabs } from '../pageTabs.js';
+import { heldPage, holdPage, readPage } from '../pageTabs.js';
 import { ScreenHeader } from '../ScreenHeader.js';
 import { usePrintFit } from '../screenActions/print.js';
 import type { ScreenActionContext, ScreenTarget } from '../screenActions/types.js';
@@ -600,19 +601,20 @@ export function ScreenPage({
   const element = zoomed ? zoomBox : screenBox;
 
   const ready = state.status === 'ready' ? state : undefined;
-  // The tab row: the open screen's, and while a document loads, the row a
-  // screen of its page stated before (none when no such screen was open).
-  const statedTabs = useMemo(
-    () => (ready ? readPageTabs(ready.screen, ready.entry.path) : null),
+  // The page row: the open screen's, and while a document loads, the row a
+  // screen stated for it before (none when no such screen was open).
+  const statedPage = useMemo(
+    () => (ready ? readPage(ready.screen, ready.entry.path) : null),
     [ready]
   );
+  const readyPath = ready?.entry.path;
   useEffect(() => {
-    if (statedTabs) holdPageTabs(screensBaseUrl, statedTabs);
-  }, [screensBaseUrl, statedTabs]);
-  const pageTabs =
+    if (statedPage && readyPath !== undefined) holdPage(screensBaseUrl, readyPath, statedPage);
+  }, [screensBaseUrl, readyPath, statedPage]);
+  const pageRow =
     ready || state.status !== 'loading' || category === undefined || id === undefined
-      ? statedTabs
-      : heldPageTabs(screensBaseUrl, listedDocumentPath({ category, id }));
+      ? statedPage
+      : heldPage(screensBaseUrl, listedDocumentPath({ category, id }));
   // The PVs as rendered: same document, macros and embed resolver (whose
   // fetches the renderer already made, so collecting costs no requests).
   const collectPVs = useMemo(
@@ -693,7 +695,7 @@ export function ScreenPage({
         // box, so the notice takes its height from the column, not the fit.
         <InvalidScreenNotice path={state.entry.path} problems={state.problems} />
       )}
-      {pageTabs && <PageTabs page={pageTabs} />}
+      {pageRow && <PageTabs page={pageRow} />}
       <ScreenLoading
         signal={settleSignal}
         wanted={wanted}

@@ -9,6 +9,10 @@ controls, a list of its channels and a screen with its calibration. A set of
 such screens is a **page**. The viewer shows a page as one screen with a row
 of tabs above it, one tab for each screen of the page.
 
+The same row can also show the way up to the screen that the thing is part
+of, and the identifier of the thing. A screen with no tabs can show these
+too.
+
 ## What it does
 
 - A click on a tab opens that screen in place of the open one. **Back**
@@ -17,11 +21,22 @@ of tabs above it, one tab for each screen of the page.
   beside the open screen: in a new workspace tab, or in a window where there
   is no workspace.
 - The tab of the open screen is marked. A click on it does nothing.
+- The way up, for example **‹ Sector 1**, is at the left end of the row. A
+  click on it opens that screen in place of the open one. A click with
+  **Ctrl** or **Cmd** held, or a middle click, opens it beside the open
+  screen.
+- The identifier of the thing, for example `SR01C:QF1`, is at the right end
+  of the row, in a small monospace box. You can select and copy its text.
 - The row stays in place while a tab loads. It is above the screen and
   outside its zoom, and it is not printed.
-- In a narrow pane the row scrolls sideways.
+- In a narrow pane the tabs scroll sideways.
 
-A screen that belongs to no page has no row.
+The row is in the pane, not in the header with the title of the screen. A
+workspace with one tile, or with a header that its host draws, shows no
+header of the viewer, and the header of a narrow tile does not show the
+title.
+
+A screen that states no tabs, no way up and no identifier has no row.
 
 ## Links in a screen
 
@@ -49,6 +64,8 @@ A screen states its page in the `page` prop of its root node:
   "type": "absolute-canvas",
   "props": {
     "page": {
+      "id": "SR01C:QF1",
+      "up": { "label": "Sector 1", "file": "../sector/sr01.screen.json" },
       "tab": "Channels",
       "tabs": [
         { "label": "Operate", "file": "../card/qf1.screen.json" },
@@ -60,17 +77,25 @@ A screen states its page in the `page` prop of its root node:
 }
 ```
 
+All keys are optional.
+
 - `tabs` lists every screen of the page in the order of the row, this screen
   included. A page has 2 to 12 tabs.
 - `label` is the text of the tab: 1 to 40 characters, stated one time in the
   list.
 - `file` is a display file, written as an `open_display` action writes one:
   relative to the screen that states it.
-- `tab` is the `label` of this screen's own entry.
+- `tab` is the `label` of this screen's own entry. Use it together with
+  `tabs`.
+- `id` is the identifier of the thing: 1 to 80 characters.
+- `up` is the screen that the thing is part of. Its `label` is 1 to 40
+  characters, and its `file` is written as the `file` of a tab.
 
-Each screen of a page states the same labels in the same order. The viewer
-does not check this; a page whose screens disagree shows a row that changes
-from tab to tab.
+Each screen of a page states the same labels in the same order, and the
+same `id` and `up`. The viewer does not check this; a page whose screens
+disagree shows a row that changes from tab to tab.
 
-A `page` of any other shape is ignored: the screen is shown without a row,
-and the browser console says what is wrong with the value.
+The viewer reads each part alone: `tab` and `tabs` together, `id`, and
+`up`. A part of a different shape is ignored, and the browser console says
+what is wrong with it. The other parts still show. The viewer ignores keys
+that it does not know. A `page` that is not an object is ignored.

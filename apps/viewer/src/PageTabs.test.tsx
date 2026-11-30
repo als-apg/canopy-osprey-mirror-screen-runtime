@@ -1,20 +1,27 @@
-// The tab row of a page: which entry is marked, and what a click, a click
-// with Ctrl or Cmd, and a middle click on a tab do through the action host.
+// The row of a page: which tab is marked, what a click, a click with Ctrl or
+// Cmd, and a middle click on a tab or on the way up do through the action
+// host, and the identifier of the thing.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ActionHostContext } from '@slaclab/canopy-screen-runtime';
 import type { ActionHost } from '@slaclab/canopy-screen-runtime';
 import { PageTabs } from './PageTabs.js';
-import type { PageTabs as Tabs } from './pageTabs.js';
+import type { StatedPage } from './pageTabs.js';
 
-const PAGE: Tabs = {
-  current: 0,
-  tabs: [
-    { label: 'Operate', path: 'screens/card/qf1.screen.json' },
-    { label: 'Channels', path: 'screens/channels/qf1.screen.json' },
-  ],
+const PAGE: StatedPage = {
+  tabs: {
+    current: 0,
+    tabs: [
+      { label: 'Operate', path: 'screens/card/qf1.screen.json' },
+      { label: 'Channels', path: 'screens/channels/qf1.screen.json' },
+    ],
+  },
+  id: null,
+  up: null,
 };
+
+const UP = { label: 'Sector 1', path: 'screens/sector/sr01.screen.json' };
 
 function host(resolve: (file: string) => string | null = (file) => `/s/drafts/${file}`) {
   return {
@@ -26,7 +33,7 @@ function host(resolve: (file: string) => string | null = (file) => `/s/drafts/${
   } satisfies ActionHost;
 }
 
-function row(actions: ActionHost, page: Tabs = PAGE) {
+function row(actions: ActionHost, page: StatedPage = PAGE) {
   return render(
     <ActionHostContext.Provider value={actions}>
       <PageTabs page={page} />
@@ -35,6 +42,8 @@ function row(actions: ActionHost, page: Tabs = PAGE) {
 }
 
 const tab = (name: string) => screen.getByRole('button', { name });
+const up = () => screen.getByRole('button', { name: 'Up to Sector 1' });
+const middleClick = () => new MouseEvent('auxclick', { bubbles: true, button: 1 });
 
 afterEach(() => cleanup());
 
@@ -75,7 +84,7 @@ describe('PageTabs', () => {
   it('opens a tab beside the open screen on a middle click', async () => {
     const actions = host();
     row(actions);
-    fireEvent(tab('Channels'), new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    fireEvent(tab('Channels'), middleClick());
     await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(1));
     expect(actions.navigate).not.toHaveBeenCalled();
   });
@@ -98,5 +107,64 @@ describe('PageTabs', () => {
       'No screen for screens/channels/qf1.screen.json'
     );
     expect(actions.navigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('the way up', () => {
+  it('shows its label after an arrow, before the tabs', () => {
+    row(host(), { ...PAGE, up: UP });
+    expect(up().textContent).toBe('‹ Sector 1');
+    const nav = screen.getByRole('navigation', { name: 'Views of this page' });
+    expect(up().compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('opens the screen above in place of the open screen', async () => {
+    const actions = host();
+    row(actions, { ...PAGE, up: UP });
+    fireEvent.click(up());
+    await vi.waitFor(() => expect(actions.navigate).toHaveBeenCalledTimes(1));
+    expect(actions.resolveManifest).toHaveBeenCalledWith(UP.path);
+    expect(actions.navigate).toHaveBeenCalledWith(`/s/drafts/${UP.path}`);
+    expect(actions.openWindow).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a click with Ctrl held', () => fireEvent.click(up(), { ctrlKey: true })],
+    ['a click with Cmd held', () => fireEvent.click(up(), { metaKey: true })],
+    ['a middle click', () => fireEvent(up(), middleClick())],
+  ])('opens the screen above beside the open screen on %s', async (_what, click) => {
+    const actions = host();
+    row(actions, { tabs: null, id: null, up: UP });
+    click();
+    await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(1));
+    expect(actions.openWindow).toHaveBeenCalledWith(`/s/drafts/${UP.path}`);
+    expect(actions.navigate).not.toHaveBeenCalled();
+  });
+
+  it('is not there when the screen states none', () => {
+    row(host());
+    expect(screen.queryByRole('button', { name: /^Up to/ })).toBeNull();
+  });
+});
+
+describe('the identifier', () => {
+  it('shows the identifier after the tabs, named as one', () => {
+    row(host(), { ...PAGE, id: 'SR01C:QF1' });
+    const chip = screen.getByTestId('page-id');
+    expect(chip.textContent).toBe('SR01C:QF1');
+    expect(chip.getAttribute('title')).toBe('Identifier');
+    const nav = screen.getByRole('navigation', { name: 'Views of this page' });
+    expect(nav.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows on a screen with no tabs, and no tab row with it', () => {
+    row(host(), { tabs: null, id: 'SR01C:QF1', up: null });
+    expect(screen.getByTestId('page-id').textContent).toBe('SR01C:QF1');
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('is not there when the screen states none', () => {
+    row(host());
+    expect(screen.queryByTestId('page-id')).toBeNull();
   });
 });
