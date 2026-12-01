@@ -966,6 +966,64 @@ describe("the dialog's current values", () => {
     expect(sent).toEqual([]);
   });
 
+  it('asks about a plan with its name and arguments, and queues it on confirm', async () => {
+    const { svc } = service({});
+    const queued: unknown[] = [];
+    gate = createWriteGate(
+      {
+        ...backend,
+        queuePlan: async (request) => {
+          queued.push(request);
+          return { queued: true, detail: '' };
+        },
+      },
+      { screen: 'sr/overview', rev: null }
+    );
+    render(
+      <PVServiceProvider service={svc}>
+        <ScreenWriteGateProvider gate={gate}>
+          <span />
+        </ScreenWriteGateProvider>
+      </PVServiceProvider>
+    );
+    const request = { plan: 'set_mode', args: { mode: 'user', devices: ['A', 'B'], steps: 12 } };
+    const done = gate.queuePlan!(request, { dialog: { verb: 'Load' } });
+    await flush();
+    expect(screen.getByTestId('canopy-write-title').textContent).toBe('Queue the plan set_mode?');
+    expect(rows()).toEqual([
+      ['plan', 'set_mode'],
+      ['mode', '"user"'],
+      ['devices', '["A","B"]'],
+      ['steps', '12'],
+    ]);
+    expect(screen.getByTestId('canopy-write-confirm').textContent).toBe('Load');
+    await answer('canopy-write-confirm');
+    expect(await done).toBe('queued');
+    expect(queued).toEqual([request]);
+  });
+
+  it('says in the table which write waits, and how long', async () => {
+    const { svc } = service({ A: '1', B: '0' });
+    gate = createWriteGate(backend, { screen: 'sr/overview', rev: null });
+    render(
+      <PVServiceProvider service={svc}>
+        <ScreenWriteGateProvider gate={gate}>
+          <span />
+        </ScreenWriteGateProvider>
+      </PVServiceProvider>
+    );
+    void gate.run([
+      { pv: 'A', value: 0 },
+      { pv: 'B', value: 5, waitBefore: 0.2 },
+    ]);
+    await flush();
+    expect(cells().map((row) => [row[0], row[2]])).toEqual([
+      ['A', '0'],
+      ['B', '5 (after 0.2 s)'],
+    ]);
+    await answer('canopy-write-decline');
+  });
+
   it('reads a channel written twice in one run once', async () => {
     const { svc, subscribed } = service({ P: '0' });
     gate = createWriteGate(backend, { screen: 'sr/overview', rev: null });

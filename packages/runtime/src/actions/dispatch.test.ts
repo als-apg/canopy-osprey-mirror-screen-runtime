@@ -491,6 +491,429 @@ describe('dispatchActions with a write gate', () => {
   });
 });
 
+describe('wait', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('with no gate, waits its seconds between the writes around it', async () => {
+    const ctx = makeCtx();
+    const done = dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'A', value: 0 },
+        { type: 'wait', seconds: 0.2 },
+        { type: 'write_pv', pvName: 'B', value: 1 },
+      ],
+      ctx
+    );
+    await vi.advanceTimersByTimeAsync(199);
+    expect(ctx.calls).toEqual(['put A=0']);
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(ctx.calls).toEqual(['put A=0', 'put B=1']);
+  });
+
+  it('with a gate, a wait between machine writes is part of their one run', async () => {
+    const ctx = makeCtx();
+    const { gate, runs } = fakeGate(ctx.calls, [
+      outcome('confirmed'),
+      outcome('confirmed'),
+      outcome('confirmed'),
+    ]);
+    // The gate waits, between sending A and B; the dispatcher does not.
+    await dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'A', value: 0 },
+        { type: 'wait', seconds: 0.2 },
+        { type: 'write_pv', pvName: 'B', value: 1 },
+        { type: 'write_pv', pvName: 'C', value: 2 },
+        { type: 'close_display' },
+      ],
+      { ...ctx, gate }
+    );
+    expect(runs).toEqual([
+      [
+        { pv: 'A', value: 0 },
+        { pv: 'B', value: 1, waitBefore: 0.2 },
+        { pv: 'C', value: 2 },
+      ],
+    ]);
+    expect(ctx.calls).toEqual(['run A=0,B=1,C=2', 'close']);
+  });
+
+  it('adds up the waits between two machine writes', async () => {
+    const ctx = makeCtx();
+    const { gate, runs } = fakeGate(ctx.calls, [outcome('confirmed'), outcome('confirmed')]);
+    await dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'A', value: 0 },
+        { type: 'wait', seconds: 0.1 },
+        { type: 'write_pv', pvName: 'loc://note', value: 1 },
+        { type: 'wait', seconds: 0.2 },
+        { type: 'write_pv', pvName: 'B', value: 1 },
+      ],
+      { ...ctx, gate }
+    );
+    expect(runs).toEqual([
+      [
+        { pv: 'A', value: 0 },
+        { pv: 'B', value: 1, waitBefore: 0.3 },
+      ],
+    ]);
+  });
+
+  it('with a gate, waits before the first machine write and after the last in place', async () => {
+    const ctx = makeCtx();
+    const { gate, runs } = fakeGate(ctx.calls, [outcome('confirmed')]);
+    const done = dispatchActions(
+      [
+        { type: 'wait', seconds: 0.1 },
+        { type: 'write_pv', pvName: 'A', value: 0 },
+        { type: 'wait', seconds: 0.3 },
+        { type: 'close_display' },
+      ],
+      { ...ctx, gate }
+    );
+    await vi.advanceTimersByTimeAsync(99);
+    expect(ctx.calls).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ctx.calls).toEqual(['run A=0']);
+    expect(runs).toEqual([[{ pv: 'A', value: 0 }]]);
+    await vi.advanceTimersByTimeAsync(299);
+    expect(ctx.calls).toEqual(['run A=0']);
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(ctx.calls).toEqual(['run A=0', 'close']);
+  });
+
+  it('does not wait after a decline or a run that stopped: the rest is skipped', async () => {
+    for (const answer of ['declined', [outcome('refused')]] as const) {
+      const ctx = makeCtx();
+      const { gate } = fakeGate(ctx.calls, answer === 'declined' ? answer : [...answer]);
+      await dispatchActions(
+        [
+          { type: 'write_pv', pvName: 'A', value: 0 },
+          { type: 'wait', seconds: 5 },
+          { type: 'close_display' },
+        ],
+        { ...ctx, gate }
+      );
+      expect(ctx.calls).toEqual(['run A=0']);
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  });
+
+  it('keeps the waits of each side of an apply_staged in its own run', async () => {
+    const ctx = makeCtx();
+    const { gate, runs } = fakeGate(ctx.calls, [outcome('confirmed'), outcome('confirmed')]);
+    const done = dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'A', value: 0 },
+        { type: 'wait', seconds: 0.1 },
+        { type: 'apply_staged', scope: 'set' },
+        { type: 'wait', seconds: 0.2 },
+        { type: 'write_pv', pvName: 'B', value: 1 },
+        { type: 'wait', seconds: 0.4 },
+        { type: 'write_pv', pvName: 'C', value: 2 },
+      ],
+      { ...ctx, gate }
+    );
+    await vi.advanceTimersByTimeAsync(300);
+    await done;
+    // Neither the wait after A nor the one before B lies between two writes of one run.
+    expect(runs).toEqual([
+      [{ pv: 'A', value: 0 }],
+      [
+        { pv: 'B', value: 1 },
+        { pv: 'C', value: 2, waitBefore: 0.4 },
+      ],
+    ]);
+  });
+});
+
+describe('save_values and restore_values', () => {
+  const NOT_AVAILABLE = 'Saved values are not available here';
+
+  /** A store in memory, a reader over `live`, and a gate that records what it is told. */
+  function setup(
+    live: Record<string, number | string | null>,
+    answer: 'declined' | WriteOutcome[] = []
+  ) {
+    const ctx = makeCtx();
+    const saved = new Map<string, Record<string, unknown>>();
+    const { gate, runs, options } = fakeGate(ctx.calls, answer);
+    gate.refused = (text) => void ctx.calls.push(`refused ${text}`);
+    gate.said = (text) => void ctx.calls.push(`said ${text}`);
+    const full: ActionContext = {
+      ...ctx,
+      gate,
+      valueSets: {
+        save: async (name, values) => void saved.set(name, { ...values }),
+        load: async (name) => saved.get(name) ?? null,
+      },
+      readValue: async (pv) => live[pv] ?? null,
+    };
+    return { ctx: full, calls: ctx.calls, saved, runs, options, gate };
+  }
+
+  it('save_values stores the present value of every listed channel under the set', async () => {
+    const t = setup({ 'LI21:GAP': 25.5, 'LI21:MODE': 'user', OTHER: 1 });
+    await dispatchActions(
+      [
+        { type: 'save_values', set: '${P}-user', pvs: ['${P}:GAP', '$(P):MODE', '${P}:GAP'] },
+        { type: 'close_display' },
+      ],
+      t.ctx
+    );
+    expect([...t.saved]).toEqual([['LI21-user', { 'LI21:GAP': 25.5, 'LI21:MODE': 'user' }]]);
+    expect(t.calls).toEqual(['said LI21-user: 2 values saved', 'close']);
+    // A save writes nothing to the machine.
+    expect(t.runs).toEqual([]);
+  });
+
+  it('save_values saves nothing when a listed channel has no value, and stops the list', async () => {
+    const t = setup({ A: 1, B: null });
+    await dispatchActions(
+      [{ type: 'save_values', set: 'user', pvs: ['A', 'B'] }, { type: 'close_display' }],
+      t.ctx
+    );
+    expect(t.saved.size).toBe(0);
+    expect(t.calls).toEqual(['refused B: no value to save; nothing saved']);
+  });
+
+  it('save_values keeps an earlier save when a later one fails', async () => {
+    const t = setup({ A: 1 });
+    await dispatchActions([{ type: 'save_values', set: 'user', pvs: ['A'] }], t.ctx);
+    const failing: ActionContext = {
+      ...t.ctx,
+      valueSets: {
+        ...t.ctx.valueSets!,
+        save: async () => {
+          throw new Error('503 Service Unavailable');
+        },
+      },
+    };
+    await dispatchActions(
+      [{ type: 'save_values', set: 'user', pvs: ['A'] }, { type: 'close_display' }],
+      failing
+    );
+    expect(t.calls.at(-1)).toBe('refused user: not saved (503 Service Unavailable)');
+    expect(t.saved.get('user')).toEqual({ A: 1 });
+  });
+
+  it('both say so, and stop the list, where no store or no reader is provided', async () => {
+    for (const type of ['save_values', 'restore_values'] as const) {
+      const ctx = makeCtx();
+      await dispatchActions([{ type, set: 'user', pvs: ['A'] }, { type: 'close_display' }], ctx);
+      expect(ctx.calls).toEqual([`error ${NOT_AVAILABLE}`]);
+    }
+  });
+
+  it('restore_values writes the saved values of the listed channels as one run that always asks', async () => {
+    const t = setup({}, [outcome('confirmed'), outcome('confirmed')]);
+    t.saved.set('LI21-user', { 'LI21:GAP': 25.5, 'LI21:MODE': 'user', 'NOT:LISTED': 9 });
+    await dispatchActions(
+      [
+        { type: 'restore_values', set: '${P}-user', pvs: ['${P}:MODE', '${P}:GAP'] },
+        { type: 'close_display' },
+      ],
+      { ...t.ctx, dialog: { label: 'Restore' } }
+    );
+    // The screen's list says which channels and in which order; the store only holds values.
+    expect(t.runs).toEqual([
+      [
+        { pv: 'LI21:MODE', value: 'user' },
+        { pv: 'LI21:GAP', value: 25.5 },
+      ],
+    ]);
+    expect(t.options).toEqual([
+      {
+        confirm: true,
+        nameStopped: true,
+        stopUnlessConfirmed: true,
+        dialog: { label: 'Restore' },
+      },
+    ]);
+    expect(t.calls).toEqual(['run LI21:MODE=user,LI21:GAP=25.5', 'close']);
+  });
+
+  it('restore_values writes nothing when the set is missing or lacks a listed channel', async () => {
+    const t = setup({});
+    await dispatchActions(
+      [{ type: 'restore_values', set: 'user', pvs: ['A'] }, { type: 'close_display' }],
+      t.ctx
+    );
+    expect(t.calls).toEqual(['refused user: nothing saved under this name; nothing written']);
+
+    t.calls.length = 0;
+    t.saved.set('user', { A: 1, B: [1, 2], C: Number.NaN });
+    for (const pv of ['B', 'C', 'D']) {
+      await dispatchActions([{ type: 'restore_values', set: 'user', pvs: ['A', pv] }], t.ctx);
+    }
+    expect(t.calls).toEqual(
+      ['B', 'C', 'D'].map((pv) => `refused user: no saved value for ${pv}; nothing written`)
+    );
+    expect(t.runs).toEqual([]);
+  });
+
+  it('restore_values says so when the store cannot be read', async () => {
+    const t = setup({});
+    await dispatchActions([{ type: 'restore_values', set: 'user', pvs: ['A'] }], {
+      ...t.ctx,
+      valueSets: {
+        ...t.ctx.valueSets!,
+        load: async () => {
+          throw new Error('offline');
+        },
+      },
+    });
+    expect(t.calls).toEqual(['refused user: could not be read (offline); nothing written']);
+  });
+
+  it('a restore that was declined or stopped holds back the rest of the list', async () => {
+    for (const answer of ['declined', [outcome('confirmed'), outcome('mismatch')]] as const) {
+      const t = setup({}, answer === 'declined' ? answer : [...answer]);
+      t.saved.set('user', { A: 1, B: 2 });
+      await dispatchActions(
+        [{ type: 'restore_values', set: 'user', pvs: ['A', 'B'] }, { type: 'close_display' }],
+        t.ctx
+      );
+      expect(t.calls).toEqual(['run A=1,B=2']);
+    }
+  });
+
+  it('write_pv actions before and after a restore are runs of their own, in order', async () => {
+    const t = setup({}, [outcome('confirmed')]);
+    t.saved.set('user', { A: 1 });
+    await dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'GRANT', value: 0 },
+        { type: 'restore_values', set: 'user', pvs: ['A'] },
+        { type: 'write_pv', pvName: 'GRANT', value: 1 },
+      ],
+      t.ctx
+    );
+    expect(t.calls).toEqual(['run GRANT=0', 'run A=1', 'run GRANT=1']);
+  });
+
+  it('with no gate, restore_values puts each value in order', async () => {
+    const t = setup({});
+    t.saved.set('user', { A: 1, 'loc://b': 'x' });
+    await dispatchActions([{ type: 'restore_values', set: 'user', pvs: ['A', 'loc://b'] }], {
+      ...t.ctx,
+      gate: null,
+    });
+    expect(t.calls).toEqual(['put A=1', 'put loc://b=x']);
+  });
+
+  it('with a gate, a local channel of a restore is put after the machine run', async () => {
+    const t = setup({}, [outcome('confirmed')]);
+    t.saved.set('user', { A: 1, 'loc://b': 'x' });
+    await dispatchActions([{ type: 'restore_values', set: 'user', pvs: ['loc://b', 'A'] }], t.ctx);
+    expect(t.calls).toEqual(['run A=1', 'put loc://b=x']);
+  });
+});
+
+describe('queue_plan', () => {
+  /** A gate with a plan queue that records each request and answers `answer`. */
+  function planGate(calls: string[], answer: 'queued' | 'declined' | 'refused') {
+    const { gate, runs } = fakeGate(calls, [outcome('confirmed'), outcome('confirmed')]);
+    const requests: unknown[] = [];
+    const options: unknown[] = [];
+    gate.queuePlan = async (request, ...rest) => {
+      requests.push(request);
+      options.push(rest.length === 0 ? undefined : rest[0]);
+      calls.push(`plan ${request.plan}`);
+      return answer;
+    };
+    return { gate, runs, requests, options };
+  }
+
+  it('hands the gate the plan and its arguments, macros substituted in every string', async () => {
+    const ctx = makeCtx();
+    const { gate, requests, options } = planGate(ctx.calls, 'queued');
+    await dispatchActions(
+      [
+        {
+          type: 'queue_plan',
+          plan: 'set_${DEV}_mode',
+          args: { mode: 'user', device: '${P}:${DEV}', steps: 12, list: ['$(P)', 3], dry: false },
+        },
+        { type: 'close_display' },
+      ],
+      { ...ctx, gate }
+    );
+    expect(requests).toEqual([
+      {
+        plan: 'set_M1_mode',
+        args: { mode: 'user', device: 'LI21:M1', steps: 12, list: ['LI21', 3], dry: false },
+      },
+    ]);
+    expect(options).toEqual([undefined]);
+    expect(ctx.calls).toEqual(['plan set_M1_mode', 'close']);
+  });
+
+  it('a plan with no arguments is asked with none', async () => {
+    const ctx = makeCtx();
+    const { gate, requests } = planGate(ctx.calls, 'queued');
+    await dispatchActions([{ type: 'queue_plan', plan: 'p' }], { ...ctx, gate });
+    expect(requests).toEqual([{ plan: 'p', args: {} }]);
+  });
+
+  it("carries the node's confirmWrites and its dialog wording, as a click's writes do", async () => {
+    const ctx = makeCtx();
+    const { gate, options } = planGate(ctx.calls, 'queued');
+    await dispatchActions([{ type: 'queue_plan', plan: 'p' }], {
+      ...ctx,
+      gate,
+      confirm: true,
+      dialog: { title: 'Load the user mode?', label: 'User mode' },
+    });
+    expect(options).toEqual([
+      { confirm: true, dialog: { title: 'Load the user mode?', label: 'User mode' } },
+    ]);
+  });
+
+  it('skips the rest of the list when the plan was declined or refused', async () => {
+    for (const answer of ['declined', 'refused'] as const) {
+      const ctx = makeCtx();
+      const { gate } = planGate(ctx.calls, answer);
+      await dispatchActions([{ type: 'queue_plan', plan: 'p' }, { type: 'close_display' }], {
+        ...ctx,
+        gate,
+      });
+      expect(ctx.calls).toEqual(['plan p']);
+    }
+  });
+
+  it('keeps its place between the writes around it', async () => {
+    const ctx = makeCtx();
+    const { gate } = planGate(ctx.calls, 'queued');
+    await dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'ARM', value: 1 },
+        { type: 'queue_plan', plan: 'p' },
+        { type: 'write_pv', pvName: 'NOTE', value: 2 },
+      ],
+      { ...ctx, gate }
+    );
+    expect(ctx.calls).toEqual(['run ARM=1', 'plan p', 'run NOTE=2']);
+  });
+
+  it('says so, and stops the list, with no gate or a gate that has no plan queue', async () => {
+    const without = makeCtx();
+    await dispatchActions([{ type: 'queue_plan', plan: 'p' }, { type: 'close_display' }], without);
+    expect(without.calls).toEqual(['error Plans cannot be queued from here']);
+
+    const ctx = makeCtx();
+    const { gate } = fakeGate(ctx.calls, []);
+    await dispatchActions([{ type: 'queue_plan', plan: 'p' }, { type: 'close_display' }], {
+      ...ctx,
+      gate,
+    });
+    expect(ctx.calls).toEqual(['error Plans cannot be queued from here']);
+  });
+});
+
 describe('apply_staged and clear_staged', () => {
   beforeEach(() => {
     resetActionWarnings();

@@ -76,6 +76,27 @@ export function enteredNote(w: WriteRequest): string | null {
   return `(entered ${JSON.stringify(entered)})`;
 }
 
+/** The title of a dialog that asks about a plan: the screen's, else one naming the plan. */
+export function planTitle(plan: string, say: WriteDialogText | null): string {
+  return say?.title ?? `Queue the plan ${plan}?`;
+}
+
+/** The word on the confirm button of a plan's dialog: the screen's, else "Queue". */
+export function planVerb(say: WriteDialogText | null): string {
+  return say?.verb ?? 'Queue';
+}
+
+/** A plan argument as the dialog shows it: text in quotes, anything else as JSON. */
+export function planArgumentText(value: unknown): string {
+  return JSON.stringify(value) ?? String(value);
+}
+
+/** The pause a run states before a write, for the dialog; null for a write sent at once. */
+export function waitNote(w: WriteRequest): string | null {
+  if (w.waitBefore === undefined || !(w.waitBefore > 0)) return null;
+  return `(after ${formatValue(w.waitBefore)} s)`;
+}
+
 /**
  * What a channel holds now, as text; `known` is false when it has no live
  * value, and the text then says so plainly.

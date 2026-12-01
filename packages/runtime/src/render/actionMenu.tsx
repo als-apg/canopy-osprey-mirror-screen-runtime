@@ -38,6 +38,14 @@ export function actionName(action: RuntimeAction, macros: MacroValues): string {
       return `Run ${action.command}`;
     case 'close_display':
       return 'Close';
+    case 'queue_plan':
+      return `Queue the plan ${substituteMacros(action.plan, macros)}`;
+    case 'save_values':
+      return `Save the values of ${substituteMacros(action.set, macros)}`;
+    case 'restore_values':
+      return `Restore the values of ${substituteMacros(action.set, macros)}`;
+    case 'wait':
+      return `Wait ${action.seconds} s`;
     case 'apply_staged':
       return `Write the staged values of ${substituteMacros(action.scope, macros)}`;
     case 'clear_staged':
