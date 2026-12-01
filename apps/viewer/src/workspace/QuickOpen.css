@@ -81,6 +81,39 @@
   font-size: var(--canopy-text-sm);
 }
 
+/* The channel hits: a captioned group under the other entries, each name in
+   monospace with the matched part marked. */
+.quick-open__group {
+  margin: 0;
+  padding: 0;
+}
+
+.quick-open__group-label {
+  padding: 0.5rem 1rem 0.25rem;
+  color: var(--canopy-text-muted);
+  font-size: var(--canopy-text-sm);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.quick-open__group-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quick-open__option .quick-open__channel {
+  font-family: var(--canopy-font-mono);
+  font-size: var(--canopy-text-sm);
+}
+
+.quick-open__channel mark {
+  background: transparent;
+  color: var(--canopy-accent);
+  font-weight: 600;
+}
+
 .quick-open__option--active {
   background: var(--canopy-accent-tint);
 }

@@ -2115,6 +2115,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                               tabs={stripTabs}
                               activeKey={active}
                               onFocusTab={onFocus}
+                              screensBaseUrl={screensBaseUrl}
                               trigger={false}
                             />
                           </>

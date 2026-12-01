@@ -5,7 +5,8 @@
 // row table, the post-open focus into the opened tile with the opener as
 // fallback, Esc's focus return (opener, or the tree search from a tool
 // frame), the visible button, the document-level primary+K binding, the
-// exported openQuickOpen() action, and the dock live region's text.
+// exported openQuickOpen() action, the dock live region's text, and the
+// channel group (the library's channel indexes, fetched on the first open).
 
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -39,7 +40,9 @@ vi.hoisted(() => {
   }
 });
 
+import { resetChannelTables } from './channelIndex.js';
 import {
+  CHANNELS_GROUP_LABEL,
   QUICK_OPEN_CAP,
   QuickOpen,
   listEntries,
@@ -565,6 +568,178 @@ describe('on every screen (the sidebar\u2019s All screens)', () => {
     openPalette();
     expect(options()[0]!.dataset.kind).toBe('tab');
     expect(new Set(options().map((option) => option.dataset.kind)).size).toBeGreaterThan(2);
+  });
+});
+
+describe('channels', () => {
+  const BASE = 'http://viewer.test/x/drafts';
+  const LIBRARY: ManifestScreen[] = [
+    ms('library', 'gen/ring/qf1', 'Quadrupole QF1'),
+    ms('library', 'gen/ring/sector-1', 'Sector 1'),
+    ms('library', 'gen/ring/rf', 'RF cavity'),
+    ms('examples', 'vacuum', 'Vacuum overview'),
+  ];
+  const INDEX = {
+    version: 1,
+    screens: ['ring/qf1', 'ring/sector-1', 'ring/gone', 'ring/rf'],
+    channels: {
+      'AR01:QF1:Current': [0, 1],
+      'AR01:QF1:Setpoint': [0],
+      'qf1:cur': [2, 1],
+      'QF1:Cur': [0],
+      'AR01:RF:Power': [3],
+      'Sector1:Temp': [1],
+    },
+  };
+
+  function stubFetch(index: unknown = INDEX) {
+    const fetch = vi.fn(async (url: string) =>
+      url === `${BASE}/library/screens/gen/channel-index.json`
+        ? new Response(JSON.stringify(index))
+        : new Response('not found', { status: 404 })
+    );
+    vi.stubGlobal('fetch', fetch);
+    return fetch;
+  }
+
+  /** Lets the index load and the channel search's task run. */
+  async function settle() {
+    for (let i = 0; i < 3; i++) {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    }
+  }
+
+  const group = () => screen.queryByRole('group', { name: CHANNELS_GROUP_LABEL });
+  const hits = () => within(group()!).getAllByRole('option');
+
+  afterEach(() => {
+    resetChannelTables();
+    vi.unstubAllGlobals();
+  });
+
+  it('fetches nothing until the first open, then each folder once', async () => {
+    const fetch = stubFetch();
+    setup({ screens: LIBRARY, screensBaseUrl: BASE });
+    expect(fetch).not.toHaveBeenCalled();
+    let input = openPalette();
+    await settle();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${BASE}/library/screens/gen/channel-index.json`,
+    ]);
+    fireEvent.keyDown(input, { key: 'Escape' });
+    input = openPalette();
+    type(input, 'qf1');
+    await settle();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(group()).not.toBeNull();
+  });
+
+  it('lists up to 20 channel hits under the screen hits, exact and prefix first', async () => {
+    stubFetch();
+    setup({ screens: LIBRARY, screensBaseUrl: BASE });
+    const input = openPalette();
+    await settle();
+    type(input, 'QF1:cur');
+    await settle();
+    const all = options();
+    const channels = hits();
+    // The group comes after every other option.
+    expect(all.slice(-channels.length)).toEqual(channels);
+    expect(channels.map((option) => option.dataset.kind)).toEqual([
+      'channel',
+      'channel',
+      'channel',
+    ]);
+    // Exact (case-insensitive) names first, in index order; then the rest.
+    expect(
+      channels.map((option) => option.querySelector('.quick-open__channel')!.textContent)
+    ).toEqual(['qf1:cur', 'QF1:Cur', 'AR01:QF1:Current']);
+    // "ring/gone" is not in the manifest: the next screen of the channel opens.
+    expect(
+      channels.map((option) => option.querySelector('.canopy-row__meta')!.textContent)
+    ).toEqual(['Sector 1', 'Quadrupole QF1', 'Quadrupole QF1']);
+    expect(channels[2]!.querySelector('mark')!.textContent).toBe('QF1:Cur');
+    expect(channels[2]!.querySelector('.quick-open__channel')!.firstChild!.textContent).toBe(
+      'AR01:'
+    );
+  });
+
+  it('searches no channel under 3 characters', async () => {
+    stubFetch();
+    setup({ screens: LIBRARY, screensBaseUrl: BASE });
+    const input = openPalette();
+    await settle();
+    type(input, 'qf');
+    await settle();
+    expect(group()).toBeNull();
+    type(input, 'RF:p');
+    await settle();
+    expect(hits().map((option) => option.textContent)).toEqual(['AR01:RF:PowerRF cavity']);
+  });
+
+  it('Enter on a channel hit opens its screen, with the modifiers of a screen hit', async () => {
+    stubFetch();
+    const { props } = setup({ screens: LIBRARY, screensBaseUrl: BASE, collections: undefined });
+    let input = openPalette();
+    await settle();
+    type(input, 'ar01:rf');
+    await settle();
+    expect(input.getAttribute('aria-activedescendant')).toBe(hits()[0]!.id);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(props.onOpen).toHaveBeenCalledWith('library/gen/ring/rf', 'replace');
+    input = openPalette();
+    type(input, 'ar01:rf');
+    await settle();
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    expect(props.onOpen).toHaveBeenLastCalledWith('library/gen/ring/rf', 'append');
+  });
+
+  it('the arrows reach the channel hits after the other options', async () => {
+    stubFetch();
+    setup({ screens: LIBRARY, screensBaseUrl: BASE });
+    const input = openPalette();
+    await settle();
+    type(input, 'sector');
+    await settle();
+    const before = options().length - hits().length;
+    expect(before).toBeGreaterThan(0);
+    for (let i = 0; i < before; i++) fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(input.getAttribute('aria-activedescendant')).toBe(hits()[0]!.id);
+    fireEvent.keyDown(input, { key: 'End' });
+    expect(input.getAttribute('aria-activedescendant')).toBe(hits().at(-1)!.id);
+    type(input, 'Setpoint');
+    await settle();
+    expect(options().map((option) => option.dataset.kind)).toEqual(['channel']);
+    expect(input.getAttribute('aria-activedescendant')).toBe(hits()[0]!.id);
+  });
+
+  it('shows no channel group on every screen', async () => {
+    stubFetch();
+    setup({ screens: LIBRARY, screensBaseUrl: BASE });
+    act(() => {
+      openQuickOpen(trigger(), { scope: 'screens' });
+    });
+    await settle();
+    type(screen.getByRole('combobox'), 'qf1:cur');
+    await settle();
+    expect(group()).toBeNull();
+  });
+
+  it('a folder without an index, or with a malformed one, leaves the screen hits alone', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      stubFetch({ version: 2, screens: [], channels: {} });
+      setup({ screens: LIBRARY, screensBaseUrl: BASE });
+      const input = openPalette();
+      await settle();
+      type(input, 'Quadrupole');
+      await settle();
+      expect(group()).toBeNull();
+      expect(options().map((option) => option.dataset.kind)).toEqual(['screen']);
+      expect(info).toHaveBeenCalledTimes(1);
+    } finally {
+      info.mockRestore();
+    }
   });
 });
 

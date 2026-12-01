@@ -31,6 +31,16 @@
 // Opened on every screen (openQuickOpen with `scope: 'screens'`, the
 // sidebar's "All screens" row), it lists the screens alone, no open tab.
 //
+// Channels: a query of three or more characters also searches the channel
+// indexes of the library's folders (channelIndex.ts), fetched the first time
+// the dialog opens, never before. Up to 20 channels follow the other entries
+// in a group of their own, "Channels": each its name in monospace with the
+// matched part marked, and the title of the screen it opens; Enter and a
+// click open that screen like a screen entry, modifiers included. The search
+// runs in a task after the render that took the keystroke, so typing never
+// waits for it; the group keeps the previous hits until the new ones are in.
+// The screens-only scope has no channel group.
+//
 // Esc (and a click on the backdrop) closes the dialog and returns focus to the
 // opener, or to the tree search when the opener was a tool frame (focus inside
 // an iframe, or a forward from one). Opening an entry closes it and moves
@@ -57,6 +67,14 @@ import {
 } from '../screenActions/shortcuts.js';
 import { getShowSubScreens } from '../screenList.js';
 import { focusTilePanel } from './dock/useTileFocus.js';
+import {
+  CHANNEL_QUERY_MIN,
+  libraryFolders,
+  libraryResolver,
+  loadChannelTables,
+  searchChannels,
+} from './channelIndex.js';
+import type { ChannelHit, ChannelTable } from './channelIndex.js';
 import { rankEntries, searchable } from './match.js';
 import type { TabStripTab } from './TabStrip.js';
 import type { Collection, CollectionsApi } from './useCollections.js';
@@ -89,7 +107,26 @@ export type QuickOpenEntry = {
   | { kind: 'tool'; tool: string }
   | { kind: 'view'; view: SavedView }
   | { kind: 'screen'; screen: ListedScreen }
+  | { kind: 'channel'; screen: ListedScreen; match: ChannelHit['match'] }
 );
+
+/** The heading of the channel hits' group. */
+export const CHANNELS_GROUP_LABEL = 'Channels';
+
+/** A channel hit as a palette entry: the channel's name, its screen's title. */
+export function channelEntry(hit: ChannelHit): QuickOpenEntry {
+  return {
+    id: `channel:${hit.folder}:${hit.channel}`,
+    kind: 'channel',
+    label: hit.channel,
+    meta: hit.screen.title || hit.screen.id,
+    screen: hit.screen,
+    match: hit.match,
+  };
+}
+
+/** No channel entries. */
+const NO_CHANNELS: readonly QuickOpenEntry[] = [];
 
 export interface QuickOpenSources {
   screens: readonly ListedScreen[] | null;
@@ -260,6 +297,8 @@ export interface QuickOpenProps {
   activeKey?: string | null;
   /** Focuses an open tab (a "Switch to tab" entry). */
   onFocusTab?: (key: string) => void;
+  /** The screens base URL the library's channel indexes are under; none searches no channel. */
+  screensBaseUrl?: string;
   /**
    * Renders the "Quick open (⌘K)" button (default). False keeps the primary+K
    * binding, openQuickOpen() and the dialog, without the button (the one-row
@@ -285,6 +324,7 @@ export function QuickOpen({
   tabs = NO_TABS,
   activeKey = null,
   onFocusTab,
+  screensBaseUrl,
   trigger = true,
 }: QuickOpenProps) {
   const theme = useContext(EmbedThemeContext);
@@ -298,6 +338,7 @@ export function QuickOpen({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const baseId = useId();
   const listId = `${baseId}-list`;
+  const groupId = `${baseId}-channels`;
   const optionId = (entry: QuickOpenEntry) => `${baseId}-${encodeURIComponent(entry.id)}`;
 
   const anchorRef = theme.anchorRef;
@@ -360,7 +401,43 @@ export function QuickOpen({
     [open, scope, tabs]
   );
   const listed = useMemo(() => listEntries(tabList, entries, query), [tabList, entries, query]);
-  const current = listed.length > 0 ? listed[Math.min(active, listed.length - 1)] : undefined;
+
+  // The library's channel indexes: asked for on the first open, kept by
+  // channelIndex.ts for the session.
+  const channelSearch = open && scope === 'all' && screensBaseUrl !== undefined;
+  const folders = useMemo(
+    () => (channelSearch && screens ? libraryFolders(screens).join('\n') : ''),
+    [channelSearch, screens]
+  );
+  const [tables, setTables] = useState<readonly ChannelTable[]>([]);
+  useEffect(() => {
+    if (folders === '' || screensBaseUrl === undefined) return;
+    let live = true;
+    void loadChannelTables(screensBaseUrl, folders.split('\n')).then((loaded) => {
+      if (live) setTables(loaded);
+    });
+    return () => {
+      live = false;
+    };
+  }, [folders, screensBaseUrl]);
+  const resolve = useMemo(() => libraryResolver(screens ?? []), [screens]);
+  const channelQuery = query.trim();
+  const searching = channelSearch && tables.length > 0 && channelQuery.length >= CHANNEL_QUERY_MIN;
+  const [found, setFound] = useState<readonly QuickOpenEntry[]>(NO_CHANNELS);
+  useEffect(() => {
+    if (!searching) return;
+    // A task of its own, after the render that took the keystroke.
+    const timer = setTimeout(() => {
+      setFound(searchChannels(tables, channelQuery, resolve).map(channelEntry));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [searching, tables, channelQuery, resolve]);
+  const channels = searching ? found : NO_CHANNELS;
+  const options = useMemo(
+    () => (channels.length === 0 ? listed : [...listed, ...channels]),
+    [listed, channels]
+  );
+  const current = options.length > 0 ? options[Math.min(active, options.length - 1)] : undefined;
 
   useEffect(() => {
     if (open) inputRef.current?.focus();
@@ -444,7 +521,8 @@ export function QuickOpen({
         else onOpenTool?.(entry.tool);
         break;
       }
-      case 'screen': {
+      case 'screen':
+      case 'channel': {
         const { category, id } = entry.screen;
         if (live) live.openMember({ screen: `${category}/${id}` }, newTab ? { newTab: true } : {});
         else onOpen(tabKey(category, id), newTab ? 'append' : 'replace');
@@ -464,7 +542,7 @@ export function QuickOpen({
   };
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
-    const count = listed.length;
+    const count = options.length;
     const index = Math.min(active, Math.max(count - 1, 0));
     switch (event.key) {
       case 'ArrowDown':
@@ -497,6 +575,45 @@ export function QuickOpen({
 
   const onBackdrop = (event: ReactMouseEvent) => {
     if (event.target === event.currentTarget) close();
+  };
+
+  /** One option: a channel's name in monospace with the match marked. */
+  const option = (entry: QuickOpenEntry, index: number) => {
+    const selected = entry === current;
+    return (
+      <li
+        key={entry.id}
+        id={optionId(entry)}
+        role="option"
+        aria-selected={selected}
+        data-kind={entry.kind}
+        className={`canopy-row quick-open__option${selected ? ' quick-open__option--active' : ''}`}
+        onMouseMove={() => {
+          if (index !== active) setActive(index);
+        }}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => run(entry, event.shiftKey || openModifier(event, mac))}
+      >
+        {entry.kind === 'channel' ? (
+          <span className="canopy-row__label quick-open__channel">
+            {entry.match ? (
+              <>
+                {entry.label.slice(0, entry.match[0])}
+                <mark>{entry.label.slice(entry.match[0], entry.match[1])}</mark>
+                {entry.label.slice(entry.match[1])}
+              </>
+            ) : (
+              entry.label
+            )}
+          </span>
+        ) : (
+          <span className="canopy-row__label">
+            {entry.kind === 'tab' ? `${SWITCH_TO_TAB}${entry.label}` : entry.label}
+          </span>
+        )}
+        <span className="canopy-row__meta">{entry.meta}</span>
+      </li>
+    );
   };
 
   const label = `Quick open (${formatShortcut('k', mac)})`;
@@ -544,31 +661,19 @@ export function QuickOpen({
                 onKeyDown={onKeyDown}
               />
               <ul id={listId} className="quick-open__list" role="listbox" aria-label="Matches">
-                {listed.map((entry, index) => {
-                  const selected = entry === current;
-                  return (
-                    <li
-                      key={entry.id}
-                      id={optionId(entry)}
-                      role="option"
-                      aria-selected={selected}
-                      data-kind={entry.kind}
-                      className={`canopy-row quick-open__option${selected ? ' quick-open__option--active' : ''}`}
-                      onMouseMove={() => {
-                        if (index !== active) setActive(index);
-                      }}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onClick={(event) => run(entry, event.shiftKey || openModifier(event, mac))}
-                    >
-                      <span className="canopy-row__label">
-                        {entry.kind === 'tab' ? `${SWITCH_TO_TAB}${entry.label}` : entry.label}
-                      </span>
-                      <span className="canopy-row__meta">{entry.meta}</span>
-                    </li>
-                  );
-                })}
+                {listed.map((entry, index) => option(entry, index))}
+                {channels.length > 0 && (
+                  <li role="none" className="quick-open__group">
+                    <div id={groupId} role="presentation" className="quick-open__group-label">
+                      {CHANNELS_GROUP_LABEL}
+                    </div>
+                    <ul role="group" aria-labelledby={groupId} className="quick-open__group-list">
+                      {channels.map((entry, index) => option(entry, listed.length + index))}
+                    </ul>
+                  </li>
+                )}
               </ul>
-              {listed.length === 0 && <p className="quick-open__empty">No matches</p>}
+              {options.length === 0 && <p className="quick-open__empty">No matches</p>}
             </div>
           </div>,
           target

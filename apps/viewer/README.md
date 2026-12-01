@@ -71,6 +71,45 @@ screen, then the `/` segments of its id. A manifest may carry an optional
 - An invalid `navigation` is ignored as a whole, with one console warning, and
   the folder tree shows as it does without one.
 
+## Quick open finds a screen by a channel (`channel-index.json`)
+
+Quick open (⌘K or Ctrl+K, or **Quick open** in the sidebar's ⋯ menu) finds
+the open tabs, collections, tools, saved views and screens by their names. A
+folder of the library can also tell it which screens show which channels: a
+file `channel-index.json` beside the screens of that folder, served where
+they are. A screen at `library/screens/<folder>/<path>.screen.json` under the
+screens base has its folder's index at
+`library/screens/<folder>/channel-index.json`.
+
+```json
+{
+  "version": 1,
+  "screens": ["ring/sector-1", "ring/qf1"],
+  "channels": {
+    "SR01C:QF1:Current-I": [1, 0],
+    "SR01C:QF1:Setpoint-SP": [1]
+  }
+}
+```
+
+- `screens` lists paths in the folder, without `.screen.json`. Each channel
+  names one to three of them by their index in `screens`, the best first.
+- The viewer asks for the index of each folder of the library's screens the
+  first time Quick open opens, never at start-up, and keeps it for the page
+  session. A folder without one (404) is left out. So is a file over 16 MB,
+  with more than 500,000 channels or of any other shape; the console then
+  has one note for that folder.
+- A query of three or more characters also searches the channel names: a
+  match anywhere in the name, without regard to case. Up to 20 channels show
+  in a group **Channels** under the other matches: the exact names first,
+  then the names that start with the query, then the rest. Each row is one
+  channel in monospace, with the matched part marked, and the title of the
+  screen it opens: the first of its screens that the manifest lists. Enter
+  or a click opens that screen like a screen match; Shift or ⌘/Ctrl opens it
+  in a new tab.
+- **All screens** at the bottom of the sidebar searches the screens alone,
+  without channels.
+
 ## Configuration (`config.json`)
 
 The viewer reads its configuration at runtime from `config.json`, fetched
