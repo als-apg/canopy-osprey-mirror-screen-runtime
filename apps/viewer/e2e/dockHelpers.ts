@@ -741,3 +741,16 @@ export async function dragToEdge(
 function cssString(value: string): string {
   return value.replace(/["\\]/g, '\\$&');
 }
+
+/**
+ * The sidebar's options menu (⋯ "Screen browser options"), opened, and its
+ * entry `name` (a menuitemcheckbox: Show sub-screens, Browse all files).
+ */
+export async function sidebarOption(page: Page, name: string): Promise<Locator> {
+  const menu = page.getByRole('menu', { name: 'Screen browser options' });
+  if (!(await menu.isVisible())) {
+    await page.getByRole('button', { name: 'Screen browser options' }).click();
+  }
+  await expect(menu).toBeVisible();
+  return menu.getByRole('menuitemcheckbox', { name, exact: true });
+}

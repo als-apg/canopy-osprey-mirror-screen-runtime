@@ -5,7 +5,7 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { seedTabs } from './dockHelpers';
+import { seedTabs, sidebarOption } from './dockHelpers';
 
 const PREFIX = '/x/y/';
 const NAVIGATION = fileURLToPath(new URL('./fixtures/navigation/navigation.json', import.meta.url));
@@ -173,7 +173,8 @@ test.describe('library navigation', () => {
     await expect(item(page, 'All screens')).toHaveCount(0);
 
     // The remembered "Browse all files" choice appends it as the last group, collapsed.
-    await tree(page).getByText('Browse all files', { exact: true }).click();
+    await (await sidebarOption(page, 'Browse all files')).click();
+    await page.keyboard.press('Escape');
     await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'false');
     expect((await screenRows(page)).at(-1)).toBe('All screens');
     await row(page, 'All screens').click();

@@ -24,6 +24,7 @@ import {
   pageHead,
   seedTabs,
   stripTab,
+  sidebarOption,
 } from './dockHelpers';
 
 test.describe.configure({ timeout: 20_000 });
@@ -504,15 +505,17 @@ test.describe('browser keys', () => {
     const read = (key: string) => page.evaluate((k) => localStorage.getItem(k), key);
 
     // The unscoped values are not read: sub-screens stay hidden, Browse open.
-    const toggle = tree(page).getByRole('checkbox', { name: /^Show sub-screens/ });
-    await expect(toggle).not.toBeChecked();
+    const toggle = await sidebarOption(page, 'Show sub-screens');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(allScreens(page)).toHaveAttribute('aria-expanded', 'true');
     expect(await read(`${SHOW_SUB_SCREENS}:/x/y`)).toBeNull();
 
-    await tree(page)
-      .locator('label', { hasText: /^Show sub-screens/ })
-      .click();
-    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(await sidebarOption(page, 'Show sub-screens')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    await page.keyboard.press('Escape');
     await expect.poll(() => read(`${SHOW_SUB_SCREENS}:/x/y`)).toBe('1');
 
     const lines = page.locator('li[role="treeitem"].screen-tree__folder', {

@@ -18,6 +18,7 @@ import {
   tileTab,
   zoomControl,
   zoomPercent,
+  sidebarOption,
 } from './dockHelpers';
 
 const PREFIX = '/x/y/';
@@ -386,7 +387,7 @@ test.describe('embed screen tree', () => {
     await expect(page.locator('header')).toHaveCount(0);
     await expect(tree.getByText('Sub Screen')).toHaveCount(0);
 
-    await tree.getByText('Show sub-screens (1)').click();
+    await (await sidebarOption(page, 'Show sub-screens')).click();
     await expect(tree.getByText('Sub Screen')).toBeVisible();
   });
 

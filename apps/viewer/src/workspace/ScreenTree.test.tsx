@@ -5,7 +5,7 @@
 // navigation, remembered folder state and a right-click menu.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ManifestScreen } from '../api.js';
 import {
   ALL_SCREENS_TITLE,
@@ -15,7 +15,12 @@ import {
   ScreenTree,
   collapsedStorageKey,
 } from './ScreenTree.js';
-import { resetShowSubScreensStore, setBrowseAllFiles, showSubScreensKey } from '../screenList.js';
+import {
+  resetShowSubScreensStore,
+  setBrowseAllFiles,
+  setShowSubScreens,
+  showSubScreensKey,
+} from '../screenList.js';
 const COLLAPSED_STORAGE_KEY = collapsedStorageKey();
 import type { SavedView } from './savedViews.js';
 import { TRACE_KEY, tabKey } from './tabs.js';
@@ -318,11 +323,10 @@ describe('ScreenTree keyboard', () => {
 });
 
 describe('ScreenTree sub-screens', () => {
-  it('hides sub-screens until the toggle is ticked, and remembers it', () => {
+  it('hides sub-screens until the choice is on, and remembers it', () => {
     render(<ScreenTree screens={SCREENS} onOpen={() => {}} />);
     expect(screen.queryByText('BTS Part')).toBeNull();
-    const toggle = screen.getByLabelText('Show sub-screens (1)');
-    fireEvent.click(toggle);
+    act(() => setShowSubScreens(true));
     expect(screen.getByText('BTS Part')).toBeTruthy();
     expect(globalThis.localStorage.getItem(showSubScreensKey())).toBe('1');
     cleanup();
@@ -330,8 +334,8 @@ describe('ScreenTree sub-screens', () => {
     expect(screen.getByText('BTS Part')).toBeTruthy();
   });
 
-  it('hides the toggle when there are no sub-screens', () => {
-    render(<ScreenTree screens={SCREENS.slice(0, 3)} onOpen={() => {}} />);
+  it('has no toggle of its own: the sidebar menu holds it', () => {
+    render(<ScreenTree screens={SCREENS} onOpen={() => {}} />);
     expect(screen.queryByLabelText(/Show sub-screens/)).toBeNull();
   });
 });
@@ -1029,7 +1033,7 @@ describe('ScreenTree All screens footer', () => {
     const many = Array.from({ length: 1200 }, (_, i) => entry('lib', `s${i}`, `Screen ${i}`));
     render(<ScreenTree screens={[...many, ...SCREENS]} onOpen={() => {}} />);
     expect(count()).toBe('1,205');
-    fireEvent.click(screen.getByRole('checkbox', { name: /Show sub-screens/ }));
+    act(() => setShowSubScreens(true));
     expect(count()).toBe('1,206');
   });
 

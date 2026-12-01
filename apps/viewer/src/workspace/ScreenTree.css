@@ -198,3 +198,9 @@
   padding: 0.5rem 1rem;
   color: var(--canopy-text-secondary);
 }
+
+/* Recent's "Show N more" / "Show fewer": a muted row. */
+.screen-tree .nav-tree__item.screen-tree__more > .nav-tree__row {
+  color: var(--canopy-text-muted);
+  font-size: var(--canopy-text-sm);
+}

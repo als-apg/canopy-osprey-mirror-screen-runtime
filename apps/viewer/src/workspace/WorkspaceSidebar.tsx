@@ -28,7 +28,8 @@
 // here (openCollections()). Either way the
 // sidebar registers itself with registerCollectionsSidebar(), so that entry
 // (and the host's) expands a collapsed pane first. Without the capability the
-// `header` row is the page's controls as given.
+// `header` row is the page's controls as given, then the same ⋯; the tree
+// keeps its own search field below it.
 
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
@@ -241,7 +242,10 @@ export function WorkspaceSidebar({
               <SidebarMenu collections={collections} />
             </>
           ) : (
-            header
+            <>
+              {header}
+              <SidebarMenu collections={collections} />
+            </>
           )}
           <button
             ref={collapseRef}

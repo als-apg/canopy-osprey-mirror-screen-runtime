@@ -15,7 +15,7 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ChartLineData, Pin, Time } from '@carbon/icons-react';
 import type { ManifestScreen } from '../api.js';
-import { showSubScreensKey } from '../screenList.js';
+import { setShowSubScreens, showSubScreensKey } from '../screenList.js';
 import {
   CODE_SCREEN,
   NOT_IN_LIBRARY,
@@ -379,7 +379,7 @@ describe('Browse tree sub-screen toggle', () => {
     tree({ collections: api({ shown: [OPS] }) });
     expect(row('facility:ops', PART)).toBeTruthy();
     expect(() => row('screens', PART)).toThrow();
-    fireEvent.click(screen.getByLabelText(/Show sub-screens/));
+    act(() => setShowSubScreens(true));
     expect(row('screens', PART)).toBeTruthy();
   });
 });

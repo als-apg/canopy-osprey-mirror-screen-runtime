@@ -20,6 +20,7 @@ import {
   BROWSE_LABEL,
   PINNED_LABEL,
   PINNED_PLACEHOLDER,
+  RECENT_ALL_MARKER,
   RECENT_LABEL,
   ScreenTree,
   TOOLS_LABEL,
@@ -200,6 +201,25 @@ describe('compact sections', () => {
         `screen-tree-${encodeURIComponent(memberNodeId('recent', memberKey(OVERVIEW)))}`
       )
     ).not.toBeNull();
+  });
+
+  it('Recent lists five rows, then "Show N more" shows the rest in place and is remembered', () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ screen: `lib/r${i}` }) as Member);
+    const recentRows = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-group="recent"]')).length;
+    const view = compact({ collections: api({ recent: many }) });
+    expect(recentRows()).toBe(5);
+    const more = screen.getByRole('treeitem', { name: 'Show 3 more' });
+    expect(more.classList.contains('screen-tree__more')).toBe(true);
+    fireEvent.click(rowOf(more));
+    expect(recentRows()).toBe(8);
+    expect(stored()).toContain(RECENT_ALL_MARKER);
+    view.unmount();
+    compact({ collections: api({ recent: many }) });
+    expect(recentRows()).toBe(8);
+    fireEvent.click(rowOf(screen.getByRole('treeitem', { name: 'Show fewer' })));
+    expect(recentRows()).toBe(5);
+    expect(stored()).not.toContain(RECENT_ALL_MARKER);
   });
 
   it('a section header with no menu of its own folds from its menu', () => {

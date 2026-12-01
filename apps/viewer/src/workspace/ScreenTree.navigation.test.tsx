@@ -7,7 +7,7 @@
 // leaves the tree as it is without one.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ManifestScreen } from '../api.js';
 import { memberKey } from './collections.js';
 import {
@@ -187,27 +187,15 @@ describe('ScreenTree with a library navigation', () => {
     expect(item('All screens').getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('the Browse all files checkbox adds and removes All screens, and is remembered', () => {
+  it('the Browse all files choice adds and removes All screens', () => {
     render(<ScreenTree screens={SCREENS} navigation={NAVIGATION} onOpen={() => {}} />);
-    const box = screen.getByRole('checkbox', { name: BROWSE_ALL_FILES_LABEL });
-    expect(BROWSE_ALL_FILES_LABEL).toBe('Browse all files');
-    expect((box as HTMLInputElement).checked).toBe(false);
-    fireEvent.click(box);
+    expect(screen.queryByRole('checkbox', { name: BROWSE_ALL_FILES_LABEL })).toBeNull();
+    act(() => setBrowseAllFiles(true));
     expect(getBrowseAllFiles()).toBe(true);
-    expect((box as HTMLInputElement).checked).toBe(true);
     expect(labels().at(-1)).toBe(ALL_SCREENS_LABEL);
     expect(item('All screens').getAttribute('aria-level')).toBe('2');
-    fireEvent.click(box);
-    expect(getBrowseAllFiles()).toBe(false);
+    act(() => setBrowseAllFiles(false));
     expect(screen.queryByRole('treeitem', { name: ALL_SCREENS_LABEL })).toBeNull();
-  });
-
-  it('offers no Browse all files checkbox without a usable navigation', () => {
-    render(<ScreenTree screens={SCREENS} onOpen={() => {}} />);
-    expect(screen.queryByRole('checkbox', { name: BROWSE_ALL_FILES_LABEL })).toBeNull();
-    cleanup();
-    render(<ScreenTree screens={SCREENS} navigation={[]} onOpen={() => {}} />);
-    expect(screen.queryByRole('checkbox', { name: BROWSE_ALL_FILES_LABEL })).toBeNull();
   });
 
   it('a leaf opens its screen; a group that names a screen opens it from its row and expands from its chevron', () => {

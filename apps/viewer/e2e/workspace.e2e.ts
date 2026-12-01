@@ -10,7 +10,15 @@
 // per run, so parallel workers and retries never share a counter.
 
 import { expect, test, type APIRequestContext, type Frame, type Page } from '@playwright/test';
-import { dockLayout, dragTo, dragToEdge, pageHead, tileBar, tilesOf } from './dockHelpers';
+import {
+  dockLayout,
+  dragTo,
+  dragToEdge,
+  pageHead,
+  tileBar,
+  tilesOf,
+  sidebarOption,
+} from './dockHelpers';
 
 const PREFIX = '/x/y/';
 // The workspace keeps its tabs under a key scoped to the mount path
@@ -240,7 +248,8 @@ test.describe('workspace tree', () => {
   }) => {
     await openWorkspace(page);
     await expect(tree(page).getByText('Sub Screen')).toHaveCount(0);
-    await tree(page).getByText('Show sub-screens (1)').click();
+    await (await sidebarOption(page, 'Show sub-screens')).click();
+    await page.keyboard.press('Escape');
     await expect(leaf(page, 'drafts/embedded/_sub')).toBeVisible();
 
     await page.reload();

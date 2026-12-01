@@ -61,7 +61,7 @@ screen, then the `/` segments of its id. A manifest may carry an optional
   label is the tooltip of each box. The sidebar keeps each choice that the
   operator makes.
 - The folder tree stays reachable: **Browse all files** (in the sidebar's ⋯
-  menu, or the checkbox above the tree) adds it as a last group, **All
+  menu) adds it as a last group, **All
   screens**, collapsed until opened. While the sidebar search has text, the
   group is there too, and the search finds every screen whether the
   navigation names it or not.

@@ -27,7 +27,8 @@
 //                category and, within a category, nested by the id's `/`
 //                segments; the `drafts` category's folders sit directly under
 //                the group) is the last group "All screens" while the
-//                remembered "Browse all files" choice (screenList.ts) is on,
+//                remembered "Browse all files" choice (screenList.ts, in the
+//                sidebar's ⋯) is on,
 //                or a search is under way; it starts collapsed. Without a
 //                navigation, Browse is that folder tree itself. Sub-screens
 //                hide behind the remembered toggle (screenList.ts), which
@@ -51,7 +52,9 @@
 //                its menu offers Open all, Untick and, on a personal one,
 //                Rename (an inline field, CollectionMenu.tsx) and Delete.
 //                Recent's heading menu offers Clear recent and each Recent
-//                row's menu Remove (Recent is history).
+//                row's menu Remove (Recent is history). Recent lists its
+//                first RECENT_SHOWN rows, then a muted "Show N more" row that
+//                shows the rest in place (remembered in the collapsed set).
 //
 // Editing (personal collections only; facility ones expose none of
 // it): a member row has a × (and "Remove from collection" on its menu), Move
@@ -111,20 +114,19 @@ import {
   Bookmark,
   ChartLineData,
   Close,
+  Compass,
   HexagonOutline,
   ListTree,
   Pin,
   Time,
 } from '@carbon/icons-react';
-import { Checkbox, Menu, MenuItem, Modal, Search } from '@carbon/react';
+import { Menu, MenuItem, Modal, Search } from '@carbon/react';
 import type { ListedScreen } from '../api.js';
 import { LoadingBar } from '../LoadingBar.js';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import {
   browserStorage,
   isSubScreen,
-  setBrowseAllFiles,
-  setShowSubScreens,
   useBrowseAllFiles,
   useShowSubScreens,
 } from '../screenList.js';
@@ -161,7 +163,7 @@ import { matchEntry, searchable } from './match.js';
 import { parseNavigation, resolveNavigation } from './navigation.js';
 import type { ResolvedEntry } from './navigation.js';
 import { openQuickOpen } from './QuickOpen.js';
-import { BROWSE_ALL_FILES_LABEL, SidebarQueryContext } from './WorkspaceSidebar.js';
+import { SidebarQueryContext } from './WorkspaceSidebar.js';
 import { useHostCapabilities } from './host/hostCapabilities.js';
 import { formatShortcut } from '../screenActions/shortcuts.js';
 import { compactChains } from './treeCompaction.js';
@@ -273,6 +275,13 @@ export const TOOLS_LABEL = 'Tools';
 export const ALL_SCREENS_LABEL = 'All screens';
 /** The footer row's tooltip. */
 export const ALL_SCREENS_TITLE = 'Search every screen';
+
+/** How many Recent rows show before its "Show N more" row. */
+export const RECENT_SHOWN = 5;
+/** Stored in the collapsed set while Recent shows all its rows. */
+export const RECENT_ALL_MARKER = 'recent:all';
+/** The node id of Recent's "Show N more" / "Show fewer" row. */
+export const RECENT_MORE_ID = 'recent-more';
 
 /** How many top-level navigation entries start open (their groups); the rest start collapsed. */
 export const OPEN_TOP_ENTRIES = 2;
@@ -843,11 +852,6 @@ export function ScreenTree({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeKey, resolved]);
 
-  const subScreenCount = useMemo(
-    () => listed.filter((entry) => isSubScreen(entry.id)).length,
-    [listed]
-  );
-
   const q = query.trim();
   const root = useMemo(
     () =>
@@ -860,8 +864,6 @@ export function ScreenTree({
       ),
     [listed, showSubScreens, q]
   );
-
-  const toggleSubScreens = (show: boolean) => setShowSubScreens(show);
 
   // --- shared row pieces ---
 
@@ -1079,7 +1081,7 @@ export function ScreenTree({
       return {
         id,
         label: place?.label ?? leaf.title,
-        icon: place?.top ? <HexagonOutline size={16} /> : undefined,
+        icon: place?.top ? <Compass size={16} /> : undefined,
         disabled: leaf.disabled,
         title: leaf.disabled ? 'code screen — not yet viewable' : leaf.title,
         className:
@@ -1322,6 +1324,29 @@ export function ScreenTree({
     });
   }
 
+  // Recent lists its first RECENT_SHOWN rows, then one row that shows the
+  // rest in place (and, once open, one that hides them again); the choice is
+  // kept in the collapsed set. A search lists every row that matches.
+  const recentAll = collapsed.has(RECENT_ALL_MARKER);
+  const recentRows = (rows: NavNode[]): NavNode[] => {
+    const more = rows.length - RECENT_SHOWN;
+    if (q !== '' || more <= 0) return rows;
+    const toggle = (all: boolean): NavNode => ({
+      id: RECENT_MORE_ID,
+      label: all ? 'Show fewer' : `Show ${more} more`,
+      className: 'screen-tree__more',
+      onActivate: () =>
+        setCollapsed((prev) => {
+          const next = new Set(prev);
+          if (all) next.delete(RECENT_ALL_MARKER);
+          else next.add(RECENT_ALL_MARKER);
+          writeCollapsed(next);
+          return next;
+        }),
+    });
+    return recentAll ? [...rows, toggle(true)] : [...rows.slice(0, RECENT_SHOWN), toggle(false)];
+  };
+
   // --- selection branches (rows filtered while searching) ---
 
   const selectionNodes: NavNode[] = [];
@@ -1352,14 +1377,13 @@ export function ScreenTree({
     }
     if (recentMembers.length > 0) {
       // openMenu reads the embed anchor only from the context-menu event.
-      // eslint-disable-next-line react-hooks/refs -- never called during render
       selectionNodes.push({
         id: BRANCH_RECENT,
         label: RECENT_LABEL,
         className: 'screen-tree__branch screen-tree__heading',
         rowClassName: BRANCH_ROW,
         data: { 'data-branch': 'recent' },
-        children: recentMembers.map((m) => memberNode(GROUP_RECENT, m)),
+        children: recentRows(recentMembers.map((m) => memberNode(GROUP_RECENT, m))),
         onMenu: live.recentClear
           ? (x, y) =>
               openMenu(x, y, [{ label: 'Clear recent', run: () => void live.recentClear?.() }])
@@ -1582,22 +1606,6 @@ export function ScreenTree({
             value={query}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setQuery(e.target.value)}
           />
-          {subScreenCount > 0 && (
-            <Checkbox
-              id="screen-tree-show-sub-screens"
-              labelText={`Show sub-screens (${subScreenCount})`}
-              checked={showSubScreens}
-              onChange={(_event, { checked }) => toggleSubScreens(checked)}
-            />
-          )}
-          {navigated && (
-            <Checkbox
-              id="screen-tree-browse-all-files"
-              labelText={BROWSE_ALL_FILES_LABEL}
-              checked={browseAllFiles}
-              onChange={(_event, { checked }) => setBrowseAllFiles(checked)}
-            />
-          )}
         </div>
       )}
       {listing === 'loading' && (

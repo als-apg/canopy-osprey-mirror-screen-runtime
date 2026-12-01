@@ -291,10 +291,11 @@ describe('WorkspaceSidebar header', () => {
     expect(screen.getByRole('button', { name: 'Quick open' }).parentElement).toBe(header);
   });
 
-  it('without header content the row holds only the collapse control', () => {
+  it('without header content the row holds the options menu and the collapse control', () => {
     renderSidebar();
     const header = screen.getByTestId('workspace-sidebar-header');
-    expect(header.querySelectorAll('button')).toHaveLength(1);
+    expect(header.querySelectorAll('button')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: SIDEBAR_MENU_LABEL })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Collapse screen browser' })).toBeTruthy();
   });
 });
@@ -530,15 +531,18 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
     expect(field()).toBeTruthy();
   });
 
-  it('without the capability keeps the Collections / Quick open row and the tree controls', () => {
+  it('without the capability keeps the Collections / Quick open row, with the options menu', () => {
     renderCompact({ compact: false });
     const row = headerRow();
     expect(within(row).getByRole('button', { name: 'Collections' })).toBeTruthy();
     expect(within(row).getByRole('button', { name: 'Quick open (\u2318K)' })).toBeTruthy();
-    expect(within(row).queryByRole('button', { name: SIDEBAR_MENU_LABEL })).toBeNull();
+    expect(within(row).getByRole('button', { name: SIDEBAR_MENU_LABEL })).toBeTruthy();
     expect(row.querySelector('input')).toBeNull();
-    // The tree's own field and checkbox stay.
+    // The tree's own field stays; the toggles are in the menu, not above the tree.
     expect(screen.getByRole('searchbox', { name: 'Search screens' })).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: /Show sub-screens/ })).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: SIDEBAR_MENU_LABEL }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Show sub-screens' })).toBeTruthy();
+    expect(screen.getByRole('menuitemcheckbox', { name: BROWSE_ALL_FILES_LABEL })).toBeTruthy();
   });
 });
