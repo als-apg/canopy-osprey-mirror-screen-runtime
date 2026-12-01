@@ -1245,20 +1245,27 @@ describe('screen list: embed mode and sub-screens', () => {
     expect(screen.getByTestId('workspace-empty')).toBeTruthy();
   });
 
+  /** Show sub-screens, an entry of the sidebar's options menu (opened when it is not). */
+  const subScreensItem = () => {
+    if (!screen.queryByRole('menu', { name: 'Screen browser options' })) {
+      fireEvent.click(screen.getByRole('button', { name: 'Screen browser options' }));
+    }
+    return screen.getByRole('menuitemcheckbox', { name: 'Show sub-screens' });
+  };
+
   it('hides sub-screens until "Show sub-screens" is ticked (/embed)', async () => {
     renderList('/embed');
     await screen.findByText('Title bts/BTSView');
     expect(screen.queryByText('Title bts/embedded/_tv')).toBeNull();
     expect(screen.queryByText('Title _sub')).toBeNull();
 
-    const box = screen.getByLabelText('Show sub-screens (2)') as HTMLInputElement;
-    expect(box.checked).toBe(false);
-    fireEvent.click(box);
-    expect(box.checked).toBe(true);
+    expect(subScreensItem().getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(subScreensItem());
+    expect(subScreensItem().getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Title bts/embedded/_tv')).toBeTruthy();
     expect(screen.getByText('Title _sub')).toBeTruthy();
 
-    fireEvent.click(box);
+    fireEvent.click(subScreensItem());
     expect(screen.queryByText('Title _sub')).toBeNull();
   });
 
@@ -1270,7 +1277,7 @@ describe('screen list: embed mode and sub-screens', () => {
     expect(screen.getByText('Title bts/BTSView')).toBeTruthy();
     expect(screen.queryByText('Title bts/embedded/_tv')).toBeNull();
 
-    fireEvent.click(screen.getByLabelText('Show sub-screens (2)'));
+    fireEvent.click(subScreensItem());
     expect(screen.getByText('Title bts/embedded/_tv')).toBeTruthy();
     expect(screen.queryByText('Title _sub')).toBeNull();
   });
@@ -1278,12 +1285,12 @@ describe('screen list: embed mode and sub-screens', () => {
   it('remembers the choice across page loads', async () => {
     const first = renderList('/embed/');
     await screen.findByText('Title bts/BTSView');
-    fireEvent.click(screen.getByLabelText('Show sub-screens (2)'));
+    fireEvent.click(subScreensItem());
     first.unmount();
 
     renderList('/embed/');
     expect(await screen.findByText('Title _sub')).toBeTruthy();
-    expect((screen.getByLabelText('Show sub-screens (2)') as HTMLInputElement).checked).toBe(true);
+    expect(subScreensItem().getAttribute('aria-checked')).toBe('true');
   });
 });
 
