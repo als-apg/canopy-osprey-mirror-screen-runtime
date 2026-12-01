@@ -1272,7 +1272,7 @@ describe('screen list: embed mode and sub-screens', () => {
   it('search filters only the visible set', async () => {
     renderList('/embed/');
     await screen.findByText('Title bts/BTSView');
-    const input = screen.getByPlaceholderText('Filter by title or id');
+    const input = screen.getByRole('searchbox', { name: 'Search screens & tools' });
     fireEvent.change(input, { target: { value: 'bts' } });
     expect(screen.getByText('Title bts/BTSView')).toBeTruthy();
     expect(screen.queryByText('Title bts/embedded/_tv')).toBeNull();

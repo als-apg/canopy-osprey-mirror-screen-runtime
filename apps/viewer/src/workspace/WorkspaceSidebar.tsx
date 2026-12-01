@@ -6,35 +6,40 @@
 // one origin under per-user prefixes would otherwise let one user's width
 // leak into another's.
 //
-// `header` is an optional row above the tree (the Collections popover trigger
-// and the Quick open button); like `children` it is an element the page built.
+// The header is one row in every layout: the search field, filling the
+// width (a search glyph, the placeholder "Search", the platform's ⌘K / Ctrl+K
+// as a key cap at its right end), then a borderless group of two icon
+// buttons: the sidebar ⋯ (Show sub-screens ✓, Browse all files ✓, Quick
+// open, and Collections… when collections are on) and the collapse chevron.
+// The field keeps the tree search's id (TREE_SEARCH_ID), so primary+K typed
+// in it still opens quick open; typing only filters: the query reaches
+// ScreenTree through SidebarQueryContext, re-rendering the tree and nothing
+// else. Esc in the field clears it. Show sub-screens and Browse all files are
+// screenList.ts stores.
 //
-// Collapse: the header row always ends in a visible chevron button
+// `header` holds the page's trigger-less Collections popover and QuickOpen,
+// between the field and the ⋯, so Collections… opens the popover anchored
+// here (openCollections()) and Quick open opens the palette with the ⋯ as
+// the place Esc returns to. The sidebar registers itself with
+// registerCollectionsSidebar(), so that entry (and the host's) expands a
+// collapsed pane first.
+//
+// Collapse: the header's group ends in a visible chevron button
 // (`aria-expanded`/`aria-controls` on the pane). A collapsed pane is replaced
 // on screen by a 24 px rail holding the expand button; the separator stays
 // beside it, so a drag or Enter on it still restores the pane. Focus follows
 // the button that replaces the one pressed; a splitter toggle leaves it alone.
-//
-// With the compactSidebar host capability the header is one row: the search field
-// ("Search screens & tools", the platform's ⌘K / Ctrl+K kbd inside) · a
-// sidebar ⋯ (Show sub-screens ✓, Browse all files ✓, and Collections… when
-// collections are on) · the collapse chevron. The field keeps the tree search's id (TREE_SEARCH_ID),
-// so primary+K typed in it still opens quick open; typing only filters:
-// the query reaches ScreenTree through SidebarQueryContext, re-rendering the
-// tree and nothing else. Show sub-screens and Browse all files are
-// screenList.ts stores. The
-// page's `header` (a trigger-less Collections popover and QuickOpen) sits
-// between the field and the ⋯, so Collections… opens the popover anchored
-// here (openCollections()). Either way the
-// sidebar registers itself with registerCollectionsSidebar(), so that entry
-// (and the host's) expands a collapsed pane first. Without the capability the
-// `header` row is the page's controls as given, then the same ⋯; the tree
-// keeps its own search field below it.
 
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, OverflowMenuVertical } from '@carbon/icons-react';
-import { Menu, MenuItem, MenuItemSelectable, Search } from '@carbon/react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Close,
+  OverflowMenuVertical,
+  Search as SearchIcon,
+} from '@carbon/icons-react';
+import { Menu, MenuItem, MenuItemSelectable } from '@carbon/react';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import { formatShortcut, isMac } from '../screenActions/shortcuts.js';
 import {
@@ -45,25 +50,30 @@ import {
 } from '../screenList.js';
 import { storageKey } from '../storageScope.js';
 import { openCollections, registerCollectionsSidebar } from './CollectionsPopover.js';
-import { useHostCapabilities } from './host/hostCapabilities.js';
-import { TREE_SEARCH_ID } from './QuickOpen.js';
+import { TREE_SEARCH_ID, openQuickOpen } from './QuickOpen.js';
 import { usePaneSplitter } from './usePaneSplitter.js';
 import './paneSplitter.css';
+import './WorkspaceSidebar.css';
 
 /**
- * The one-row header's filter query, for the tree below it; null when the
- * sidebar has no header search, so the tree keeps its own controls.
+ * The header's filter query, for the tree below it; null outside a sidebar,
+ * where the tree keeps its own search field.
  */
 export const SidebarQueryContext = createContext<string | null>(null);
 
-/** The one-row header field's placeholder and accessible name. */
+/** The header field's accessible name. */
 export const SIDEBAR_SEARCH_LABEL = 'Search screens & tools';
+/** The header field's placeholder. */
+export const SIDEBAR_SEARCH_PLACEHOLDER = 'Search';
+/** The field's clear button, shown while it holds a query. */
+export const SIDEBAR_SEARCH_CLEAR_LABEL = 'Clear search';
 /** The sidebar ⋯ button's accessible name. */
 export const SIDEBAR_MENU_LABEL = 'Screen browser options';
 export const SHOW_SUB_SCREENS_LABEL = 'Show sub-screens';
 /** Shows the folder tree of every screen file at the end of Browse. */
 export const BROWSE_ALL_FILES_LABEL = 'Browse all files';
 export const COLLECTIONS_ENTRY_LABEL = 'Collections\u2026';
+export const QUICK_OPEN_ENTRY_LABEL = 'Quick open';
 
 /** Bounds of the screen browser's width, in px. */
 export const SIDEBAR_MIN = 180;
@@ -81,7 +91,7 @@ export function sidebarStorageKey(basename: string): string {
   return storageKey('canopy-workspace-sidebar', basename);
 }
 
-/** The one-row header's ⋯: Show sub-screens ✓, Browse all files ✓ and, when on, Collections…. */
+/** The header's ⋯: Show sub-screens ✓, Browse all files ✓, Quick open and, when on, Collections…. */
 function SidebarMenu({ collections }: { collections: boolean }) {
   const { anchorRef } = useContext(EmbedThemeContext);
   const showSubScreens = useShowSubScreens();
@@ -128,6 +138,14 @@ function SidebarMenu({ collections }: { collections: boolean }) {
             selected={browseAllFiles}
             onChange={(checked) => setBrowseAllFiles(checked)}
           />
+          <MenuItem
+            label={QUICK_OPEN_ENTRY_LABEL}
+            shortcut={formatShortcut('k', isMac)}
+            onClick={() => {
+              setPlace(null);
+              openQuickOpen(button.current);
+            }}
+          />
           {collections && (
             <MenuItem
               label={COLLECTIONS_ENTRY_LABEL}
@@ -143,38 +161,48 @@ function SidebarMenu({ collections }: { collections: boolean }) {
   );
 }
 
-/** The one-row header's search field: drives the tree filter, never opens quick open. */
+/** The header's search field: drives the tree filter, never opens quick open. */
 function SidebarSearch({ value, onChange }: { value: string; onChange: (next: string) => void }) {
+  const input = useRef<HTMLInputElement | null>(null);
   return (
-    <div
-      className="workspace__sidebar-search"
-      style={{ position: 'relative', flex: '1 1 auto', minWidth: 0 }}
-    >
-      <Search
+    <div className="workspace__sidebar-search">
+      <SearchIcon size={16} aria-hidden="true" className="workspace__sidebar-search-icon" />
+      <input
+        ref={input}
         id={TREE_SEARCH_ID}
         data-testid="screen-tree-search"
-        size="sm"
-        labelText={SIDEBAR_SEARCH_LABEL}
-        placeholder={SIDEBAR_SEARCH_LABEL}
+        className="workspace__sidebar-search-input"
+        type="search"
+        aria-label={SIDEBAR_SEARCH_LABEL}
+        placeholder={SIDEBAR_SEARCH_PLACEHOLDER}
+        autoComplete="off"
+        spellCheck={false}
         value={value}
         onChange={(event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || value === '') return;
+          event.preventDefault();
+          event.stopPropagation();
+          onChange('');
+        }}
       />
-      {value === '' && (
-        <kbd
-          className="workspace__sidebar-kbd"
-          aria-hidden="true"
-          style={{
-            position: 'absolute',
-            insetInlineEnd: '0.5rem',
-            insetBlockStart: '50%',
-            transform: 'translateY(-50%)',
-            pointerEvents: 'none',
-            fontSize: 'var(--canopy-text-sm, 0.75rem)',
-            color: 'var(--canopy-text-muted)',
-          }}
-        >
+      {value === '' ? (
+        <kbd className="workspace__sidebar-kbd" aria-hidden="true">
           {formatShortcut('k', isMac)}
         </kbd>
+      ) : (
+        <button
+          type="button"
+          className="workspace__sidebar-clear"
+          aria-label={SIDEBAR_SEARCH_CLEAR_LABEL}
+          title={SIDEBAR_SEARCH_CLEAR_LABEL}
+          onClick={() => {
+            onChange('');
+            input.current?.focus();
+          }}
+        >
+          <Close size={16} aria-hidden="true" />
+        </button>
       )}
     </div>
   );
@@ -188,13 +216,12 @@ export function WorkspaceSidebar({
 }: {
   /** Router basename; scopes the persisted width (see above). */
   basename: string;
-  /** Controls shown above the tree, before the collapse chevron. */
+  /** The page's trigger-less popovers, kept in the header row (see above). */
   header?: ReactNode;
-  /** Whether the one-row header's ⋯ lists Collections… (config.collections is on). */
+  /** Whether the header's ⋯ lists Collections… (config.collections is on). */
   collections?: boolean;
   children: ReactNode;
 }) {
-  const { compactSidebar: compact } = useHostCapabilities();
   const { paneProps, handleProps, collapsed, toggle } = usePaneSplitter({
     storageKey: sidebarStorageKey(basename),
     min: SIDEBAR_MIN,
@@ -233,38 +260,27 @@ export function WorkspaceSidebar({
     <>
       <aside id={paneId} className="workspace__sidebar" {...paneProps}>
         <div className="workspace__sidebar-header" data-testid="workspace-sidebar-header">
-          {compact ? (
-            <>
-              <SidebarSearch value={query} onChange={setQuery} />
-              <div className="workspace__sidebar-anchor" style={{ display: 'contents' }}>
-                {header}
-              </div>
-              <SidebarMenu collections={collections} />
-            </>
-          ) : (
-            <>
-              {header}
-              <SidebarMenu collections={collections} />
-            </>
-          )}
-          <button
-            ref={collapseRef}
-            type="button"
-            className="workspace__sidebar-toggle"
-            aria-label="Collapse screen browser"
-            title="Collapse screen browser"
-            aria-expanded={true}
-            aria-controls={paneId}
-            onClick={press}
-          >
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
+          <SidebarSearch value={query} onChange={setQuery} />
+          <div className="workspace__sidebar-anchor" style={{ display: 'contents' }}>
+            {header}
+          </div>
+          <div className="workspace__sidebar-tools">
+            <SidebarMenu collections={collections} />
+            <button
+              ref={collapseRef}
+              type="button"
+              className="workspace__sidebar-toggle"
+              aria-label="Collapse screen browser"
+              title="Collapse screen browser"
+              aria-expanded={true}
+              aria-controls={paneId}
+              onClick={press}
+            >
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+          </div>
         </div>
-        {compact ? (
-          <SidebarQueryContext.Provider value={query}>{children}</SidebarQueryContext.Provider>
-        ) : (
-          children
-        )}
+        <SidebarQueryContext.Provider value={query}>{children}</SidebarQueryContext.Provider>
       </aside>
       {collapsed && (
         <div className="workspace__sidebar-rail" data-testid="workspace-sidebar-rail">

@@ -22,15 +22,81 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  padding: 4px 6px;
+}
+
+/* The indents. The tree's levels (aria-level) are 1 a section, 2 a row of a
+   section (a top-level row), 3 its child, 4 and deeper a grandchild; the
+   sidebar sets each level's indent here, never a multiple of the depth.
+   From the sidebar's edge (6 px of scroll padding included): a section
+   caption at 14 px; a top-level row's content at 14 px, its text at 34 px
+   behind an icon and at 52 px behind a chevron and an icon; a child's text
+   at 30 px and a grandchild's at 44 px, a chevron of theirs hanging in the
+   indent before the text; a group caption and its chip grid at 30 px. A
+   leaf keeps no room for a chevron. */
+.screen-tree .nav-tree {
+  padding: 0;
+}
+
+.screen-tree .nav-tree__item:not(.nav-tree__item--chip) > .nav-tree__row {
+  block-size: 28px;
+  padding-inline: 8px;
+}
+
+.screen-tree .nav-tree__chevron {
+  width: 18px;
+  height: 18px;
+}
+
+.screen-tree .nav-tree__chevron--none {
+  display: none;
+}
+
+.screen-tree .nav-tree__item[aria-level='2'] > .nav-tree__row > .nav-tree__chevron {
+  margin-inline-start: -4px;
+}
+
+.screen-tree .nav-tree__item[aria-level='3']:not(.nav-tree__item--chip) > .nav-tree__row {
+  padding-inline-start: 24px;
+}
+
+.screen-tree
+  .nav-tree__item:not([aria-level='1'], [aria-level='2'], [aria-level='3'], .nav-tree__item--chip)
+  > .nav-tree__row {
+  padding-inline-start: 38px;
+}
+
+.screen-tree .nav-tree__item--branch[aria-level='3']:not(.screen-tree__caption) > .nav-tree__row {
+  padding-inline-start: 6px;
+}
+
+.screen-tree
+  .nav-tree__item--branch:not(
+    [aria-level='1'],
+    [aria-level='2'],
+    [aria-level='3'],
+    .screen-tree__caption
+  )
+  > .nav-tree__row {
+  padding-inline-start: 20px;
+}
+
+.screen-tree
+  .nav-tree__item--branch:not([aria-level='1'], [aria-level='2'], .screen-tree__caption)
+  > .nav-tree__row
+  > .nav-tree__chevron {
+  margin-inline-end: -4px;
 }
 
 /* A section (Pinned, Recent, a collection, Browse, Tools): a small-capitals
    caption, muted, set off from the section above by space. Its row is a
-   branch for the keyboard; its chevron shows only while the section is
-   collapsed, or under the pointer or the focus. A long name ellipsises (its
-   row's title carries it in full). */
-.screen-tree [role='tree'] > .screen-tree__branch:not([aria-posinset='1']) {
-  margin-top: 0.75rem;
+   branch for the keyboard; its chevron, after the caption, shows only while
+   the section is collapsed, or under the pointer or the focus. A long name
+   ellipsises (its row's title carries it in full). */
+.screen-tree .nav-tree__item.screen-tree__heading > .nav-tree__row {
+  block-size: 18px;
+  margin: 14px 8px 4px;
+  padding: 0;
 }
 
 .screen-tree__heading > .nav-tree__row,
@@ -39,11 +105,16 @@
   color: var(--canopy-text-muted);
 }
 
+.screen-tree__heading > .nav-tree__row .nav-tree__chevron,
+.screen-tree__caption > .nav-tree__row .nav-tree__chevron {
+  order: 1;
+}
+
 .screen-tree__heading > .nav-tree__row .nav-tree__label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--canopy-text-sm);
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -77,8 +148,9 @@
    plain rows (or chips) beneath it. Its chevron shows like a section's. */
 .screen-tree .nav-tree__item.screen-tree__caption > .nav-tree__row,
 .screen-tree .nav-tree__item.screen-tree__caption > .nav-tree__row:hover {
+  block-size: 22px;
   color: var(--canopy-text-muted);
-  font-size: var(--canopy-text-sm);
+  font-size: 11px;
 }
 
 .screen-tree__caption[aria-expanded='true'] > .nav-tree__row .nav-tree__chevron {
@@ -95,7 +167,16 @@
   display: none;
 }
 
-/* A chip (a numbered screen of a group): secondary until it is the open one. */
+/* A chip (a numbered screen of a group): secondary until it is the open one.
+   Six to a line from the group caption's text to 8 px before the edge, 4 px
+   apart, 6 px of space after the grid. */
+.screen-tree .nav-tree > .nav-tree__item--chip {
+  --nav-tree-chip-start: 24px;
+  --nav-tree-chip-end: 8px;
+  --nav-tree-chip-gap: 4px;
+  --nav-tree-chip-after: 6px;
+}
+
 .screen-tree .nav-tree__item.screen-tree__chip > .nav-tree__row {
   color: var(--canopy-text-secondary);
   font-size: var(--canopy-text-sm);

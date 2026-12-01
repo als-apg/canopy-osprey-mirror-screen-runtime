@@ -21,7 +21,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { dockLayout, layoutShape, tilesOf } from './dockHelpers';
+import { dockLayout, layoutShape, sidebarEntry, tilesOf } from './dockHelpers';
 import { jsonFiles, missingCanopy, startLiveCanopy, type LiveCanopy } from './liveCanopy';
 
 const CANOPY_SRC = process.env.CANOPY_SRC;
@@ -75,7 +75,6 @@ const collectionBranch = (page: Page, ref: string) =>
 const allScreens = (page: Page) => branch(page, 'screens');
 const leaf = (page: Page, key: string) =>
   page.locator(`li[data-group="screens"][data-screen-key="${key}"]`);
-const trigger = (page: Page) => page.getByTestId('collections-popover-trigger');
 const popover = (page: Page) => page.getByRole('group', { name: 'Collections' });
 
 /** Every open key, tile by tile (the dock root's `data-layout`). */
@@ -99,8 +98,7 @@ async function openWorkspace(page: Page): Promise<void> {
 }
 
 async function openPopover(page: Page): Promise<void> {
-  await trigger(page).click();
-  await expect(trigger(page)).toHaveAttribute('aria-expanded', 'true');
+  await (await sidebarEntry(page, 'Collections\u2026')).click();
   await expect(popover(page).getByRole('checkbox').first()).toBeVisible();
 }
 
@@ -171,7 +169,7 @@ test.describe('collections on a live canopy_mcp', () => {
     await openWorkspace(page);
     await openPopover(page);
     await page.getByRole('button', { name: 'Open all Injector' }).click();
-    await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(popover(page).getByRole('checkbox')).toHaveCount(0);
     await expect.poll(() => tabKeys(page)).toHaveLength(3);
     const layout = await dockLayout(page);
     const keys = await tabKeys(page);

@@ -58,20 +58,9 @@
   visibility: hidden;
 }
 
-/* Collapse control. The header row ends in a visible chevron; a
-   collapsed browser shows a 24 px rail with the expand chevron instead of
-   only the 5 px track. */
-.workspace__sidebar-header {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  min-width: 0;
-}
-
-.workspace__sidebar-header > .workspace__sidebar-toggle {
-  margin-inline-start: auto;
-}
-
+/* Collapse control. The header row ends in a visible chevron
+   (WorkspaceSidebar.css); a collapsed browser shows a 24 px rail with the
+   expand chevron instead of only the 5 px track. */
 .workspace__sidebar-toggle {
   display: inline-flex;
   flex: 0 0 auto;

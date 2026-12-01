@@ -38,6 +38,7 @@ import {
   holdDrag,
   releaseDrag,
   seedDock,
+  sidebarEntry,
   tileContentRect,
   type Layout,
 } from './dockHelpers';
@@ -418,7 +419,7 @@ test.describe('save-collection dialog footer', () => {
 
     await installHost(page, { sheets: 'synthetic' });
     await openProbePage(page, DARK);
-    await page.getByTestId('collections-popover-trigger').click();
+    await (await sidebarEntry(page, 'Collections\u2026')).click();
     await page
       .getByRole('group', { name: 'Collections' })
       .getByRole('button', { name: 'Save open tabs as collection…' })

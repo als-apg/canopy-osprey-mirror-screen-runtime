@@ -2,7 +2,9 @@
    `.canopy-row` recipe, which owns its size (text-md at control-h-xs, unitless
    line-height); this sheet adds only the tree's own indent, guides, chevron,
    colours and selection, so the tree follows its host's theme. The selected
-   row is an accent bar on the accent tint, with accent text. */
+   row is the accent tint with accent text, rounded by the host's radius.
+   A row's indent comes from its treeitem's --nav-tree-depth (1rem a level);
+   a sheet of the tree's user may set its own per aria-level instead. */
 
 .nav-tree {
   display: flex;
@@ -35,12 +37,12 @@
 
 .nav-tree__row {
   position: relative;
-  padding-right: 0.5rem;
+  padding-inline: calc(var(--nav-tree-depth, 0) * 1rem + 0.25rem) 0.5rem;
+  border-radius: var(--canopy-radius-md);
   color: var(--canopy-text-secondary);
   font-family: var(--canopy-font-ui);
   cursor: pointer;
   user-select: none;
-  border-left: 2px solid transparent;
 }
 
 .nav-tree__row:hover {
@@ -50,7 +52,6 @@
 
 .nav-tree__row--selected {
   background: var(--canopy-accent-tint);
-  border-left-color: var(--canopy-accent);
   color: var(--canopy-accent);
   font-weight: 600;
 }
@@ -129,8 +130,15 @@
 }
 
 /* A chip (a node with `chip`): a small box with its short text, several to a
-   line; the box sizes are set inline. Selected, it takes the accent. */
+   line; the box sizes are set inline from the grid's properties (the defaults
+   here: set in a level past the rows' indent). Selected, it takes the
+   accent. */
 .nav-tree > .nav-tree__item--chip {
+  --nav-tree-chip-start: calc(var(--nav-tree-depth, 0) * 1rem + 1.25rem);
+  --nav-tree-chip-end: 0.5rem;
+  --nav-tree-chip-gap: 0.25rem;
+  --nav-tree-chip-after: 0px;
+
   flex: none;
   padding-block: 0.125rem;
 }

@@ -29,7 +29,10 @@ import {
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   SIDEBAR_MENU_LABEL,
+  SIDEBAR_SEARCH_CLEAR_LABEL,
   SIDEBAR_SEARCH_LABEL,
+  SIDEBAR_SEARCH_PLACEHOLDER,
+  QUICK_OPEN_ENTRY_LABEL,
   WorkspaceSidebar,
   sidebarStorageKey,
 } from './WorkspaceSidebar.js';
@@ -279,7 +282,7 @@ describe('WorkspaceSidebar header', () => {
 
   it('renders the header above the tree, inside the pane', () => {
     render(
-      <WorkspaceSidebar basename="/" header={<button type="button">Quick open</button>}>
+      <WorkspaceSidebar basename="/" header={<span data-testid="page-popovers" />}>
         <input aria-label="tree probe" />
       </WorkspaceSidebar>
     );
@@ -288,15 +291,25 @@ describe('WorkspaceSidebar header', () => {
     expect(header.parentElement).toBe(tree.parentElement);
     expect(header.parentElement?.tagName).toBe('ASIDE');
     expect(header.nextElementSibling).toBe(tree);
-    expect(screen.getByRole('button', { name: 'Quick open' }).parentElement).toBe(header);
+    expect(header.contains(screen.getByTestId('page-popovers'))).toBe(true);
   });
 
-  it('without header content the row holds the options menu and the collapse control', () => {
+  it('holds the search field, then a group of the options menu and the collapse control', () => {
     renderSidebar();
     const header = screen.getByTestId('workspace-sidebar-header');
-    expect(header.querySelectorAll('button')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: SIDEBAR_MENU_LABEL })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Collapse screen browser' })).toBeTruthy();
+    const search = header.querySelector<HTMLElement>('.workspace__sidebar-search')!;
+    const group = header.querySelector<HTMLElement>('.workspace__sidebar-tools')!;
+    expect(search.contains(screen.getByRole('searchbox', { name: SIDEBAR_SEARCH_LABEL }))).toBe(
+      true
+    );
+    expect(group.querySelectorAll('button')).toHaveLength(2);
+    expect(within(group).getByRole('button', { name: SIDEBAR_MENU_LABEL })).toBe(
+      group.firstElementChild
+    );
+    expect(within(group).getByRole('button', { name: 'Collapse screen browser' })).toBe(
+      group.lastElementChild
+    );
+    expect(search.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -307,7 +320,7 @@ describe('WorkspaceSidebar collapse control', () => {
 
   it('a visible chevron in the header names the pane it controls', () => {
     render(
-      <WorkspaceSidebar basename="/" header={<button type="button">Quick open</button>}>
+      <WorkspaceSidebar basename="/">
         <input aria-label="tree probe" />
       </WorkspaceSidebar>
     );
@@ -373,7 +386,7 @@ describe('WorkspaceSidebar collapse control', () => {
   });
 });
 
-// --- the one-row header (compactSidebar) -------------------------------------
+// --- the header with a tree, in both layouts -----------------------------------
 
 function entry(category: string, id: string, title: string): ManifestScreen {
   return { id, kind: 'ir', title, category, path: `screens/${category}/${id}.screen.json` };
@@ -396,7 +409,7 @@ function collectionsApi(): CollectionsPopoverProps['api'] {
   };
 }
 
-function renderCompact(options: { compact?: boolean; collections?: boolean } = {}) {
+function renderLayout(options: { compact?: boolean; collections?: boolean } = {}) {
   const { compact = true, collections = true } = options;
   return render(
     <HostCapabilitiesContext.Provider
@@ -408,9 +421,9 @@ function renderCompact(options: { compact?: boolean; collections?: boolean } = {
         header={
           <>
             {collections && (
-              <CollectionsPopover api={collectionsApi()} onSave={() => {}} trigger={!compact} />
+              <CollectionsPopover api={collectionsApi()} onSave={() => {}} trigger={false} />
             )}
-            <QuickOpen screens={SCREENS} tools={[]} onOpen={() => {}} mac trigger={!compact} />
+            <QuickOpen screens={SCREENS} tools={[]} onOpen={() => {}} mac trigger={false} />
           </>
         }
       >
@@ -425,14 +438,19 @@ const field = () => screen.getByRole('searchbox', { name: SIDEBAR_SEARCH_LABEL }
 const menuButton = () => screen.getByRole('button', { name: SIDEBAR_MENU_LABEL });
 const treeText = () => document.querySelector('nav.screen-tree')?.textContent ?? '';
 
-describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
+describe.each([
+  ['in the host', true],
+  ['standalone', false],
+])('WorkspaceSidebar header %s', (_layout, compact) => {
   beforeEach(() => resetShowSubScreensStore());
+  const renderHeader = (options: { collections?: boolean } = {}) =>
+    renderLayout({ compact, ...options });
 
   it('is one row: search field, sidebar menu, collapse chevron, in that order', () => {
-    renderCompact();
+    renderHeader();
     const row = headerRow();
     const input = field();
-    expect(input.getAttribute('placeholder')).toBe(SIDEBAR_SEARCH_LABEL);
+    expect(input.getAttribute('placeholder')).toBe(SIDEBAR_SEARCH_PLACEHOLDER);
     // The tree search's id, so primary+K typed in it still reaches quick open.
     expect(input.id).toBe('screen-tree-search');
     // The platform-formatted shortcut sits inside the field.
@@ -457,7 +475,7 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
   });
 
   it('typing in the field narrows the tree and never opens quick open', () => {
-    renderCompact();
+    renderHeader();
     expect(treeText()).toContain('Alpha BTS');
     expect(treeText()).toContain('GTL Overview');
     fireEvent.change(field(), { target: { value: 'gtl' } });
@@ -469,14 +487,14 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
   });
 
   it('primary+K with focus in the field opens quick open', () => {
-    renderCompact();
+    renderHeader();
     field().focus();
     fireEvent.keyDown(field(), { key: 'k', metaKey: true });
     expect(screen.getByRole('dialog', { name: 'Quick open' })).toBeTruthy();
   });
 
   it('Show sub-screens in the menu toggles the store, and the store re-renders the tree', () => {
-    renderCompact();
+    renderHeader();
     expect(treeText()).not.toContain('BTS Part');
     fireEvent.click(menuButton());
     const menu = screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL });
@@ -491,7 +509,7 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
   });
 
   it('Collections\u2026 expands a collapsed sidebar, then opens the popover', () => {
-    renderCompact();
+    renderHeader();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse screen browser' }));
     expect(pane().hasAttribute('data-collapsed')).toBe(true);
     fireEvent.click(menuButton());
@@ -502,7 +520,7 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
 
   it('Browse all files in the menu toggles the remembered choice', () => {
     setBrowseAllFiles(false);
-    renderCompact();
+    renderHeader();
     fireEvent.click(menuButton());
     const menu = screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL });
     const item = within(menu).getByRole('menuitemcheckbox', { name: BROWSE_ALL_FILES_LABEL });
@@ -514,14 +532,14 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
   });
 
   it('omits Collections\u2026 when collections are off', () => {
-    renderCompact({ collections: false });
+    renderHeader({ collections: false });
     fireEvent.click(menuButton());
     expect(screen.getByRole('menuitemcheckbox', { name: 'Show sub-screens' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: 'Collections\u2026' })).toBeNull();
   });
 
   it('collapses to a rail holding only the expand button, and back', () => {
-    renderCompact();
+    renderHeader();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse screen browser' }));
     const rail = screen.getByTestId('workspace-sidebar-rail');
     expect(rail.querySelectorAll('button')).toHaveLength(1);
@@ -531,18 +549,34 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
     expect(field()).toBeTruthy();
   });
 
-  it('without the capability keeps the Collections / Quick open row, with the options menu', () => {
-    renderCompact({ compact: false });
-    const row = headerRow();
-    expect(within(row).getByRole('button', { name: 'Collections' })).toBeTruthy();
-    expect(within(row).getByRole('button', { name: 'Quick open (\u2318K)' })).toBeTruthy();
-    expect(within(row).getByRole('button', { name: SIDEBAR_MENU_LABEL })).toBeTruthy();
-    expect(row.querySelector('input')).toBeNull();
-    // The tree's own field stays; the toggles are in the menu, not above the tree.
-    expect(screen.getByRole('searchbox', { name: 'Search screens' })).toBeTruthy();
-    expect(screen.queryByRole('checkbox')).toBeNull();
-    fireEvent.click(within(row).getByRole('button', { name: SIDEBAR_MENU_LABEL }));
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Show sub-screens' })).toBeTruthy();
-    expect(screen.getByRole('menuitemcheckbox', { name: BROWSE_ALL_FILES_LABEL })).toBeTruthy();
+  it('Quick open in the menu opens the palette, and Esc returns to the menu button', () => {
+    vi.useFakeTimers();
+    try {
+      renderHeader();
+      fireEvent.click(menuButton());
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: new RegExp(`^${QUICK_OPEN_ENTRY_LABEL}`) })
+      );
+      const input = screen.getByRole('combobox', { name: 'Quick open' });
+      fireEvent.keyDown(input, { key: 'Escape' });
+      act(() => vi.runAllTimers());
+      expect(screen.queryByRole('dialog', { name: 'Quick open' })).toBeNull();
+      expect(document.activeElement).toBe(menuButton());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Esc in the field clears it, and so does its clear button', () => {
+    renderHeader();
+    fireEvent.change(field(), { target: { value: 'gtl' } });
+    expect(headerRow().querySelector('kbd')).toBeNull();
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect((field() as HTMLInputElement).value).toBe('');
+    expect(treeText()).toContain('Alpha BTS');
+    fireEvent.change(field(), { target: { value: 'gtl' } });
+    fireEvent.click(screen.getByRole('button', { name: SIDEBAR_SEARCH_CLEAR_LABEL }));
+    expect((field() as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(field());
   });
 });

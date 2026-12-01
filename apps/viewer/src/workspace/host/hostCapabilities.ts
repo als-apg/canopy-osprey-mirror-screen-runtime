@@ -6,9 +6,7 @@
 //                      contributes its items to the host bar (hostBridge),
 //                      draws no header row and no target badge of its own,
 //                      and tells tool frames so (`&hostbar=1` in their URL)
-//   compactSidebar     the sidebar header is one row (search · ⋯ · chevron,
-//                      no Quick open or Collections button) and the tree's
-//                      folder chains fold into breadcrumb rows
+//   compactSidebar     the tree's folder chains fold into breadcrumb rows
 //   homeOnFirstOpen    a first visit opens the configured home screen (else
 //                      the first screen of the tree) instead of the data
 //                      browser

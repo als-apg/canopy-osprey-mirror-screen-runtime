@@ -19,7 +19,7 @@
 // kind in `data-kind`); a tile's rect is its dockview group's box. Nothing here
 // reaches into dockview's internals or React state.
 
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Frame, type Locator, type Page } from '@playwright/test';
 
 export const PREFIX = '/x/y';
 /** sessionStorage key of the open tabs: scoped to the mount (src/storageScope.ts). */
@@ -753,4 +753,17 @@ export async function sidebarOption(page: Page, name: string): Promise<Locator> 
   }
   await expect(menu).toBeVisible();
   return menu.getByRole('menuitemcheckbox', { name, exact: true });
+}
+
+/**
+ * The sidebar's options menu, opened, and its plain entry `name` (Quick open,
+ * Collections…), which closes the menu when chosen.
+ */
+export async function sidebarEntry(page: Page | Frame, name: string | RegExp): Promise<Locator> {
+  const menu = page.getByRole('menu', { name: 'Screen browser options' });
+  if (!(await menu.isVisible())) {
+    await page.getByRole('button', { name: 'Screen browser options' }).click();
+  }
+  await expect(menu).toBeVisible();
+  return menu.getByRole('menuitem', { name });
 }

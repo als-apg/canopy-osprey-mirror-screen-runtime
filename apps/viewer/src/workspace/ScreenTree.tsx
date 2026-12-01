@@ -73,9 +73,9 @@
 // and every screen row (Unpin also on an unresolved one); the head of a screen
 // pins it too. No row carries a star. Saved views and collections have no Pin.
 // Pinned always renders while the collections are on: empty, it holds the
-// inert row PINNED_PLACEHOLDER (no action, not disabled). Under the one-row
-// sidebar header its search field and ⋯ replace the controls row
-// (SidebarQueryContext).
+// inert row PINNED_PLACEHOLDER (no action, not disabled). Inside the
+// sidebar (WorkspaceSidebar.tsx) its header's search field and ⋯ replace the
+// tree's own controls row (SidebarQueryContext).
 //
 // Node ids are `<group>:<key>`: the group is `pinned`, `recent`, a collection
 // ref, `tools` or `screens`, the key a member key (folders and views keep
@@ -679,10 +679,9 @@ export function ScreenTree({
   onRenderedKeys,
   onNotice,
 }: ScreenTreeProps) {
-  // Under a one-row sidebar header, the header owns the search field (its
-  // query arrives through context) and its ⋯ owns Show sub-screens; this tree
-  // then drops its controls row. The compact sections and the first-open hint
-  // are host capabilities.
+  // Inside the sidebar, its header owns the search field (its query arrives
+  // through context) and its ⋯ owns Show sub-screens; this tree then drops
+  // its controls row. Folding folder chains is a host capability.
   const headerQuery = useContext(SidebarQueryContext);
   const inHeader = headerQuery !== null;
   const { compactSidebar: compact } = useHostCapabilities();

@@ -24,6 +24,7 @@ import {
   pageHead,
   seedTabs,
   stripTab,
+  sidebarEntry,
   sidebarOption,
 } from './dockHelpers';
 
@@ -77,11 +78,10 @@ const collectionBranch = (page: Page, ref: string) =>
 const allScreens = (page: Page) => branch(page, 'screens');
 const leaf = (page: Page, key: string) =>
   page.locator(`li[data-group="screens"][data-screen-key="${key}"]`);
-const trigger = (page: Page) => page.getByTestId('collections-popover-trigger');
 const popover = (page: Page) => page.getByRole('group', { name: 'Collections' });
 const palette = (page: Page) => page.getByRole('dialog', { name: 'Quick open' });
 const paletteInput = (page: Page) => page.getByRole('combobox', { name: 'Quick open' });
-const paletteButton = (page: Page) => page.getByRole('button', { name: /^Quick open \(/ });
+const optionsButton = (page: Page) => page.getByRole('button', { name: 'Screen browser options' });
 const treeSearch = (page: Page) => page.locator('#screen-tree-search');
 
 /** The top-level branch labels of the Browse tree, in order. */
@@ -130,8 +130,7 @@ async function openWorkspace(page: Page, query = ''): Promise<void> {
 }
 
 async function openPopover(page: Page): Promise<void> {
-  await trigger(page).click();
-  await expect(trigger(page)).toHaveAttribute('aria-expanded', 'true');
+  await (await sidebarEntry(page, 'Collections\u2026')).click();
   await expect(popover(page).getByRole('checkbox').first()).toBeVisible();
 }
 
@@ -173,8 +172,6 @@ test.describe('collections popover', () => {
     await page.keyboard.press('Tab');
     await expect(popover(page).getByRole('checkbox', { name: 'Diagnostics' })).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(trigger(page)).toBeFocused();
     await expect(popover(page).getByRole('checkbox')).toHaveCount(0);
   });
 
@@ -205,7 +202,7 @@ test.describe('collections popover', () => {
     // The popover is never persisted: it starts closed after a reload.
     await page.reload();
     await expect(allScreens(page)).toBeVisible();
-    await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(popover(page).getByRole('checkbox')).toHaveCount(0);
     await expect(collectionBranch(page, 'facility:control-assistant')).toHaveCount(0);
   });
 });
@@ -346,7 +343,7 @@ test.describe('Open all', () => {
     await openPopover(page);
     await page.getByRole('button', { name: 'Open all E2E open' }).click();
     // Open all closes the popover.
-    await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(popover(page).getByRole('checkbox')).toHaveCount(0);
 
     await expect.poll(() => tabKeys(page)).toHaveLength(3);
     const keys = await tabKeys(page);
@@ -437,7 +434,7 @@ test.describe('quick open', () => {
     page,
   }) => {
     await openWorkspace(page);
-    await paletteButton(page).click();
+    await (await sidebarEntry(page, /^Quick open/)).click();
     await expect(palette(page)).toBeVisible();
     await expect(paletteInput(page)).toBeFocused();
     await paletteInput(page).fill('Gun high');
@@ -448,7 +445,7 @@ test.describe('quick open', () => {
     await expect(member).toContainText('Injector');
     await page.keyboard.press('Escape');
     await expect(palette(page)).toHaveCount(0);
-    await expect(paletteButton(page)).toBeFocused();
+    await expect(optionsButton(page)).toBeFocused();
 
     // Injector is not ticked, so the tree shows none of its members.
     await treeSearch(page).fill('Gun high');
@@ -669,7 +666,7 @@ test.describe('delete with Undo', () => {
     const restored = (await listed(collectionsApi)).find((c) => c.ref === 'personal:grid');
     expect(restored?.name).toBe('Ring grid');
 
-    if ((await trigger(page).getAttribute('aria-expanded')) !== 'true') await openPopover(page);
+    if ((await popover(page).getByRole('checkbox').count()) === 0) await openPopover(page);
     await expect(popover(page).getByRole('checkbox', { name: 'Ring grid' })).toBeChecked();
   });
 });
@@ -889,7 +886,7 @@ test.describe('collections popover row', () => {
 });
 
 test.describe('focus exit', () => {
-  test('Shift+Tab from Collections posts canopy-host-focus-exit backward to the embedding page', async ({
+  test('Shift+Tab from the sidebar search posts canopy-host-focus-exit backward to the embedding page', async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -904,10 +901,10 @@ test.describe('focus exit', () => {
     const id = `focus-exit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     await page.goto(`${PREFIX}__host.html?probe=${id}`);
     const viewer = page.frameLocator('#viewer');
-    const collections = viewer.getByTestId('collections-popover-trigger');
-    await expect(collections).toBeVisible();
-    await collections.focus();
-    await expect(collections).toBeFocused();
+    const search = viewer.locator('#screen-tree-search');
+    await expect(search).toBeVisible();
+    await search.focus();
+    await expect(search).toBeFocused();
 
     await page.keyboard.press('Shift+Tab');
     await expect

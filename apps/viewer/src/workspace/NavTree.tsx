@@ -12,7 +12,10 @@
 //               stay in the DOM wherever the list is scrolled, so focus, a
 //               drag and a field survive scrolling away from them.
 //   rows        one row per visible node, indented by depth, with a guide line
-//               per ancestor level. A branch shows a chevron that rotates when
+//               per ancestor level. The depth is the `--nav-tree-depth`
+//               property of the treeitem; NavTree.css turns it into the
+//               row's indent, so a sheet of the tree's user can set indents
+//               of its own per aria-level. A branch shows a chevron that rotates when
 //               it opens. A plain folder (no `onActivate`) toggles from its
 //               whole row; a branch that is also an action (the data browser,
 //               which lists saved views) runs the action from its row and
@@ -73,10 +76,14 @@
 //               stays its name and its tooltip. It is a treeitem like any
 //               row: the keys, the selection and the menu work the same. The
 //               window counts the lines the rows take, so a run of chips takes
-//               the room of its lines, not of its rows.
+//               the room of its lines, not of its rows. Where the grid starts
+//               and ends, its gap and the space after its last line are the
+//               properties --nav-tree-chip-start, -end, -gap and -after
+//               (NavTree.css has the defaults).
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
+  CSSProperties,
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -237,9 +244,6 @@ const INDENT_REM = 1;
 
 /** How many chips share a line. */
 export const CHIPS_PER_LINE = 6;
-
-/** The space between two chips, rem. */
-const CHIP_GAP_REM = 0.25;
 
 /**
  * The line each row starts on, and at `rows.length` the number of lines: a
@@ -494,19 +498,25 @@ export function NavTree({
   };
 
   /**
-   * A chip's box: CHIPS_PER_LINE share the line beside the indent of their
-   * depth, the first of each line set in by it.
+   * A chip's box: CHIPS_PER_LINE share the line between the grid's start and
+   * end, the first of each line set in by the start; the chips of the grid's
+   * last line keep its space after them.
    */
   const chipPlace = (index: number, depth: number) => {
-    const indent = `${depth * INDENT_REM + 1.25}rem`;
-    const first = starts[index - 1] !== starts[index];
-    const last = starts[index + 1] !== starts[index] || rows[index + 1]?.node.chip === undefined;
-    const gaps = `${(CHIPS_PER_LINE - 1) * CHIP_GAP_REM}rem`;
+    const line = starts[index];
+    const first = starts[index - 1] !== line;
+    const last = starts[index + 1] !== line || rows[index + 1]?.node.chip === undefined;
+    let next = index + 1;
+    while (next < count && starts[next] === line) next += 1;
+    const after = rows[next];
+    const lastLine = after?.node.chip === undefined || after.parent !== rows[index]!.parent;
     return {
-      width: `calc((100% - ${indent} - ${gaps} - 0.5rem) / ${CHIPS_PER_LINE})`,
-      marginInlineStart: first ? indent : 0,
-      marginInlineEnd: last ? 0 : `${CHIP_GAP_REM}rem`,
-    };
+      '--nav-tree-depth': depth,
+      width: `calc((100% - var(--nav-tree-chip-start) - var(--nav-tree-chip-end) - ${CHIPS_PER_LINE - 1} * var(--nav-tree-chip-gap)) / ${CHIPS_PER_LINE})`,
+      marginInlineStart: first ? 'var(--nav-tree-chip-start)' : 0,
+      marginInlineEnd: last ? 0 : 'var(--nav-tree-chip-gap)',
+      marginBlockEnd: lastLine ? 'var(--nav-tree-chip-after)' : undefined,
+    } as CSSProperties;
   };
 
   const renderRow = (row: Row, index: number) => {
@@ -559,7 +569,7 @@ export function NavTree({
         aria-disabled={node.disabled ? true : undefined}
         tabIndex={tabId === node.id ? 0 : -1}
         title={chip ? (node.title ?? node.label) : node.title}
-        style={chip ? chipPlace(index, depth) : undefined}
+        style={chip ? chipPlace(index, depth) : ({ '--nav-tree-depth': depth } as CSSProperties)}
         onKeyDown={(event) => {
           if (event.target === event.currentTarget) onKeyDown(event, row);
         }}
@@ -583,12 +593,11 @@ export function NavTree({
       >
         <div
           className={rowClasses}
-          style={{
-            paddingLeft: chip ? undefined : `${depth * INDENT_REM + 0.25}rem`,
-            ...(dropId === node.id
+          style={
+            dropId === node.id
               ? { boxShadow: 'inset 0 0 0 2px var(--canopy-focus, currentColor)' }
-              : {}),
-          }}
+              : undefined
+          }
           draggable={dragSource || undefined}
           onDragStart={
             dragSource

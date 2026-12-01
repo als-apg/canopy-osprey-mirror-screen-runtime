@@ -36,7 +36,7 @@ none of them; a deployment can set its own through `HostCapabilitiesContext`.
 | Capability          | Effect                                                                                                                                                                                                    |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `headerOwnedByHost` | The viewer draws no header row and no target badge; it contributes its header items to the host (below). Tool frames get `&hostbar=1` in their URL, so they report their actions instead of drawing them. |
-| `compactSidebar`    | The screen browser's header is one row (search, ⋯, collapse), with no Quick open or Collections button. The folder tree folds single-child folder chains into one row.                                    |
+| `compactSidebar`    | The folder tree folds single-child folder chains into one row.                                                                                                                                            |
 | `homeOnFirstOpen`   | A first visit opens the configured home screen, else the first screen of the tree, instead of the data browser.                                                                                           |
 
 ## Messages

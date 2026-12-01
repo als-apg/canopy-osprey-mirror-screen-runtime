@@ -1,0 +1,119 @@
+/* The screen browser's header (WorkspaceSidebar.tsx): one row, 10 px in
+   from either side. The search field fills the width: 30 px high, bordered,
+   with the radius the host's tokens give, a search glyph, the input and the
+   shortcut as a small key cap at its end. The ⋯ and the collapse chevron sit
+   after it as a borderless group of their own. The row continues the tree's
+   panel below it. */
+
+.workspace__sidebar-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px 4px;
+  border-right: 1px solid var(--canopy-border);
+  background: var(--canopy-bg-panel);
+}
+
+.workspace__sidebar-search {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  box-sizing: border-box;
+  block-size: 30px;
+  padding: 0 6px 0 8px;
+  border: 1px solid var(--canopy-border);
+  border-radius: var(--canopy-radius-md);
+  background: var(--canopy-bg-field);
+  color: var(--canopy-text-muted);
+}
+
+.workspace__sidebar-search:hover {
+  border-color: var(--canopy-border-strong);
+}
+
+.workspace__sidebar-search:focus-within {
+  border-color: var(--canopy-focus);
+  box-shadow: 0 0 0 1px var(--canopy-focus);
+}
+
+.workspace__sidebar-search-icon {
+  flex: none;
+  fill: currentColor;
+}
+
+.workspace__sidebar-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--canopy-text-primary);
+  font-family: var(--canopy-font-ui);
+  font-size: var(--canopy-text-md);
+  appearance: none;
+}
+
+.workspace__sidebar-search-input::placeholder {
+  color: var(--canopy-text-muted);
+  opacity: 1;
+}
+
+/* The field has its own clear button. */
+.workspace__sidebar-search-input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.workspace__sidebar-kbd {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--canopy-border);
+  border-radius: var(--canopy-radius-sm);
+  color: var(--canopy-text-muted);
+  font-family: var(--canopy-font-mono);
+  font-size: 10px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.workspace__sidebar-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 20px;
+  block-size: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--canopy-radius-sm);
+  background: transparent;
+  color: var(--canopy-text-muted);
+  cursor: pointer;
+}
+
+.workspace__sidebar-clear svg {
+  fill: currentColor;
+}
+
+.workspace__sidebar-clear:hover {
+  color: var(--canopy-text-primary);
+}
+
+.workspace__sidebar-clear:focus-visible {
+  outline: 2px solid var(--canopy-focus);
+  outline-offset: -2px;
+}
+
+.workspace__sidebar-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}

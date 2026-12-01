@@ -834,12 +834,17 @@ describe('WorkspacePage chrome and zoom', () => {
     expect(screen.getByTestId('workspace-empty')).toBeTruthy();
   });
 
-  it('places Quick open above the tree; no Collections without config.collections', async () => {
+  it('starts the sidebar with its search field; Quick open is in its menu, Collections only with config.collections', async () => {
     renderAt('/embed/bts/knob');
     await treeLoaded();
     const header = screen.getByTestId('workspace-sidebar-header');
-    expect(within(header).getByRole('button', { name: /^Quick open/ })).toBeTruthy();
-    expect(within(header).queryByRole('button', { name: /collections/i })).toBeNull();
+    expect(within(header).getByRole('searchbox', { name: 'Search screens & tools' })).toBe(
+      header.querySelector('input')
+    );
+    expect(within(header).queryByRole('button', { name: /^Quick open|collections/i })).toBeNull();
+    fireEvent.click(within(header).getByRole('button', { name: 'Screen browser options' }));
+    expect(screen.getByRole('menuitem', { name: /^Quick open/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /collections/i })).toBeNull();
   });
 
   it('_canopyChrome=0 renders no Quick open', async () => {

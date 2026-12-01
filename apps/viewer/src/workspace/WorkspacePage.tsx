@@ -397,7 +397,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const chrome = latched.chrome;
   // What the host takes over (hostCapabilities.ts); everything below reads it.
   const capabilities = useHostCapabilities();
-  const { headerOwnedByHost, compactSidebar, homeOnFirstOpen } = capabilities;
+  const { headerOwnedByHost, homeOnFirstOpen } = capabilities;
   const bindingGeneration = useBindingGeneration();
 
   // A first visit (nothing stored this session) on a bare /embed/ opens the
@@ -2101,7 +2101,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                             <CollectionsPopover
                               api={collections}
                               onSave={onSaveCollection}
-                              trigger={!compactSidebar}
+                              trigger={false}
                             />
                             <QuickOpen
                               screens={manifest?.screens ?? null}
@@ -2115,7 +2115,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                               tabs={stripTabs}
                               activeKey={active}
                               onFocusTab={onFocus}
-                              trigger={!compactSidebar}
+                              trigger={false}
                             />
                           </>
                         }
