@@ -81,6 +81,11 @@
   font-size: var(--canopy-text-sm);
 }
 
+/* Where a screen is: the title keeps its room, this text is cut short first. */
+.quick-open__option .quick-open__where {
+  flex-shrink: 1000;
+}
+
 /* The channel hits: a captioned group under the other entries, each name in
    monospace with the matched part marked. */
 .quick-open__group {

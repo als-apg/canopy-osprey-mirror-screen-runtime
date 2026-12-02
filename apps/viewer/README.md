@@ -109,6 +109,27 @@ screens base has its folder's index at
   in a new tab.
 - **All screens** at the bottom of the sidebar searches the screens alone,
   without channels.
+- An index can also tell where each screen of the folder is, in an optional
+  `pages` object. Its key is the path of the screen in the folder, as in
+  `screens`. Its value is a list of three items: the labels of the path of
+  the screen's page below the top page (a list, which can be empty), the
+  label of the screen's own tab (or `null`), and the path of the first tab
+  of the page when the screen is a later tab (else `null`):
+
+  ```json
+  "pages": {
+    "ring/qf1": [["Accumulator ring", "Sector 1"], "Operate", null],
+    "ring/qf1-channels": [["Accumulator ring", "Sector 1"], "Channels", "ring/qf1"]
+  }
+  ```
+
+  With it, a screen row shows those labels, joined by ›, in place of the
+  screen's id, and a query also matches them and each word of the title. A
+  later tab whose first tab the manifest lists has no row: the page shows
+  one time, as its first tab. A channel row shows the same labels after the
+  title of its screen. A `pages` object of a different shape refuses the
+  whole file, as for the other parts. Quick open loads the indexes on its
+  first open also for **All screens**, for these labels.
 
 ## Configuration (`config.json`)
 
@@ -168,7 +189,7 @@ An id resolves to light or dark through `config.themes`, then through its own
 name (`light` or `*-light` is light, anything else dark).
 
 Browser storage (open tabs, dock layout, zoom, screen-tree state, sidebar
-width) is keyed by the mount path, so two mounts on one origin never share a
+width, where the shown screens are) is keyed by the mount path, so two mounts on one origin never share a
 record. A host that serves several users under one mount stamps a per-user
 scope on the framed page's root element,
 `<html data-canopy-storage-scope="<scope>">`, and every key gains `--<scope>`;

@@ -741,6 +741,95 @@ describe('channels', () => {
       info.mockRestore();
     }
   });
+
+  describe('where the screens are (pages)', () => {
+    const PLACED: ManifestScreen[] = [
+      ms('library', 'gen/card/qf1', 'Quadrupole QF1'),
+      ms('library', 'gen/card/qf1-channels', 'Quadrupole QF1'),
+      ms('library', 'gen/card/qf1-3', 'Quadrupole QF1'),
+      ms('library', 'gen/card/qf1-3-channels', 'Quadrupole QF1'),
+      ms('library', 'gen/ring/rf', 'RF cavity'),
+    ];
+    const PAGED = {
+      version: 1,
+      screens: ['card/qf1-channels', 'card/qf1-3-channels'],
+      channels: { 'AR01:QF1:Current': [0], 'AR03:QF1:Current': [1] },
+      pages: {
+        'card/qf1': [['Accumulator ring', 'AR01'], 'Operate', null],
+        'card/qf1-channels': [['Accumulator ring', 'AR01'], 'Channels', 'card/qf1'],
+        'card/qf1-3': [['Accumulator ring', 'AR03'], 'Operate', null],
+        'card/qf1-3-channels': [['Accumulator ring', 'AR03'], 'Channels', 'card/qf1-3'],
+      },
+    };
+    const where = (option: HTMLElement) =>
+      option.querySelector('.quick-open__where')?.textContent ?? null;
+
+    it('lists a thing once, as its first tab, with where it is in place of its id', async () => {
+      stubFetch(PAGED);
+      setup({ screens: PLACED, screensBaseUrl: BASE });
+      const input = openPalette();
+      type(input, 'Quadrupole');
+      // Before the index is in, every screen is listed as before.
+      expect(options().map((option) => option.textContent)).toEqual([
+        'Quadrupole QF1gen/card/qf1',
+        'Quadrupole QF1gen/card/qf1-channels',
+        'Quadrupole QF1gen/card/qf1-3',
+        'Quadrupole QF1gen/card/qf1-3-channels',
+      ]);
+      await settle();
+      const rows = options();
+      expect(rows.map((option) => option.id)).toEqual([
+        expect.stringContaining(encodeURIComponent('screen:library/gen/card/qf1')),
+        expect.stringContaining(encodeURIComponent('screen:library/gen/card/qf1-3')),
+      ]);
+      expect(rows.map(where)).toEqual(['Accumulator ring › AR01', 'Accumulator ring › AR03']);
+      expect(rows.map((option) => option.textContent)).toEqual([
+        'Quadrupole QF1Accumulator ring › AR01',
+        'Quadrupole QF1Accumulator ring › AR03',
+      ]);
+    });
+
+    it('matches the labels of where a screen is: "qf1 ar03" ranks that one first', async () => {
+      stubFetch(PAGED);
+      const { props } = setup({ screens: PLACED, screensBaseUrl: BASE, collections: undefined });
+      const input = openPalette();
+      await settle();
+      type(input, 'qf1 ar03');
+      await settle();
+      const screens = options().filter((option) => option.dataset.kind === 'screen');
+      expect(screens.map(where)).toEqual(['Accumulator ring › AR03']);
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(props.onOpen).toHaveBeenCalledWith('library/gen/card/qf1-3', 'replace');
+    });
+
+    it('a channel hit shows where its screen is and opens the screen the index names', async () => {
+      stubFetch(PAGED);
+      const { props } = setup({ screens: PLACED, screensBaseUrl: BASE, collections: undefined });
+      const input = openPalette();
+      await settle();
+      type(input, 'AR03:QF1');
+      await settle();
+      const [hit] = hits();
+      expect(hit!.querySelector('.canopy-row__meta')!.textContent).toBe('Quadrupole QF1');
+      expect(where(hit!)).toBe('Accumulator ring › AR03');
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(props.onOpen).toHaveBeenCalledWith('library/gen/card/qf1-3-channels', 'replace');
+    });
+
+    it('applies on every screen (All screens) too', async () => {
+      stubFetch(PAGED);
+      setup({ screens: PLACED, screensBaseUrl: BASE });
+      act(() => {
+        openQuickOpen(trigger(), { scope: 'screens' });
+      });
+      await settle();
+      expect(options().map(where)).toEqual([
+        'Accumulator ring › AR01',
+        'Accumulator ring › AR03',
+        null,
+      ]);
+    });
+  });
 });
 
 describe('primary+K', () => {

@@ -9,7 +9,11 @@
 //             `{ "version": 1, "screens": ["<path in the folder, without
 //             .screen.json>", ...], "channels": { "<channel>": [<index into
 //             screens>, ...] } }`, one to three screens per channel, best
-//             first.
+//             first. An optional `"pages": { "<path>": [[<where>, ...],
+//             <tab> | null, <first tab's path> | null] }` says where each
+//             screen of the folder is: the labels of its page's path below
+//             the top page, the label of its own tab, and the path of the
+//             first tab of its page when it is a later tab.
 //   folders   the first id segment of every `library` screen of the
 //             manifest; one request per folder.
 //   loading   on demand (Quick open asks on its first open), once per URL for
@@ -25,6 +29,9 @@
 //             the text and the hits it keeps. A hit opens the first of its
 //             channel's screens that `resolve` finds in the manifest; a
 //             channel with none is skipped.
+//   pages     pageLookup answers, for a library screen, where it is and
+//             (when the index names one the manifest lists) the first tab
+//             of its page; a screen the index does not name has no entry.
 
 import type { ListedScreen } from '../api.js';
 
@@ -43,6 +50,16 @@ export const CHANNEL_HITS_CAP = 20;
 /** The manifest category the library's screens carry. */
 const LIBRARY = 'library';
 
+/** Where a screen of the folder is, as its index says. */
+export interface IndexedPage {
+  /** The labels of its page's path below the top page, the top first. */
+  where: readonly string[];
+  /** The label of its own tab; null when its page has no tabs. */
+  tab: string | null;
+  /** The path in the folder of its page's first tab when it is a later tab; else null. */
+  first: string | null;
+}
+
 /** One folder's index, ready to search. */
 export interface ChannelTable {
   folder: string;
@@ -56,6 +73,8 @@ export interface ChannelTable {
   targets: readonly (readonly number[])[];
   /** The folder's screens: paths in the folder, without `.screen.json`. */
   screens: readonly string[];
+  /** Where the screens are, by path in the folder (`pages`); empty without it. */
+  pages: ReadonlyMap<string, IndexedPage>;
 }
 
 /** A channel that matched: its name, the matched span and the screen it opens. */
@@ -101,10 +120,11 @@ export function libraryResolver(screens: readonly ListedScreen[]): ResolveChanne
  */
 export function channelTable(folder: string, data: unknown): ChannelTable | string {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return 'not a JSON object';
-  const { version, screens, channels } = data as {
+  const { version, screens, channels, pages } = data as {
     version?: unknown;
     screens?: unknown;
     channels?: unknown;
+    pages?: unknown;
   };
   if (version !== 1) return `version ${JSON.stringify(version)}, not 1`;
   if (!Array.isArray(screens) || !screens.every((s) => typeof s === 'string' && s !== '')) {
@@ -113,6 +133,8 @@ export function channelTable(folder: string, data: unknown): ChannelTable | stri
   if (typeof channels !== 'object' || channels === null || Array.isArray(channels)) {
     return 'channels is not an object';
   }
+  const places = pageTable(pages);
+  if (typeof places === 'string') return places;
   const lists = channels as Record<string, unknown>;
   const names = Object.keys(lists);
   if (names.length > CHANNEL_INDEX_MAX_CHANNELS) {
@@ -146,6 +168,67 @@ export function channelTable(folder: string, data: unknown): ChannelTable | stri
     starts,
     targets,
     screens: screens as string[],
+    pages: places,
+  };
+}
+
+function isLabel(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
+}
+
+/** The `pages` section as a map, or the reason it is refused; absent is empty. */
+function pageTable(pages: unknown): Map<string, IndexedPage> | string {
+  const out = new Map<string, IndexedPage>();
+  if (pages === undefined) return out;
+  if (typeof pages !== 'object' || pages === null || Array.isArray(pages)) {
+    return 'pages is not an object';
+  }
+  for (const [path, entry] of Object.entries(pages as Record<string, unknown>)) {
+    if (
+      path === '' ||
+      !Array.isArray(entry) ||
+      entry.length !== 3 ||
+      !Array.isArray(entry[0]) ||
+      !entry[0].every(isLabel) ||
+      !(entry[1] === null || isLabel(entry[1])) ||
+      !(entry[2] === null || isLabel(entry[2]))
+    ) {
+      return `the page of ${JSON.stringify(path)}`;
+    }
+    out.set(path, { where: entry[0] as string[], tab: entry[1], first: entry[2] });
+  }
+  return out;
+}
+
+/** Where a manifest screen is, as an index says. */
+export interface ScreenPageInfo {
+  where: readonly string[];
+  tab: string | null;
+  /** The first tab of its page when it is a later tab and the manifest lists that tab. */
+  first: ListedScreen | null;
+}
+
+/** Finds where a manifest screen is; undefined when no index names it. */
+export type PageLookup = (screen: ListedScreen) => ScreenPageInfo | undefined;
+
+/** The page lookup of `tables` (see `pages` in the header). */
+export function pageLookup(
+  tables: readonly ChannelTable[],
+  resolve: ResolveChannelScreen
+): PageLookup {
+  const byFolder = new Map(tables.map((table) => [table.folder, table]));
+  return (screen) => {
+    if (screen.category !== LIBRARY) return undefined;
+    const slash = screen.id.indexOf('/');
+    if (slash <= 0) return undefined;
+    const folder = screen.id.slice(0, slash);
+    const page = byFolder.get(folder)?.pages.get(screen.id.slice(slash + 1));
+    if (!page) return undefined;
+    return {
+      where: page.where,
+      tab: page.tab,
+      first: page.first === null ? null : (resolve(folder, page.first) ?? null),
+    };
   };
 }
 

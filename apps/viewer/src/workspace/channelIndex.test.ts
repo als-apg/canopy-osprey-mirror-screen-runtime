@@ -1,5 +1,6 @@
 // channelIndex: the folders and URLs asked for, the shape check and its caps,
-// the session cache, and the search's order, resolution and marks.
+// the session cache, the search's order, resolution and marks, and where
+// the screens are (the optional `pages`).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ListedScreen } from '../api.js';
@@ -12,6 +13,7 @@ import {
   libraryFolders,
   libraryResolver,
   loadChannelTables,
+  pageLookup,
   resetChannelTables,
   searchChannels,
 } from './channelIndex.js';
@@ -79,8 +81,34 @@ describe('channelTable', () => {
     ['a screen index out of range', { ...ok, channels: { A: [2] } }],
     ['a fractional index', { ...ok, channels: { A: [0.5] } }],
     ['a name with a line break', { ...ok, channels: { 'A\nB': [0] } }],
+    ['pages a list', { ...ok, pages: [] }],
+    ['a page of two items', { ...ok, pages: { a: [['Ring'], null] } }],
+    ['a where that is no list', { ...ok, pages: { a: ['Ring', null, null] } }],
+    ['an empty where label', { ...ok, pages: { a: [[''], null, null] } }],
+    ['a tab that is no text', { ...ok, pages: { a: [[], 3, null] } }],
+    ['an empty first tab', { ...ok, pages: { a: [[], 'Channels', ''] } }],
   ])('refuses %s', (_case, data) => {
     expect(typeof channelTable('gen', data)).toBe('string');
+  });
+
+  it('has no pages without the section, and reads each page with it', () => {
+    expect(table('gen', ok).pages.size).toBe(0);
+    const pages = table('gen', {
+      ...ok,
+      pages: {
+        'card/qf1': [['Accumulator ring', 'AR01'], 'Operate', null],
+        'card/qf1-channels': [['Accumulator ring', 'AR01'], 'Channels', 'card/qf1'],
+        'place/ar': [[], null, null],
+      },
+    }).pages;
+    expect([...pages]).toEqual([
+      ['card/qf1', { where: ['Accumulator ring', 'AR01'], tab: 'Operate', first: null }],
+      [
+        'card/qf1-channels',
+        { where: ['Accumulator ring', 'AR01'], tab: 'Channels', first: 'card/qf1' },
+      ],
+      ['place/ar', { where: [], tab: null, first: null }],
+    ]);
   });
 
   it('refuses more channels than the cap', () => {
@@ -202,5 +230,47 @@ describe('searchChannels', () => {
       'SR03:BPM',
       'SR04:BPM',
     ]);
+  });
+});
+
+describe('pageLookup', () => {
+  const PAGES = [
+    listed('library', 'gen/card/qf1', 'Quadrupole QF1'),
+    listed('library', 'gen/card/qf1-channels', 'Quadrupole QF1'),
+    listed('library', 'gen/card/qf2-channels', 'Quadrupole QF2'),
+    listed('library', 'gen/ring/rf', 'RF cavity'),
+    listed('drafts', 'gen/card/qf1'),
+  ];
+  const tables = [
+    table('gen', {
+      version: 1,
+      screens: ['card/qf1'],
+      channels: { A: [0] },
+      pages: {
+        'card/qf1': [['Accumulator ring', 'AR01'], 'Operate', null],
+        'card/qf1-channels': [['Accumulator ring', 'AR01'], 'Channels', 'card/qf1'],
+        'card/qf2-channels': [['Accumulator ring', 'AR02'], 'Channels', 'card/qf2'],
+      },
+    }),
+  ];
+  const lookup = pageLookup(tables, libraryResolver(PAGES));
+
+  it('says where a library screen is and names its first tab', () => {
+    expect(lookup(PAGES[0]!)).toEqual({
+      where: ['Accumulator ring', 'AR01'],
+      tab: 'Operate',
+      first: null,
+    });
+    expect(lookup(PAGES[1]!)).toEqual({
+      where: ['Accumulator ring', 'AR01'],
+      tab: 'Channels',
+      first: PAGES[0],
+    });
+  });
+
+  it('names no first tab the manifest does not list, and nothing for a screen not named', () => {
+    expect(lookup(PAGES[2]!)?.first).toBeNull();
+    expect(lookup(PAGES[3]!)).toBeUndefined();
+    expect(lookup(PAGES[4]!)).toBeUndefined();
   });
 });
