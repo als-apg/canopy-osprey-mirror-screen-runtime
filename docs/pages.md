@@ -84,6 +84,35 @@ The tabs scroll sideways, and the tab of the open screen stays in view.
 - With `?_canopyChrome=0` the head shows the page, the title, the
   **Notes** button and the zoom, and no other controls.
 
+## Where a screen is, outside its head
+
+Many screens have the same title: there is a **Quadrupole QF1** in each
+sector, and all the tabs of one page have the title of the page. The viewer
+shows where such a screen is in three more places. "Where" is the last step
+of the path of the screen, for example **Sector 1**. A path with only the
+top page gives no "where".
+
+- **Quick open.** When the library folder has a channel index with pages
+  (see the viewer's README), each screen row shows its path below the top
+  page in muted text, for example **Accumulator ring › Sector 1**. You can
+  type these labels: **qf1 sector 3** finds the QF1 of sector 3. A page with
+  tabs has one row, for its first tab. A channel row shows the same text
+  after the title of its screen. Before the index is loaded, and for a
+  folder with no pages in its index, Quick open is as before.
+- **Recent.** Each row shows "where" in muted text after the title, and the
+  tooltip shows the full path. The viewer knows "where" for a screen after
+  it has shown that screen, or a different tab of its page, in this
+  browser. The tabs of one page
+  have one row in **Recent**: the row opens the first tab, and **Remove**
+  removes all the tabs of the page from **Recent**.
+- **The row of open tabs.** When two or more open tabs have the same title,
+  each of them shows "where" in muted text after the title. A tab with a
+  title that no other tab has shows only the title. The tooltip of a tab
+  shows the title and the full path.
+
+When a row or a tab is too narrow, the viewer cuts "where" short first and
+keeps the title.
+
 ## Notes on the data
 
 A note on the data is a part of a screen that tells about the data, not
