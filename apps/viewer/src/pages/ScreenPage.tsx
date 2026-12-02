@@ -89,6 +89,7 @@ import type { PageHeadControls, ScreenZoom } from '../headControls.js';
 import { countNotes, isNote, useNotesShown } from '../notes.js';
 import { PageHead } from '../PageHead.js';
 import { EMPTY_PAGE, heldPage, holdPage, readPage } from '../pageTabs.js';
+import { learnPage } from '../screenPlaces.js';
 import { usePrintFit } from '../screenActions/print.js';
 import type { ScreenTarget } from '../screenActions/types.js';
 import { useServices } from '../services.js';
@@ -618,9 +619,14 @@ export function ScreenPage({
     [ready]
   );
   const readyPath = ready?.entry.path;
+  const readyScreen = ready ? `${ready.entry.category}/${ready.entry.id}` : undefined;
   useEffect(() => {
     if (statedPage && readyPath !== undefined) holdPage(screensBaseUrl, readyPath, statedPage);
   }, [screensBaseUrl, readyPath, statedPage]);
+  // Where the screen is, for Recent and the tab row (screenPlaces.ts).
+  useEffect(() => {
+    if (readyScreen !== undefined) learnPage(readyScreen, statedPage ?? EMPTY_PAGE);
+  }, [readyScreen, statedPage]);
   const headPage =
     ready || state.status !== 'loading' || category === undefined || id === undefined
       ? statedPage
