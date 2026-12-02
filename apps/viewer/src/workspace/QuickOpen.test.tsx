@@ -159,14 +159,14 @@ describe('quickOpenEntries', () => {
       ['member', 'Beam current', 'Storage ring'],
       ['tool', 'Data Browser (Trace)', 'Tool'],
       ['view', 'Orbit drift', 'Data Browser view'],
-      ['screen', 'Vacuum overview', 'vacuum'],
       ['screen', 'BTS magnets', 'bts/magnets'],
+      ['screen', 'Vacuum overview', 'vacuum'],
     ]);
   });
 
   it('shows sub-screens only with the toggle on, and never non-IR screens', () => {
     const entries = quickOpenEntries({ screens: SCREENS, tools: [], showSubScreens: true });
-    expect(entries.map((e) => e.label)).toEqual(['Vacuum overview', 'BTS magnets', 'Gauge piece']);
+    expect(entries.map((e) => e.label)).toEqual(['BTS magnets', 'Gauge piece', 'Vacuum overview']);
   });
 
   it('leaves out collection entries without collections, and members of unserved tools', () => {
@@ -769,12 +769,12 @@ describe('channels', () => {
       setup({ screens: PLACED, screensBaseUrl: BASE });
       const input = openPalette();
       type(input, 'Quadrupole');
-      // Before the index is in, every screen is listed as before.
+      // Before the index is in, every screen is listed, with its id.
       expect(options().map((option) => option.textContent)).toEqual([
         'Quadrupole QF1gen/card/qf1',
-        'Quadrupole QF1gen/card/qf1-channels',
         'Quadrupole QF1gen/card/qf1-3',
         'Quadrupole QF1gen/card/qf1-3-channels',
+        'Quadrupole QF1gen/card/qf1-channels',
       ]);
       await settle();
       const rows = options();
@@ -816,6 +816,51 @@ describe('channels', () => {
       expect(props.onOpen).toHaveBeenCalledWith('library/gen/card/qf1-3-channels', 'replace');
     });
 
+    it('lists equal matches by where (numbers by value), then title, then id', async () => {
+      const order = [1, 6, 7, 8, 9, 10, 2, 11, 12, 3, 4, 5];
+      const sectors: ManifestScreen[] = [
+        ...order.map((n) => ms('library', `gen/card/qf1-s${n}`, 'Quadrupole QF1')),
+        ms('library', 'gen/card/qd1-s2', 'Quadrupole QD1'),
+        ms('library', 'gen/card/qf1-b', 'Quadrupole QF1'),
+        ms('library', 'gen/card/qf1-a', 'Quadrupole QF1'),
+      ];
+      const pages: Record<string, unknown> = {
+        'card/qd1-s2': [['Accumulator ring', 'Sector 2'], null, null],
+        'card/qf1-a': [[], null, null],
+        'card/qf1-b': [[], null, null],
+      };
+      for (const n of order)
+        pages[`card/qf1-s${n}`] = [['Accumulator ring', `Sector ${n}`], null, null];
+      stubFetch({ version: 1, screens: ['card/qf1-s1'], channels: { X: [0] }, pages });
+      setup({ screens: sectors, screensBaseUrl: BASE });
+      const input = openPalette();
+      await settle();
+      type(input, 'qf1');
+      await settle();
+      const expected = [
+        'gen/card/qf1-a',
+        'gen/card/qf1-b',
+        ...Array.from({ length: 12 }, (_, i) => `gen/card/qf1-s${i + 1}`),
+      ];
+      const ids = () =>
+        options()
+          .filter((option) => option.dataset.kind === 'screen')
+          .map((option) => decodeURIComponent(option.id).replace(/^.*screen:library\//, ''));
+      expect(ids()).toEqual(expected);
+      // All screens lists in the same order, QD1 by its place among them.
+      fireEvent.keyDown(input, { key: 'Escape' });
+      act(() => {
+        openQuickOpen(trigger(), { scope: 'screens' });
+      });
+      expect(ids()).toEqual([
+        'gen/card/qf1-a',
+        'gen/card/qf1-b',
+        'gen/card/qf1-s1',
+        'gen/card/qd1-s2',
+        ...expected.slice(3),
+      ]);
+    });
+
     it('applies on every screen (All screens) too', async () => {
       stubFetch(PAGED);
       setup({ screens: PLACED, screensBaseUrl: BASE });
@@ -824,9 +869,9 @@ describe('channels', () => {
       });
       await settle();
       expect(options().map(where)).toEqual([
+        null,
         'Accumulator ring › AR01',
         'Accumulator ring › AR03',
-        null,
       ]);
     });
   });

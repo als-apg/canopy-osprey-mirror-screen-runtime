@@ -15,7 +15,9 @@
 // Typing ranks with the shared matcher (match.ts: every query word
 // prefixes a word of the label or a keyword; a screen's keywords are its id
 // and category/id path, a tab's its key). Open tabs that match stay first;
-// at most 50 entries are shown.
+// at most 50 entries are shown. Screens are listed by where they are (see
+// Where; numbers by value, so Sector 2 comes before Sector 10), then title,
+// then category/id; matches of equal rank keep that order.
 //
 // Enter opens the active entry by the tree's row table; Shift+Enter and the
 // open modifier (⌘+Enter on macOS, Ctrl+Enter elsewhere) are the table's
@@ -240,6 +242,7 @@ export function quickOpenEntries(sources: QuickOpenSources): QuickOpenEntry[] {
       view,
     });
   }
+  const screens: (QuickOpenEntry & { kind: 'screen' })[] = [];
   for (const screen of sources.screens ?? []) {
     if (!searchable(screen, { showSubScreens: sources.showSubScreens })) continue;
     const page = sources.pages?.(screen);
@@ -248,7 +251,7 @@ export function quickOpenEntries(sources: QuickOpenSources): QuickOpenEntry[] {
     const keywords = [screen.id, `${screen.category}/${screen.id}`];
     const where = page && page.where.length > 0 ? page.where.join(WHERE_SEPARATOR) : undefined;
     if (page) keywords.push(...page.where, ...(screen.title || '').split(/\s+/).filter(Boolean));
-    entries.push({
+    screens.push({
       id: `screen:${screen.category}/${screen.id}`,
       kind: 'screen',
       label: screen.title || screen.id,
@@ -258,7 +261,29 @@ export function quickOpenEntries(sources: QuickOpenSources): QuickOpenEntry[] {
       screen,
     });
   }
+  // The ranking keeps list order among equal matches, so this order is
+  // also the tie-break of a query.
+  screens.sort(compareScreenEntries);
+  entries.push(...screens);
   return entries;
+}
+
+/** Compares texts with their numbers by value (Sector 2 before Sector 10). */
+const NATURAL = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+
+/** The order of screen entries: by where (natural), then title, then category/id. */
+export function compareScreenEntries(
+  a: QuickOpenEntry & { kind: 'screen' },
+  b: QuickOpenEntry & { kind: 'screen' }
+): number {
+  const aId = `${a.screen.category}/${a.screen.id}`;
+  const bId = `${b.screen.category}/${b.screen.id}`;
+  return (
+    NATURAL.compare(a.where ?? '', b.where ?? '') ||
+    NATURAL.compare(a.label, b.label) ||
+    NATURAL.compare(aId, bId) ||
+    (aId < bId ? -1 : aId > bId ? 1 : 0)
+  );
 }
 
 /** A post-open focus waiting for the active tab: where it started, the tab named, the opener. */

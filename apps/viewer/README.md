@@ -130,6 +130,9 @@ screens base has its folder's index at
   title of its screen. A `pages` object of a different shape refuses the
   whole file, as for the other parts. Quick open loads the indexes on its
   first open also for **All screens**, for these labels.
+- Screens that match a query equally well, and the list with no query, are
+  in the order of these labels, with numbers by value (Sector 2 before
+  Sector 10), then by title, then by id.
 
 ## Configuration (`config.json`)
 

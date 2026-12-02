@@ -97,8 +97,10 @@ top page gives no "where".
   page in muted text, for example **Accumulator ring › Sector 1**. You can
   type these labels: **qf1 sector 3** finds the QF1 of sector 3. A page with
   tabs has one row, for its first tab. A channel row shows the same text
-  after the title of its screen. Before the index is loaded, and for a
-  folder with no pages in its index, Quick open is as before.
+  after the title of its screen. Rows that match equally well are in the
+  order of these labels, with numbers by value (**Sector 2** before
+  **Sector 10**), then by title. Before the index is loaded, and for a
+  folder with no pages in its index, Quick open shows no labels.
 - **Recent.** Each row shows "where" in muted text after the title, and the
   tooltip shows the full path. The viewer knows "where" for a screen after
   it has shown that screen, or a different tab of its page, in this
