@@ -70,6 +70,9 @@
 //               the label, joined by ›, and are part of the row's name.
 //   count       a number after the label (RECENT's size); it is the row's
 //               description (aria-describedby), not part of its name.
+//   context     muted text after the label, inside its box (where a Recent
+//               screen is): part of the row's name, and cut short before
+//               the label is.
 //   chip        a node with `chip` is drawn as a small box showing that short
 //               text (a sector's number), CHIPS_PER_LINE to a line with the
 //               chip siblings next to it, in place of a row; its `label`
@@ -133,6 +136,8 @@ export interface NavNode {
   breadcrumb?: readonly string[];
   /** A count shown after the label (a section heading's size); it describes the row. */
   count?: number;
+  /** Muted text after the label, cut short first (where the row's screen is). */
+  context?: string;
   /** A trailing button shown on row hover or item focus (always when `persistent`). */
   hoverAction?: NavNodeAction & { persistent?: boolean };
   /** Makes the row a drag source: `dragstart` with the transfer to write. */
@@ -181,6 +186,12 @@ export interface NavNodeAction {
 
 /** Folded folder names: muted, before the label. */
 const BREADCRUMB_STYLE = { color: 'var(--cds-text-secondary, inherit)' } as const;
+
+/** A row's context: muted, after the label, in its box. */
+const CONTEXT_STYLE = {
+  color: 'var(--canopy-text-muted, var(--cds-text-secondary, inherit))',
+  fontWeight: 'normal',
+} as const;
 
 /** A heading's count: muted, after the label. */
 const COUNT_STYLE = {
@@ -722,6 +733,11 @@ export function NavTree({
                 </span>
               )}
               {node.label}
+              {node.context && (
+                <span className="nav-tree__context" style={CONTEXT_STYLE}>
+                  {` ${node.context}`}
+                </span>
+              )}
             </span>
           )}
           {node.count !== undefined && (

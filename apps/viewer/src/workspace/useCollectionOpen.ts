@@ -11,6 +11,8 @@
 //              `recent-many` with the first MAX_RECENT of the members its
 //              committed plan opened, in display order (the first ends on
 //              top). Session restore, reconcile and dock sync never record.
+//              Both record a later tab of a page as the page's first tab,
+//              when its place is known (places.ts visitMember).
 //              Removing from Recent and the hover hold are the store's
 //              (useCollectionsStore).
 //
@@ -81,6 +83,7 @@ import type {
   OpenAllResult,
   UseCollectionsOptions,
 } from './collectionsClient.js';
+import { visitMember } from './places.js';
 import { mapCollection } from './dock/collectionLayout.js';
 import { validateLayout as validateLayoutTree } from '@slaclab/canopy-dock-engine';
 import { NO_DOCK, TOO_MANY_FOR_SIDE, mintClosedId, stepTabs } from './tabs.js';
@@ -133,9 +136,10 @@ export function useCollectionOpen(
   const latest = useRef(options);
   // eslint-disable-next-line react-hooks/refs -- read only in callbacks and effects, never to render
   latest.current = options;
-  const { collections, firstList, runOp } = store;
-  // The one Recent choke point (see `recent` in the header).
-  const recordOpen = store.recentOp;
+  const { collections, firstList, runOp, recentOp } = store;
+  // The one Recent choke point (see `recent` in the header). A later tab of
+  // a page is recorded as its first tab (places.ts).
+  const recordOpen = useCallback((member: Member) => recentOp(visitMember(member)), [recentOp]);
   const [, bump] = useReducer((n: number) => n + 1, 0);
 
   // At mount: the document's own URL screen, unless session restore brought
@@ -260,10 +264,11 @@ export function useCollectionOpen(
 
       const nowOpen = new Set(step.state.keys);
       const landed = keys.filter((key) => nowOpen.has(key));
-      // Recent: what this open opened, in display order (first on top).
-      const opened = openedMembers(collection.members, plan).filter((member) =>
-        nowOpen.has(plan.keyOf.get(memberKey(member))!)
-      );
+      // Recent: what this open opened, in display order (first on top), a
+      // later tab of a page as its first tab (the server keeps one of each).
+      const opened = openedMembers(collection.members, plan)
+        .filter((member) => nowOpen.has(plan.keyOf.get(memberKey(member))!))
+        .map((member) => visitMember(member));
       if (opened.length > 0) void runOp({ op: 'recent-many', members: opened });
 
       const skipped = [...plan.skipped];

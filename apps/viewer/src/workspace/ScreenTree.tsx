@@ -55,6 +55,10 @@
 //                row's menu Remove (Recent is history). Recent lists its
 //                first RECENT_SHOWN rows, then a muted "Show N more" row that
 //                shows the rest in place (remembered in the collapsed set).
+//                The tabs of one page are one Recent row, its first tab
+//                (places.ts groupRecent); the row shows where its screen is
+//                muted after the title, and the whole path in its tooltip;
+//                its Remove takes every stored member it stands for.
 //
 // Editing (personal collections only; facility ones expose none of
 // it): a member row has a × (and "Remove from collection" on its menu), Move
@@ -163,6 +167,9 @@ import { matchEntry, searchable } from './match.js';
 import { parseNavigation, resolveNavigation } from './navigation.js';
 import type { ResolvedEntry } from './navigation.js';
 import { openQuickOpen } from './QuickOpen.js';
+import { groupRecent } from './places.js';
+import type { RecentRow } from './places.js';
+import { placeTooltip, usePlaces } from '../screenPlaces.js';
 import { SidebarQueryContext } from './WorkspaceSidebar.js';
 import { useHostCapabilities } from './host/hostCapabilities.js';
 import { formatShortcut } from '../screenActions/shortcuts.js';
@@ -704,6 +711,8 @@ export function ScreenTree({
   /** The open screen whose navigation path was last opened. */
   const revealed = useRef<string | null>(null);
   const inRecent = useRef(false);
+  // Recent's rows follow the places the loaded screens state.
+  const places = usePlaces();
   const { anchorRef } = useContext(EmbedThemeContext);
 
   const live = collections?.enabled ? collections : undefined;
@@ -906,11 +915,16 @@ export function ScreenTree({
     q === '' ||
     hit(q, labelOf(member, memberStatus(member, manifest, toolIds)), memberKeywords(member));
 
-  /** A member row of Pinned, Recent or a collection (`edit`: a personal one's, editable). */
+  /**
+   * A member row of Pinned, Recent or a collection (`edit`: a personal one's,
+   * editable; `recent`: a Recent row, with its place and the members it
+   * stands for).
+   */
   const memberNode = (
     group: string,
     member: Member,
-    edit?: { collection: Collection; index: number }
+    edit?: { collection: Collection; index: number },
+    recent?: RecentRow
   ): NavNode => {
     const key = memberKey(member);
     const id = memberNodeId(group, key);
@@ -937,7 +951,8 @@ export function ScreenTree({
         <Time size={16} />
       ) : undefined,
       disabled,
-      title: disabled ? `${label}: ${status.reason}` : label,
+      title: disabled ? `${label}: ${status.reason}` : placeTooltip(label, recent?.place),
+      ...(recent?.context ? { context: recent.context } : {}),
       className:
         'screen-tree__leaf screen-tree__member' +
         (isTool && member.tool === 'trace' ? ' screen-tree__trace' : '') +
@@ -953,7 +968,16 @@ export function ScreenTree({
             : [{ label: 'Open in new tab', run: () => openRow(group, member, true) }]),
           ...(disabled && !pinned ? [] : pinItems(member, pinned)),
           ...(group === GROUP_RECENT && live?.recentRemove
-            ? [{ label: 'Remove', run: () => void live.recentRemove?.(member) }]
+            ? [
+                {
+                  label: 'Remove',
+                  run: () => {
+                    for (const stored of recent?.members ?? [member]) {
+                      void live.recentRemove?.(stored);
+                    }
+                  },
+                },
+              ]
             : []),
           ...(editing?.items ?? []),
         ]),
@@ -1351,7 +1375,7 @@ export function ScreenTree({
   const selectionNodes: NavNode[] = [];
   if (live) {
     const pinnedMembers = live.state.pinned.filter(memberHit);
-    const recentMembers = live.recent.filter(memberHit);
+    const recentMembers = groupRecent(live.recent, places).filter((row) => memberHit(row.member));
     // Pinned always renders unless a query leaves it empty; empty, it holds
     // one inert placeholder leaf (a NavTree node is a branch only with
     // children).
@@ -1382,7 +1406,9 @@ export function ScreenTree({
         className: 'screen-tree__branch screen-tree__heading',
         rowClassName: BRANCH_ROW,
         data: { 'data-branch': 'recent' },
-        children: recentRows(recentMembers.map((m) => memberNode(GROUP_RECENT, m))),
+        children: recentRows(
+          recentMembers.map((row) => memberNode(GROUP_RECENT, row.member, undefined, row))
+        ),
         onMenu: live.recentClear
           ? (x, y) =>
               openMenu(x, y, [{ label: 'Clear recent', run: () => void live.recentClear?.() }])

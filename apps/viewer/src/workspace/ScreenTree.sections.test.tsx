@@ -6,12 +6,15 @@
 // Clear recent on its header menu. In compact mode Browse folds single-child
 // folder chains into breadcrumb rows after the Show sub-screens filter.
 // Sections derive from content and the query only, never from hover.
+// A Recent row shows where its screen is, and the tabs of one page are one row.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import type { ManifestScreen } from '../api.js';
+import { EMPTY_PAGE } from '../pageTabs.js';
 import { resetShowSubScreensStore, setShowSubScreens } from '../screenList.js';
+import { learnPage, resetPlaces } from '../screenPlaces.js';
 import { memberKey } from './collections.js';
 import type { Member } from './collections.js';
 import {
@@ -162,6 +165,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetPlaces();
   localStorage.clear();
 });
 
@@ -220,6 +224,64 @@ describe('compact sections', () => {
     fireEvent.click(rowOf(screen.getByRole('treeitem', { name: 'Show fewer' })));
     expect(recentRows()).toBe(5);
     expect(stored()).not.toContain(RECENT_ALL_MARKER);
+  });
+
+  it('a Recent row shows where its screen is; the tabs of one page are one row', () => {
+    const doc = (id: string) => `library/screens/${id}.screen.json`;
+    const placed = [
+      entry('library', 'gen/card/qf1', 'Quadrupole QF1'),
+      entry('library', 'gen/card/qf1-channels', 'Quadrupole QF1'),
+      entry('library', 'gen/card/qf1-3', 'Quadrupole QF1'),
+    ];
+    const page = (sector: string, first: string, current: number) => ({
+      ...EMPTY_PAGE,
+      path: ['Facility overview', 'Accumulator ring', sector].map((label) => ({
+        label,
+        path: doc(`gen/place/${label}`),
+      })),
+      tabs: {
+        tabs: [
+          { label: 'Operate', path: doc(first) },
+          { label: 'Channels', path: doc(`${first}-channels`) },
+        ],
+        current,
+      },
+    });
+    learnPage('library/gen/card/qf1-channels', page('AR01', 'gen/card/qf1', 1));
+    learnPage('library/gen/card/qf1-3', page('AR03', 'gen/card/qf1-3', 0));
+    const later: Member = { screen: 'library/gen/card/qf1-channels' };
+    const first: Member = { screen: 'library/gen/card/qf1' };
+    const other: Member = { screen: 'library/gen/card/qf1-3' };
+    const old: Member = { screen: 'library/sr/overview' };
+    const live = api({
+      recent: [later, other, first, old],
+      recentRemove: vi.fn(() => Promise.resolve()),
+    });
+    compact({ screens: [...SCREENS, ...placed], collections: live });
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-group="recent"]'));
+    expect(rows.map((row) => row.dataset.memberKey)).toEqual(
+      [first, other, old].map((member) => memberKey(member))
+    );
+    expect(rows.map((row) => row.querySelector('.nav-tree__label')!.textContent)).toEqual([
+      'Quadrupole QF1 AR01',
+      'Quadrupole QF1 AR03',
+      'SR Overview',
+    ]);
+    expect(rows[0]!.querySelector('.nav-tree__context')!.textContent).toBe(' AR01');
+    expect(rows[2]!.querySelector('.nav-tree__context')).toBeNull();
+    expect(rows.map((row) => row.getAttribute('title'))).toEqual([
+      'Quadrupole QF1\nFacility overview › Accumulator ring › AR01',
+      'Quadrupole QF1\nFacility overview › Accumulator ring › AR03',
+      'SR Overview',
+    ]);
+    // The row opens the first tab; its Remove takes both stored tabs.
+    fireEvent.click(rowOf(rows[0]!));
+    expect(live.openMember).toHaveBeenCalledWith(first, {});
+    fireEvent.contextMenu(rowOf(rows[0]!));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(live.recentRemove).toHaveBeenCalledTimes(2);
+    expect(live.recentRemove).toHaveBeenCalledWith(later);
+    expect(live.recentRemove).toHaveBeenCalledWith(first);
   });
 
   it('a section header with no menu of its own folds from its menu', () => {
