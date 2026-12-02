@@ -80,6 +80,42 @@ describe('TabStrip rendering', () => {
   });
 });
 
+describe('TabStrip places', () => {
+  it('shows a context muted after the title, in its box, and the tooltip it is given', () => {
+    renderStrip('ops/main', [
+      {
+        key: 'gen/qf1',
+        title: 'Quadrupole QF1',
+        context: 'AR01',
+        tooltip: 'Quadrupole QF1\nA › AR01',
+      },
+      {
+        key: 'gen/qf1-3',
+        title: 'Quadrupole QF1',
+        context: 'AR03',
+        tooltip: 'Quadrupole QF1\nA › AR03',
+      },
+      { key: 'ops/main', title: 'Main', context: null },
+    ]);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.querySelector('.tab-strip__title')!.textContent)).toEqual([
+      'Quadrupole QF1 AR01',
+      'Quadrupole QF1 AR03',
+      'Main',
+    ]);
+    expect(tabs[0]!.querySelector('.tab-strip__title > .tab-strip__context')!.textContent).toBe(
+      ' AR01'
+    );
+    expect(tabs[2]!.querySelector('.tab-strip__context')).toBeNull();
+    expect(tabs.map((t) => t.getAttribute('title'))).toEqual([
+      'Quadrupole QF1\nA › AR01',
+      'Quadrupole QF1\nA › AR03',
+      'Main',
+    ]);
+    expect(screen.getByRole('button', { name: 'Close Quadrupole QF1 AR03' })).toBeTruthy();
+  });
+});
+
 describe('TabStrip interaction', () => {
   it('focuses a tab on click', () => {
     const { onFocus, onClose } = renderStrip();

@@ -101,6 +101,11 @@
   white-space: nowrap;
 }
 
+/* Where the tab's screen is, after the title and cut short before it. */
+.canopy-tile-bar__context {
+  color: var(--canopy-text-muted);
+}
+
 .canopy-tile-bar__close {
   flex: none;
   display: inline-flex;

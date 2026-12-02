@@ -1,6 +1,9 @@
 // The workspace's tab strip, the list of everything open. It is
 // presentational: the tab list, the active key and the callbacks come in as
 // props, so the reducer in tabs.ts stays the single source of truth. The strip scrolls horizontally; titles are rendered as text.
+// A tab may carry a context (where its screen is, places.ts tabPlaces): muted
+// text after the title, in the title's box, so it is cut short first; and a
+// tooltip in place of the bare title.
 //
 // It is an APG tablist with manual activation and one tab stop: the focusable
 // tab (the last one keyboard focus was on, else the active one, else the
@@ -47,6 +50,10 @@ import './TabStrip.css';
 export interface TabStripTab {
   key: string;
   title: string;
+  /** Where its screen is, shown muted after the title (cut short first); absent: none. */
+  context?: string | null;
+  /** The tooltip; absent: the title. */
+  tooltip?: string;
 }
 
 export interface TabStripProps {
@@ -349,7 +356,7 @@ export function TabStrip({
           : undefined
       }
     >
-      {tabs.map(({ key, title }) => {
+      {tabs.map(({ key, title, context, tooltip }) => {
         const active = key === activeKey;
         let className = 'tab-strip__tab';
         if (active) className += ' tab-strip__tab--active';
@@ -361,7 +368,7 @@ export function TabStrip({
             aria-selected={active}
             tabIndex={key === rovingKey ? 0 : -1}
             data-tab-key={key}
-            title={title}
+            title={tooltip ?? title}
             draggable={onDragStart !== undefined}
             onDragStart={
               onDragStart
@@ -389,11 +396,14 @@ export function TabStrip({
               openMenu(e.clientX, e.clientY, key);
             }}
           >
-            <span className="tab-strip__title">{title}</span>
+            <span className="tab-strip__title">
+              {title}
+              {context && <span className="tab-strip__context">{` ${context}`}</span>}
+            </span>
             <button
               type="button"
               className="tab-strip__close"
-              aria-label={`Close ${title}`}
+              aria-label={`Close ${title}${context ? ` ${context}` : ''}`}
               title="Close"
               tabIndex={key === rovingKey ? 0 : -1}
               draggable={false}

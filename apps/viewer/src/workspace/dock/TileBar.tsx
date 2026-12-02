@@ -254,6 +254,10 @@ export function tileTabId(key: string): string {
 export interface TileBarTab {
   key: string;
   title: string;
+  /** Where its screen is, shown muted after the title (cut short first); absent: none. */
+  context?: string | null;
+  /** The tooltip; absent: the title. */
+  tooltip?: string;
 }
 
 export interface TileBarProps {
@@ -459,20 +463,23 @@ export function TileBar({
               }
               draggable={true}
               data-tab-key={tab.key}
-              title={tab.title}
+              title={tab.tooltip ?? tab.title}
               onClick={() => {
                 if (!showing) onShow?.(tab.key);
               }}
             >
               <span id={tileTitleId(tab.key)} className="canopy-tile-bar__title">
                 {tab.title}
+                {tab.context && (
+                  <span className="canopy-tile-bar__context">{` ${tab.context}`}</span>
+                )}
               </span>
               <button
                 type="button"
                 className="canopy-tile-bar__close"
                 tabIndex={-1}
                 title={TILE_TAB_CLOSE_TITLE}
-                aria-label={`${TILE_TAB_CLOSE_TITLE}: ${tab.title}`}
+                aria-label={`${TILE_TAB_CLOSE_TITLE}: ${tab.title}${tab.context ? ` ${tab.context}` : ''}`}
                 onClick={(event) => {
                   event.stopPropagation();
                   closeTab(tab.key);

@@ -111,6 +111,7 @@ import { isMac, shortcutBindings, useShortcuts } from '../screenActions/shortcut
 import type { ScreenAction, ScreenActionContext, ScreenTarget } from '../screenActions/types.js';
 import { ScreenVerbRegistry, useScreenVerbs } from '../screenActions/useScreenActions.js';
 import { getShowSubScreens, setShowSubScreens, useShowSubScreens } from '../screenList.js';
+import { placeTooltip, usePlaces } from '../screenPlaces.js';
 import { useBackendBadge } from '../services.js';
 import { createPushChannel } from '../pushChannel.js';
 import { PREFETCH_TTL_MS, prefetchScreenDocument } from '../screenDocuments.js';
@@ -148,6 +149,7 @@ import { ScreenTree } from './ScreenTree.js';
 import type { ToolEntry } from './ScreenTree.js';
 import { TabStrip, isReopenClosedShortcut } from './TabStrip.js';
 import type { StripRects, TabStripTab } from './TabStrip.js';
+import { tabPlaces } from './places.js';
 import { TargetBadge } from './TargetBadge.js';
 import { toolActionsStore, useToolActions } from './toolActionsStore.js';
 import { TraceTab } from './TraceTab.js';
@@ -899,9 +901,21 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const saved = useSavedViews(config?.views?.path, document.baseURI);
   const views = config?.views === undefined ? NO_VIEWS : saved.views;
 
-  const stripTabs: TabStripTab[] = useMemo(
+  // Each tab with its title; a title two open tabs share gets where each
+  // screen is (places.ts), the tooltip the whole path.
+  const places = usePlaces();
+  const titled = useMemo(
     () => state.keys.map((key) => ({ key, title: tabTitle(manifest, key, state, views) })),
     [state, manifest, views]
+  );
+  const placed = useMemo(() => tabPlaces(titled, places), [titled, places]);
+  const stripTabs: TabStripTab[] = useMemo(
+    () =>
+      titled.map((tab) => {
+        const place = placed.get(tab.key);
+        return { ...tab, context: place?.context, tooltip: place?.tooltip };
+      }),
+    [titled, placed]
   );
 
   // The focused tile's zoom (chrome), else the app-level one.
@@ -1841,7 +1855,12 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     return (
       <TileBar
         tile={entry.tile}
-        tabs={entry.tabs.map((tab) => ({ key: tab.key, title: keyTitle(tab.key) }))}
+        tabs={entry.tabs.map((tab) => ({
+          key: tab.key,
+          title: keyTitle(tab.key),
+          context: placed.get(tab.key)?.context,
+          tooltip: placeTooltip(keyTitle(tab.key), placed.get(tab.key)?.place),
+        }))}
         panelKey={key}
         title={keyTitle(key)}
         focused={entry.tile === state.focusedTile}

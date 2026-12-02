@@ -82,6 +82,11 @@
   min-width: 0;
 }
 
+/* Where the tab's screen is, after the title and cut short before it. */
+.tab-strip__context {
+  color: var(--canopy-text-muted);
+}
+
 .tab-strip__close {
   flex: none;
   display: inline-flex;
