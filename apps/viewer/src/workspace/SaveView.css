@@ -32,7 +32,7 @@
   color: var(--canopy-text-secondary);
   font-family: inherit;
   font-size: var(--canopy-text-sm);
-  line-height: 1;
+  line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
 }

@@ -80,8 +80,8 @@ export const TAB_MAX_PX = 220;
 /** The spacer after the last tab, at its least (TileBar.css, 1.5rem). */
 export const TILE_SPACER_PX = 24;
 
-/** The tab list's padding: 0.5rem after the last tab, room for the showing tab's right flare. */
-export const TILE_LIST_PADDING_PX = 8;
+/** The tab list's padding, 0.5rem on each side, room for the showing tab's flares. */
+export const TILE_LIST_PADDING_PX = 16;
 
 /** The least the tab list keeps: its padding, one 96 px tab and the spacer. */
 export const TILE_TABS_MIN_PX = TILE_LIST_PADDING_PX + TAB_MIN_PX + TILE_SPACER_PX;

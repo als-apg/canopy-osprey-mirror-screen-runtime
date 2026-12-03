@@ -44,16 +44,17 @@
 }
 
 /* The tab list takes its tabs' width and scrolls sideways when they do not fit (the script
-   keeps the showing tab and its × in view, and turns a vertical wheel sideways). The first
-   tab stands flush with the row's left edge; the 0.5rem after the last tab is room for the
-   showing tab's right flare. A drag from the list around its tabs moves the whole tile. */
+   keeps the showing tab and its × in view, and turns a vertical wheel sideways). Its padding
+   keeps the first and the last tab 0.5rem from the ends, room for the showing tab's flares
+   (the row's line runs under it). A drag from the list around its tabs moves the whole
+   tile. */
 .canopy-tile-bar__tabs {
   display: flex;
   align-items: flex-end;
   flex: 0 1 auto;
   box-sizing: border-box;
   min-width: 0;
-  padding: 0 0.5rem 0 0;
+  padding: 0 0.5rem;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
@@ -166,26 +167,18 @@
   );
 }
 
-/* The first tab, when it is the showing one, meets the row's left edge (the sidebar's line or
-   the neighbouring tile's): no left flare, no left border, a square top-left corner. */
-.canopy-tile-bar__tab--showing:first-child {
-  border-left-color: transparent;
-  border-top-left-radius: 0;
-}
-
-.canopy-tile-bar__tab--showing:first-child::before {
-  content: none;
-}
-
 /* In the focused tile (two or more tiles, the window focused) its title is primary and bold. */
 .canopy-tile-bar--focused .canopy-tile-bar__tab--showing {
   color: var(--canopy-text-primary);
   font-weight: 600;
 }
 
+/* An explicit unitless line height, not the host's: the title clips its overflow, so a line
+   as high as the font would cut the descenders of g or p. */
 .canopy-tile-bar__title {
   flex: 1 1 auto;
   min-width: 0;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

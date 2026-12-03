@@ -14,8 +14,6 @@ tile to rearrange; where you let go decides what happens.
   then a free part at the right end. The bar is 2rem high. One line runs
   along the bottom of the whole bar, from the left edge of the tile to its
   right edge.
-- The first tab starts at the left edge of the tile. When it is the showing
-  tab, its left side is the edge of the tile.
 - The showing tab has the colour of the screen below it and no line under
   it, so the tab and the screen look like one surface. In the tile that has
   the focus (when two or more tiles are open), the title of the showing tab

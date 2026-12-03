@@ -186,6 +186,8 @@ describe('SaveView.css', () => {
     expect(button).toMatch(/align-items\s*:\s*center/);
     expect(button).toMatch(/gap\s*:\s*0\.25rem/);
     expect(button).toMatch(/block-size\s*:\s*1\.5rem/);
+    // Its label's own unitless line height: no descender is cut.
+    expect(button).toMatch(/line-height\s*:\s*1\.4;/);
     expect(button).toMatch(/font-size\s*:\s*var\(--canopy-text-sm\)/);
     expect(button).toMatch(/color\s*:\s*var\(--canopy-text-secondary\)/);
     expect(button).toMatch(/background\s*:\s*transparent/);

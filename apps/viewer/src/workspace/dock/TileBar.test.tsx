@@ -796,7 +796,7 @@ describe('the header row is shared', () => {
     // Tabs wider than half the row: the actions may take half; the bar gets what they leave.
     expect(tileHeaderCaps(600, 900, 300)).toEqual({ actions: 300, bar: 300 });
     // One 96 px tab with the list's padding and the spacer always fits, even past half the row.
-    expect(tileHeaderCaps(227, 129, 114)).toEqual({ actions: 99, bar: 113 });
+    expect(tileHeaderCaps(227, 137, 114)).toEqual({ actions: 91, bar: 113 });
     // Short actions leave the tab list everything else.
     expect(tileHeaderCaps(700, 900, 120)).toEqual({ actions: 350, bar: 580 });
     // Whole pixels, never more than the row.
@@ -939,7 +939,7 @@ describe('the header row is shared', () => {
     const list = bar.querySelector<HTMLElement>('.canopy-tile-bar__tabs')!;
     const actions = row.querySelector<HTMLElement>('.canopy-tile-bar__actions')!;
     size(row, { clientWidth: rowWidth });
-    // The list's padding and the spacer's least are 32 px; the tab list is clipped to 50 px.
+    // The list's padding and the spacer's least are 40 px; the tab list is clipped to 50 px.
     // Each tab's title would take its share of the rest (30 px of chrome around it and the 2 px
     // the share adds), clamped to 96..220 per tab.
     size(bar, { offsetWidth: 74 });
@@ -948,7 +948,7 @@ describe('the header row is shared', () => {
     for (const tab of shown) {
       size(tab, { offsetWidth: 40 });
       const title = tab.querySelector<HTMLElement>('.canopy-tile-bar__title')!;
-      size(title, { clientWidth: 10, scrollWidth: (tabsNatural - 32) / shown.length - 32 });
+      size(title, { clientWidth: 10, scrollWidth: (tabsNatural - 40) / shown.length - 32 });
     }
     box(actions, rowWidth - actionsWidth, actionsWidth);
     return { row, bar, actions };
@@ -981,10 +981,9 @@ describe('the header row is shared', () => {
     expect(tileHeaderCaps(336, 240, 0).actions).toBe(168);
     // Never less than the list's minimum.
     expect(tileHeaderCaps(200, 240, 0).actions).toBe(200 - TILE_TABS_MIN_PX);
-    // The minimum: the list's 8 px after its last tab, one 96 px tab and the 24 px spacer
-    // (no inset before the first tab).
+    // The minimum: the list's 0.5rem on each side, one 96 px tab and the 24 px spacer.
     expect(TILE_TABS_MIN_PX).toBe(TILE_LIST_PADDING_PX + TAB_MIN_PX + TILE_SPACER_PX);
-    expect(TILE_TABS_MIN_PX).toBe(8 + 96 + 24);
+    expect(TILE_TABS_MIN_PX).toBe(16 + 96 + 24);
   });
 
   it('shareTileHeader gives several tabs no more than half the row', () => {
@@ -1105,16 +1104,18 @@ describe('TileBar.css', () => {
     }
   });
 
-  it('the first tab stands flush with the row; showing, it has no left flare or border', () => {
-    expect(body('.canopy-tile-bar__tabs')).toMatch(/padding\s*:\s*0 0\.5rem 0 0/);
-    const first = body('.canopy-tile-bar__tab--showing:first-child');
-    expect(first).toMatch(/border-left-color\s*:\s*transparent/);
-    expect(first).toMatch(/border-top-left-radius\s*:\s*0/);
-    expect(body('.canopy-tile-bar__tab--showing:first-child::before')).toMatch(
-      /content\s*:\s*none/
-    );
-    // The right flare stays.
-    expect(css).not.toMatch(/:first-child::after/);
+  it('every tab is drawn alike: the list keeps 0.5rem before the first tab for its flare', () => {
+    expect(body('.canopy-tile-bar__tabs')).toMatch(/padding\s*:\s*0 0\.5rem;/);
+    expect(css).not.toMatch(/:first-child/);
+  });
+
+  it('the title has its own unitless line height, so no descender is cut', () => {
+    const title = body('.canopy-tile-bar__title');
+    expect(title).toMatch(/line-height\s*:\s*1\.4;/);
+    expect(title).toMatch(/overflow\s*:\s*hidden/);
+    expect(title).not.toMatch(/(^|[^-])height\s*:/);
+    expect(body('.canopy-tile-bar__tab')).toMatch(/height\s*:\s*var\(--canopy-tab-h\)/);
+    expect(body('.canopy-tile-bar__tab')).toMatch(/align-items\s*:\s*center/);
   });
 
   it('the spacer is at least 1.5rem and shows it can be dragged', () => {

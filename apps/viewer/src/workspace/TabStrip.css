@@ -5,9 +5,9 @@
    on its bottom edge with 0.25rem free above them. The strip itself is transparent: the whole
    strip row (.workspace__strip, workspace.css) carries the background and one bottom line as
    an inset shadow, painted under the tabs, so the line runs on under the badge and the ☰ and
-   the showing tab covers it and reads as one surface with the page below. The first tab
-   stands flush with the row's left edge; the 0.5rem after the last tab is room for the
-   showing tab's right flare. A vertical wheel scrolls the strip sideways (TabStrip.tsx); there is
+   the showing tab covers it and reads as one surface with the page below. The padding keeps
+   the first and the last tab 0.5rem from the ends, room for the showing tab's flares (the
+   row's line runs under it). A vertical wheel scrolls the strip sideways (TabStrip.tsx); there is
    no scrollbar, which would take height from the row. No accent anywhere. */
 
 .tab-strip {
@@ -18,7 +18,7 @@
   min-width: 0;
   box-sizing: border-box;
   block-size: var(--canopy-tab-row-h);
-  padding: 0 0.5rem 0 0;
+  padding: 0 0.5rem;
   overflow-x: auto;
   overflow-y: hidden;
   white-space: nowrap;
@@ -160,18 +160,10 @@
   );
 }
 
-/* The first tab, when it is the showing one, meets the row's left edge (the sidebar's line):
-   no left flare, no left border, a square top-left corner. */
-.tab-strip__tab--active:first-child {
-  border-left-color: transparent;
-  border-top-left-radius: 0;
-}
-
-.tab-strip__tab--active:first-child::before {
-  content: none;
-}
-
+/* An explicit unitless line height, not the host's: the title clips its overflow, so a line
+   as high as the font would cut the descenders of g or p. */
 .tab-strip__title {
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;

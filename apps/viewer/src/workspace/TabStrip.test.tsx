@@ -386,15 +386,18 @@ describe('TabStrip.css and the strip row', () => {
     expect(body(strip, '.tab-strip__tab')).toMatch(/padding\s*:\s*0 0\.375rem 0 0\.75rem/);
   });
 
-  it('the first tab stands flush with the row; showing, it has no left flare or border', () => {
-    expect(body(strip, '.tab-strip')).toMatch(/padding\s*:\s*0 0\.5rem 0 0/);
-    const first = body(strip, '.tab-strip__tab--active:first-child');
-    expect(first).toMatch(/border-left-color\s*:\s*transparent/);
-    expect(first).toMatch(/border-top-left-radius\s*:\s*0/);
-    expect(body(strip, '.tab-strip__tab--active:first-child::before')).toMatch(
-      /content\s*:\s*none/
-    );
-    expect(strip).not.toMatch(/:first-child::after/);
+  it('every tab is drawn alike: the strip keeps 0.5rem before the first tab for its flare', () => {
+    expect(body(strip, '.tab-strip')).toMatch(/padding\s*:\s*0 0\.5rem;/);
+    expect(strip).not.toMatch(/:first-child/);
+  });
+
+  it('the title has its own unitless line height, so no descender is cut', () => {
+    const title = body(strip, '.tab-strip__title');
+    expect(title).toMatch(/line-height\s*:\s*1\.4;/);
+    expect(title).toMatch(/overflow\s*:\s*hidden/);
+    expect(title).not.toMatch(/(^|[^-])height\s*:/);
+    expect(body(strip, '.tab-strip__tab')).toMatch(/block-size\s*:\s*var\(--canopy-tab-h\)/);
+    expect(body(strip, '.tab-strip__tab')).toMatch(/align-items\s*:\s*center/);
   });
 
   it('has no accent: the showing tab is the page\u2019s colour, joined to it by its flares', () => {
