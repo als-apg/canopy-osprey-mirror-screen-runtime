@@ -1,8 +1,11 @@
 // WorkspaceSidebar + usePaneSplitter: the screen browser's splitter (the same
 // grip-pill splitter idiom as the host shell). jsdom has no layout and no PointerEvent, so
 // pointer events are MouseEvents of the pointer types (React keys on the
-// type) and an unsized pane "measures" as the 256 px stylesheet default.
+// type) and an unsized pane "measures" as the 256 px stylesheet default. The stylesheet
+// (paneSplitter.css) lays the splitter over the browser's edge, taking no layout width.
 
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ManifestScreen } from '../api.js';
@@ -578,5 +581,58 @@ describe.each([
     fireEvent.click(screen.getByRole('button', { name: SIDEBAR_SEARCH_CLEAR_LABEL }));
     expect((field() as HTMLInputElement).value).toBe('');
     expect(document.activeElement).toBe(field());
+  });
+});
+
+describe('paneSplitter.css', () => {
+  const css = readFileSync(
+    createRequire(import.meta.url).resolve('./paneSplitter.css'),
+    'utf8'
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  /** The declarations of the first rule whose selector is exactly `selector`. */
+  function body(selector: string): string {
+    for (const rule of css.split('}')) {
+      const [head, decls = ''] = rule.split('{');
+      if (head!.trim() === selector) return decls;
+    }
+    return '';
+  }
+  const px = (value: string) => Number(value.replace('px', ''));
+
+  it('takes no layout width: a 7 px hit area laid over both sides of the line', () => {
+    const splitter = body('.pane-splitter');
+    const basis = /flex\s*:\s*0 0 (\d+)px/.exec(splitter)![1]!;
+    const margins = /margin-inline\s*:\s*(-\d+px) (-\d+px)/.exec(splitter)!;
+    expect(px(basis)).toBe(7);
+    expect(px(basis) + px(margins[1]!) + px(margins[2]!)).toBe(0);
+    // Over the content's positioned parts beside it; a resize cursor.
+    expect(splitter).toMatch(/position\s*:\s*relative/);
+    expect(splitter).toMatch(/z-index\s*:\s*1/);
+    expect(splitter).toMatch(/cursor\s*:\s*col-resize/);
+    expect(splitter).toMatch(/background\s*:\s*transparent/);
+  });
+
+  it('paints the accent 2 px over the line, and the pill, only on hover, drag and focus', () => {
+    const accent = body('.pane-splitter::before');
+    expect(accent).toMatch(/width\s*:\s*2px/);
+    expect(accent).toMatch(/left\s*:\s*3px/);
+    expect(accent).toMatch(/background\s*:\s*transparent/);
+    expect(
+      body(
+        '.pane-splitter:hover::before,\n.pane-splitter.dragging::before,\n.pane-splitter:focus-visible::before'
+      )
+    ).toMatch(/background\s*:\s*var\(--canopy-accent\)/);
+    expect(body('.pane-splitter::after')).toMatch(/opacity\s*:\s*0/);
+    expect(
+      body(
+        '.pane-splitter:hover::after,\n.pane-splitter.dragging::after,\n.pane-splitter:focus-visible::after'
+      )
+    ).toMatch(/opacity\s*:\s*1/);
+  });
+
+  it('a collapsed browser\u2019s rail draws the boundary line', () => {
+    expect(body('.workspace__sidebar-rail')).toMatch(
+      /border-right\s*:\s*1px solid var\(--canopy-border\)/
+    );
   });
 });

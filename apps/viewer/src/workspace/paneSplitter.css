@@ -1,25 +1,49 @@
 /* Pane splitter — the same grip-pill splitter idiom as the host shell, on the
    host contract variables (--canopy-accent, --canopy-text-muted), so the
    screen browser separates from its content like the host's own panes;
-   behaviour is usePaneSplitter.ts. The panes sit flush; the 5 px track is
-   the only divider and the screen tree keeps its own border-right, so the
-   grip sits on the browser's edge. Pointer capture makes the small track usable;
+   behaviour is usePaneSplitter.ts.
+
+   It takes no layout width: the content starts at the browser's edge, and the
+   boundary is the one 1px line the browser draws (the tree's and the header's
+   border-right, the rail's when collapsed). The splitter is a 7 px hit area
+   laid over both sides by negative margins (4 px over the browser, 3 px over
+   the content), so its middle is that line; z-index 1 keeps it over the
+   content's positioned parts (a tab, a tile) beside it. On hover, while
+   dragged and with keyboard focus it paints the accent 2 px wide over the
+   line, and its pill shows. Pointer capture makes the small area usable;
    touch-action: none keeps a touch drag from scrolling the page. */
 
 .pane-splitter {
-  flex: 0 0 5px;
+  flex: 0 0 7px;
+  margin-inline: -4px -3px;
   position: relative;
+  z-index: 1;
   cursor: col-resize;
   background: transparent;
   touch-action: none;
+}
+
+.pane-splitter:focus-visible {
+  outline: none;
+}
+
+/* The accent over the boundary line: 2 px, the line and the content's first pixel. */
+.pane-splitter::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 2px;
+  background: transparent;
+  pointer-events: none;
   transition: background 120ms ease;
 }
 
-.pane-splitter:hover,
-.pane-splitter.dragging,
-.pane-splitter:focus-visible {
+.pane-splitter:hover::before,
+.pane-splitter.dragging::before,
+.pane-splitter:focus-visible::before {
   background: var(--canopy-accent);
-  outline: none;
 }
 
 .pane-splitter::after {
@@ -31,18 +55,15 @@
   width: 3px;
   height: 28px;
   border-radius: 9999px;
-  background: var(--canopy-text-muted);
-  opacity: 0.55;
+  background: var(--canopy-accent);
+  opacity: 0;
   pointer-events: none;
-  transition:
-    background 120ms ease,
-    opacity 120ms ease;
+  transition: opacity 120ms ease;
 }
 
 .pane-splitter:hover::after,
 .pane-splitter.dragging::after,
 .pane-splitter:focus-visible::after {
-  background: var(--canopy-accent);
   opacity: 1;
 }
 
@@ -60,7 +81,7 @@
 
 /* Collapse control. The header row ends in a visible chevron
    (WorkspaceSidebar.css); a collapsed browser shows a 24 px rail with the
-   expand chevron instead of only the 5 px track. */
+   expand chevron, and the rail draws the boundary line the browser drew. */
 .workspace__sidebar-toggle {
   display: inline-flex;
   flex: 0 0 auto;
@@ -90,7 +111,9 @@
   flex: 0 0 24px;
   flex-direction: column;
   align-items: center;
+  box-sizing: border-box;
   inline-size: 24px;
+  border-right: 1px solid var(--canopy-border);
   min-height: 0;
   padding-block-start: 0.25rem;
 }

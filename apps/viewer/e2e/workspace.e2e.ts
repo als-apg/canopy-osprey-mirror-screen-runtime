@@ -277,13 +277,19 @@ test.describe('workspace splitter', () => {
     const handle = splitter(page);
     await expect(handle).toHaveAttribute('aria-orientation', 'vertical');
     expect(await sidebarWidth(page)).toBe(256);
-    // Flush panes: the 5 px track sits between the tree and the content.
+    // Flush panes: the splitter takes no width. Its 7 px hit area lies over the browser's
+    // edge, 4 px over the browser and 3 px over the content, which starts where the browser
+    // (and its one boundary line) ends.
     const box = (await handle.boundingBox())!;
-    expect(box.width).toBe(5);
+    expect(box.width).toBe(7);
     const mainLeft = await page
       .locator('.workspace__main')
       .evaluate((el) => el.getBoundingClientRect().left);
-    expect(mainLeft).toBe(box.x + box.width);
+    const sidebarRight = await page
+      .locator('.workspace__sidebar')
+      .evaluate((el) => el.getBoundingClientRect().right);
+    expect(mainLeft).toBe(sidebarRight);
+    expect(mainLeft).toBe(box.x + 4);
 
     await page.mouse.move(box.x + 2, box.y + box.height / 2);
     await page.mouse.down();
