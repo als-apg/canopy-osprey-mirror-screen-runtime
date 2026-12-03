@@ -26,16 +26,32 @@ The first row has these parts, from left to right:
   the model that it was made from, the tooltip of the box shows it.
 - At the right end:
   - The **Notes** button, when the screen has notes on the data (see
-    below).
-  - The zoom: zoom out, the scale, zoom in, then **Fit** and **100%**.
-    **Fit** makes the screen as wide as the pane. **100%** shows the screen
-    at the size that it was drawn. The button of the zoom in use is shown
-    pressed.
-  - **Plot in Data Browser** (only when the viewer has a data browser),
-    **Copy link** and **Pin**. **Pin** puts the screen in **Pinned** in the
-    sidebar. A second click removes it.
-  - **More**: **Reload screen**, **Download screen**, **Export PNG**,
-    **Print** and **Fit page** (the whole screen in the pane).
+    below): an information icon and the number of notes.
+  - The zoom chip. It shows the scale, for example **65%**. Its tooltip
+    tells the zoom in use, for example **Zoom: fit to width**. A click on
+    the chip opens a small menu:
+    - **−**, the scale and **+**. These step the zoom. The menu stays open,
+      so that you can click again.
+    - **Fit width**: the screen is as wide as the pane. Scroll for the rest.
+    - **Fit page**: all of the screen is in the pane.
+    - **100%**: the screen at the size that it was drawn.
+
+    The mode in use has a check mark. After a manual zoom, no mode has a
+    check mark. The arrow keys move in the menu, **Enter** or **Space**
+    selects, and **Escape** closes the menu.
+
+  - **Pin** puts the screen in **Pinned** in the sidebar. A second click
+    removes it.
+  - **More**: **Plot in Data Browser** (only when the viewer has a data
+    browser), **Copy link**, **Reload screen**, **Download screen**,
+    **Export PNG** and **Print**. The tooltip of **More** lists them.
+
+To zoom with the pointer, hold **Ctrl** (**Cmd** on a Mac) and turn the
+mouse wheel on the screen, or pinch on a trackpad. The point below the
+pointer stays below the pointer. This sets a manual zoom of the screen, the
+same as **−** and **+**, from 10% to 400%. The wheel without **Ctrl** or
+**Cmd** scrolls the screen. The browser keys **Ctrl +**, **Ctrl −** and
+**Ctrl 0** still zoom the full browser page.
 
 The second row is there only when the page has tabs or a line about the
 thing:
@@ -62,10 +78,11 @@ and no second row.
 
 The head keeps all its controls. When the first row is too short:
 
-1. **Plot in Data Browser**, **Copy link** and **Pin** move into **More**.
-2. The path shows only its last step. The steps above it are in a small
+1. The path shows only its last step. The steps above it are in a small
    menu, **…**, before that step.
-3. The zoom moves into **More**.
+2. The zoom moves into **More**: **Zoom out**, **Zoom in**, **Fit width**,
+   **Fit page** and **100%**.
+3. **Pin** moves into **More**.
 4. The title is cut short.
 
 The tabs scroll sideways, and the tab of the open screen stays in view.
@@ -124,7 +141,7 @@ inferred, how a fact was obtained, or a legend for such marks.
 - The viewer does not show notes at first. Each note keeps its place on the
   screen, so nothing else moves.
 - The **Notes** button in the head shows how many notes the open screen has,
-  for example **Notes 7**. Notes in the screens that it embeds are included.
+  for example **7** beside an information icon. Notes in the screens that it embeds are included.
   A click on the button shows all the notes. A second click hides them
   again.
 - The choice is for all screens. It stays when you open a different screen
