@@ -386,18 +386,18 @@ test.describe('dock mechanic', () => {
     };
 
     const sole: DragFrom = { from: 'tab', key: LABELS };
-    const grip: DragFrom = { from: 'grip', tile: labelsTile };
+    const whole: DragFrom = { from: 'tile', tile: labelsTile };
     const border = { x: labelsTileRect.x, y: labelsTileRect.y + labelsTileRect.height / 2 };
     // A tile's sole tab onto its own centre, edge, bar and the split line at its side.
     await selfDrop(sole, centrePoint(labelsRect), 'sole tab on its own centre');
     await selfDrop(sole, edgePoint(labelsRect, 'bottom', 64), 'sole tab on its own edge');
     await selfDrop(sole, await barEnd(page, labelsTile), 'sole tab on its own bar');
     await selfDrop(sole, border, 'sole tab on its own border');
-    // The whole tile, by its grip, onto the same places.
-    await selfDrop(grip, centrePoint(labelsRect), 'tile on its own centre');
-    await selfDrop(grip, edgePoint(labelsRect, 'bottom', 64), 'tile on its own edge');
-    await selfDrop(grip, await barEnd(page, labelsTile), 'tile on its own bar');
-    await selfDrop(grip, border, 'tile on its own border');
+    // The whole tile, by its bar's spacer, onto the same places.
+    await selfDrop(whole, centrePoint(labelsRect), 'tile on its own centre');
+    await selfDrop(whole, edgePoint(labelsRect, 'bottom', 64), 'tile on its own edge');
+    await selfDrop(whole, await barEnd(page, labelsTile), 'tile on its own bar');
+    await selfDrop(whole, border, 'tile on its own border');
 
     // Shift+drag of a tile bar with the real pointer: no floating tile.
     const from = await barEnd(page, labelsTile);

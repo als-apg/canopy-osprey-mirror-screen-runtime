@@ -9,9 +9,17 @@
    of the tile. TileBar.tsx measures the row and sets two caps on our own elements:
    --canopy-tile-actions-cap (what the tab list leaves; the tab list comes first) and
    --canopy-tile-bar-cap (what the actions leave). Without them (before the first measure)
-   both are uncapped. */
+   both are uncapped.
 
+   There is no accent anywhere: the showing tab is marked by its shape and colour. */
+
+/* The row: 2rem high (--canopy-tab-row-h), the tabs 1.75rem (--canopy-tab-h) standing on its
+   bottom edge with 0.25rem free above them. The row's bottom line is an inset shadow, painted
+   under the tabs, so the showing tab covers it and reads as one surface with the page below.
+   The same values are set on the actions and on the one-tile strip (TabStrip.css). */
 .canopy-tile-bar {
+  --canopy-tab-row-h: 2rem;
+  --canopy-tab-h: 1.75rem;
   display: flex;
   align-items: stretch;
   flex: 1 1 auto;
@@ -19,11 +27,10 @@
   width: 100%;
   min-width: 0;
   max-width: var(--canopy-tile-bar-cap, none);
-  height: var(--canopy-bar-h);
-  padding: 0 0.25rem 0 0;
+  height: var(--canopy-tab-row-h);
   background: var(--canopy-bg-panel);
+  box-shadow: inset 0 -1px 0 var(--canopy-border);
   color: var(--canopy-text-secondary);
-  border-bottom: 1px solid var(--canopy-border);
   font-size: var(--canopy-text-sm);
   overflow: hidden;
   user-select: none;
@@ -34,63 +41,133 @@
   outline-offset: -2px;
 }
 
-/* Painted only while focused, two or more tiles are open and the document has focus: the
-   bottom hairline takes the accent. */
-.canopy-tile-bar--focused {
-  color: var(--canopy-text-primary);
-  border-bottom-color: var(--canopy-accent);
-}
-
-/* The tile's drag handle, always present at the bar's left edge. */
-.canopy-tile-bar__grip {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.25rem;
-  color: var(--canopy-text-secondary);
-  cursor: grab;
-}
-
-/* The tab list takes the rest of the bar and scrolls sideways when its tabs do not fit (the
-   script keeps the showing tab and its × in view, and turns a vertical wheel sideways). */
+/* The tab list takes its tabs' width and scrolls sideways when they do not fit (the script
+   keeps the showing tab and its × in view, and turns a vertical wheel sideways). Its padding
+   keeps the first tab 0.5rem from the row's edge, room for the showing tab's flares. A drag
+   from the list around its tabs moves the whole tile. */
 .canopy-tile-bar__tabs {
   display: flex;
-  align-items: stretch;
-  flex: 1 1 auto;
+  align-items: flex-end;
+  flex: 0 1 auto;
+  box-sizing: border-box;
   min-width: 0;
+  padding: 0 0.5rem;
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+  cursor: grab;
 }
 
 .canopy-tile-bar__tabs::-webkit-scrollbar {
   display: none;
 }
 
+/* The free end after the last tab, never under 1.5rem (outside the scrolling list, so it stays
+   when the tabs overflow): a drag from it moves the whole tile. */
+.canopy-tile-bar__spacer {
+  flex: 1 0 1.5rem;
+  min-width: 1.5rem;
+  cursor: grab;
+}
+
 /* A tab keeps its width, 96 to 220 px (its title ellipsizes, never down to one letter): the
    list scrolls rather than squeezing every title. No tab is wider than the list, so in a
-   narrow tile the showing tab, its middle and its × all fit in view at once. */
+   narrow tile the showing tab, its middle and its × all fit in view at once. Every tab has a
+   transparent border, so the showing tab's border moves nothing. */
 .canopy-tile-bar__tab {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.25rem;
   flex: none;
   box-sizing: border-box;
+  height: var(--canopy-tab-h);
   min-width: 6rem;
   max-width: min(13.75rem, 100%);
-  padding: 0 0.25rem 0 0.5rem;
-  border-right: 1px solid var(--canopy-border);
+  padding: 0 0.375rem 0 0.75rem;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 0.5rem 0.5rem 0 0;
+  color: var(--canopy-text-secondary);
   cursor: grab;
 }
 
-.canopy-tile-bar__tab:hover {
+/* The title and the × paint above a tab's hover plate (both are positioned, later in order). */
+.canopy-tile-bar__title,
+.canopy-tile-bar__close {
+  position: relative;
+}
+
+/* A tab that is not showing: no box; on hover a rounded plate 2px above the row's line. */
+.canopy-tile-bar__tab:not(.canopy-tile-bar__tab--showing):hover {
   color: var(--canopy-text-primary);
 }
 
+.canopy-tile-bar__tab:not(.canopy-tile-bar__tab--showing):hover::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 2px;
+  border-radius: 0.375rem;
+  background: var(--canopy-hover-tint);
+}
+
+/* Between two neighbouring tabs that are both not showing: a short centred divider. */
+.canopy-tile-bar__tab:not(.canopy-tile-bar__tab--showing)
+  + .canopy-tile-bar__tab:not(.canopy-tile-bar__tab--showing)::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.5rem);
+  left: -1px;
+  width: 1px;
+  height: 1rem;
+  background: var(--canopy-border);
+}
+
+/* The showing tab: the page head's colour, outlined on its left, top and right, with no line
+   under it, so tab and page are one surface. Its title is secondary in a tile without focus. */
 .canopy-tile-bar__tab--showing {
+  background: var(--canopy-bg-base);
+  border-color: var(--canopy-border);
+}
+
+/* At its two bottom corners the row's line flares into the tab: a concave quarter circle of
+   0.5rem, its outer edge the line's colour and the rest the tab's. */
+.canopy-tile-bar__tab--showing::before,
+.canopy-tile-bar__tab--showing::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  pointer-events: none;
+}
+
+.canopy-tile-bar__tab--showing::before {
+  right: 100%;
+  background: radial-gradient(
+    circle at 0 0,
+    transparent calc(0.5rem - 1px),
+    var(--canopy-border) calc(0.5rem - 1px),
+    var(--canopy-border) 0.5rem,
+    var(--canopy-bg-base) 0.5rem
+  );
+}
+
+.canopy-tile-bar__tab--showing::after {
+  left: 100%;
+  background: radial-gradient(
+    circle at 100% 0,
+    transparent calc(0.5rem - 1px),
+    var(--canopy-border) calc(0.5rem - 1px),
+    var(--canopy-border) 0.5rem,
+    var(--canopy-bg-base) 0.5rem
+  );
+}
+
+/* In the focused tile (two or more tiles, the window focused) its title is primary and bold. */
+.canopy-tile-bar--focused .canopy-tile-bar__tab--showing {
   color: var(--canopy-text-primary);
-  background: var(--canopy-accent-tint);
+  font-weight: 600;
 }
 
 .canopy-tile-bar__title {
@@ -104,44 +181,60 @@
 /* Where the tab's screen is, after the title and cut short before it. */
 .canopy-tile-bar__context {
   color: var(--canopy-text-muted);
+  font-weight: normal;
 }
 
+/* The ×: shown on the showing tab and on a tab under the pointer or with focus inside; hidden
+   it keeps its room, so no title moves. A screen without hover always shows it. */
 .canopy-tile-bar__close {
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1.25rem;
-  height: 1.25rem;
+  width: 1.125rem;
+  height: 1.125rem;
   padding: 0;
   border: none;
-  border-radius: var(--canopy-radius-sm);
+  border-radius: 50%;
   background: transparent;
   color: inherit;
   cursor: pointer;
+  visibility: hidden;
+}
+
+.canopy-tile-bar__tab--showing .canopy-tile-bar__close,
+.canopy-tile-bar__tab:hover .canopy-tile-bar__close,
+.canopy-tile-bar__tab:focus-within .canopy-tile-bar__close {
+  visibility: visible;
+}
+
+@media (hover: none) {
+  .canopy-tile-bar__close {
+    visibility: visible;
+  }
 }
 
 .canopy-tile-bar__close:hover {
-  background: var(--canopy-accent-tint);
+  background: var(--canopy-hover-tint);
   color: var(--canopy-text-primary);
 }
 
-/* The right header actions: the showing tab's controls, then the window menu slot. They are
-   as tall as a screen header (Carbon's 3rem) plus the bottom border whatever they hold, so a
+/* The right header actions: the showing tool's Save view, then the window menu slot. They
+   are as high as the bar (2rem) whatever they hold, on the same background and line, so a
    tile's header keeps its height when its showing tab changes between a screen, a tool and
    nothing, and the content below it never moves under the pointer. */
 .canopy-tile-bar__actions {
+  --canopy-tab-row-h: 2rem;
   display: flex;
   align-items: center;
   gap: 0.25rem;
   box-sizing: border-box;
-  height: 100%;
-  min-height: calc(3rem + 1px);
+  height: var(--canopy-tab-row-h);
   min-width: 0;
   max-width: var(--canopy-tile-actions-cap, none);
   padding: 0 0.25rem;
   background: var(--canopy-bg-panel);
-  border-bottom: 1px solid var(--canopy-border);
+  box-shadow: inset 0 -1px 0 var(--canopy-border);
   overflow: hidden;
 }
 
@@ -155,6 +248,24 @@
 
 .canopy-tile-bar__menu {
   flex: none;
+}
+
+/* The connection badge beside the ☰ is centred in the 2rem row like it. */
+.canopy-tile-bar__menu {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.canopy-tile-bar__menu .target-badge {
+  block-size: var(--canopy-control-h-xs);
+}
+
+/* A tool's Save view in the 2rem row: a compact button. */
+.canopy-tile-bar__header .save-view__button {
+  block-size: var(--canopy-control-h-xs);
+  padding: 0 0.375rem;
+  line-height: 1;
 }
 
 /* A tool's Save view outcome beside its button: one line, ellipsized, which may break

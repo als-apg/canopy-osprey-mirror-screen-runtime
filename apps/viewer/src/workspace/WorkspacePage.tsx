@@ -1671,7 +1671,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   }, [dockApi]);
 
   // Whether the document (the CANOPY frame) has focus: with more than one tile
-  // in the dock, the focused tile's bar shows its hairline only then.
+  // in the dock, the focused tile's bar shows its focus mark only then.
   const [documentFocused, setDocumentFocused] = useState(() => document.hasFocus());
   useEffect(() => {
     const update = () => setDocumentFocused(document.hasFocus());
@@ -1834,7 +1834,8 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
 
   // One bar and one actions slot per tile (only with two or more tiles). The
   // bar lists the tile's tabs, marks the showing one and is the drag handle
-  // (tabs and grip); a tab click shows it and focuses its tile, a tab's ×
+  // (a tab, or the bar's free end for the whole tile); a tab click shows it
+  // and focuses its tile, a tab's ×
   // closes it through the one close path. The actions slot holds a showing
   // tool's Save view; a screen's controls are in its head.
   const renderTileHeader = (entry: TileHeaderEntry) => {

@@ -4,7 +4,7 @@
 // The drag. Playwright's mouse never raises HTML5 drag-and-drop, so the
 // gesture runs in the page with a real DataTransfer: `dragstart` on the real
 // source element (whose own handler records the dock source: a strip tab or a
-// tile-bar tab is `{tab}`, a tile's grip is `{tile}`, a screen-browser row is
+// tile-bar tab is `{tab}`, a tile bar's spacer is `{tile}`, a screen-browser row is
 // `{new}`), then, once the overlay's drag shield is up, `dragenter` and a
 // `dragover` every 50 ms at the target point until the drop preview paints,
 // then either `drop` or `dragleave`, and `dragend` on the source last. The
@@ -38,13 +38,14 @@ export type PreviewKind = 'split' | 'tab' | 'strip';
 
 /**
  * Where a drag starts: the key's strip tab (one tile), its tile-bar tab (two
- * or more tiles), its screen-browser row, or a tile's grip (the whole tile).
+ * or more tiles), its screen-browser row, or the spacer at the free end of a
+ * tile's bar (the whole tile).
  */
 export type DragFrom =
   | { from: 'strip'; key: string }
   | { from: 'tab'; key: string }
   | { from: 'tree'; key: string }
-  | { from: 'grip'; tile: string };
+  | { from: 'tile'; tile: string };
 
 export interface Rect {
   x: number;
@@ -562,8 +563,8 @@ export async function holdDrag(
     async ({ src, point, budgetMs, read }) => {
       const esc = CSS.escape;
       const selector =
-        src.from === 'grip'
-          ? `[data-testid="tile-bar"][data-tile="${esc(src.tile)}"] .canopy-tile-bar__grip`
+        src.from === 'tile'
+          ? `[data-testid="tile-bar"][data-tile="${esc(src.tile)}"] .canopy-tile-bar__spacer`
           : src.from === 'tab'
             ? `.canopy-tile-bar__tab[data-tab-key="${esc(src.key)}"]`
             : src.from === 'tree'

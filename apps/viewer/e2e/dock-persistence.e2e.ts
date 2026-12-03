@@ -280,17 +280,17 @@ async function tabSource(page: Page, key: string): Promise<DragFrom> {
   return (await stripTab(page, key).count()) > 0 ? { from: 'strip', key } : { from: 'tab', key };
 }
 
-/** Drops `key`'s tab (or, with `grip`, its whole tile) 30 px inside `edge` of the tile showing `target`: a split. */
+/** Drops `key`'s tab (or, with `whole`, its whole tile) 30 px inside `edge` of the tile showing `target`: a split. */
 async function dropAtEdge(
   page: Page,
   key: string,
   target: string,
   edge: Side,
-  grip = false
+  whole = false
 ): Promise<void> {
   const rect = await settledRect(page, target);
-  const src: DragFrom = grip
-    ? { from: 'grip', tile: tileOf(await dockLayout(page), key)!.tile }
+  const src: DragFrom = whole
+    ? { from: 'tile', tile: tileOf(await dockLayout(page), key)!.tile }
     : await tabSource(page, key);
   await dragTo(page, src, edgePoint(rect, edge, 64), 'split');
   await expect(page.locator('.canopy-dock-overlay')).not.toHaveAttribute('data-dragging', 'true');
@@ -498,7 +498,7 @@ test.describe('dock persistence', () => {
     await expectShape(page, `row[${order.join(',')}]`);
     await continuity('a fourth tab opened and closed');
 
-    // Move, last before the reload: the data browser's whole tile (its grip)
+    // Move, last before the reload: the data browser's whole tile (from its bar's spacer)
     // dropped below the correlation tile. Soft: this move puts the data
     // browser after the correlation in layout order, and the viewer currently
     // reorders the overlay items to match, which moves the iframe node and

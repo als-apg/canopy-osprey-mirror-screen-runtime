@@ -11,11 +11,13 @@
 //
 // dockview's own per-panel tabs and its void container (a group-drag surface) are hidden by
 // the bar renderer with inline styles on the header it is attached to — never by a stylesheet
-// rule on dockview's classes. The bar's own grip is the tile's drag handle. The hidden tab
+// rule on dockview's classes. The bar's free end (around and after its tabs) is the tile's
+// drag handle. The hidden tab
 // strip also loses its tab/tablist semantics, so every `role=tab` in a dock is a tile bar's.
 //
 // Drag sources: `dataTransfer.getData` is empty during `dragover`, so every drag the
-// docks start themselves — tile-bar tabs, the tile grip, strip tabs — records its `Source` in
+// docks start themselves — tile-bar tabs, a tile bar's free end, strip tabs — records its
+// `Source` in
 // module state through `dockDragStart` at `dragstart`, and the bridge reads it back with
 // `dockDragSource()` while it hit-tests. The transfer carries `DOCK_SOURCE_MIME` only so a
 // drag of ours is told apart from a foreign one by its types. The record is cleared at
@@ -48,8 +50,8 @@ function sourceText(source: Source): string {
 
 /**
  * Starts a drag of the dock's own: records `source` for the bridge, writes the transfer and
- * notifies `onDockDragStart` listeners. Called from the `dragstart` of tile-bar tabs, the
- * tile grip and strip tabs.
+ * notifies `onDockDragStart` listeners. Called from the `dragstart` of tile-bar tabs, a tile
+ * bar's free end and strip tabs.
  */
 export function dockDragStart(source: Source, dataTransfer: DataTransfer | null): void {
   currentSource = source;

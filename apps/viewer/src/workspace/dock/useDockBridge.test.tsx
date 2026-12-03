@@ -3,7 +3,7 @@
 // hand-raised shield. Pinned here: with the engine stubbed to `changed:false`, drags over a
 // content edge, a dockview tab and the dock's side leave the dock as it was (dockview
 // moves nothing by itself, every overlay is prevented); a real dockview tab dragstart and a
-// real tile-bar grip dragstart each give a recognised source, raise the shield and paint a
+// real dragstart on a tile bar's free end each give a recognised source, raise the shield and paint a
 // preview; a foreign drag gets nothing; a drop dispatches `drop` and the holder applies once
 // the drag has ended; an apply followed by a microtask dispatches no `resized`; an `open`
 // dispatched mid-drag applies once, at drag end; a sash gesture reports `resized` sizes and
@@ -251,12 +251,12 @@ describe('drag sources', () => {
     expect(m.handle.bridge.preview.result).not.toBeNull();
   });
 
-  it('a tile-bar grip dragstart is a recognised source: shield up and a preview', () => {
+  it('a dragstart on a tile bar\u2019s free end is a recognised source: shield up and a preview', () => {
     const m = mount(AB, { bars: true });
-    const grip = m.root.querySelector('.canopy-tile-bar__grip');
-    expect(grip).not.toBeNull();
+    const spacer = m.root.querySelector('.canopy-tile-bar__spacer');
+    expect(spacer).not.toBeNull();
     const dataTransfer = transfer();
-    fire(grip!, 'dragstart', dataTransfer);
+    fire(spacer!, 'dragstart', dataTransfer);
     expect(m.handle.bridge.dragging).toBe(true);
     fire(content(m, 'A'), 'dragover', dataTransfer, A_RIGHT_EDGE);
     expect(m.handle.bridge.preview.target).toEqual({ tile: 'A', edge: 'right' });
@@ -302,12 +302,12 @@ describe('drag sources', () => {
 });
 
 describe('drop and apply', () => {
-  it('a grip drop on an edge dispatches drop and applies once the drag has ended', async () => {
+  it('a tile drop on an edge dispatches drop and applies once the drag has ended', async () => {
     const m = mount(AB, { bars: true });
     const fromJSON = vi.spyOn(m.api, 'fromJSON');
-    const grip = m.root.querySelector('.canopy-tile-bar__grip')!;
+    const spacer = m.root.querySelector('.canopy-tile-bar__spacer')!;
     const dataTransfer = transfer();
-    fire(grip, 'dragstart', dataTransfer);
+    fire(spacer, 'dragstart', dataTransfer);
     fire(content(m, 'A'), 'dragover', dataTransfer, { clientX: 100, clientY: 320 });
     fire(content(m, 'A'), 'drop', dataTransfer, { clientX: 100, clientY: 320 });
     expect(actions(m)).toEqual([
@@ -319,7 +319,7 @@ describe('drop and apply', () => {
       },
     ]);
     expect(fromJSON).not.toHaveBeenCalled();
-    fire(grip, 'dragend', dataTransfer);
+    fire(spacer, 'dragend', dataTransfer);
     await turn();
     expect(fromJSON).toHaveBeenCalledTimes(1);
     // B under A: the root is now a column of A over B.

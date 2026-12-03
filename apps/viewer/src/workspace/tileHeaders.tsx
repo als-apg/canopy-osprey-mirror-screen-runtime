@@ -3,7 +3,8 @@
 // One tile shows its tabs in the strip and has no bar; standalone, a tool tab
 // that is focused has its Save view in a row above the content (the
 // single-tile header row). Two or more tiles each have one bar (dock/TileBar):
-// the tile's tabs, the showing one marked, each with its ×, and a grip. The
+// the tile's tabs, the showing one marked, each with its ×, then a free end
+// that drags the whole tile. The
 // right header action (dock/TileBar TileActions) holds a tool's Save view (a
 // tool keeps its own in-frame header). A screen's controls are in its head in
 // the pane (PageHead.tsx), never in a bar.

@@ -5,11 +5,14 @@
 // controls are in its head, in the pane (PageHead.tsx).
 //
 // Parts, left to right:
-// - the **grip**, HTML5-draggable, which starts a drag of the whole tile (`{tile: id}`), so
-//   every tile has a handle however many tabs it holds;
-// - one **tab** per key, HTML5-draggable (`{tab: key}`), each with its own ×. The showing tab
-//   is marked (`aria-selected`, `--showing`). A click shows a tab (`onShow`); its × closes it
-//   (`onCloseTab`). Both drags start through `dockDragStart`, the helper the strip uses too.
+// - the **tab list**: one **tab** per key, HTML5-draggable (`{tab: key}`), each with its own
+//   ×. The showing tab is marked (`aria-selected`, `--showing`). A click shows a tab
+//   (`onShow`); its × closes it (`onCloseTab`);
+// - the **spacer**, the free end of the bar after the last tab, at least TILE_SPACER_PX wide
+//   also when the tabs overflow (it is outside the scrolling list).
+// A drag that starts on the bar but not on a tab (the spacer, or the tab list around its tabs)
+// moves the whole tile (`{tile: id}`), so every tile has a handle however many tabs it holds.
+// Both drags start through `dockDragStart`, the helper the strip uses too.
 //
 // Keyboard (WAI-ARIA tabs, automatic activation): the bar is a `tablist` and the tile's one
 // tab stop; the showing tab is its `aria-activedescendant`. ArrowLeft/ArrowRight (wrapping),
@@ -26,13 +29,14 @@
 // Sharing the header row: the bar sits in dockview's prefix container and the actions in its
 // right container, and neither container is ours to style. So the shares are measured here
 // (`shareTileHeader`) and handed to TileBar.css as two custom properties on our own elements.
-// The tabs come first: each tab is 96 to 220 px wide, and the tab list takes its own width,
-// up to half the row; one tab always fits. Tabs that do not fit scroll sideways in the list,
+// The tabs come first: each tab is 96 to 220 px wide, and the tab list with the spacer takes
+// its own width, up to half the row; one tab always fits. Tabs that do not fit scroll sideways in the list,
 // which keeps the showing tab, × included, in view whenever it, the tabs or the sizes change;
 // a vertical wheel scrolls it sideways. The actions take the rest.
 //
-// The focused hairline is painted only when `focused && multiTile && documentFocused`:
-// one tile alone, or a window without focus, shows no focus mark.
+// The bar is marked focused (`--focused`, its showing tab's title in bold) only when
+// `focused && multiTile && documentFocused`: one tile alone, or a window without focus, shows
+// no focus mark.
 // Focus: a press or a focus move anywhere in the bar reports `onFocus(panelKey)` from
 // the capture phase, so it also runs for the buttons whose `pointerdown` is stopped.
 //
@@ -54,8 +58,11 @@ export { TILE_BAR_INTERACTIVE };
 /** A tab's × tooltip. */
 export const TILE_TAB_CLOSE_TITLE = 'Close tab';
 
-/** The grip's tooltip. */
-export const TILE_GRIP_TITLE = 'Drag to move this tile';
+/** The tooltip of the bar's free end, where a drag moves the whole tile. */
+export const TILE_MOVE_TITLE = 'Drag to move this tile';
+
+/** Where a drag that moves the whole tile starts: the bar's parts that are not a tab. */
+const TILE_MOVE_FROM = '.canopy-tile-bar__tabs, .canopy-tile-bar__spacer';
 
 /** Keys that never travel past the bar (dockview acts on them further up). */
 const STOPPED_KEYS = new Set(['Delete', 'Backspace', 'Enter', ' ']);
@@ -66,8 +73,18 @@ const ENTER_TILE_KEYS = new Set(['Enter', 'ArrowDown']);
 /** Keys that close the showing tab. */
 const CLOSE_KEYS = new Set(['Delete', 'Backspace']);
 
-/** The least the tab list keeps: the grip (20 px), the bar's 4 px padding and one 96 px tab. */
-export const TILE_TABS_MIN_PX = 120;
+/** The least and most a tab is wide (TileBar.css). */
+export const TAB_MIN_PX = 96;
+export const TAB_MAX_PX = 220;
+
+/** The spacer after the last tab, at its least (TileBar.css, 1.5rem). */
+export const TILE_SPACER_PX = 24;
+
+/** The tab list's padding, 0.5rem on each side, room for the showing tab's flares. */
+export const TILE_LIST_PADDING_PX = 16;
+
+/** The least the tab list keeps: its padding, one 96 px tab and the spacer. */
+export const TILE_TABS_MIN_PX = TILE_LIST_PADDING_PX + TAB_MIN_PX + TILE_SPACER_PX;
 
 /** The custom property TileBar.css caps the right header actions with (px). */
 export const TILE_ACTIONS_CAP = '--canopy-tile-actions-cap';
@@ -109,10 +126,6 @@ export function revealScrollLeft(
   if (right > scrollLeft + view) return right - view;
   return scrollLeft;
 }
-
-/** The least and most a tab is wide (TileBar.css). */
-export const TAB_MIN_PX = 96;
-export const TAB_MAX_PX = 220;
 
 /**
  * The width `list`'s tabs take side by side with nothing squeezing them: each tab its whole
@@ -164,7 +177,9 @@ export function shareTileHeader(element: Element): void {
   const width = rowWidth(row);
   if (!bar || width <= 0) return;
   const list = bar.querySelector<HTMLElement>('.canopy-tile-bar__tabs');
-  const tabs = list ? bar.offsetWidth - list.clientWidth + naturalTabs(list) : bar.scrollWidth;
+  // The spacer grows into whatever the tabs leave, so the bar's own width says nothing:
+  // the tabs' natural width plus the list's padding and the spacer's least.
+  const tabs = list ? TILE_LIST_PADDING_PX + naturalTabs(list) + TILE_SPACER_PX : bar.scrollWidth;
   const actions = row.querySelector<HTMLElement>('.canopy-tile-bar__actions');
   if (!actions) {
     setCap(bar, TILE_BAR_CAP, Math.floor(width));
@@ -228,8 +243,8 @@ function barOf(el: Element, tile: string): Element | null {
   return null;
 }
 
-/** The hairline needs all three flags: focused, two or more tiles, document focused. */
-export function tileBarHairline(
+/** The focus mark needs all three flags: focused, two or more tiles, document focused. */
+export function tileBarFocused(
   focused: boolean,
   multiTile: boolean,
   documentFocused: boolean
@@ -261,7 +276,7 @@ export interface TileBarTab {
 }
 
 export interface TileBarProps {
-  /** The tile id (the dockview group id); the grip drags it. Without it there is no grip. */
+  /** The tile id (the dockview group id); a drag from the bar's free end moves it. */
   tile?: string;
   /** The tile's tabs in order; defaults to the one tab `panelKey`/`title`. */
   tabs?: readonly TileBarTab[];
@@ -289,15 +304,6 @@ function CloseIcon() {
   return (
     <svg viewBox="0 0 32 32" width="12" height="12" fill="currentColor" aria-hidden="true">
       <path d="M17.4141 16 24 9.4141 22.5859 8 16 14.5859 9.4143 8 8 9.4141 14.5859 16 8 22.5859 9.4143 24 16 17.4141 22.5859 24 24 22.5859 17.4141 16z" />
-    </svg>
-  );
-}
-
-/** Inline Carbon "Draggable" glyph. */
-function GripIcon() {
-  return (
-    <svg viewBox="0 0 32 32" width="12" height="12" fill="currentColor" aria-hidden="true">
-      <path d="M10 6h4v4h-4zm8 0h4v4h-4zm-8 8h4v4h-4zm8 0h4v4h-4zm-8 8h4v4h-4zm8 0h4v4h-4z" />
     </svg>
   );
 }
@@ -397,12 +403,12 @@ export function TileBar({
     };
     const onDragStart = (event: DragEvent) => {
       const target = event.target as Element | null;
-      const grip = target?.closest?.('.canopy-tile-bar__grip');
       const tab = target?.closest?.<HTMLElement>('.canopy-tile-bar__tab');
-      if (grip && root.contains(grip) && root.dataset.tile !== undefined) {
-        dockDragStart({ tile: root.dataset.tile }, event.dataTransfer);
-      } else if (tab && root.contains(tab) && tab.dataset.tabKey !== undefined) {
+      const free = target?.closest?.(TILE_MOVE_FROM);
+      if (tab && root.contains(tab) && tab.dataset.tabKey !== undefined) {
         dockDragStart({ tab: tab.dataset.tabKey }, event.dataTransfer);
+      } else if (free && root.contains(free) && root.dataset.tile !== undefined) {
+        dockDragStart({ tile: root.dataset.tile }, event.dataTransfer);
       }
     };
     const unbindFocus = bindTileFocus(root, panelKey, () => latest.current.onFocus);
@@ -419,7 +425,7 @@ export function TileBar({
     };
   }, [panelKey]);
 
-  const className = tileBarHairline(focused, multiTile, documentFocused)
+  const className = tileBarFocused(focused, multiTile, documentFocused)
     ? 'canopy-tile-bar canopy-tile-bar--focused'
     : 'canopy-tile-bar';
 
@@ -436,17 +442,7 @@ export function TileBar({
       data-tile={tile}
       data-testid="tile-bar"
     >
-      {tile !== undefined && (
-        <span
-          className="canopy-tile-bar__grip"
-          draggable={true}
-          title={TILE_GRIP_TITLE}
-          aria-hidden="true"
-        >
-          <GripIcon />
-        </span>
-      )}
-      <div ref={listRef} className="canopy-tile-bar__tabs">
+      <div ref={listRef} className="canopy-tile-bar__tabs" draggable={tile !== undefined}>
         {list.map((tab) => {
           const showing = tab.key === panelKey;
           return (
@@ -491,6 +487,12 @@ export function TileBar({
           );
         })}
       </div>
+      <span
+        className="canopy-tile-bar__spacer"
+        draggable={tile !== undefined}
+        title={tile !== undefined ? TILE_MOVE_TITLE : undefined}
+        aria-hidden="true"
+      />
     </div>
   );
 }
