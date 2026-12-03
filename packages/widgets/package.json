@@ -44,9 +44,9 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@slaclab/canopy-client": "^0.3.1-als.5",
-    "@slaclab/canopy-react": "^0.3.1-als.5",
-    "@slaclab/canopy-shell": "^0.3.1-als.5",
+    "@slaclab/canopy-client": "^0.3.1-als.6",
+    "@slaclab/canopy-react": "^0.3.1-als.6",
+    "@slaclab/canopy-shell": "^0.3.1-als.6",
     "echarts": "^6.1.0",
     "echarts-for-react": "^3.0.6"
   },
