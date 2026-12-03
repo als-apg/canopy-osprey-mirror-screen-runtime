@@ -6,6 +6,8 @@
 // chrome off, the action mapping) without rendering screens. The manifest is
 // a fetch stub; the router is a MemoryRouter whose location a probe exposes.
 
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { Fragment, createElement, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -807,6 +809,8 @@ describe('WorkspacePage chrome and zoom', () => {
   it('_canopyChrome=0 renders only the active screen and writes no URL or tabs', async () => {
     renderAt('/embed/bts/knob?_canopyChrome=0&_canopyZoom=100');
     await screen.findByTestId('screen-probe');
+    // The bare layout: no right edge line of the chrome layout.
+    expect(screen.getByTestId('workspace').classList.contains('workspace--bare')).toBe(true);
     expect(screen.queryByRole('navigation', { name: 'Screens' })).toBeNull();
     expect(screen.queryByRole('separator')).toBeNull();
     expect(screen.queryByRole('tablist')).toBeNull();
@@ -2110,5 +2114,34 @@ describe('WorkspacePage member titles (rt-tool-title)', () => {
     // The name survives a reload of the tabs record.
     const instances = stored()!.instances as Record<string, { title?: string }>;
     expect(Object.values(instances).map((i) => i.title)).toContain(GUN);
+  });
+});
+
+describe('the workspace frame', () => {
+  const css = readFileSync(
+    createRequire(import.meta.url).resolve('./workspace.css'),
+    'utf8'
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  const body = (selector: string) => {
+    for (const rule of css.split('}')) {
+      const [head, decls = ''] = rule.split('{');
+      if (head!.trim() === selector) return decls;
+    }
+    return '';
+  };
+
+  it('the chrome layout draws one 1px border line along its whole right edge', () => {
+    const edge = body('.workspace:not(.workspace--bare)');
+    expect(edge).toMatch(/border-right\s*:\s*1px solid var\(--canopy-border\)/);
+    expect(edge).toMatch(/box-sizing\s*:\s*border-box/);
+    expect(body('.workspace--bare')).not.toMatch(/border/);
+  });
+
+  it('the chrome layout root is the one that carries it, one tile or two', async () => {
+    renderAt('/embed/bts/knob');
+    await screen.findByTestId('screen-probe');
+    const root = screen.getByTestId('workspace');
+    expect(root.classList.contains('workspace')).toBe(true);
+    expect(root.classList.contains('workspace--bare')).toBe(false);
   });
 });

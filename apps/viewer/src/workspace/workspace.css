@@ -17,6 +17,17 @@
   color: var(--canopy-text-primary);
 }
 
+/* The chrome layout (sidebar and main area) draws its own right edge: one 1px line from top
+   to bottom. Embedded, the main area's background nearly matches the host's surround, so
+   without it the panel has no visible right edge. A border on the root, outside every child,
+   so no child's background, canvas or scrollbar track covers it and it takes no pointer
+   events from them; it costs the main area 1px of width. Layouts without the chrome
+   (--bare) keep no edge. */
+.workspace:not(.workspace--bare) {
+  box-sizing: border-box;
+  border-right: 1px solid var(--canopy-border);
+}
+
 .workspace--bare {
   flex-direction: column;
 }
