@@ -36,7 +36,6 @@ import { childItems } from '../test/treeDom.js';
 import { dockStorageKey } from './dock/storage.js';
 import { tabsStorageKey } from './tabs.js';
 import { KEEP_MOUNTED, mountedScreens } from './mountSet.js';
-import { TILE_BAR_ROW_HEIGHT } from './tileHeaders.js';
 import { WorkspacePage } from './WorkspacePage.js';
 import { keyForUrl, urlForKey } from './workspaceUrl.js';
 
@@ -1400,6 +1399,14 @@ describe('WorkspacePage saved views', () => {
     );
     renderAt('/embed/', { trace: TRACE, views: true });
     await within(tree()).findByText('Gun vacuum');
+    // One tile: Save view sits in the strip row, before the badge and the ☰, and no row
+    // above the content holds it.
+    const row = screen.getByTestId('workspace').querySelector('.workspace__strip')!;
+    const action = within(row as HTMLElement).getByTestId('save-view-action');
+    expect(action.parentElement).toBe(row);
+    expect(action.previousElementSibling?.classList.contains('tab-strip')).toBe(true);
+    expect(row.lastElementChild?.classList.contains('canopy-window-menu')).toBe(true);
+    expect(screen.getByTestId('workspace').querySelector('.workspace__main > [style]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save view' }));
     const name = await screen.findByLabelText('Name');
     fireEvent.change(name, { target: { value: 'RF forward' } });
@@ -2045,8 +2052,6 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     expect(within(header).getByTestId('zoom-percent')).toBeTruthy();
     expect(header.querySelectorAll('[data-screen-action]').length).toBeGreaterThan(0);
     expect(dockProbe.shortcutMounts).toBe(1);
-    // A single-tile tool row is the header row's height (Carbon's 3rem header).
-    expect(TILE_BAR_ROW_HEIGHT).toBe('3rem');
   });
 
   it('closes a tab with its tile bar ×, and its tile goes with it', async () => {

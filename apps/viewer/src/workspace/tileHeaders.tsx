@@ -1,8 +1,9 @@
 // The headers of the workspace's tiles.
 //
 // One tile shows its tabs in the strip and has no bar; standalone, a tool tab
-// that is focused has its Save view in a row above the content (the
-// single-tile header row). Two or more tiles each have one bar (dock/TileBar):
+// that is focused has its Save view at the end of the strip row, before the
+// connection badge and the ☰, and the content starts right under the strip.
+// Two or more tiles each have one bar (dock/TileBar):
 // the tile's tabs, the showing one marked, each with its ×, then a free end
 // that drags the whole tile. The
 // right header action (dock/TileBar TileActions) holds a tool's Save view (a
@@ -15,20 +16,9 @@
 // its runner (TileRunners), so ⌘S runs the focused tab's download with that
 // head's status text.
 
-import type { CSSProperties } from 'react';
 import type { ScreenAction } from '../screenActions/types.js';
 import type { ShortcutRelay } from '../screenActions/useScreenActions.js';
 import { tileBarsShown } from './dock/TileBar.js';
-
-/** The height of the header row (Carbon's 3rem header). */
-export const TILE_BAR_ROW_HEIGHT = '3rem';
-
-/** The single-tile header row of a tool: its Save view, right-aligned. */
-export const SINGLE_TILE_TOOL_ROW: CSSProperties = {
-  display: 'flex',
-  justifyContent: 'flex-end',
-  minBlockSize: TILE_BAR_ROW_HEIGHT,
-};
 
 /** Where the headers go for `tileCount` tiles. */
 export interface BarPlacement {
@@ -36,21 +26,21 @@ export interface BarPlacement {
   tileBars: boolean;
   /** The tab strip shows, as the one tile's bar. */
   strip: boolean;
-  /** The focused tab's header sits in a row above the content. */
-  headerRow: boolean;
+  /** The focused tool's Save view sits in the strip row. */
+  stripSave: boolean;
 }
 
 /**
  * The bar placement: tile bars from two tiles on (tileBarsShown), else the
- * strip; the header row only with chrome, one tile and a header the viewer
- * draws itself.
+ * strip; the focused tool's Save view in the strip only with chrome, one tile
+ * and a header the viewer draws itself.
  */
 export function barPlacement(
   tileCount: number,
   { chrome, headerOwnedByHost }: { chrome: boolean; headerOwnedByHost: boolean }
 ): BarPlacement {
   const tileBars = tileBarsShown(tileCount);
-  return { tileBars, strip: !tileBars, headerRow: chrome && !headerOwnedByHost && !tileBars };
+  return { tileBars, strip: !tileBars, stripSave: chrome && !headerOwnedByHost && !tileBars };
 }
 
 /**

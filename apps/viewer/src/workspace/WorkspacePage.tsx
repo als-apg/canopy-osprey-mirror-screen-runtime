@@ -26,7 +26,7 @@
 //                data connection's last non-null binding moves to another
 //                one, so every tool frame reloads against the new target.
 //   headers      tileHeaders.tsx: the strip with one tile, a bar per tile from
-//                two tiles on, the single-tile header row, and the shortcut
+//                two tiles on, a tool's Save view in the strip row, and the shortcut
 //                relays; dock/WindowMenu.tsx: the one ☰ (⌥M), at the right end
 //                of the top-right tile's bar or of the strip row.
 //   zoom         per screen, remembered per user: a ZoomStore owned here
@@ -171,7 +171,7 @@ import {
   tilesOf,
   useScreenReports,
 } from './mountSet.js';
-import { SINGLE_TILE_TOOL_ROW, TileRunners, barPlacement } from './tileHeaders.js';
+import { TileRunners, barPlacement } from './tileHeaders.js';
 import { useWorkspaceManifest } from './useWorkspaceManifest.js';
 import { reportPageReady } from './host/pageReady.js';
 import {
@@ -1734,13 +1734,11 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       : null;
   // One tile shows its tabs in the strip row and has no bar; two or more
   // tiles each have a bar (tileHeaders.ts). With one tile and a header the
-  // viewer draws itself, a focused tool's Save view sits in a row above the
-  // content.
+  // viewer draws itself, a focused tool's Save view sits at the end of the
+  // strip row, before the connection badge and the ☰.
   const bars = barPlacement(tileCount, { chrome, headerOwnedByHost });
   const tileChrome = bars.tileBars;
-  const singleTileSave = active !== null ? saveButtonFor(active) : null;
-  const singleTileToolRow =
-    singleTileSave !== null ? <div style={SINGLE_TILE_TOOL_ROW}>{singleTileSave}</div> : null;
+  const stripSave = bars.stripSave && active !== null ? saveButtonFor(active) : null;
 
   // The host header (host/useHostHeader.ts), armed while the host owns the
   // header: the focused tab's inputs, and the actions its clicks run against
@@ -2178,10 +2176,10 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                               onCloseOthers={onCloseOthers}
                               onCloseToRight={onCloseToRight}
                             />
+                            {stripSave}
                             {windowEnd}
                           </div>
                         )}
-                        {bars.headerRow && singleTileToolRow}
                         {banner}
                         {noticeBar}
                         {dockContent}

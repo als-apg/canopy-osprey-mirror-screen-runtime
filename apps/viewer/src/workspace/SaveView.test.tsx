@@ -1,6 +1,6 @@
 // Save view in two parts. SaveViewButton is what a tool's tile bar holds: the
-// button (canopy-shell's `canopy-btn` look, SaveView.css keeping only the icon
-// fill of its old recipe) and a status text, and nothing that floats: a click
+// button (a quiet compact one that sits in a tab row, SaveView.css) and a
+// status text, and nothing that floats: a click
 // only asks its caller for the dialog. SaveViewDialog is rendered by the page,
 // outside the dock: its name field is a small Carbon input, it warns before
 // replacing a view of the same tool and shows a failed save as its error.
@@ -79,19 +79,17 @@ afterEach(() => {
 });
 
 describe('SaveViewButton', () => {
-  it('carries canopy-btn beside save-view__button', () => {
+  it('is a save-view__button, not the shell\u2019s canopy-btn', () => {
     const { button } = renderButton('pv=A');
-    expect(button.classList.contains('canopy-btn')).toBe(true);
-    expect(button.classList.contains('save-view__button')).toBe(true);
+    expect(button.className).toBe('save-view__button');
     expect(button.title).toBe('Save this Data Browser view');
   });
 
-  it('keeps both classes while there is nothing to save', () => {
+  it('keeps its class while there is nothing to save', () => {
     const { button, onOpen } = renderButton('');
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(button.title).toBe('Add a PV first');
-    expect(button.classList.contains('canopy-btn')).toBe(true);
-    expect(button.classList.contains('save-view__button')).toBe(true);
+    expect(button.className).toBe('save-view__button');
     fireEvent.click(button);
     expect(onOpen).not.toHaveBeenCalled();
   });
@@ -174,12 +172,28 @@ describe('SaveViewDialog', () => {
 });
 
 describe('SaveView.css', () => {
-  it('declares no .save-view__button rule but the icon fill', () => {
+  /** The declarations of the rule whose selector is exactly `selector`. */
+  const body = (selector: string) =>
+    bare
+      .split('}')
+      .map((rule) => rule.split('{'))
+      .find(([head]) => head!.trim() === selector)?.[1] ?? '';
+
+  it('is a quiet compact button: centred icon and label, 1.5rem, text-sm, secondary', () => {
     expect(selectors.length).toBeGreaterThan(0);
-    expect(selectors.filter((selector) => selector.includes('.save-view__button'))).toEqual([
-      '.save-view__button svg',
-    ]);
-    expect(bare).toMatch(/\.save-view__button svg\s*\{\s*fill:\s*currentColor;?\s*\}/);
+    const button = body('.save-view__button');
+    expect(button).toMatch(/display\s*:\s*inline-flex/);
+    expect(button).toMatch(/align-items\s*:\s*center/);
+    expect(button).toMatch(/gap\s*:\s*0\.25rem/);
+    expect(button).toMatch(/block-size\s*:\s*1\.5rem/);
+    expect(button).toMatch(/font-size\s*:\s*var\(--canopy-text-sm\)/);
+    expect(button).toMatch(/color\s*:\s*var\(--canopy-text-secondary\)/);
+    expect(button).toMatch(/background\s*:\s*transparent/);
+    const hover = body('.save-view__button:hover:not(:disabled)');
+    expect(hover).toMatch(/background\s*:\s*var\(--canopy-hover-tint\)/);
+    expect(hover).toMatch(/color\s*:\s*var\(--canopy-text-primary\)/);
+    expect(button).toMatch(/border-radius\s*:\s*0\.375rem/);
+    expect(body('.save-view__button svg')).toMatch(/inline-size\s*:\s*1rem/);
   });
 
   it('takes its colours from contract variables', () => {

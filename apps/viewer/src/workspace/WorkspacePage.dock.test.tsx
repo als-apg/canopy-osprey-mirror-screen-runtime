@@ -1086,14 +1086,22 @@ describe('WorkspacePage Save view in tool tiles', () => {
     expect(screen.queryByLabelText('Name')).toBeNull();
   });
 
-  it('puts Save view above the content with one tile', async () => {
+  it('puts Save view at the end of the strip row with one tile, and no row above the content', async () => {
     storeTabs([FIRST], FIRST);
     renderAt('/embed/', { trace: TRACE, views: true });
     const button = await screen.findByRole('button', { name: 'Save view' });
     expect(probe.creates).toBe(1);
-    expect(button.closest('.workspace__strip')).toBeNull();
+    const row = button.closest('.workspace__strip');
+    expect(row).not.toBeNull();
+    expect(button.closest('.tab-strip')).toBeNull();
     expect(button.closest('.workspace__content')).toBeNull();
-    expect(button.closest('.workspace__main')).not.toBeNull();
+    // Before the badge and the ☰.
+    const action = button.closest('[data-testid="save-view-action"]')!;
+    expect(action.parentElement).toBe(row);
+    expect(row!.lastElementChild!.getAttribute('data-testid')).toBe('window-menu');
+    // The content starts right under the strip: nothing between them.
+    expect(row!.nextElementSibling?.classList.contains('workspace__strip')).toBe(false);
+    expect(document.querySelector('.workspace__main > [style]')).toBeNull();
   });
 });
 
