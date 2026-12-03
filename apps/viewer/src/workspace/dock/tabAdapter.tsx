@@ -11,9 +11,10 @@
 //
 // dockview's own per-panel tabs and its void container (a group-drag surface) are hidden by
 // the bar renderer with inline styles on the header it is attached to — never by a stylesheet
-// rule on dockview's classes. The bar's free end (around and after its tabs) is the tile's
-// drag handle. The hidden tab
-// strip also loses its tab/tablist semantics, so every `role=tab` in a dock is a tile bar's.
+// rule on dockview's classes. The same inline styles draw the header row's one bottom line,
+// under the transparent bar and actions. The bar's free end (around and after its tabs) is
+// the tile's drag handle. The hidden tab strip also loses its tab/tablist semantics, so every
+// `role=tab` in a dock is a tile bar's.
 //
 // Drag sources: `dataTransfer.getData` is empty during `dragover`, so every drag the
 // docks start themselves — tile-bar tabs, a tile bar's free end, strip tabs — records its
@@ -189,22 +190,32 @@ const HIDDEN_TAB_ATTRIBUTES = ['role', 'aria-orientation'];
 const TAB_ATTRIBUTES = ['role', 'tabindex', 'aria-selected', 'aria-controls'];
 
 /** Writes one inline style only when it differs, so the header observer sees no echo. */
-function setStyle(element: HTMLElement, name: 'flex' | 'minWidth' | 'display', value: string) {
-  if (element.style[name] !== value) element.style[name] = value;
+function setStyle(element: HTMLElement, name: string, value: string) {
+  if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
 }
 
 /**
+ * The tile header row's bottom line: one 1px line from the tile's left edge to its right,
+ * under the bar and the actions (both transparent), which the showing tab covers.
+ */
+export const HEADER_ROW_LINE = 'inset 0 -1px 0 var(--canopy-border)';
+
+/**
  * Hides dockview's own tab strip and void container in the header holding `element` (the
- * prefix action) and lets the prefix and right-action containers share the header. Inline
- * styles only; idempotent.
+ * prefix action's host), lets the prefix and right-action containers share the header with
+ * the bar's host filling the prefix (so the bar's free end reaches the actions), and draws
+ * the header row's one bottom line (HEADER_ROW_LINE). Inline styles only; idempotent.
  */
 export function hideDockviewTabs(element: HTMLElement): void {
   const prefix = element.parentElement;
   const header = prefix?.parentElement;
   if (!prefix || !header) return;
+  setStyle(header, 'box-shadow', HEADER_ROW_LINE);
   setStyle(prefix, 'flex', '1 1 auto');
-  setStyle(prefix, 'minWidth', '0');
+  setStyle(prefix, 'min-width', '0');
   setStyle(prefix, 'display', 'flex');
+  setStyle(element, 'flex', '1 1 auto');
+  setStyle(element, 'min-width', '0');
   for (const child of header.children) {
     if (!(child instanceof HTMLElement) || child === prefix) continue;
     const list = child.classList.contains('dv-tabs-container')
@@ -223,7 +234,7 @@ export function hideDockviewTabs(element: HTMLElement): void {
       }
     } else if (child.classList.contains('dv-right-actions-container')) {
       setStyle(child, 'flex', '0 1 auto');
-      setStyle(child, 'minWidth', '0');
+      setStyle(child, 'min-width', '0');
     }
   }
 }

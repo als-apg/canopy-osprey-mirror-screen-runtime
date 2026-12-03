@@ -368,13 +368,33 @@ describe('TabStrip.css and the strip row', () => {
     ] as const) {
       expect(body(css, selector)).toMatch(/--canopy-tab-row-h\s*:\s*2rem/);
       expect(body(css, selector)).toMatch(/block-size\s*:\s*var\(--canopy-tab-row-h\)/);
-      expect(body(css, selector)).toMatch(/background\s*:\s*var\(--canopy-bg-panel\)/);
-      expect(body(css, selector)).toMatch(/box-shadow\s*:\s*inset 0 -1px 0 var\(--canopy-border\)/);
     }
+    // One line along the whole row, under the tabs, the Save view, the badge and the ☰: the
+    // row draws it, the strip draws none of its own.
+    const line = /box-shadow\s*:\s*inset 0 -1px 0 var\(--canopy-border\)/;
+    expect(body(row, '.workspace__strip')).toMatch(/background\s*:\s*var\(--canopy-bg-panel\)/);
+    expect(body(row, '.workspace__strip')).toMatch(line);
+    expect(body(strip, '.tab-strip')).toMatch(/background\s*:\s*transparent/);
+    expect(body(strip, '.tab-strip')).not.toMatch(/box-shadow|border-bottom/);
+    expect(strip).not.toMatch(/border-left\s*:/);
+    // The items after the tabs sit centred on the tabs' band; 0.5rem free at the row's end.
+    expect(body(row, '.workspace__strip > :not(.tab-strip)')).toMatch(/margin-top\s*:\s*0\.25rem/);
+    expect(body(row, '.workspace__strip')).toMatch(/padding-inline-end\s*:\s*0\.5rem/);
     expect(body(strip, '.tab-strip')).toMatch(/align-items\s*:\s*flex-end/);
     expect(body(strip, '.tab-strip')).toMatch(/scrollbar-width\s*:\s*none/);
     expect(body(strip, '.tab-strip__tab')).toMatch(/block-size\s*:\s*var\(--canopy-tab-h\)/);
     expect(body(strip, '.tab-strip__tab')).toMatch(/padding\s*:\s*0 0\.375rem 0 0\.75rem/);
+  });
+
+  it('the first tab stands flush with the row; showing, it has no left flare or border', () => {
+    expect(body(strip, '.tab-strip')).toMatch(/padding\s*:\s*0 0\.5rem 0 0/);
+    const first = body(strip, '.tab-strip__tab--active:first-child');
+    expect(first).toMatch(/border-left-color\s*:\s*transparent/);
+    expect(first).toMatch(/border-top-left-radius\s*:\s*0/);
+    expect(body(strip, '.tab-strip__tab--active:first-child::before')).toMatch(
+      /content\s*:\s*none/
+    );
+    expect(strip).not.toMatch(/:first-child::after/);
   });
 
   it('has no accent: the showing tab is the page\u2019s colour, joined to it by its flares', () => {
