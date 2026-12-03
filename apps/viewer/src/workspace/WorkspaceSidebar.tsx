@@ -9,13 +9,14 @@
 // The header is one row in every layout: the search field, filling the
 // width (a search glyph, the placeholder "Search", the platform's ⌘K / Ctrl+K
 // as a key cap at its right end), then a borderless group of two icon
-// buttons: the sidebar ⋯ (Show sub-screens ✓, Browse all files ✓, Quick
-// open, and Collections… when collections are on) and the collapse chevron.
+// buttons: the sidebar ⋯ (Show Pinned ✓ and Show Recent ✓ when collections
+// are on; Show sub-screens ✓, Browse all files ✓; Quick open, and
+// Collections… when collections are on) and the collapse chevron.
 // The field keeps the tree search's id (TREE_SEARCH_ID), so primary+K typed
 // in it still opens quick open; typing only filters: the query reaches
 // ScreenTree through SidebarQueryContext, re-rendering the tree and nothing
-// else. Esc in the field clears it. Show sub-screens and Browse all files are
-// screenList.ts stores.
+// else. Esc in the field clears it. The four ✓ entries are screenList.ts
+// stores.
 //
 // `header` holds the page's trigger-less Collections popover and QuickOpen,
 // between the field and the ⋯, so Collections… opens the popover anchored
@@ -39,13 +40,17 @@ import {
   OverflowMenuVertical,
   Search as SearchIcon,
 } from '@carbon/icons-react';
-import { Menu, MenuItem, MenuItemSelectable } from '@carbon/react';
+import { Menu, MenuItem, MenuItemDivider, MenuItemSelectable } from '@carbon/react';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import { formatShortcut, isMac } from '../screenActions/shortcuts.js';
 import {
   setBrowseAllFiles,
+  setShowPinned,
+  setShowRecent,
   setShowSubScreens,
   useBrowseAllFiles,
+  useShowPinned,
+  useShowRecent,
   useShowSubScreens,
 } from '../screenList.js';
 import { storageKey } from '../storageScope.js';
@@ -69,6 +74,8 @@ export const SIDEBAR_SEARCH_PLACEHOLDER = 'Search';
 export const SIDEBAR_SEARCH_CLEAR_LABEL = 'Clear search';
 /** The sidebar ⋯ button's accessible name. */
 export const SIDEBAR_MENU_LABEL = 'Screen browser options';
+export const SHOW_PINNED_LABEL = 'Show Pinned';
+export const SHOW_RECENT_LABEL = 'Show Recent';
 export const SHOW_SUB_SCREENS_LABEL = 'Show sub-screens';
 /** Shows the folder tree of every screen file at the end of Browse. */
 export const BROWSE_ALL_FILES_LABEL = 'Browse all files';
@@ -91,11 +98,16 @@ export function sidebarStorageKey(basename: string): string {
   return storageKey('canopy-workspace-sidebar', basename);
 }
 
-/** The header's ⋯: Show sub-screens ✓, Browse all files ✓, Quick open and, when on, Collections…. */
+/**
+ * The header's ⋯: the sections Show Pinned ✓ and Show Recent ✓ (with collections on), the
+ * Browse filters Show sub-screens ✓ and Browse all files ✓, then Quick open and Collections….
+ */
 function SidebarMenu({ collections }: { collections: boolean }) {
   const { anchorRef } = useContext(EmbedThemeContext);
   const showSubScreens = useShowSubScreens();
   const browseAllFiles = useBrowseAllFiles();
+  const showPinned = useShowPinned();
+  const showRecent = useShowRecent();
   const button = useRef<HTMLButtonElement | null>(null);
   const [place, setPlace] = useState<{ x: number; y: number; target: Element | null } | null>(null);
   const toggle = () => {
@@ -128,6 +140,21 @@ function SidebarMenu({ collections }: { collections: boolean }) {
           target={place.target ?? undefined}
           onClose={() => setPlace(null)}
         >
+          {collections && (
+            <MenuItemSelectable
+              label={SHOW_PINNED_LABEL}
+              selected={showPinned}
+              onChange={(checked) => setShowPinned(checked)}
+            />
+          )}
+          {collections && (
+            <MenuItemSelectable
+              label={SHOW_RECENT_LABEL}
+              selected={showRecent}
+              onChange={(checked) => setShowRecent(checked)}
+            />
+          )}
+          {collections && <MenuItemDivider />}
           <MenuItemSelectable
             label={SHOW_SUB_SCREENS_LABEL}
             selected={showSubScreens}
@@ -138,6 +165,7 @@ function SidebarMenu({ collections }: { collections: boolean }) {
             selected={browseAllFiles}
             onChange={(checked) => setBrowseAllFiles(checked)}
           />
+          <MenuItemDivider />
           <MenuItem
             label={QUICK_OPEN_ENTRY_LABEL}
             shortcut={formatShortcut('k', isMac)}

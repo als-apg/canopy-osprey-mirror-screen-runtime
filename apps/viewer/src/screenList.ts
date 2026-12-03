@@ -4,13 +4,16 @@
 // them until the operator asks, and remembers that choice in browser storage
 // (storageScope.ts), per mount and per host scope, so one user's choice never
 // seeds another's. The "Browse all files" choice (the folder tree of every
-// file in the sidebar) is remembered the same way.
+// file in the sidebar) and whether the sidebar draws its Pinned and Recent
+// sections are remembered the same way.
 
 import { useSyncExternalStore } from 'react';
 import { storageKey } from './storageScope.js';
 
 const SHOW_SUB_SCREENS_NAME = 'canopy-viewer:show-sub-screens';
 const BROWSE_ALL_FILES_NAME = 'canopy-viewer:browse-all-files';
+const HIDE_PINNED_NAME = 'canopy-viewer:hide-pinned';
+const HIDE_RECENT_NAME = 'canopy-viewer:hide-recent';
 
 /** A sub-screen id: an `embedded` path segment, or a basename starting with `_`. */
 export function isSubScreen(id: string): boolean {
@@ -115,6 +118,45 @@ export function useBrowseAllFiles(basename?: string): boolean {
   return useSyncExternalStore(
     allFiles.subscribe,
     () => getBrowseAllFiles(basename),
+    () => false
+  );
+}
+
+// Whether the sidebar draws its Pinned and Recent sections: shown unless the
+// operator hid them, so what is stored is the hiding ('1' while hidden).
+// Hiding a section only stops drawing it; pins and recent entries are kept.
+const hidePinned = storedChoice(HIDE_PINNED_NAME);
+const hideRecent = storedChoice(HIDE_RECENT_NAME);
+
+/** The key the hidden Pinned section is stored under on this page. */
+export const hidePinnedKey = hidePinned.keyOf;
+/** The key the hidden Recent section is stored under on this page. */
+export const hideRecentKey = hideRecent.keyOf;
+
+/** Shows or hides the sidebar's Pinned section and notifies every subscriber. */
+export function setShowPinned(on: boolean, basename?: string): void {
+  hidePinned.set(!on, basename);
+}
+
+/** Shows or hides the sidebar's Recent section and notifies every subscriber. */
+export function setShowRecent(on: boolean, basename?: string): void {
+  hideRecent.set(!on, basename);
+}
+
+/** Whether the sidebar draws Pinned, re-rendering on every change. */
+export function useShowPinned(basename?: string): boolean {
+  return !useSyncExternalStore(
+    hidePinned.subscribe,
+    () => hidePinned.get(basename),
+    () => false
+  );
+}
+
+/** Whether the sidebar draws Recent, re-rendering on every change. */
+export function useShowRecent(basename?: string): boolean {
+  return !useSyncExternalStore(
+    hideRecent.subscribe,
+    () => hideRecent.get(basename),
     () => false
   );
 }

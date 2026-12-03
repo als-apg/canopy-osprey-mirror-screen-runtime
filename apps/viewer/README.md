@@ -28,7 +28,9 @@ paddings.
 
 The sidebar's sections are Pinned, Recent, the ticked collections, Browse
 and Tools, with an **All screens** row at the bottom that searches every
-screen. Browse is a folder tree by default: the manifest `category` of each
+screen. **Show Pinned** and **Show Recent** in the sidebar's ⋯ menu hide or
+show those two sections; the browser keeps the choice. A hidden section still
+keeps its pins and recent screens, and Quick open still finds them. Browse is a folder tree by default: the manifest `category` of each
 screen, then the `/` segments of its id. A manifest may carry an optional
 `navigation` instead, a list of entries shown in the order given:
 

@@ -12,10 +12,17 @@ import type { ManifestScreen } from '../api.js';
 import { formatShortcut } from '../screenActions/shortcuts.js';
 import {
   getBrowseAllFiles,
+  hidePinnedKey,
+  hideRecentKey,
   resetShowSubScreensStore,
   setBrowseAllFiles,
+  setShowPinned,
+  setShowRecent,
   setShowSubScreens,
 } from '../screenList.js';
+import type { Member } from './collections.js';
+import { memberKey } from './collections.js';
+import { EMPTY_STATE } from './useCollections.js';
 import { CollectionsPopover } from './CollectionsPopover.js';
 import {
   HOST_SHELL_CAPABILITIES,
@@ -25,6 +32,7 @@ import {
 import type { CollectionsPopoverProps } from './CollectionsPopover.js';
 import { QuickOpen } from './QuickOpen.js';
 import { ScreenTree } from './ScreenTree.js';
+import type { BrowseCollections } from './ScreenTree.js';
 import { parseSplitterState } from './usePaneSplitter.js';
 import {
   BROWSE_ALL_FILES_LABEL,
@@ -35,6 +43,9 @@ import {
   SIDEBAR_SEARCH_CLEAR_LABEL,
   SIDEBAR_SEARCH_LABEL,
   SIDEBAR_SEARCH_PLACEHOLDER,
+  SHOW_PINNED_LABEL,
+  SHOW_RECENT_LABEL,
+  SHOW_SUB_SCREENS_LABEL,
   QUICK_OPEN_ENTRY_LABEL,
   WorkspaceSidebar,
   sidebarStorageKey,
@@ -634,5 +645,144 @@ describe('paneSplitter.css', () => {
     expect(body('.workspace__sidebar-rail')).toMatch(
       /border-right\s*:\s*1px solid var\(--canopy-border\)/
     );
+  });
+});
+
+// --- Show Pinned / Show Recent --------------------------------------------------
+
+describe('WorkspaceSidebar menu: Show Pinned and Show Recent', () => {
+  const ALPHA: Member = { screen: 'transfer/bts/a' };
+  const GTL: Member = { screen: 'transfer/gtl/c' };
+
+  function browseApi(): BrowseCollections {
+    return {
+      enabled: true,
+      shown: [],
+      state: { ...EMPTY_STATE, pinned: [ALPHA] },
+      recent: [GTL],
+      pinnedKeys: new Set([memberKey(ALPHA)]),
+      openMember: vi.fn(),
+      openAll: vi.fn(),
+      pin: vi.fn(() => Promise.resolve()),
+      unpin: vi.fn(() => Promise.resolve()),
+      untick: vi.fn(() => Promise.resolve()),
+      remove: vi.fn(() => Promise.resolve({ ok: true as const, missing: false })),
+      setRecentHover: vi.fn(),
+      recentClear: vi.fn(() => Promise.resolve()),
+    };
+  }
+
+  function renderSections(api: BrowseCollections = browseApi()) {
+    render(
+      <HostCapabilitiesContext.Provider value={HOST_SHELL_CAPABILITIES}>
+        <WorkspaceSidebar basename="/" collections>
+          <ScreenTree screens={SCREENS} onOpen={() => {}} collections={api} />
+        </WorkspaceSidebar>
+      </HostCapabilitiesContext.Provider>
+    );
+    return api;
+  }
+
+  /** The tree's top-level sections, by their data-branch. */
+  const sections = () =>
+    Array.from(
+      document.querySelectorAll('[role="tree"] > [role="treeitem"][aria-level="1"]'),
+      (item) => (item as HTMLElement).dataset.branch
+    );
+  const item = (name: string) => {
+    if (!screen.queryByRole('menu', { name: SIDEBAR_MENU_LABEL })) fireEvent.click(menuButton());
+    const menu = screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL });
+    return within(menu).getByRole('menuitemcheckbox', { name });
+  };
+
+  beforeEach(() => resetShowSubScreensStore());
+
+  it('lists both, checked by default, before the Browse filters', () => {
+    renderSections();
+    const pinned = item(SHOW_PINNED_LABEL);
+    const recent = item(SHOW_RECENT_LABEL);
+    expect(pinned.getAttribute('aria-checked')).toBe('true');
+    expect(recent.getAttribute('aria-checked')).toBe('true');
+    const labels = within(screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL }))
+      .getAllByRole('menuitemcheckbox')
+      .map((entry) => entry.textContent);
+    expect(labels).toEqual([
+      SHOW_PINNED_LABEL,
+      SHOW_RECENT_LABEL,
+      SHOW_SUB_SCREENS_LABEL,
+      BROWSE_ALL_FILES_LABEL,
+    ]);
+    expect(sections().slice(0, 2)).toEqual(['pinned', 'recent']);
+  });
+
+  it('are not in the menu without collections, which have no Pinned or Recent', () => {
+    renderLayout({ collections: false });
+    fireEvent.click(menuButton());
+    expect(screen.queryByRole('menuitemcheckbox', { name: SHOW_PINNED_LABEL })).toBeNull();
+    expect(screen.queryByRole('menuitemcheckbox', { name: SHOW_RECENT_LABEL })).toBeNull();
+  });
+
+  it('unchecking Show Pinned removes Pinned and only it, and stores the choice', () => {
+    renderSections();
+    const before = sections();
+    fireEvent.click(item(SHOW_PINNED_LABEL));
+    expect(sections()).toEqual(before.filter((branch) => branch !== 'pinned'));
+    expect(screen.queryByRole('treeitem', { name: 'Pinned' })).toBeNull();
+    expect(localStorage.getItem(hidePinnedKey('/'))).toBe('1');
+    expect(item(SHOW_PINNED_LABEL).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item(SHOW_PINNED_LABEL));
+    expect(sections()).toEqual(before);
+    expect(localStorage.getItem(hidePinnedKey('/'))).toBeNull();
+  });
+
+  it('unchecking Show Recent removes Recent and only it, and stores the choice', () => {
+    renderSections();
+    const before = sections();
+    fireEvent.click(item(SHOW_RECENT_LABEL));
+    expect(sections()).toEqual(before.filter((branch) => branch !== 'recent'));
+    expect(screen.queryByRole('treeitem', { name: 'Recent' })).toBeNull();
+    expect(localStorage.getItem(hideRecentKey('/'))).toBe('1');
+    fireEvent.click(item(SHOW_RECENT_LABEL));
+    expect(sections()).toEqual(before);
+    expect(localStorage.getItem(hideRecentKey('/'))).toBeNull();
+  });
+
+  it('keeps the choice across a remount', () => {
+    renderSections();
+    fireEvent.click(item(SHOW_PINNED_LABEL));
+    fireEvent.click(item(SHOW_RECENT_LABEL));
+    cleanup();
+    renderSections();
+    expect(sections()).not.toContain('pinned');
+    expect(sections()).not.toContain('recent');
+    expect(item(SHOW_PINNED_LABEL).getAttribute('aria-checked')).toBe('false');
+    expect(item(SHOW_RECENT_LABEL).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('still pins and opens through the collections while both are hidden', () => {
+    act(() => {
+      setShowPinned(false);
+      setShowRecent(false);
+    });
+    const api = renderSections();
+    const row = screen
+      .getAllByRole('treeitem', { name: /GTL Overview/ })[0]!
+      .querySelector('.nav-tree__row')!;
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
+    expect(api.pin).toHaveBeenCalledWith(GTL);
+    // An open goes through openMember, which records Recent.
+    fireEvent.click(row);
+    expect(api.openMember).toHaveBeenCalledWith(GTL, {});
+    // What was pinned and opened is drawn again once shown.
+    act(() => {
+      setShowPinned(true);
+      setShowRecent(true);
+    });
+    expect(sections().slice(0, 2)).toEqual(['pinned', 'recent']);
+    const rows = (group: string) =>
+      Array.from(document.querySelectorAll(`[data-group="${group}"]`), (row) => row.textContent);
+    expect(rows('pinned')).toEqual(['Alpha BTS']);
+    expect(rows('recent')).toEqual(['GTL Overview']);
   });
 });

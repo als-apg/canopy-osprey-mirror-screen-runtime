@@ -745,7 +745,8 @@ function cssString(value: string): string {
 
 /**
  * The sidebar's options menu (⋯ "Screen browser options"), opened, and its
- * entry `name` (a menuitemcheckbox: Show sub-screens, Browse all files).
+ * entry `name` (a menuitemcheckbox: Show Pinned, Show Recent, Show
+ * sub-screens, Browse all files).
  */
 export async function sidebarOption(page: Page, name: string): Promise<Locator> {
   const menu = page.getByRole('menu', { name: 'Screen browser options' });

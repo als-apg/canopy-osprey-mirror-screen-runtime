@@ -59,6 +59,9 @@
 //                (places.ts groupRecent); the row shows where its screen is
 //                muted after the title, and the whole path in its tooltip;
 //                its Remove takes every stored member it stands for.
+//                The sidebar's menu can hide Pinned and Recent (screenList.ts
+//                stores): a hidden section is not drawn at all, so it takes
+//                no room and no keyboard stop; its pins and entries are kept.
 //
 // Editing (personal collections only; facility ones expose none of
 // it): a member row has a × (and "Remove from collection" on its menu), Move
@@ -132,6 +135,8 @@ import {
   browserStorage,
   isSubScreen,
   useBrowseAllFiles,
+  useShowPinned,
+  useShowRecent,
   useShowSubScreens,
 } from '../screenList.js';
 import { storageKey } from '../storageScope.js';
@@ -696,6 +701,8 @@ export function ScreenTree({
   const [ownQuery, setQuery] = useState('');
   const query = headerQuery ?? ownQuery;
   const showSubScreens = useShowSubScreens();
+  const showPinned = useShowPinned();
+  const showRecent = useShowRecent();
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => readCollapsed());
   const [confirmDelete, setConfirmDelete] = useState<SavedView | null>(null);
@@ -1374,12 +1381,16 @@ export function ScreenTree({
 
   const selectionNodes: NavNode[] = [];
   if (live) {
-    const pinnedMembers = live.state.pinned.filter(memberHit);
-    const recentMembers = groupRecent(live.recent, places).filter((row) => memberHit(row.member));
+    // Pinned and Recent draw only while the sidebar's menu shows them; a
+    // hidden one keeps its pins and entries.
+    const pinnedMembers = showPinned ? live.state.pinned.filter(memberHit) : [];
+    const recentMembers = showRecent
+      ? groupRecent(live.recent, places).filter((row) => memberHit(row.member))
+      : [];
     // Pinned always renders unless a query leaves it empty; empty, it holds
     // one inert placeholder leaf (a NavTree node is a branch only with
     // children).
-    if (pinnedMembers.length > 0 || q === '') {
+    if (showPinned && (pinnedMembers.length > 0 || q === '')) {
       selectionNodes.push({
         id: BRANCH_PINNED,
         label: PINNED_LABEL,
