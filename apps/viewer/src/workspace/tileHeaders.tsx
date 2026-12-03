@@ -68,6 +68,11 @@ export class TileRunners {
     return relay;
   }
 
+  /** Whether tab `key`'s head has handed over its runner (it is mounted). */
+  has(key: string): boolean {
+    return this.runners.has(key);
+  }
+
   run(key: string, action: ScreenAction): void {
     this.runners.get(key)?.(action);
   }

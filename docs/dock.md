@@ -32,6 +32,22 @@ tile to rearrange; where you let go decides what happens.
   connection badge and the **☰**. The tile starts directly below the strip.
 - When the tabs do not fit, they scroll sideways: turn the mouse wheel over
   them.
+- **The menu of a tab.** Right-click a tab, in the strip or in a tile bar,
+  to open its menu. The tab does not have to be the showing tab. From the
+  keyboard, press Shift+F10 or the menu key: in the strip on the focused
+  tab, in a tile bar on the showing tab. The menu has these items:
+  - **Pin** or **Unpin** (a screen only): the same pin as the **Pin**
+    button in the head of the screen.
+  - **Copy link**: copies the same link as **Copy link** in the head of the
+    screen, and shows **Copied**.
+  - **Open beside**: moves the tab to a new tile at the right of its tile,
+    as a drag of the tab to the right edge of the tile does. The new tile
+    gets the focus. It is disabled on the only tab of the only tile.
+  - **Close**, **Close others** and **Close to the right**, for the tabs of
+    the same tile. An item that would close nothing is disabled.
+
+  Escape closes the menu and gives the focus back. A right-click on the
+  bar but not on a tab opens the menu of the browser.
 - Keyboard: the bar is one tab stop. ←/→ (wrapping), Home and End show
   another tab; Delete or Backspace closes the showing tab; Enter or ↓ moves
   into the screen.
@@ -133,8 +149,8 @@ Open it with a click or **⌥M** (Alt+M on Windows and Linux). It holds:
 
 - **A tab**: its ×, or Delete/Backspace on the bar. The next tab is shown.
 - **A tile**: close its last tab; a neighbour takes its space.
-- **Close others** and **Close to the right** (a tab's right-click menu in
-  the strip, or Shift+F10) act within that tab's tile.
+- **Close others** and **Close to the right** (in the menu of a tab) act
+  within that tab's tile.
 - **Close all**: from the ☰ menu.
 
 Nothing closed is lost:

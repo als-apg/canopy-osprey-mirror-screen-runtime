@@ -106,7 +106,9 @@ import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import { ZOOM_PARAM, zoomFromParam } from '../pages/ScreenPage.js';
 import { PageHeadContext } from '../headControls.js';
 import type { PageHeadSource, ScreenHistory } from '../headControls.js';
-import { SCREEN_ACTIONS, availableActions } from '../screenActions/actions.js';
+import { SCREEN_ACTIONS, availableActions, copyLinkAction } from '../screenActions/actions.js';
+import { copyText } from '../screenActions/clipboard.js';
+import { PIN_LABEL, PIN_TITLE, UNPIN_LABEL, UNPIN_TITLE } from '../PageHead.js';
 import { isMac, shortcutBindings, useShortcuts } from '../screenActions/shortcuts.js';
 import type { ScreenAction, ScreenActionContext, ScreenTarget } from '../screenActions/types.js';
 import { ScreenVerbRegistry, useScreenVerbs } from '../screenActions/useScreenActions.js';
@@ -197,7 +199,9 @@ import { TileActions, TileBar } from './dock/TileBar.js';
 import { isViewDrag, useDockBridge } from './dock/useDockBridge.js';
 import type { BrowserDrag } from './dock/useDockBridge.js';
 import { planDockLoad, useDockPersistence } from './dock/useDockPersistence.js';
-import { tabPlacement } from './dock/useTileFocus.js';
+import { focusTilePanel, tabPlacement } from './dock/useTileFocus.js';
+import { OPEN_BESIDE } from './dock/TabMenu.js';
+import type { TabMenuItem } from './dock/TabMenu.js';
 import {
   WindowMenu,
   closedTitles,
@@ -225,6 +229,7 @@ import {
   readTabs,
   recordKeys,
   reopenClosed,
+  stepTabs,
   tabsReducer,
   toolProblem,
   viewInstance,
@@ -1736,6 +1741,67 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // tiles each have a bar (tileHeaders.ts). With one tile and a header the
   // viewer draws itself, a focused tool's Save view sits at the end of the
   // strip row, before the connection badge and the ☰.
+  // A tab's menu (dock/TabMenu.tsx), in the strip and in a tile bar alike, adds before its
+  // close set: the pin of a screen, exactly the head's (headSource), Copy link, and Open
+  // beside. Copy link copies the link the head copies (the workspace URL of the tab): a
+  // showing screen through its own head's runner, so the outcome shows in its head as a
+  // click there shows it; any other tab with the clipboard and the same "Copied" as a toast.
+  // Open beside is the drop of the tab on its tile's right edge: a new tile at the right,
+  // focused; disabled when that drop would change nothing (the only tab of the only tile).
+  const copyTabLink = (key: string) => {
+    if (parseTabKey(key)?.kind === 'screen' && showing.includes(key) && runners.has(key)) {
+      runners.run(key, copyLinkAction);
+      return;
+    }
+    const link = new URL(`${basename.replace(/\/+$/, '')}${urlForKey(key)}`, window.location.href)
+      .href;
+    copyText(link).then(
+      () => toasts.show({ message: 'Copied' }),
+      (err: unknown) =>
+        toasts.show({
+          message: `${copyLinkAction.label} failed: ${err instanceof Error ? err.message : String(err)}`,
+        })
+    );
+  };
+  const besideAction = (key: string): TabsAction | null => {
+    const now = stateRef.current;
+    const tile = tileOf(now.layout, key);
+    if (tile === null) return null;
+    const action: TabsAction = {
+      type: 'drop',
+      source: { tab: key },
+      target: { tile: tile.tile, edge: 'right' },
+    };
+    return stepTabs(now, action).state === now ? null : action;
+  };
+  const tabMenuItems = (key: string): TabMenuItem[] => {
+    const items: TabMenuItem[] = [];
+    const pin = headSource?.(key)?.pin;
+    if (pin) {
+      items.push({
+        label: pin.pinned ? UNPIN_LABEL : PIN_LABEL,
+        title: pin.pinned ? UNPIN_TITLE : PIN_TITLE,
+        run: pin.toggle,
+      });
+    }
+    items.push({ label: copyLinkAction.label, run: () => copyTabLink(key) });
+    const beside = besideAction(key);
+    items.push({
+      label: OPEN_BESIDE,
+      disabled: beside === null,
+      title:
+        beside === null
+          ? 'The only tab of the only tile'
+          : 'Move this tab to a new tile at the right',
+      run: () => {
+        if (beside === null) return;
+        dispatch(beside);
+        requestAnimationFrame(() => focusTilePanel(key));
+      },
+    });
+    return items;
+  };
+
   const bars = barPlacement(tileCount, { chrome, headerOwnedByHost });
   const tileChrome = bars.tileBars;
   const stripSave = bars.stripSave && active !== null ? saveButtonFor(active) : null;
@@ -1871,6 +1937,9 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
           onFocus(shown);
         }}
         onCloseTab={onClose}
+        onCloseOthers={onCloseOthers}
+        onCloseToRight={onCloseToRight}
+        menuItems={tabMenuItems}
       />
     );
   };
@@ -2175,6 +2244,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                               onDrop={dockApi ? onStripDrop : undefined}
                               onCloseOthers={onCloseOthers}
                               onCloseToRight={onCloseToRight}
+                              menuItems={tabMenuItems}
                             />
                             {stripSave}
                             {windowEnd}

@@ -17,14 +17,22 @@
 // Keyboard (WAI-ARIA tabs, automatic activation): the bar is a `tablist` and the tile's one
 // tab stop; the showing tab is its `aria-activedescendant`. ArrowLeft/ArrowRight (wrapping),
 // Home and End show another tab; Delete or Backspace closes the showing tab; Enter or
-// ArrowDown moves focus into the tile's panel root. Because focus stays on the bar root,
+// ArrowDown moves focus into the tile's panel root; Shift+F10 or the ContextMenu key opens
+// the showing tab's menu.
+//
+// A tab's menu (dock/TabMenu.tsx, shared with the one-tile strip): a right-click on any tab
+// of the bar, showing or not, opens it at the pointer: what the page adds (`menuItems`: Pin,
+// Copy link, Open beside), then the tile's close set (Close, Close others, Close to the
+// right). A right-click on the bar but not on a tab keeps the browser's own menu. The menu is
+// rendered in the embed layout's root, not in the bar, and gives focus back to the bar. Because focus stays on the bar root,
 // `data-panel-key` on the root names the showing tab, which is what focus wiring
 // (useTileFocus, applyLayout's focus restore) looks for.
 //
 // The listeners are native (`addEventListener`), not React handlers: the bar is portalled,
 // and React's synthetic handlers run at the React root, after dockview's own listeners.
 // Interactive children stop `pointerdown` natively so a button never starts a drag. Nothing
-// the bar renders floats: no popover, no dialog, plain native `title`s.
+// floats inside the bar: no popover, no dialog, plain native `title`s; a tab's menu is
+// rendered in the embed layout's root (TabMenu.tsx).
 //
 // Sharing the header row: the bar sits in dockview's prefix container and the actions in its
 // right container, and neither container is ours to style. So the shares are measured here
@@ -52,6 +60,8 @@ import {
 } from './useTileFocus.js';
 import { TILE_BAR_INTERACTIVE, dockDragStart } from './tabAdapter.js';
 import { revealTab } from '../tabReveal.js';
+import { isMenuKey, tabMenuEntries, useTabMenu } from './TabMenu.js';
+import type { TabMenuExtra } from './TabMenu.js';
 import type { TabRects } from '@slaclab/canopy-dock-engine';
 import './TileBar.css';
 
@@ -277,6 +287,12 @@ export interface TileBarProps {
   onRemove?: () => void;
   /** A press or a focus move landed in this bar: the tile of `key` is the focused one. */
   onFocus?: TileFocusHandler;
+  /** Close every tab of the tile but `key`, as one group. Absent: no such menu entry. */
+  onCloseOthers?: (key: string) => void;
+  /** Close the tabs right of `key` in the tile, as one group. Absent: no such menu entry. */
+  onCloseToRight?: (key: string) => void;
+  /** What a tab's menu holds before its close set (Pin, Copy link, Open beside). */
+  menuItems?: TabMenuExtra;
 }
 
 /** Inline Carbon "Close" glyph, as the tab strip draws it. */
@@ -311,6 +327,9 @@ export function TileBar({
   onCloseTab,
   onRemove,
   onFocus,
+  onCloseOthers,
+  onCloseToRight,
+  menuItems,
 }: TileBarProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -319,10 +338,36 @@ export function TileBar({
     if (onCloseTab) onCloseTab(key);
     else onRemove?.();
   };
+  const tabMenu = useTabMenu();
+  /** Opens tab `key`'s menu at (`x`, `y`); focus comes back to the bar. */
+  const openMenu = (x: number, y: number, key: string) => {
+    const keys = list.map((t) => t.key);
+    const entries = tabMenuEntries(key, menuItems?.(key) ?? [], {
+      keys,
+      onClose: closeTab,
+      onCloseOthers,
+      onCloseToRight,
+    });
+    tabMenu.open(x, y, entries, rootRef.current);
+  };
   // The native listeners read the latest props through a ref.
-  const latest = useRef({ onFocus, onShow, closeTab, keys: list.map((t) => t.key), panelKey });
+  const latest = useRef({
+    onFocus,
+    onShow,
+    closeTab,
+    openMenu,
+    keys: list.map((t) => t.key),
+    panelKey,
+  });
   useLayoutEffect(() => {
-    latest.current = { onFocus, onShow, closeTab, keys: list.map((t) => t.key), panelKey };
+    latest.current = {
+      onFocus,
+      onShow,
+      closeTab,
+      openMenu,
+      keys: list.map((t) => t.key),
+      panelKey,
+    };
   });
 
   // After every render (a tab added, closed, renamed or shown): share the row again, then
@@ -364,8 +409,15 @@ export function TileBar({
     const onKeyDown = (event: KeyboardEvent) => {
       if (STOPPED_KEYS.has(event.key)) event.stopPropagation();
       if (event.target !== root) return;
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const now = latest.current;
+      if (isMenuKey(event) && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        event.preventDefault();
+        const tab = root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+        const rect = (tab ?? root).getBoundingClientRect();
+        now.openMenu(rect.left, rect.bottom, now.panelKey);
+        return;
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (ENTER_TILE_KEYS.has(event.key)) {
         // ArrowDown would otherwise scroll the page under the dock.
         if (focusTilePanel(now.panelKey)) event.preventDefault();
@@ -391,12 +443,21 @@ export function TileBar({
         dockDragStart({ tile: root.dataset.tile }, event.dataTransfer);
       }
     };
+    // A right-click on a tab opens its menu; anywhere else on the bar keeps the browser's.
+    const onContextMenu = (event: MouseEvent) => {
+      const tab = (event.target as Element | null)?.closest?.<HTMLElement>('.canopy-tile-bar__tab');
+      if (!tab || !root.contains(tab) || tab.dataset.tabKey === undefined) return;
+      event.preventDefault();
+      latest.current.openMenu(event.clientX, event.clientY, tab.dataset.tabKey);
+    };
     const unbindFocus = bindTileFocus(root, panelKey, () => latest.current.onFocus);
     barFocus.set(root, () => ({ key: latest.current.panelKey, onFocus: latest.current.onFocus }));
     root.addEventListener('pointerdown', onPointerDown);
     root.addEventListener('keydown', onKeyDown);
     root.addEventListener('dragstart', onDragStart);
+    root.addEventListener('contextmenu', onContextMenu);
     return () => {
+      root.removeEventListener('contextmenu', onContextMenu);
       unbindFocus();
       barFocus.delete(root);
       root.removeEventListener('pointerdown', onPointerDown);
@@ -473,6 +534,7 @@ export function TileBar({
         title={tile !== undefined ? TILE_MOVE_TITLE : undefined}
         aria-hidden="true"
       />
+      {tabMenu.menu}
     </div>
   );
 }

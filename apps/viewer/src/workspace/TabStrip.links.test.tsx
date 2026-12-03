@@ -10,7 +10,8 @@ import '../test/memoryStorage.js';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { CLOSE_OTHERS, CLOSE_TAB, CLOSE_TO_RIGHT, TabStrip } from './TabStrip.js';
+import { CLOSE_OTHERS, CLOSE_TAB, CLOSE_TO_RIGHT } from './dock/TabMenu.js';
+import { TabStrip } from './TabStrip.js';
 import type { TabStripTab } from './TabStrip.js';
 import {
   REPORT_BUG,

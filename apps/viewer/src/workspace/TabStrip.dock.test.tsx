@@ -27,14 +27,8 @@ import {
   closedGroupLabel,
   closedTitles,
 } from './dock/WindowMenu.js';
-import {
-  CLOSE_OTHERS,
-  CLOSE_TAB,
-  CLOSE_TO_RIGHT,
-  TabStrip,
-  UNDO,
-  isReopenClosedShortcut,
-} from './TabStrip.js';
+import { CLOSE_OTHERS, CLOSE_TAB, CLOSE_TO_RIGHT } from './dock/TabMenu.js';
+import { TabStrip, UNDO, isReopenClosedShortcut } from './TabStrip.js';
 import type { StripRects, TabStripProps, TabStripTab } from './TabStrip.js';
 import { EMPTY_TABS, mintClosedId, recordKeys, tabsReducer } from './tabs.js';
 import type { ClosedBy, CloseInfo, TabsAction, TabsState } from './tabs.js';
@@ -358,6 +352,53 @@ describe('TabStrip context menu', () => {
     fireEvent.keyDown(tab('ops/main'), { key: 'F10', shiftKey: true });
     expect((await labels()).map((l) => l.label)).toEqual([CLOSE_TAB]);
     fireEvent.click(screen.getByRole('menuitem', { name: CLOSE_TAB }));
+  });
+
+  it('a tab that is not showing has the menu too: the page\u2019s items, a divider, the close set', async () => {
+    const pin = vi.fn();
+    const menuItems = vi.fn((key: string) => [
+      { label: 'Pin', run: () => pin(key) },
+      { label: 'Copy link', run: vi.fn() },
+      {
+        label: 'Open beside',
+        disabled: true,
+        title: 'The only tab of the only tile',
+        run: vi.fn(),
+      },
+    ]);
+    renderStrip({ menuItems, onCloseOthers: vi.fn(), onCloseToRight: vi.fn() });
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    act(() => {
+      tab('@trace').dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(menuItems).toHaveBeenCalledWith('@trace');
+    expect(await labels()).toEqual([
+      { label: 'Pin', disabled: false },
+      { label: 'Copy link', disabled: false },
+      { label: 'Open beside', disabled: true },
+      { label: CLOSE_TAB, disabled: false },
+      { label: CLOSE_OTHERS, disabled: false },
+      { label: CLOSE_TO_RIGHT, disabled: true },
+    ]);
+    expect(screen.getAllByRole('separator')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
+    expect(pin).toHaveBeenCalledWith('@trace');
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+  });
+
+  it('the ContextMenu key opens the focused tab\u2019s menu; Escape gives focus back to it', async () => {
+    renderStrip({ menuItems: () => [{ label: 'Copy link', run: vi.fn() }] });
+    const target = tab('bts/bpm?SECTOR=3');
+    target.focus();
+    fireEvent.keyDown(target, { key: 'ContextMenu' });
+    expect((await labels())[0]!.label).toBe('Copy link');
+    const item = screen.getAllByRole('menuitem')[0]!;
+    item.focus();
+    fireEvent.keyDown(item, { key: 'Escape' });
+    expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(document.activeElement).toBe(target);
   });
 
   it('the empty strip area keeps the browser menu', () => {

@@ -668,6 +668,95 @@ describe('TileBar', () => {
     expect(document.getElementById('canopy-tile-title-j')?.textContent).toBe('Other');
   });
 
+  describe('a tab\u2019s menu', () => {
+    const labels = async () => {
+      await screen.findAllByRole('menuitem');
+      return screen.getAllByRole('menuitem').map((m) => ({
+        label: m.textContent ?? '',
+        disabled: m.getAttribute('aria-disabled') === 'true',
+      }));
+    };
+
+    it('opens by a right-click on a tab that is not showing, with the page\u2019s items first', async () => {
+      const onCloseTab = vi.fn();
+      const onCloseOthers = vi.fn();
+      const menuItems = vi.fn(() => [{ label: 'Copy link', run: vi.fn() }]);
+      render(
+        <TileBar
+          {...base}
+          onCloseTab={onCloseTab}
+          onCloseOthers={onCloseOthers}
+          onCloseToRight={vi.fn()}
+          menuItems={menuItems}
+        />
+      );
+      const other = screen.getAllByRole('tab')[1]!;
+      expect(other.getAttribute('aria-selected')).toBe('false');
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      act(() => {
+        other.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+      expect(menuItems).toHaveBeenCalledWith('j');
+      expect(await labels()).toEqual([
+        { label: 'Copy link', disabled: false },
+        { label: 'Close', disabled: false },
+        { label: 'Close others', disabled: false },
+        { label: 'Close to the right', disabled: true },
+      ]);
+      // The menu is not inside the bar.
+      expect(screen.getByTestId('tile-bar').querySelector('[role="menu"]')).toBeNull();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Close others' }));
+      expect(onCloseOthers).toHaveBeenCalledWith('j');
+      act(() => {
+        other.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      });
+      await labels();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Close' }));
+      expect(onCloseTab).toHaveBeenCalledWith('j');
+    });
+
+    it('disables Close others in a tile of one tab', async () => {
+      render(
+        <TileBar
+          {...base}
+          tabs={[{ key: 'k', title: 'Title' }]}
+          onCloseOthers={vi.fn()}
+          onCloseToRight={vi.fn()}
+        />
+      );
+      fireEvent.contextMenu(screen.getByRole('tab'));
+      expect((await labels()).find((l) => l.label === 'Close others')?.disabled).toBe(true);
+    });
+
+    it('opens from the keyboard on the bar (the showing tab); Escape gives focus back', async () => {
+      const menuItems = vi.fn(() => [{ label: 'Copy link', run: vi.fn() }]);
+      render(<TileBar {...base} menuItems={menuItems} />);
+      const bar = screen.getByTestId('tile-bar');
+      bar.focus();
+      fireEvent.keyDown(bar, { key: 'F10', shiftKey: true });
+      expect(menuItems).toHaveBeenCalledWith('k');
+      await labels();
+      const item = screen.getAllByRole('menuitem')[0]!;
+      item.focus();
+      fireEvent.keyDown(item, { key: 'Escape' });
+      expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(document.activeElement).toBe(bar);
+    });
+
+    it('a right-click on the bar but not on a tab keeps the browser\u2019s menu', () => {
+      render(<TileBar {...base} menuItems={() => []} />);
+      const spacer = screen.getByTestId('tile-bar').querySelector('.canopy-tile-bar__spacer')!;
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      act(() => {
+        spacer.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(false);
+      expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+    });
+  });
+
   it('stops pointerdown from its buttons but not from a tab or the spacer', () => {
     render(
       <div>

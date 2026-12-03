@@ -26,9 +26,12 @@
 // and onDrop hand the event and the strip's measured rects (StripRects: its
 // own box and its tabs' boxes, client space) to the page, which passes them to
 // the dock bridge's strip handlers, so a drop on the strip lands as a drop on
-// the one tile's bar. A tab's context menu (also the ContextMenu key or
-// Shift+F10) holds Chrome's per-tab close set: Close, Close others, Close to
-// the right. The window-wide actions (Reset layout, Save open tabs as
+// the one tile's bar. A tab's menu (a right-click on a tab, or Shift+F10 or
+// the ContextMenu key on the focused tab; dock/TabMenu.tsx, shared with the
+// tile bars) holds what the page adds for that tab (`menuItems`: Pin, Copy
+// link, Open beside), then Chrome's per-tab close set: Close, Close others,
+// Close to the right. A right-click on the strip but not on a tab keeps the
+// browser's own menu. The window-wide actions (Reset layout, Save open tabs as
 // collection…, Recently closed, Close all, a tool's Docs and Report a bug)
 // live in the ☰ window menu (dock/WindowMenu, which exports their labels);
 // the page puts it at the strip row's right end. ⌘⇧T reopens the
@@ -38,14 +41,14 @@
 // each screen has its head in its pane (PageHead.tsx). The strip row carries
 // no action of a single panel.
 
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   DragEvent as ReactDragEvent,
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from 'react';
-import { Menu, MenuItem } from '@carbon/react';
-import { EmbedThemeContext } from '../pages/EmbedPage.js';
+import { isMenuKey, tabMenuEntries, useTabMenu } from './dock/TabMenu.js';
+import type { TabMenuExtra } from './dock/TabMenu.js';
 import { closedMessage, UNDO } from './useToasts.js';
 import { revealTab } from './tabReveal.js';
 import './TabStrip.css';
@@ -79,6 +82,8 @@ export interface TabStripProps {
   onCloseOthers?: (key: string) => void;
   /** Close the tabs right of `key`, as one undoable group. Absent: no such entry. */
   onCloseToRight?: (key: string) => void;
+  /** What a tab's menu holds before its close set (Pin, Copy link, Open beside). */
+  menuItems?: TabMenuExtra;
 }
 
 /** A client-space box. */
@@ -95,9 +100,6 @@ export interface StripRects {
   tabRects: StripRect[];
 }
 
-export const CLOSE_TAB = 'Close';
-export const CLOSE_OTHERS = 'Close others';
-export const CLOSE_TO_RIGHT = 'Close to the right';
 export { closedMessage, UNDO };
 
 /** ⌘⇧T (Ctrl+Shift+T elsewhere): reopen the newest closed group. */
@@ -107,12 +109,6 @@ export function isReopenClosedShortcut(
 ): boolean {
   if (!e.shiftKey || e.altKey || e.key.toLowerCase() !== 't') return false;
   return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-}
-
-interface MenuItemSpec {
-  label: string;
-  disabled?: boolean;
-  run: () => void;
 }
 
 interface Fades {
@@ -134,14 +130,6 @@ function tabElement(list: HTMLElement | null, key: string): HTMLElement | undefi
   return Array.from(list.querySelectorAll<HTMLElement>('[data-tab-key]')).find(
     (t) => t.dataset.tabKey === key
   );
-}
-
-interface MenuState {
-  x: number;
-  y: number;
-  items: MenuItemSpec[];
-  /** The embed layout's root when the menu opened; null outside one. */
-  target: HTMLElement | null;
 }
 
 /** Inline Carbon "Close" glyph, to avoid an @carbon/icons-react dependency. */
@@ -176,14 +164,14 @@ export function TabStrip({
   onDrop,
   onCloseOthers,
   onCloseToRight,
+  menuItems,
 }: TabStripProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState<MenuState | null>(null);
+  const tabMenu = useTabMenu();
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const [fades, setFades] = useState<Fades>(NO_FADES);
   /** The tab that takes keyboard focus once a closed tab has left the list. */
   const pendingFocus = useRef<{ closed: string; next: string | null } | null>(null);
-  const { anchorRef } = useContext(EmbedThemeContext);
 
   const keys = tabs.map((t) => t.key);
   // The one tab stop: the last keyboard-focused tab, else the active, else the first.
@@ -271,27 +259,6 @@ export function TabStrip({
     if (key !== activeKey) onFocus(key);
   };
 
-  /** A tab's menu: Chrome's per-tab close set. */
-  const itemsFor = (key: string): MenuItemSpec[] => {
-    const items: MenuItemSpec[] = [{ label: CLOSE_TAB, run: () => onClose(key) }];
-    const index = keys.indexOf(key);
-    if (onCloseOthers) {
-      items.push({
-        label: CLOSE_OTHERS,
-        disabled: keys.length - 1 === 0,
-        run: () => onCloseOthers(key),
-      });
-    }
-    if (onCloseToRight) {
-      items.push({
-        label: CLOSE_TO_RIGHT,
-        disabled: index < 0 || keys.length - index - 1 === 0,
-        run: () => onCloseToRight(key),
-      });
-    }
-    return items;
-  };
-
   /** The tablist keys: move focus, activate, close. */
   const tabKeyDown = (e: ReactKeyboardEvent<HTMLElement>, key: string) => {
     if (menuKey(e, key)) return;
@@ -329,14 +296,20 @@ export function TabStrip({
     if (next !== undefined) focusTab(next);
   };
 
-  // The anchor is read when the menu opens, never during render.
+  /** Opens tab `key`'s menu at (`x`, `y`); focus comes back to the tab. */
   const openMenu = (x: number, y: number, key: string) => {
-    setMenu({ x, y, items: itemsFor(key), target: anchorRef.current });
+    const entries = tabMenuEntries(key, menuItems?.(key) ?? [], {
+      keys,
+      onClose,
+      onCloseOthers,
+      onCloseToRight,
+    });
+    tabMenu.open(x, y, entries, tabElement(listRef.current, key) ?? null);
   };
 
   /** The ContextMenu key or Shift+F10 opens a tab's menu below it. */
   const menuKey = (e: ReactKeyboardEvent<HTMLElement>, key: string): boolean => {
-    if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return false;
+    if (!isMenuKey(e)) return false;
     const rect = e.currentTarget.getBoundingClientRect();
     openMenu(rect.left, rect.bottom, key);
     e.preventDefault();
@@ -431,30 +404,7 @@ export function TabStrip({
           </div>
         );
       })}
-      {menu && (
-        <Menu
-          label="Tab actions"
-          mode="basic"
-          size="sm"
-          open
-          x={menu.x}
-          y={menu.y}
-          target={menu.target ?? undefined}
-          onClose={() => setMenu(null)}
-        >
-          {menu.items.map((item) => (
-            <MenuItem
-              key={item.label}
-              label={item.label}
-              disabled={item.disabled}
-              onClick={() => {
-                if (!item.disabled) item.run();
-                setMenu(null);
-              }}
-            />
-          ))}
-        </Menu>
-      )}
+      {tabMenu.menu}
     </div>
   );
 }

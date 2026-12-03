@@ -2138,3 +2138,120 @@ describe('the workspace frame', () => {
     expect(root.classList.contains('workspace--bare')).toBe(false);
   });
 });
+
+describe('the tab menu', () => {
+  const reply = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  const state = { ticked: [], unticked: [], pinned: [], recent: [] };
+  let writeText: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    fetchMock.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/collections-state')) return reply(state);
+      if (url.endsWith('/collections') && (init?.method ?? 'GET') === 'GET') {
+        return reply({ collections: [] });
+      }
+      return reply(manifest);
+    });
+    writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  /** One tile holding `keys`, `active` showing. */
+  async function oneTile(keys: string[], active: string, options = {}) {
+    sessionStorage.setItem(tabsStorageKey('/'), JSON.stringify({ keys, active }));
+    renderAt(`/embed/${active}`, { collections: true, ...options });
+    await waitFor(() => expect(stripTabs()).toHaveLength(keys.length));
+    await settle();
+  }
+
+  const stripTab = (key: string) =>
+    stripTabs().find((t) => t.getAttribute('data-tab-key') === key)!;
+
+  async function menuOf(target: HTMLElement): Promise<{ label: string; disabled: boolean }[]> {
+    fireEvent.contextMenu(target);
+    const items = await screen.findAllByRole('menuitem');
+    return items.map((m) => ({
+      label: m.textContent ?? '',
+      disabled: m.getAttribute('aria-disabled') === 'true',
+    }));
+  }
+
+  it('a tab that is not showing: Pin, Copy link, Open beside, then the close set', async () => {
+    await oneTile(['bts/knob', 'common/magnet'], 'common/magnet');
+    // The collections are in: Pinned shows in the sidebar.
+    await within(tree()).findByText('Pinned');
+    expect((await menuOf(stripTab('bts/knob'))).map((i) => i.label)).toEqual([
+      'Pin',
+      'Copy link',
+      'Open beside',
+      'Close',
+      'Close others',
+      'Close to the right',
+    ]);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([url, init]) =>
+            String(url).endsWith('/collections-state') &&
+            (init as RequestInit | undefined)?.method === 'POST' &&
+            JSON.parse(String((init as RequestInit).body)).op === 'pin'
+        )
+      ).toBe(true)
+    );
+    const pinned = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
+    )!;
+    expect(JSON.parse(String((pinned[1] as RequestInit).body)).member).toEqual({
+      screen: 'bts/knob',
+    });
+  });
+
+  it('Copy link copies the workspace link of that tab, with "Copied"', async () => {
+    await oneTile(['bts/knob', 'common/magnet'], 'common/magnet');
+    await menuOf(stripTab('bts/knob'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    expect(writeText.mock.calls[0]![0]).toBe(new URL('/embed/bts/knob', window.location.href).href);
+    expect(await screen.findByText('Copied')).toBeTruthy();
+  });
+
+  it('Open beside moves the tab to a new tile at the right, which takes focus', async () => {
+    await oneTile(['bts/knob', 'common/magnet'], 'common/magnet');
+    await menuOf(stripTab('bts/knob'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open beside' }));
+    await waitFor(() => expect(tileBars()).toHaveLength(2));
+    // Magnet's tile on the left, the new one with Knob at its right, focused.
+    expect(tileBars().map((b) => b.dataset.panelKey)).toEqual(['common/magnet', 'bts/knob']);
+    await waitFor(() => expect(here()).toBe('/embed/bts/knob'));
+    await within(tree()).findByText('Pinned');
+    // A tile bar's tab has the same menu.
+    expect(
+      (await menuOf(within(tileBar('common/magnet')).getByRole('tab'))).map((i) => i.label)
+    ).toEqual(['Pin', 'Copy link', 'Open beside', 'Close', 'Close others', 'Close to the right']);
+  });
+
+  it('disables Open beside on the only tab of the only tile; a tool tab has no Pin', async () => {
+    await oneTile(['@trace'], '@trace', { trace: TRACE });
+    const items = await menuOf(stripTab('@trace'));
+    expect(items).toEqual([
+      { label: 'Copy link', disabled: false },
+      { label: 'Open beside', disabled: true },
+      { label: 'Close', disabled: false },
+      { label: 'Close others', disabled: true },
+      { label: 'Close to the right', disabled: true },
+    ]);
+  });
+});
