@@ -6,6 +6,7 @@
 // chrome off, the action mapping) without rendering screens. The manifest is
 // a fetch stub; the router is a MemoryRouter whose location a probe exposes.
 
+import { zoomChecked, zoomItem } from '../test/headZoom.js';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { Fragment, createElement, useContext, useEffect, useMemo } from 'react';
@@ -456,19 +457,6 @@ function remember(entries: Record<string, { mode: 'manual'; scale: number }>) {
   localStorage.setItem(ZOOM_RECORD, JSON.stringify(entries));
 }
 
-/** The only screen header's Fit width button (the default mode). */
-function fitButton(): HTMLElement {
-  return screen.getByRole('button', { name: 'Fit width' });
-}
-
-/** The showing head's Fit page, an entry of its More menu (opened when it is not). */
-function fitPageItem(): HTMLElement {
-  if (!screen.queryByRole('menu', { name: 'More' })) {
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
-  }
-  return screen.getByRole('menuitemcheckbox', { name: 'Fit page' });
-}
-
 /** Lets the tab adapter's portals settle (it re-applies on a microtask). */
 async function settle() {
   await act(async () => {
@@ -862,7 +850,7 @@ describe('WorkspacePage chrome and zoom', () => {
     await screen.findByTestId('screen-probe');
     await waitFor(() => expect(here()).toBe('/embed/bts/knob'));
     expect(screen.getByTestId('zoom-percent').textContent).toBe('100%');
-    expect(fitButton().getAttribute('aria-pressed')).toBe('false');
+    expect(zoomChecked('Fit width')).toBe('false');
     // The latch is for this page view only: no per-tab-key session entry and
     // nothing remembered for the screen.
     expect(sessionStorage.getItem('canopy-viewer:zoom:bts/knob')).toBeNull();
@@ -874,7 +862,7 @@ describe('WorkspacePage chrome and zoom', () => {
     renderAt('/embed/bts/knob?_canopyZoom=fit');
     await screen.findByTestId('screen-probe');
     await waitFor(() => expect(here()).toBe('/embed/bts/knob'));
-    expect(fitPageItem().getAttribute('aria-checked')).toBe('true');
+    expect(zoomChecked('Fit page')).toBe('true');
     expect(zoomRecord()).toEqual({ 'bts/knob': { mode: 'manual', scale: 2 } });
   });
 
@@ -883,19 +871,19 @@ describe('WorkspacePage chrome and zoom', () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
     expect(screen.getByTestId('zoom-percent').textContent).toBe('200%');
-    expect(fitButton().getAttribute('aria-pressed')).toBe('false');
+    expect(zoomChecked('Fit width')).toBe('false');
     cleanup();
     renderAt('/embed/common/magnet');
     await screen.findByTestId('screen-probe');
-    expect(fitButton().getAttribute('aria-pressed')).toBe('true');
+    expect(zoomChecked('Fit width')).toBe('true');
   });
 
   it('Fit page is remembered once for the viewer: another screen and a new session open in it', async () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
-    fireEvent.click(fitPageItem());
-    expect(fitPageItem().getAttribute('aria-checked')).toBe('true');
-    expect(fitButton().getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(zoomItem('Fit page'));
+    expect(zoomChecked('Fit page')).toBe('true');
+    expect(zoomChecked('Fit width')).toBe('false');
     expect(localStorage.getItem(ZOOM_MODE)).toBe('fit');
     // Nothing per screen.
     expect(localStorage.getItem(ZOOM_RECORD)).toBeNull();
@@ -904,43 +892,43 @@ describe('WorkspacePage chrome and zoom', () => {
     sessionStorage.clear();
     renderAt('/embed/common/magnet');
     await screen.findByTestId('screen-probe');
-    expect(fitPageItem().getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(fitButton());
-    expect(fitButton().getAttribute('aria-pressed')).toBe('true');
+    expect(zoomChecked('Fit page')).toBe('true');
+    fireEvent.click(zoomItem('Fit width'));
+    expect(zoomChecked('Fit width')).toBe('true');
     expect(localStorage.getItem(ZOOM_MODE)).toBeNull();
   });
 
   it('100% is a display mode too; a stepped zoom stays with its screen', async () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
-    fireEvent.click(screen.getByRole('button', { name: '100%' }));
+    fireEvent.click(zoomItem('100%'));
     expect(localStorage.getItem(ZOOM_MODE)).toBe('actual');
     expect(localStorage.getItem(ZOOM_RECORD)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     expect(zoomRecord()).toEqual({ 'bts/knob': { mode: 'manual', scale: 1.1 } });
     cleanup();
     renderAt('/embed/common/magnet');
     await screen.findByTestId('screen-probe');
     expect(screen.getByTestId('zoom-percent').textContent).toBe('100%');
-    expect(screen.getByRole('button', { name: '100%' }).getAttribute('aria-pressed')).toBe('true');
+    expect(zoomChecked('100%')).toBe('true');
   });
 
   it('a zoom button remembers the screen; Fit width forgets it', async () => {
     renderAt('/embed/bts/knob?X=1');
     await screen.findByTestId('screen-probe');
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     const zoomed = screen.getByTestId('zoom-percent').textContent;
     expect(zoomed).not.toBe('100%');
     expect(Object.keys(zoomRecord()!)).toEqual(['bts/knob']);
-    fireEvent.click(fitButton());
-    expect(fitButton().getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(zoomItem('Fit width'));
+    expect(zoomChecked('Fit width')).toBe('true');
     expect(localStorage.getItem(ZOOM_RECORD)).toBeNull();
   });
 
   it('the remembered zoom survives a new session', async () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     const zoomed = screen.getByTestId('zoom-percent').textContent;
     expect(zoomed).not.toBe('100%');
     cleanup();
@@ -949,17 +937,17 @@ describe('WorkspacePage chrome and zoom', () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
     expect(screen.getByTestId('zoom-percent').textContent).toBe(zoomed);
-    expect(fitButton().getAttribute('aria-pressed')).toBe('false');
+    expect(zoomChecked('Fit width')).toBe('false');
   });
 
   it('replace from a zoomed tile opens the new screen at fit width when it has no zoom', async () => {
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
-    expect(fitButton().getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(zoomItem('Zoom in'));
+    expect(zoomChecked('Fit width')).toBe('false');
     fireEvent.click(screen.getByRole('button', { name: 'action-navigate' }));
     await waitFor(() => expect(here()).toBe('/embed/common/magnet?X=1'));
-    await waitFor(() => expect(fitButton().getAttribute('aria-pressed')).toBe('true'));
+    await waitFor(() => expect(zoomChecked('Fit width')).toBe('true'));
     expect(screen.getByTestId('zoom-percent').textContent).toBe('100%');
     // Nothing was inherited: only the zoomed screen is remembered.
     expect(Object.keys(zoomRecord()!)).toEqual(['bts/knob']);
@@ -969,7 +957,7 @@ describe('WorkspacePage chrome and zoom', () => {
     remember({ 'common/magnet': { mode: 'manual', scale: 0.5 } });
     renderAt('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     fireEvent.click(screen.getByRole('button', { name: 'action-navigate' }));
     await waitFor(() => expect(here()).toBe('/embed/common/magnet?X=1'));
     await waitFor(() => expect(screen.getByTestId('zoom-percent').textContent).toBe('50%'));
@@ -1271,8 +1259,6 @@ describe('WorkspacePage plot in data browser', () => {
     );
   });
 
-  const plotButton = () => screen.findByRole('button', { name: 'Plot in Data Browser' });
-
   it("opens the data browser with the picked PVs over the data browser's range", async () => {
     sessionStorage.setItem(
       tabsStorageKey('/'),
@@ -1283,7 +1269,8 @@ describe('WorkspacePage plot in data browser', () => {
       })
     );
     renderAt('/embed/bts/knob', { trace: TRACE });
-    fireEvent.click(await plotButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Plot in Data Browser' }));
     const dialog = await screen.findByRole('dialog');
     // Grouped per screen instance; the readbacks are preselected.
     expect(within(dialog).getByText('BPM')).toBeTruthy();
@@ -1306,7 +1293,8 @@ describe('WorkspacePage plot in data browser', () => {
 
   it('filters the list and leaves everything as it was on cancel', async () => {
     renderAt('/embed/bts/knob', { trace: TRACE });
-    fireEvent.click(await plotButton());
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Plot in Data Browser' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByLabelText('TOP:I');
     fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: 'bpm' } });
@@ -1319,8 +1307,9 @@ describe('WorkspacePage plot in data browser', () => {
 
   it('is not offered without a data browser', async () => {
     renderAt('/embed/bts/knob');
-    await screen.findByRole('button', { name: 'Copy link' });
-    expect(screen.queryByRole('button', { name: 'Plot in Data Browser' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    await screen.findByRole('menuitem', { name: 'Copy link' });
+    expect(screen.queryByRole('menuitem', { name: 'Plot in Data Browser' })).toBeNull();
   });
 });
 
@@ -1810,7 +1799,8 @@ describe('WorkspacePage tool instances', () => {
     renderAt('/embed/bts/knob', { trace: TRACE });
     const one = frame('@trace');
     const two = frame('@trace/2');
-    fireEvent.click(await screen.findByRole('button', { name: 'Plot in Data Browser' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Plot in Data Browser' }));
     const dialog = await screen.findByRole('dialog');
     await within(dialog).findByLabelText('TOP:I');
     fireEvent.click(within(dialog).getByRole('button', { name: /^Plot/ }));
@@ -1870,8 +1860,8 @@ describe('storage keyed by the mount', () => {
   it("remembers a tile's zoom under the mount's record, never the root's", async () => {
     renderMounted(ALICE, '/embed/bts/knob');
     await screen.findByTestId('screen-probe');
-    fireEvent.click(screen.getByRole('button', { name: '100%' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('100%'));
+    fireEvent.click(zoomItem('Zoom in'));
     expect(screen.getByTestId('zoom-percent').textContent).toBe('110%');
     expect(localStorage.getItem(ZOOM_RECORD)).toBeNull();
     expect(localStorage.getItem(ZOOM_MODE)).toBeNull();
@@ -1908,7 +1898,9 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     await settle();
     await waitFor(() => expect(tileBars()).toHaveLength(2));
     await waitFor(() =>
-      expect(within(headOf('common/magnet')!).getAllByRole('button').length).toBeGreaterThan(5)
+      expect(
+        within(headOf('common/magnet')!).getByRole('button', { name: 'More' }).getAttribute('title')
+      ).toContain('Copy link')
     );
   }
 
@@ -1953,11 +1945,10 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     for (const key of ['bts/knob', 'common/magnet']) {
       const slot = headOf(key)!;
       expect(within(slot).getByTestId('zoom-percent')).toBeTruthy();
-      expect(
-        Array.from(slot.querySelectorAll<HTMLElement>('[data-screen-action]')).map(
-          (b) => b.dataset.screenAction
-        )
-      ).toEqual(['copy-link']);
+      expect(slot.querySelector('[data-screen-action]')).toBeNull();
+      expect(within(slot).getByRole('button', { name: 'More' }).getAttribute('title')).toContain(
+        'Copy link'
+      );
     }
   });
 
@@ -1969,27 +1960,27 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     focusTile('bts/knob');
     await waitFor(() => expect(here()).toBe('/embed/bts/knob'));
     await settle();
-    expect(headOf('bts/knob')!.querySelectorAll('[data-screen-action]')).toHaveLength(1);
+    expect(within(headOf('bts/knob')!).getByRole('button', { name: 'More' })).toBeTruthy();
     expect(within(headOf('bts/knob')!).getByTestId('zoom-percent')).toBeTruthy();
-    expect(headOf('common/magnet')!.querySelectorAll('[data-screen-action]')).toHaveLength(1);
+    expect(within(headOf('common/magnet')!).getByRole('button', { name: 'More' })).toBeTruthy();
     expect(dockProbe.shortcutMounts).toBe(1);
   });
 
   it('renders no tooltip in a head: actions are labelled by their native title', async () => {
     await twoTiles();
     const magnet = headOf('common/magnet')!;
-    const actions = Array.from(magnet.querySelectorAll<HTMLElement>('[data-screen-action]'));
+    const actions = Array.from(magnet.querySelectorAll<HTMLElement>('.page-head__row button'));
     expect(actions.length).toBeGreaterThan(0);
     for (const action of actions) {
       expect(action.tagName).toBe('BUTTON');
       expect(action.getAttribute('title')).toBeTruthy();
-      expect(action.getAttribute('aria-label')).toBe(action.getAttribute('title'));
+      expect(action.getAttribute('aria-label')).toBeTruthy();
       fireEvent.mouseOver(action);
       fireEvent.focus(action);
     }
     // The zoom group's buttons are labelled the same way.
     for (const name of ['Zoom out', 'Zoom in', '100%']) {
-      expect(within(magnet).getByRole('button', { name }).getAttribute('title')).toBeTruthy();
+      expect(zoomItem(name, magnet).getAttribute('title')).toBeTruthy();
     }
     for (const key of ['bts/knob', 'common/magnet']) {
       expect(tileBar(key).querySelector('[role="tooltip"]')).toBeNull();
@@ -2054,7 +2045,9 @@ describe('WorkspacePage tile bars (phase 1)', () => {
     expect(screen.getByTestId('workspace').querySelector('.workspace__main > [style]')).toBeNull();
     expect(within(header).getByTestId('page-head-title').textContent).toContain('Rendered knob');
     expect(within(header).getByTestId('zoom-percent')).toBeTruthy();
-    expect(header.querySelectorAll('[data-screen-action]').length).toBeGreaterThan(0);
+    expect(within(header).getByRole('button', { name: 'More' }).getAttribute('title')).toContain(
+      'Copy link'
+    );
     expect(dockProbe.shortcutMounts).toBe(1);
   });
 

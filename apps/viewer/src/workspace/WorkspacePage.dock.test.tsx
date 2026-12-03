@@ -808,10 +808,9 @@ describe('resetTiles', () => {
 // Every screen tile's head has its own actions and zoom;
 // the workspace binds the one shortcut listener, for the focused tile.
 describe('WorkspacePage screen heads in tiles', () => {
-  const barActions = (key: string) =>
-    Array.from(head(key).querySelectorAll<HTMLElement>('[data-screen-action]')).map(
-      (b) => b.dataset.screenAction
-    );
+  /** What the head's More menu holds, as its tooltip names it. */
+  const moreHolds = (key: string) =>
+    head(key).querySelector<HTMLElement>('[aria-label="More"]')?.getAttribute('title') ?? '';
 
   /** KNOB | MAGNET | GUN side by side; GUN has focus. */
   async function threeTiles() {
@@ -823,7 +822,7 @@ describe('WorkspacePage screen heads in tiles', () => {
     await waitFor(() => expect(groups()).toEqual([[KNOB], [MAGNET], [GUN]]));
     await waitFor(() => expect(screenOf(GUN)!.dataset.active).toBe('true'));
     for (const key of [KNOB, MAGNET, GUN]) {
-      await waitFor(() => expect(barActions(key)).toEqual(['copy-link']));
+      await waitFor(() => expect(moreHolds(key)).toContain('Copy link'));
     }
   }
 

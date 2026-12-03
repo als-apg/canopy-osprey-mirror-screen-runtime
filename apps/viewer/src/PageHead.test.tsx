@@ -12,7 +12,15 @@ import type { ActionHost } from '@slaclab/canopy-screen-runtime';
 import './test/memoryStorage.js';
 import { PageHeadContext } from './headControls.js';
 import type { PageHeadControls, ScreenHistory, ScreenZoom } from './headControls.js';
-import { MORE_LABEL, NOTES_LABEL, PATH_MENU_LABEL, PIN_LABEL, PageHead } from './PageHead.js';
+import {
+  MORE_LABEL,
+  PATH_MENU_LABEL,
+  PIN_LABEL,
+  PageHead,
+  foldFor,
+  notesLabel,
+  zoomTitle,
+} from './PageHead.js';
 import type { PageHeadProps } from './PageHead.js';
 import { resetNotes } from './notes.js';
 import { EMPTY_PAGE } from './pageTabs.js';
@@ -241,12 +249,14 @@ describe('the identifier', () => {
 
 describe('the Notes button', () => {
   beforeEach(() => resetNotes());
-  const notes = () => screen.queryByRole('button', { name: NOTES_LABEL });
+  const notes = () => screen.queryByRole('button', { name: /^Notes \(/ });
 
-  it('shows how many notes the screen has, says what it does, and is off at first', () => {
+  it('shows the count beside the icon, no word, named by what it does, off at first', () => {
     head(host(), { page: { ...PAGE, id: 'QF1' }, notes: 7 });
-    expect(notes()?.textContent).toBe('Notes 7');
-    expect(notes()?.getAttribute('title')).toBe(NOTES_LABEL);
+    expect(notes()?.textContent).toBe('7');
+    expect(notes()?.querySelector('svg')).not.toBeNull();
+    expect(notes()?.getAttribute('aria-label')).toBe('Notes (7): show or hide');
+    expect(notes()?.getAttribute('title')).toBe(notesLabel(7));
     expect(notes()?.getAttribute('aria-pressed')).toBe('false');
     // At the right, after the identifier.
     const chip = screen.getByTestId('page-id');
@@ -267,42 +277,99 @@ describe('the Notes button', () => {
   });
 });
 
-describe('the zoom group', () => {
-  it('steps the zoom and shows the scale', () => {
+describe('the zoom chip', () => {
+  const chip = () => screen.getByRole('button', { name: /^Zoom: / });
+  const menu = () => screen.queryByRole('menu', { name: 'Zoom' });
+  const radio = (name: string) => screen.getByRole('menuitemradio', { name });
+
+  it('shows the scale and names the state in its tooltip', () => {
+    head(host(), { zoom: zoom({ scale: 0.65, fitWidth: false }) });
+    expect(chip().textContent).toBe('65%');
+    expect(chip().getAttribute('title')).toBe('Zoom: 65%');
+    expect(zoomTitle({ scale: 0.4, fitWidth: true, fit: false })).toBe('Zoom: fit to width');
+    expect(zoomTitle({ scale: 0.4, fitWidth: false, fit: true })).toBe('Zoom: fit page');
+    expect(zoomTitle({ scale: 1, fitWidth: false, fit: false })).toBe('Zoom: 100%');
+    // No zoom button in the row itself.
+    expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
+  });
+
+  it('steps without closing its menu, several times', () => {
     const z = zoom({ scale: 0.75, fitWidth: false });
     head(host(), { zoom: z });
-    expect(screen.getByTestId('zoom-percent').textContent).toBe('75%');
-    fireEvent.click(button('Zoom in'));
-    fireEvent.click(button('Zoom out'));
-    expect(z.onZoomIn).toHaveBeenCalledTimes(1);
+    fireEvent.click(chip());
+    expect(chip().getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Zoom in' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Zoom in' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Zoom out' }));
+    expect(z.onZoomIn).toHaveBeenCalledTimes(2);
     expect(z.onZoomOut).toHaveBeenCalledTimes(1);
+    expect(menu()).not.toBeNull();
+    expect(menu()!.textContent).toContain('75%');
   });
 
-  it('presses Fit while the screen fits the width, 100% at the drawn size', () => {
+  it('checks the display mode in effect, none while a manual zoom stands', () => {
     head(host(), { zoom: zoom() });
-    const fit = button('Fit width');
-    expect(fit.textContent).toBe('Fit');
-    expect(fit.getAttribute('aria-pressed')).toBe('true');
-    expect(button('100%').getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(chip());
+    expect(radio('Fit width').getAttribute('aria-checked')).toBe('true');
+    expect(radio('Fit page').getAttribute('aria-checked')).toBe('false');
+    expect(radio('100%').getAttribute('aria-checked')).toBe('false');
     cleanup();
-    const z = zoom({ fitWidth: false });
-    head(host(), { zoom: z });
-    expect(button('Fit width').getAttribute('aria-pressed')).toBe('false');
-    expect(button('100%').getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(button('Fit width'));
-    fireEvent.click(button('100%'));
-    expect(z.onFitWidth).toHaveBeenCalledTimes(1);
-    expect(z.onActualSize).toHaveBeenCalledTimes(1);
+    head(host(), { zoom: zoom({ fitWidth: false, scale: 1 }) });
+    fireEvent.click(chip());
+    expect(radio('100%').getAttribute('aria-checked')).toBe('true');
+    cleanup();
+    head(host(), { zoom: zoom({ fitWidth: false, scale: 0.65 }) });
+    fireEvent.click(chip());
+    for (const name of ['Fit width', 'Fit page', '100%']) {
+      expect(radio(name).getAttribute('aria-checked')).toBe('false');
+    }
   });
 
-  it('keeps Fit page in More', () => {
-    const z = zoom();
+  it('picks a display mode, closes and gives the focus back to the chip', () => {
+    const z = zoom({ fitWidth: false, scale: 0.65 });
     head(host(), { zoom: z });
-    fireEvent.click(button(MORE_LABEL));
-    const item = screen.getByRole('menuitemcheckbox', { name: 'Fit page' });
-    expect(item.getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(item);
+    fireEvent.click(chip());
+    fireEvent.click(radio('Fit page'));
     expect(z.onFit).toHaveBeenCalledTimes(1);
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(chip());
+  });
+
+  it('moves with the arrows, acts on Enter, and closes on Escape', () => {
+    const z = zoom({ fitWidth: false, scale: 0.65 });
+    head(host(), { zoom: z });
+    fireEvent.click(chip());
+    const out = screen.getByRole('menuitem', { name: 'Zoom out' });
+    expect(document.activeElement).toBe(out);
+    fireEvent.keyDown(out, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: 'Zoom in' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(out);
+    fireEvent.keyDown(out, { key: 'End' });
+    expect(document.activeElement).toBe(radio('100%'));
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(chip());
+  });
+
+  it('closes on a press outside it', () => {
+    head(host(), { zoom: zoom() });
+    fireEvent.click(chip());
+    fireEvent.pointerDown(document.body);
+    expect(menu()).toBeNull();
+  });
+});
+
+describe('folding a narrow row', () => {
+  const w = { fixed: 300, path: 200, pathShort: 80, zoom: 60, pin: 30 };
+
+  it('shortens the path first, then folds the zoom chip, then Pin', () => {
+    expect(foldFor(590, w)).toBe(0);
+    expect(foldFor(589, w)).toBe(1);
+    expect(foldFor(470, w)).toBe(1);
+    expect(foldFor(469, w)).toBe(2);
+    expect(foldFor(410, w)).toBe(2);
+    expect(foldFor(409, w)).toBe(3);
   });
 });
 
@@ -350,32 +417,42 @@ describe('with controls', () => {
     expect(button('Back').getAttribute('title')).toBe('Switch to Sector 1');
   });
 
-  it('shows Copy link as an icon, and Plot in Data Browser only with a data browser', () => {
+  it('holds Plot in Data Browser and Copy link first in More, with their icons, not in the row', async () => {
     withControls({});
-    const group = screen.getByRole('group', { name: 'Screen actions' });
-    expect(within(group).getByRole('button', { name: 'Copy link' })).toBeTruthy();
-    expect(within(group).queryByRole('button', { name: 'Plot in Data Browser' })).toBeNull();
-    cleanup();
-    const plot = vi.fn();
-    withControls({ plotInDataBrowser: plot });
-    fireEvent.click(button('Plot in Data Browser'));
-    return vi.waitFor(() => expect(plot).toHaveBeenCalledWith(TARGET));
-  });
-
-  it('holds Reload, Download screen, Export PNG and Print in More', () => {
-    withControls({});
+    expect(document.querySelector('.page-head__row [data-screen-action]')).toBeNull();
     fireEvent.click(button(MORE_LABEL));
-    const menu = screen.getByRole('menu', { name: MORE_LABEL });
-    const names = within(menu)
-      .getAllByRole('menuitem')
-      .map((item) => item.textContent);
-    expect(names).toEqual([
+    let menu = screen.getByRole('menu', { name: MORE_LABEL });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual([
+      'Copy link',
       'Reload screen',
       actionLabel(downloadAction),
       actionLabel(exportPngAction),
       actionLabel(printAction),
     ]);
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Reload screen' }));
+    expect(
+      within(menu).getByRole('menuitem', { name: 'Copy link' }).querySelector('svg')
+    ).not.toBeNull();
+    cleanup();
+    const plot = vi.fn();
+    withControls({ plotInDataBrowser: plot });
+    expect(button(MORE_LABEL).getAttribute('title')).toBe(
+      'More: Plot in Data Browser, Copy link, Reload screen, Download screen, Export PNG, Print'
+    );
+    fireEvent.click(button(MORE_LABEL));
+    menu = screen.getByRole('menu', { name: MORE_LABEL });
+    expect(within(menu).getAllByRole('menuitem')[0]!.textContent).toBe('Plot in Data Browser');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Plot in Data Browser' }));
+    await vi.waitFor(() => expect(plot).toHaveBeenCalledWith(TARGET));
+  });
+
+  it('runs Reload from More', () => {
+    withControls({});
+    fireEvent.click(button(MORE_LABEL));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reload screen' }));
     return vi.waitFor(() => expect(TARGET.reload).toHaveBeenCalled());
   });
 
@@ -444,10 +521,10 @@ describe('with controls', () => {
 });
 
 describe('without controls', () => {
-  it('shows no history, no actions and no More without a zoom', () => {
-    head(host(), { screen: TARGET });
+  it('shows no history, no actions and no More', () => {
+    head(host(), { screen: TARGET, zoom: zoom() });
     expect(screen.queryByRole('group', { name: 'History' })).toBeNull();
-    expect(screen.queryByRole('group', { name: 'Screen actions' })).toBeNull();
+    expect(screen.queryByRole('button', { name: PIN_LABEL })).toBeNull();
     expect(screen.queryByRole('button', { name: MORE_LABEL })).toBeNull();
   });
 });

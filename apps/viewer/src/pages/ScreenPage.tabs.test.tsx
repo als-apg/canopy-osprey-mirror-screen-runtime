@@ -12,7 +12,7 @@ import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 import '../test/memoryStorage.js';
 import type { Manifest } from '../api.js';
 import { resetNotes } from '../notes.js';
-import { NOTES_LABEL } from '../PageHead.js';
+
 import { resetPages } from '../pageTabs.js';
 import { resetScreenDocuments } from '../screenDocuments.js';
 import { ServicesContext } from '../services.js';
@@ -137,7 +137,7 @@ const title = () => screen.queryByTestId('page-head-title')?.textContent;
 const current = () => tabs()?.querySelector('[aria-current="page"]')?.textContent;
 const up = () => screen.queryByRole('button', { name: 'Sector 1' });
 const chip = () => screen.queryByTestId('page-id');
-const notesButton = () => screen.queryByRole('button', { name: NOTES_LABEL });
+const notesButton = () => screen.queryByRole('button', { name: /^Notes \(/ });
 
 describe('ScreenPage head', () => {
   it('shows the tabs a screen names, above its content, with its own marked', async () => {
@@ -258,8 +258,8 @@ describe('ScreenPage notes on the data', () => {
   it('shows the count in the head of a screen with no page, and draws the notes when on', async () => {
     render(page('card/plain'));
     await answer('card/plain', doc('card/plain', 'alone', undefined, {}, NOTES));
-    const button = await screen.findByRole('button', { name: NOTES_LABEL });
-    expect(button.textContent).toBe('Notes 2');
+    const button = await screen.findByRole('button', { name: /^Notes \(/ });
+    expect(button.textContent).toBe('2');
     expect(tabs()).toBeNull();
 
     fireEvent.click(button);
@@ -283,15 +283,15 @@ describe('ScreenPage notes on the data', () => {
   it('keeps the notes on when another tab opens', async () => {
     const view = render(page('card/qf1'));
     await answer('card/qf1', doc('card/qf1', 'controls', 'Operate', {}, NOTES));
-    fireEvent.click(await screen.findByRole('button', { name: NOTES_LABEL }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Notes \(/ }));
     expect(screen.getByText('meaning not stated')).toBeTruthy();
 
     view.rerender(page('channels/qf1'));
     await answer('channels/qf1', doc('channels/qf1', 'list', 'Channels', {}, NOTES.slice(0, 1)));
     expect(await screen.findByText('list')).toBeTruthy();
     expect(screen.getByText('meaning not stated')).toBeTruthy();
-    const button = await screen.findByRole('button', { name: NOTES_LABEL });
-    expect(button.textContent).toBe('Notes 1');
+    const button = await screen.findByRole('button', { name: /^Notes \(/ });
+    expect(button.textContent).toBe('1');
     expect(button.getAttribute('aria-pressed')).toBe('true');
   });
 });

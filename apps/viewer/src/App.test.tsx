@@ -5,6 +5,7 @@
 // the embed route (screen tree, tabs, the focused screen's tile bar, widget
 // actions under a router basename).
 
+import { zoomChecked, zoomItem } from './test/headZoom.js';
 import { createElement, useEffect } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -891,17 +892,8 @@ describe('embed toolbar and zoom', () => {
   }
 
   const percent = () => screen.getByTestId('zoom-percent').textContent;
-  /** Fit page, an entry of the head's More menu (opened when it is not). */
-  const fitPage = () => {
-    if (!screen.queryByRole('menu', { name: 'More' })) {
-      fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    }
-    return screen.getByRole('menuitemcheckbox', { name: 'Fit page' });
-  };
-  const pressed = (name: string) =>
-    name === 'Fit page'
-      ? fitPage().getAttribute('aria-checked')
-      : screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  const fitPage = () => zoomItem('Fit page');
+  const pressed = (name: string) => zoomChecked(name);
   const scaled = (container: HTMLElement) =>
     container.querySelector<HTMLElement>('.viewer-zoom__scaled')!;
   const zoomBox = (container: HTMLElement) => container.querySelector<HTMLElement>('.viewer-zoom')!;
@@ -928,15 +920,19 @@ describe('embed toolbar and zoom', () => {
     const title = within(header).getByTestId('page-head-title');
     expect(title.textContent).toBe('Wide Panel');
     expect(title.getAttribute('title')).toContain('drafts/wide');
-    for (const name of ['Back', 'Forward', 'Zoom out', 'Zoom in', 'Fit width', '100%']) {
+    for (const name of ['Back', 'Forward']) {
       expect(within(header).getByRole('button', { name })).toBeTruthy();
     }
+    for (const name of ['Zoom out', 'Zoom in', 'Fit width', 'Fit page', '100%']) {
+      expect(zoomItem(name, header)).toBeTruthy();
+    }
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Zoom' }), { key: 'Escape' });
+    // No action button in the row: Copy link heads More.
+    expect(header.querySelector('[data-screen-action]')).toBeNull();
     await waitFor(() =>
-      expect(
-        Array.from(header.querySelectorAll('[data-screen-action]')).map(
-          (b) => (b as HTMLElement).dataset.screenAction
-        )
-      ).toEqual(['copy-link'])
+      expect(within(header).getByRole('button', { name: 'More' }).getAttribute('title')).toContain(
+        'Copy link'
+      )
     );
     fireEvent.click(within(header).getByRole('button', { name: 'More' }));
     const more = screen.getByRole('menu', { name: 'More' });
@@ -945,12 +941,12 @@ describe('embed toolbar and zoom', () => {
         .getAllByRole('menuitem')
         .map((item) => item.textContent)
     ).toEqual([
+      'Copy link',
       'Reload screen',
       expect.stringMatching(/^Download screen \(/),
       expect.stringMatching(/^Export PNG \(/),
       expect.stringMatching(/^Print \(/),
     ]);
-    expect(within(more).getByRole('menuitemcheckbox', { name: 'Fit page' })).toBeTruthy();
     // No Carbon header row: the head is the screen's controls.
     expect(container.querySelector('.cds--header')).toBeNull();
   });
@@ -961,7 +957,8 @@ describe('embed toolbar and zoom', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     renderEmbedAt('/embed/drafts/wide?SECTOR=3');
     await screen.findByTestId('screen-root');
-    const button = await screen.findByRole('button', { name: 'Copy link' });
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    const button = await screen.findByRole('menuitem', { name: 'Copy link' });
     await act(async () => {
       fireEvent.click(button);
     });
@@ -1030,7 +1027,7 @@ describe('embed toolbar and zoom', () => {
     expect(main.classList.contains('viewer-content--fit')).toBe(true);
     expect(main.classList.contains('viewer-content--fit-width')).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fit width' }));
+    fireEvent.click(zoomItem('Fit width'));
     expect(percent()).toBe('150%');
     expect(main.classList.contains('viewer-content--fit-width')).toBe(true);
   });
@@ -1053,7 +1050,7 @@ describe('embed toolbar and zoom', () => {
     expect(zoomBox(container).style.width).toBe('1200px');
     expect(zoomBox(container).style.height).toBe('600px');
 
-    fireEvent.click(screen.getByRole('button', { name: '100%' }));
+    fireEvent.click(zoomItem('100%'));
     expect(percent()).toBe('100%');
     expect(pressed('100%')).toBe('true');
     expect(scaled(container).style.transform).toBe('scale(1)');
@@ -1067,29 +1064,28 @@ describe('embed toolbar and zoom', () => {
     stubWide();
     const { container } = renderEmbedAt('/embed/drafts/wide');
     await screen.findByTestId('screen-root');
-    const fitButton = screen.getByRole('button', { name: 'Fit width' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     expect(percent()).toBe('67%');
-    expect(fitButton.getAttribute('aria-pressed')).toBe('false');
+    expect(zoomChecked('Fit width')).toBe('false');
     expect(container.querySelector('main')!.className).not.toContain('viewer-content--fit');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    fireEvent.click(zoomItem('Zoom out'));
+    fireEvent.click(zoomItem('Zoom out'));
     expect(percent()).toBe('33%');
 
-    fireEvent.click(screen.getByRole('button', { name: '100%' }));
+    fireEvent.click(zoomItem('100%'));
     expect(percent()).toBe('100%');
     expect(scaled(container).style.transform).toBe('scale(1)');
     expect(zoomBox(container).style.width).toBe('400px');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     expect(percent()).toBe('110%');
     expect(zoomBox(container).style.width).toBe('440px');
 
-    fireEvent.click(fitButton);
+    fireEvent.click(zoomItem('Fit width'));
     expect(percent()).toBe('50%');
-    expect(fitButton.getAttribute('aria-pressed')).toBe('true');
+    expect(zoomChecked('Fit width')).toBe('true');
   });
 
   it('widgets stay clickable under a zoom transform', async () => {
@@ -1132,7 +1128,7 @@ describe('embed toolbar and zoom', () => {
     stubWide();
     renderEmbedAt('/embed/drafts/wide');
     await screen.findByTestId('screen-root');
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     expect(percent()).toBe('110%');
 
     // Open the other screen from the tree (it replaces the active tab).
@@ -1175,15 +1171,14 @@ describe('embed toolbar and zoom', () => {
     expect(screen.queryByTestId('zoom-percent')).toBeNull();
     expect(screen.queryByRole('group', { name: 'History' })).toBeNull();
     expect(container.querySelector('.viewer-zoom')).toBeNull();
+    expect(container.querySelector('[data-screen-action]')).toBeNull();
     await waitFor(() =>
-      expect(
-        Array.from(container.querySelectorAll<HTMLElement>('[data-screen-action]')).map(
-          (b) => b.dataset.screenAction
-        )
-      ).toEqual(['copy-link'])
+      expect(within(head).getByRole('button', { name: 'More' }).getAttribute('title')).toContain(
+        'Copy link'
+      )
     );
     fireEvent.click(within(head).getByRole('button', { name: 'More' }));
-    expect(screen.getAllByRole('menuitem')).toHaveLength(4);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(5);
   });
 });
 

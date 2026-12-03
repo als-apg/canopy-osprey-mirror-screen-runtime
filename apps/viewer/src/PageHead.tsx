@@ -5,11 +5,12 @@
 // that stack is empty), the path of pages above the screen as links with a
 // chevron after each (the page's `path`, else its way `up`, else none), the
 // screen's title in bold as the last step, and the identifier of the thing
-// in a monospace chip. At the right end: the Notes button with its count,
-// the zoom group (zoom out, the scale, zoom in, then Fit and 100% as a
-// pressed pair; Fit is fit width), the icon buttons Plot in Data Browser
-// (when there is a data browser), Copy link and Pin, and More: Reload,
-// Download screen, Export PNG and Print, and Fit page.
+// in a monospace chip. At the right end, four controls: Notes (the
+// information icon and the count of notes on the data), the zoom chip (the
+// scale in effect; its menu holds zoom out and zoom in, which keep it open,
+// and Fit width, Fit page and 100% as a choice of one), Pin, and More: Plot in
+// Data Browser (when there is a data browser) and Copy link first, then
+// Reload, Download screen, Export PNG and Print.
 //
 // Row 2, only when the page has tabs or a line about the thing: one tab per
 // screen of the page, the open one underlined, and the line about the thing
@@ -34,15 +35,14 @@
 // only. The head runs the screen actions itself (useScreenActions): their
 // status text ("Copied") shows in it.
 //
-// A narrow head keeps every control reachable: as the row gets too short
-// for what it holds (measured with everything showing), first the icon
-// buttons move into More, then the path shrinks to its last link with the
-// pages above it in a small menu, then the zoom group moves into More; only
-// then is the title cut short. The tabs scroll sideways, the open one kept in
-// view. The head is not printed.
+// A narrow head keeps every control reachable: as the row gets too short for
+// what it holds (measured with everything showing), first the path shrinks
+// to its last link with the pages above it in a small menu, then the zoom
+// chip moves into More, then Pin does; only then is the title cut short. The
+// tabs scroll sideways, the open one kept in view. The head is not printed.
 
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent, ReactNode, RefObject } from 'react';
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import {
   ChartLineData,
   ChevronLeft,
@@ -52,8 +52,6 @@ import {
   OverflowMenuHorizontal,
   Pin,
   PinFilled,
-  ZoomIn,
-  ZoomOut,
 } from '@carbon/icons-react';
 import { Menu, MenuItem, MenuItemDivider, MenuItemSelectable } from '@carbon/react';
 import { ActionHostContext } from '@slaclab/canopy-screen-runtime';
@@ -74,29 +72,37 @@ import { actionLabel, useScreenActions } from './screenActions/useScreenActions.
 import { formatPercent } from './zoom.js';
 import './PageHead.css';
 
-/** What the Notes button does, as its name and its tooltip. */
-export const NOTES_LABEL = 'Notes on the data: what is inferred or not stated';
+/** The Notes button's name and tooltip, for a screen with `count` notes on the data. */
+export function notesLabel(count: number): string {
+  return `Notes (${count}): show or hide`;
+}
 /** The More button's accessible name. */
 export const MORE_LABEL = 'More';
 /** The button of a shortened path's menu. */
 export const PATH_MENU_LABEL = 'Pages above';
 /** The Pin button's accessible name; pressed while the screen is pinned. */
 export const PIN_LABEL = 'Pin';
+/** The More entry's name while the screen is pinned. */
+export const UNPIN_LABEL = 'Unpin';
+/** The Pin button's tooltip while the screen is not pinned. */
+export const PIN_TITLE = 'Pin: keep in the sidebar';
+/** The Pin button's tooltip while the screen is pinned. */
+export const UNPIN_TITLE = 'Unpin: remove from Pinned in the sidebar';
 
-/** Room the title keeps before the path shortens and the zoom group folds. */
+/** Room the title keeps before the path shortens and the zoom chip folds. */
 export const MIN_TITLE_PX = 96;
 
 /** The actions that sit in More at every width, in this order. */
 const MENU_ACTIONS = ['reload', 'download', 'export-png', 'print'];
-/** The actions shown as icon buttons while the row has room, in this order. */
+/** The actions first in More, with their icons, in this order. */
 const ICON_ACTIONS = ['plot-data-browser', 'copy-link'];
 const ICONS: Record<string, typeof LinkIcon> = {
   'plot-data-browser': ChartLineData,
   'copy-link': LinkIcon,
 };
 
-/** How far the row has folded: 0 nothing; 1 the icon buttons; 2 the path; 3 the zoom group. */
-type Fold = 0 | 1 | 2 | 3;
+/** How far the row has folded: 0 nothing; 1 the path; 2 the zoom chip; 3 Pin. */
+export type Fold = 0 | 1 | 2 | 3;
 
 type Go = (path: string, beside: boolean) => void;
 
@@ -148,52 +154,153 @@ function HistoryGroup({ history }: { history: ScreenHistory }) {
   );
 }
 
-/** Zoom out, the scale, zoom in, and the Fit / 100% pair. */
-function ZoomGroup({ zoom }: { zoom: ScreenZoom }) {
+/** The zoom in effect, as the chip's tooltip and name says it. */
+export function zoomTitle(zoom: Pick<ScreenZoom, 'scale' | 'fit' | 'fitWidth'>): string {
+  if (zoom.fitWidth) return 'Zoom: fit to width';
+  if (zoom.fit) return 'Zoom: fit page';
+  return `Zoom: ${formatPercent(zoom.scale)}`;
+}
+
+/**
+ * The zoom chip: the scale in effect; a press opens its menu. The menu holds
+ * zoom out, the scale and zoom in on one line (a step keeps the menu open),
+ * then Fit width, Fit page and 100% as a choice of one (the one in effect
+ * checked; none while a manual zoom other than 100% stands), which close it.
+ * The arrow keys move through the entries, Enter and Space act, Escape or a
+ * press outside closes it and gives the focus back to the chip.
+ */
+function ZoomChip({ zoom }: { zoom: ScreenZoom }) {
+  const [open, setOpen] = useState(false);
+  const chip = useRef<HTMLButtonElement | null>(null);
+  const menu = useRef<HTMLDivElement | null>(null);
+  const id = useId();
+  const percent = formatPercent(zoom.scale);
   const actual = !zoom.fitWidth && !zoom.fit && zoom.scale === 1;
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLElement>('[role^="menuitem"]')?.focus();
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (menu.current?.contains(target) || chip.current?.contains(target)) return;
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [open]);
+  const close = () => {
+    setOpen(false);
+    chip.current?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(
+      menu.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []
+    );
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const move = (to: number) => items[(to + items.length) % items.length]?.focus();
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowRight':
+        move(at + 1);
+        break;
+      case 'ArrowUp':
+      case 'ArrowLeft':
+        move(at - 1);
+        break;
+      case 'Home':
+        move(0);
+        break;
+      case 'End':
+        move(items.length - 1);
+        break;
+      case 'Escape':
+        close();
+        break;
+      case 'Tab':
+        setOpen(false);
+        return;
+      default:
+        return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const choose = (pick: () => void) => () => {
+    pick();
+    close();
+  };
+  const mode = (label: string, checked: boolean, title: string, pick: () => void) => (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={checked}
+      className="page-head__zoom-mode"
+      title={title}
+      tabIndex={-1}
+      onClick={choose(pick)}
+    >
+      {label}
+    </button>
+  );
   return (
-    <div className="page-head__zoom" role="group" aria-label="Zoom" data-part="zoom">
+    <span className="page-head__zoom" data-part="zoom">
       <button
+        ref={chip}
         type="button"
-        className="page-head__icon"
-        aria-label="Zoom out"
-        title="Zoom out"
-        onClick={zoom.onZoomOut}
+        className="page-head__zoom-chip"
+        aria-label={zoomTitle(zoom)}
+        title={zoomTitle(zoom)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
       >
-        <ZoomOut size={16} aria-hidden="true" />
+        <span data-testid="zoom-percent">{percent}</span>
       </button>
-      <span className="page-head__percent" data-testid="zoom-percent" aria-live="polite">
-        {formatPercent(zoom.scale)}
-      </span>
-      <button
-        type="button"
-        className="page-head__icon"
-        aria-label="Zoom in"
-        title="Zoom in"
-        onClick={zoom.onZoomIn}
-      >
-        <ZoomIn size={16} aria-hidden="true" />
-      </button>
-      <div className="page-head__pair" role="group" aria-label="Fit">
-        <button
-          type="button"
-          aria-label="Fit width"
-          aria-pressed={zoom.fitWidth}
-          title="Fit the screen to the width of the pane; scroll for the rest"
-          onClick={zoom.onFitWidth}
+      {open && (
+        <div
+          id={id}
+          ref={menu}
+          role="menu"
+          aria-label="Zoom"
+          className="page-head__zoom-menu"
+          onKeyDown={onKeyDown}
         >
-          Fit
-        </button>
-        <button
-          type="button"
-          aria-pressed={actual}
-          title="Actual size (100%)"
-          onClick={zoom.onActualSize}
-        >
-          100%
-        </button>
-      </div>
-    </div>
+          <div className="page-head__zoom-steps" role="group" aria-label="Zoom steps">
+            <button
+              type="button"
+              role="menuitem"
+              aria-label="Zoom out"
+              title="Zoom out"
+              tabIndex={-1}
+              onClick={zoom.onZoomOut}
+            >
+              {'\u2212'}
+            </button>
+            <span className="page-head__percent" aria-live="polite">
+              {percent}
+            </span>
+            <button
+              type="button"
+              role="menuitem"
+              aria-label="Zoom in"
+              title="Zoom in"
+              tabIndex={-1}
+              onClick={zoom.onZoomIn}
+            >
+              +
+            </button>
+          </div>
+          {mode(
+            'Fit width',
+            zoom.fitWidth,
+            'Fit the screen to the width of the pane; scroll for the rest',
+            zoom.onFitWidth
+          )}
+          {mode('Fit page', zoom.fit, 'Fit the whole screen in view', zoom.onFit)}
+          {mode('100%', actual, 'Actual size (100%)', zoom.onActualSize)}
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -275,7 +382,7 @@ function HeadShortcuts({
 }
 
 /** What the row holds, measured with everything showing. */
-interface Widths {
+export interface Widths {
   /** Every part that never folds, and the title's floor. */
   fixed: number;
   /** The path's links. */
@@ -283,14 +390,14 @@ interface Widths {
   /** The shortened path: its last link and the menu button. */
   pathShort: number;
   zoom: number;
-  actions: number;
+  pin: number;
 }
 
 /** The button of the path menu and a chevron. */
 const PATH_MENU_PX = 40;
 
 function measure(row: HTMLElement): Widths | null {
-  const widths: Widths = { fixed: MIN_TITLE_PX, path: 0, pathShort: 0, zoom: 0, actions: 0 };
+  const widths: Widths = { fixed: MIN_TITLE_PX, path: 0, pathShort: 0, zoom: 0, pin: 0 };
   const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
   for (const child of row.children) {
     if (!(child instanceof HTMLElement)) continue;
@@ -298,7 +405,7 @@ function measure(row: HTMLElement): Widths | null {
     if (part === 'status' || part === 'grow') continue;
     widths.fixed += gap;
     if (part === 'zoom') widths.zoom = child.offsetWidth;
-    else if (part === 'actions') widths.actions = child.offsetWidth;
+    else if (part === 'pin') widths.pin = child.offsetWidth;
     else if (part === 'path') {
       const steps = child.querySelector<HTMLElement>('[data-part="steps"]');
       const last = steps?.querySelector<HTMLElement>('.page-head__step:last-of-type');
@@ -309,11 +416,12 @@ function measure(row: HTMLElement): Widths | null {
   return row.offsetWidth > 0 ? widths : null;
 }
 
-/** The least fold that fits `width`. */
-function foldFor(width: number, w: Widths): Fold {
-  if (width >= w.fixed + w.path + w.zoom + w.actions) return 0;
-  if (width >= w.fixed + w.path + w.zoom) return 1;
-  if (width >= w.fixed + Math.min(w.path, w.pathShort) + w.zoom) return 2;
+/** The least fold that fits `width`: the path shortens, then the zoom chip, then Pin, folds. */
+export function foldFor(width: number, w: Widths): Fold {
+  const path = Math.min(w.path, w.pathShort);
+  if (width >= w.fixed + w.path + w.zoom + w.pin) return 0;
+  if (width >= w.fixed + path + w.zoom + w.pin) return 1;
+  if (width >= w.fixed + path + w.pin) return 2;
   return 3;
 }
 
@@ -443,9 +551,9 @@ export function PageHead({
   const menuActions = byId(MENU_ACTIONS);
   const iconActions = byId(ICON_ACTIONS);
   const pin = controls?.pin;
-  const iconsFolded = fold >= 1;
-  const pathFolded = fold >= 2 && path.length > 1;
-  const zoomFolded = fold >= 3;
+  const pathFolded = fold >= 1 && path.length > 1;
+  const zoomFolded = fold >= 2;
+  const pinFolded = fold >= 3;
 
   const steps: readonly PageTab[] = pathFolded ? path.slice(-1) : path;
   const above: readonly PageTab[] = pathFolded ? path.slice(0, -1) : [];
@@ -457,10 +565,11 @@ export function PageHead({
   const pinButton = pin && (
     <button
       type="button"
-      className="page-head__icon"
+      className="page-head__icon page-head__pin"
+      data-part="pin"
       aria-label={PIN_LABEL}
       aria-pressed={pin.pinned}
-      title={pin.pinned ? 'Unpin: remove from Pinned in the sidebar' : 'Pin: keep in the sidebar'}
+      title={pin.pinned ? UNPIN_TITLE : PIN_TITLE}
       onClick={pin.toggle}
     >
       {pin.pinned ? (
@@ -471,10 +580,15 @@ export function PageHead({
     </button>
   );
 
-  const hasMore =
-    menuActions.length > 0 ||
-    zoom !== undefined ||
-    (iconsFolded && (iconActions.length > 0 || pin !== undefined));
+  // What More holds, as its tooltip names it.
+  const moreHolds = [
+    ...iconActions.map((action) => action.label),
+    ...(pinFolded && pin ? [pin.pinned ? UNPIN_LABEL : PIN_LABEL] : []),
+    ...menuActions.map((action) => action.label),
+    ...(zoom && zoomFolded ? ['Zoom'] : []),
+  ];
+  const hasMore = moreHolds.length > 0;
+  const moreTitle = `More: ${moreHolds.join(', ')}`;
 
   return (
     <div className="page-head" data-testid="page-head" data-fold={fold}>
@@ -547,75 +661,50 @@ export function PageHead({
           <button
             type="button"
             className="page-head__notes"
-            aria-label={NOTES_LABEL}
-            title={NOTES_LABEL}
+            aria-label={notesLabel(notes)}
+            title={notesLabel(notes)}
             aria-pressed={notesShown}
             onClick={() => setNotesShown(!notesShown)}
           >
             <Information size={16} aria-hidden="true" />
-            <span>
-              Notes <span className="page-head__count">{notes}</span>
-            </span>
+            <span className="page-head__count">{notes}</span>
           </button>
         )}
-        {zoom && !zoomFolded && <ZoomGroup zoom={zoom} />}
-        {!iconsFolded && (iconActions.length > 0 || pinButton) && (
-          <div
-            className="page-head__actions"
-            role="group"
-            aria-label="Screen actions"
-            data-part="actions"
-          >
-            {iconActions.map((action) => {
-              const Icon = ICONS[action.id] ?? LinkIcon;
-              const label = actionLabel(action);
-              return (
-                <button
-                  key={action.id}
-                  type="button"
-                  className="page-head__icon"
-                  aria-label={label}
-                  title={label}
-                  data-screen-action={action.id}
-                  onClick={() => run(action)}
-                >
-                  <Icon size={16} aria-hidden="true" />
-                </button>
-              );
-            })}
-            {pinButton}
-          </div>
-        )}
+        {zoom && !zoomFolded && <ZoomChip zoom={zoom} />}
+        {!pinFolded && pinButton}
         {hasMore && (
           <MenuButton
             label={MORE_LABEL}
-            title="More: reload, download, export, print"
+            title={moreTitle}
             className="page-head__icon page-head__more"
             content={<OverflowMenuHorizontal size={16} aria-hidden="true" />}
           >
             {(close) => (
               <>
-                {iconsFolded &&
-                  iconActions.map((action) => (
-                    <MenuItem
-                      key={action.id}
-                      label={actionLabel(action)}
-                      onClick={() => {
-                        close();
-                        run(action);
-                      }}
-                    />
-                  ))}
-                {iconsFolded && pin && (
+                {iconActions.map((action) => (
                   <MenuItem
-                    label={pin.pinned ? 'Unpin' : 'Pin'}
+                    key={action.id}
+                    label={actionLabel(action)}
+                    renderIcon={ICONS[action.id]}
+                    data-screen-action={action.id}
+                    onClick={() => {
+                      close();
+                      run(action);
+                    }}
+                  />
+                ))}
+                {pinFolded && pin && (
+                  <MenuItem
+                    label={pin.pinned ? UNPIN_LABEL : PIN_LABEL}
                     onClick={() => {
                       close();
                       pin.toggle();
                     }}
                   />
                 )}
-                {iconsFolded && (iconActions.length > 0 || pin) && <MenuItemDivider />}
+                {(iconActions.length > 0 || (pinFolded && pin)) && menuActions.length > 0 && (
+                  <MenuItemDivider />
+                )}
                 {menuActions.map((action) => (
                   <MenuItem
                     key={action.id}
@@ -626,7 +715,7 @@ export function PageHead({
                     }}
                   />
                 ))}
-                {zoom && menuActions.length > 0 && <MenuItemDivider />}
+                {zoom && zoomFolded && <MenuItemDivider />}
                 {zoom && zoomFolded && (
                   <>
                     <MenuItem
@@ -644,7 +733,7 @@ export function PageHead({
                     />
                   </>
                 )}
-                {zoom && (
+                {zoom && zoomFolded && (
                   <MenuItemSelectable
                     label="Fit page"
                     selected={zoom.fit}
