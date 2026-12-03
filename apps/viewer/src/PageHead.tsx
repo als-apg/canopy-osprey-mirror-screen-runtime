@@ -53,6 +53,7 @@ import {
   Pin,
   PinFilled,
 } from '@carbon/icons-react';
+import { createPortal } from 'react-dom';
 import { Menu, MenuItem, MenuItemDivider, MenuItemSelectable } from '@carbon/react';
 import { ActionHostContext } from '@slaclab/canopy-screen-runtime';
 import { PageHeadContext } from './headControls.js';
@@ -161,6 +162,45 @@ export function zoomTitle(zoom: Pick<ScreenZoom, 'scale' | 'fit' | 'fitWidth'>):
   return `Zoom: ${formatPercent(zoom.scale)}`;
 }
 
+/** A box on screen, as getBoundingClientRect gives it. */
+interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Room kept between the zoom menu and its chip, and between it and the window's edge. */
+const MENU_GAP = 4;
+const MENU_MARGIN = 8;
+
+/**
+ * Where the zoom menu goes (fixed, in window coordinates): below the chip,
+ * its right edge on the chip's, shifted left or right to stay inside the
+ * window's width, and above the chip when there is no room below and there
+ * is above.
+ */
+export function placeZoomMenu(
+  chip: Box,
+  menu: { width: number; height: number },
+  view: { width: number; height: number }
+): { left: number; top: number } {
+  const left = Math.max(
+    MENU_MARGIN,
+    Math.min(chip.right - menu.width, view.width - MENU_MARGIN - menu.width)
+  );
+  const below = chip.bottom + MENU_GAP;
+  const above = chip.top - MENU_GAP - menu.height;
+  const top =
+    below + menu.height > view.height - MENU_MARGIN && above >= MENU_MARGIN ? above : below;
+  return { left, top };
+}
+
+/** Whether a box is at least partly inside the window. */
+function inView(box: Box): boolean {
+  return box.bottom >= 0 && box.right >= 0 && box.top <= innerHeight && box.left <= innerWidth;
+}
+
 /**
  * The zoom chip: the scale in effect; a press opens its menu. The menu holds
  * zoom out, the scale and zoom in on one line (a step keeps the menu open),
@@ -168,9 +208,19 @@ export function zoomTitle(zoom: Pick<ScreenZoom, 'scale' | 'fit' | 'fitWidth'>):
  * checked; none while a manual zoom other than 100% stands), which close it.
  * The arrow keys move through the entries, Enter and Space act, Escape or a
  * press outside closes it and gives the focus back to the chip.
+ *
+ * The menu is rendered in the embed's root (where the head's other menus go),
+ * fixed at a place computed from the chip's box (placeZoomMenu), so no
+ * stacking context or overflow of the head, its tile or the drawing can cover
+ * or clip it. It follows the chip on a scroll or a resize, and closes when the
+ * chip leaves the window.
  */
 function ZoomChip({ zoom }: { zoom: ScreenZoom }) {
-  const [open, setOpen] = useState(false);
+  const { anchorRef } = useContext(EmbedThemeContext);
+  /** Where the open menu is rendered; null while it is closed. */
+  const [layer, setLayer] = useState<Element | null>(null);
+  const open = layer !== null;
+  const setOpen = (on: boolean) => setLayer(on ? (anchorRef.current ?? document.body) : null);
   const chip = useRef<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLDivElement | null>(null);
   const id = useId();
@@ -182,10 +232,37 @@ function ZoomChip({ zoom }: { zoom: ScreenZoom }) {
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node;
       if (menu.current?.contains(target) || chip.current?.contains(target)) return;
-      setOpen(false);
+      setLayer(null);
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [open]);
+  // Placed before it is painted, and again on every scroll and resize.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = (): boolean => {
+      const box = chip.current?.getBoundingClientRect();
+      const element = menu.current;
+      if (!box || !element) return false;
+      const at = placeZoomMenu(
+        box,
+        { width: element.offsetWidth, height: element.offsetHeight },
+        { width: innerWidth, height: innerHeight }
+      );
+      element.style.left = `${at.left}px`;
+      element.style.top = `${at.top}px`;
+      return inView(box);
+    };
+    place();
+    const follow = () => {
+      if (!place()) setLayer(null);
+    };
+    window.addEventListener('scroll', follow, true);
+    window.addEventListener('resize', follow);
+    return () => {
+      window.removeEventListener('scroll', follow, true);
+      window.removeEventListener('resize', follow);
+    };
   }, [open]);
   const close = () => {
     setOpen(false);
@@ -256,50 +333,52 @@ function ZoomChip({ zoom }: { zoom: ScreenZoom }) {
       >
         <span data-testid="zoom-percent">{percent}</span>
       </button>
-      {open && (
-        <div
-          id={id}
-          ref={menu}
-          role="menu"
-          aria-label="Zoom"
-          className="page-head__zoom-menu"
-          onKeyDown={onKeyDown}
-        >
-          <div className="page-head__zoom-steps" role="group" aria-label="Zoom steps">
-            <button
-              type="button"
-              role="menuitem"
-              aria-label="Zoom out"
-              title="Zoom out"
-              tabIndex={-1}
-              onClick={zoom.onZoomOut}
-            >
-              {'\u2212'}
-            </button>
-            <span className="page-head__percent" aria-live="polite">
-              {percent}
-            </span>
-            <button
-              type="button"
-              role="menuitem"
-              aria-label="Zoom in"
-              title="Zoom in"
-              tabIndex={-1}
-              onClick={zoom.onZoomIn}
-            >
-              +
-            </button>
-          </div>
-          {mode(
-            'Fit width',
-            zoom.fitWidth,
-            'Fit the screen to the width of the pane; scroll for the rest',
-            zoom.onFitWidth
-          )}
-          {mode('Fit page', zoom.fit, 'Fit the whole screen in view', zoom.onFit)}
-          {mode('100%', actual, 'Actual size (100%)', zoom.onActualSize)}
-        </div>
-      )}
+      {layer !== null &&
+        createPortal(
+          <div
+            id={id}
+            ref={menu}
+            role="menu"
+            aria-label="Zoom"
+            className="page-head__zoom-menu"
+            onKeyDown={onKeyDown}
+          >
+            <div className="page-head__zoom-steps" role="group" aria-label="Zoom steps">
+              <button
+                type="button"
+                role="menuitem"
+                aria-label="Zoom out"
+                title="Zoom out"
+                tabIndex={-1}
+                onClick={zoom.onZoomOut}
+              >
+                {'\u2212'}
+              </button>
+              <span className="page-head__percent" aria-live="polite">
+                {percent}
+              </span>
+              <button
+                type="button"
+                role="menuitem"
+                aria-label="Zoom in"
+                title="Zoom in"
+                tabIndex={-1}
+                onClick={zoom.onZoomIn}
+              >
+                +
+              </button>
+            </div>
+            {mode(
+              'Fit width',
+              zoom.fitWidth,
+              'Fit the screen to the width of the pane; scroll for the rest',
+              zoom.onFitWidth
+            )}
+            {mode('Fit page', zoom.fit, 'Fit the whole screen in view', zoom.onFit)}
+            {mode('100%', actual, 'Actual size (100%)', zoom.onActualSize)}
+          </div>,
+          layer
+        )}
     </span>
   );
 }

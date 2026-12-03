@@ -19,6 +19,7 @@ import {
   PageHead,
   foldFor,
   notesLabel,
+  placeZoomMenu,
   zoomTitle,
 } from './PageHead.js';
 import type { PageHeadProps } from './PageHead.js';
@@ -357,6 +358,72 @@ describe('the zoom chip', () => {
     fireEvent.click(chip());
     fireEvent.pointerDown(document.body);
     expect(menu()).toBeNull();
+  });
+});
+
+describe('the zoom menu’s layer', () => {
+  const chip = () => screen.getByRole('button', { name: /^Zoom: / });
+  const box = (left: number, top: number, width: number, height: number) =>
+    ({
+      left,
+      top,
+      right: left + width,
+      bottom: top + height,
+      width,
+      height,
+      x: left,
+      y: top,
+    }) as DOMRect;
+
+  it('is rendered outside the head, fixed where the chip’s box puts it', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(144);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(127);
+    head(host(), { zoom: zoom() });
+    vi.spyOn(chip(), 'getBoundingClientRect').mockReturnValue(box(600, 40, 50, 24));
+    fireEvent.click(chip());
+    const menu = screen.getByRole('menu', { name: 'Zoom' });
+    expect(menu.closest('.page-head')).toBeNull();
+    expect(screen.getByTestId('page-head').contains(menu)).toBe(false);
+    // Below the chip, its right edge on the chip's: 650 − 144.
+    expect(menu.style.left).toBe('506px');
+    expect(menu.style.top).toBe('68px');
+    vi.restoreAllMocks();
+  });
+
+  it('stays inside the window for a chip at its right edge', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(144);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(127);
+    head(host(), { zoom: zoom() });
+    vi.spyOn(chip(), 'getBoundingClientRect').mockReturnValue(box(innerWidth - 20, 40, 60, 24));
+    fireEvent.click(chip());
+    const menu = screen.getByRole('menu', { name: 'Zoom' });
+    const left = parseFloat(menu.style.left);
+    expect(left + 144).toBeLessThanOrEqual(innerWidth);
+    expect(left).toBeGreaterThanOrEqual(0);
+    vi.restoreAllMocks();
+  });
+
+  it('places below, shifts within the width, and goes above when there is no room below', () => {
+    const view = { width: 800, height: 600 };
+    const size = { width: 144, height: 127 };
+    const at = (left: number, top: number) => ({ left, top, right: left + 50, bottom: top + 24 });
+    expect(placeZoomMenu(at(400, 40), size, view)).toEqual({ left: 306, top: 68 });
+    expect(placeZoomMenu(at(780, 40), size, view)).toEqual({ left: 648, top: 68 });
+    expect(placeZoomMenu(at(0, 40), size, view)).toEqual({ left: 8, top: 68 });
+    expect(placeZoomMenu(at(400, 560), size, view)).toEqual({ left: 306, top: 429 });
+  });
+
+  it('follows the chip on a scroll and closes when the chip leaves the window', () => {
+    head(host(), { zoom: zoom() });
+    const rect = vi.spyOn(chip(), 'getBoundingClientRect').mockReturnValue(box(300, 40, 50, 24));
+    fireEvent.click(chip());
+    rect.mockReturnValue(box(300, 20, 50, 24));
+    fireEvent.scroll(window);
+    expect(screen.getByRole('menu', { name: 'Zoom' }).style.top).toBe('48px');
+    rect.mockReturnValue(box(300, -200, 50, 24));
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('menu', { name: 'Zoom' })).toBeNull();
+    vi.restoreAllMocks();
   });
 });
 

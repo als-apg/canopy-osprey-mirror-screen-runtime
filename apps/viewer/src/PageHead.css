@@ -16,8 +16,9 @@
   font-size: var(--canopy-text-md);
 }
 
-/* Buttons take the head's font; each part below sets its own colour. */
-:where(.page-head) button {
+/* Buttons take the head's font (and the zoom menu's, which is rendered
+   outside the head); each part below sets its own colour. */
+:where(.page-head, .page-head__zoom-menu) button {
   font: inherit;
   color: inherit;
 }
@@ -237,11 +238,16 @@
   color: var(--canopy-text-primary);
 }
 
+/* Rendered in the embed's root, fixed where the chip's box puts it (PageHead.tsx
+   placeZoomMenu), in the layer of the other menus (Carbon's menu: 9000). */
 .page-head__zoom-menu {
-  position: absolute;
-  inset-block-start: calc(100% + 0.25rem);
-  inset-inline-end: 0;
-  z-index: var(--canopy-z-dropdown, 9000);
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 9000;
+  color: var(--canopy-text-primary);
+  font-family: var(--canopy-font-ui);
+  font-size: var(--canopy-text-md);
   display: flex;
   flex-direction: column;
   min-inline-size: 9rem;
