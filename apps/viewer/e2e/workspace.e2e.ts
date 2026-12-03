@@ -799,10 +799,10 @@ test.describe('workspace routes', () => {
     const bar = anyHead(page);
     await expect(bar).toHaveCount(1);
     await expect(bar.getByTestId('page-head-title')).toHaveText('E2E Panel');
-    await expect(bar.getByRole('group', { name: 'Zoom' })).toBeVisible();
-    await expect(bar.getByRole('button', { name: 'More', exact: true })).toBeVisible();
+    await expect(bar.getByRole('button', { name: /^Zoom: / })).toBeVisible();
     await expect(bar.getByRole('group', { name: 'History' })).toHaveCount(0);
-    await expect(bar.getByRole('group', { name: 'Screen actions' })).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: 'Pin' })).toHaveCount(0);
+    await expect(bar.locator('[data-screen-action]')).toHaveCount(0);
     expect(await storedTabs(page)).toBeNull();
     await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/drafts/e2e-panel\\?_canopyChrome=0$`));
   });

@@ -281,44 +281,61 @@ const ICON_LABELS: Record<string, string> = {
 };
 
 /**
- * The head's icon action `id` (`plot-data-browser` or `copy-link`): its icon
- * button, or, in a head too narrow for the icons (`data-fold` 1 and up), its
- * entry in the More menu.
+ * The head's action `id` (`plot-data-browser` or `copy-link`): an entry at the
+ * top of the More menu, which is opened first.
  */
 export async function iconAction(
   head: Locator,
   id: keyof typeof ICON_LABELS,
   how: Reach = 'click'
 ): Promise<Locator> {
-  await expect(head).toHaveAttribute('data-fold', /^[0-3]$/);
-  if ((await head.getAttribute('data-fold')) === '0') {
-    return head.locator(`[data-screen-action="${id}"]`);
-  }
   return (await openMore(head, how)).getByRole('menuitem', { name: ICON_LABELS[id], exact: true });
 }
 
-/** A zoom control of the head: a head that moved its zoom group into More (`data-fold` 3) shows it as menu entries. */
+/** A zoom control of the head: an entry of the zoom chip's menu, or of More when the chip is folded there. */
 export type ZoomControl = 'Zoom out' | 'Zoom in' | 'Fit width' | 'Fit page' | '100%';
 
-/** Whether `head` holds its zoom group in the More menu. */
+/** Whether `head` holds its zoom chip in the More menu (`data-fold` 2 and up). */
 async function zoomInMore(head: Locator): Promise<boolean> {
   await expect(head).toHaveAttribute('data-fold', /^[0-3]$/);
-  return (await head.getAttribute('data-fold')) === '3';
+  return Number(await head.getAttribute('data-fold')) >= 2;
+}
+
+/** The menu of `head`'s zoom chip, opened (by a click, or from the keyboard). */
+export async function openZoom(head: Locator, how: Reach = 'click'): Promise<Locator> {
+  const page = head.page();
+  const chip = head.getByRole('button', { name: /^Zoom: / });
+  await expect(chip).toBeVisible();
+  if ((await chip.getAttribute('aria-expanded')) !== 'true') {
+    if (how === 'keyboard') {
+      await chip.focus();
+      await page.keyboard.press('Enter');
+    } else {
+      await chip.click();
+    }
+  }
+  const menu = head.getByRole('menu', { name: 'Zoom', exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
 }
 
 /**
- * The zoom control `name` of `head`: its button; in the More menu (opened
- * first) when the head folds its zoom group there, and always for Fit page.
- * Zoom steps are menu entries named "Zoom out · N%" and "Zoom in · N%"; Fit
- * width, Fit page and 100% are menuitemcheckboxes.
+ * The zoom control `name` of `head`, its menu opened first: in the zoom chip's
+ * menu, zoom out and zoom in are menu items that leave the menu open, and Fit
+ * width, Fit page and 100% are menuitemradios. In a head that folds its chip
+ * into More, the steps are entries named "Zoom out · N%" and "Zoom in · N%",
+ * and the three modes are menuitemcheckboxes.
  */
 export async function zoomControl(
   head: Locator,
   name: ZoomControl,
   how: Reach = 'click'
 ): Promise<Locator> {
-  if (name !== 'Fit page' && !(await zoomInMore(head))) {
-    return head.getByRole('button', { name, exact: true });
+  if (!(await zoomInMore(head))) {
+    const menu = await openZoom(head, how);
+    return name === 'Zoom out' || name === 'Zoom in'
+      ? menu.getByRole('menuitem', { name, exact: true })
+      : menu.getByRole('menuitemradio', { name, exact: true });
   }
   const menu = await openMore(head, how);
   if (name === 'Zoom out' || name === 'Zoom in') {
@@ -348,9 +365,9 @@ export async function expectPercent(
 }
 
 /**
- * Waits until the zoom mode `name` is on (or off): `aria-pressed` of the Fit
- * width and 100% buttons, `aria-checked` of the same entries and of Fit page in the
- * More menu, which is opened to look and closed again.
+ * Waits until the zoom mode `name` is on (or off): `aria-checked` of its
+ * entry in the zoom chip's menu, or in More when the chip is folded there; the
+ * menu is opened to look and closed again.
  */
 export async function expectZoomMode(
   head: Locator,
@@ -361,12 +378,9 @@ export async function expectZoomMode(
   await expect
     .poll(async () => {
       const control = await zoomControl(head, name, how);
-      const inMenu = (await control.getAttribute('role')) === 'menuitemcheckbox';
-      const value = await control.getAttribute(inMenu ? 'aria-checked' : 'aria-pressed');
-      if (inMenu) {
-        await head.page().keyboard.press('Escape');
-        await expect(head.page().getByRole('menu', { name: 'More', exact: true })).toBeHidden();
-      }
+      const value = await control.getAttribute('aria-checked');
+      await head.page().keyboard.press('Escape');
+      await expect(head.page().getByRole('menu', { name: /^(More|Zoom)$/ })).toBeHidden();
       return value;
     })
     .toBe(String(on));

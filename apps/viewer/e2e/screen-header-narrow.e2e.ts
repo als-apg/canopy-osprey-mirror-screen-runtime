@@ -1,8 +1,8 @@
 // The page head in a narrow pane: no control covers another or leaves the
 // head's row. Back and Forward never fold and the title ellipsises. A head too
-// narrow for its controls folds them in a fixed order: first the icon actions
-// (Plot, Copy link, Pin) move into "More", then the path shrinks to its last
-// step, then the zoom group moves into "More" too (`data-fold` 1, 2, 3). Every
+// narrow for its controls folds them in a fixed order: first the path shrinks
+// to its last step, then the zoom chip moves into "More", then Pin
+// (`data-fold` 1, 2, 3). Plot and Copy link are always entries of More. Every
 // control stays reachable, as a button or as an entry of More. Probed the way
 // the deploy defect was found: elementFromPoint at the centre of each control
 // must hit that control.
@@ -127,7 +127,7 @@ test.describe('page head in a narrow pane', () => {
     const more = bar.getByRole('button', { name: 'More', exact: true });
     await expect(more).toBeVisible();
     expect(await hitsItself(more), 'More hit at its centre').toBe(true);
-    await expect(bar.locator('[data-screen-action]')).toHaveCount(0);
+    await expect(bar.locator('.page-head__row [data-screen-action]')).toHaveCount(0);
     await assertNoOverlap(page);
 
     // Print and Copy link are entries of the menu, which escapes the pane.
@@ -145,7 +145,7 @@ test.describe('page head in a narrow pane', () => {
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
 
-    // The zoom: a button of the head, or an entry of More once the head folds it there.
+    // The zoom: an entry of the zoom chip's menu, or of More once the head folds the chip there.
     const zoomIn = await zoomControl(bar, 'Zoom in');
     await expect(zoomIn).toBeVisible();
     expect(await hitsItself(zoomIn), 'Zoom in hit at its centre').toBe(true);
@@ -177,11 +177,10 @@ test.describe('page head in a narrow pane', () => {
     }
     // Wide again, every control is back in the head: nothing is folded.
     expect(await settledFold(page)).toBe(0);
-    await expect(head(page).getByRole('group', { name: 'Zoom' })).toBeVisible();
-    await expect(head(page).locator('[data-screen-action="copy-link"]')).toBeVisible();
+    await expect(head(page).getByRole('button', { name: /^Zoom: / })).toBeVisible();
   });
 
-  test('the controls fold into More in order: icons, then zoom @embed', async ({ page }) => {
+  test('the controls fold into More in order: path, zoom, then Pin @embed', async ({ page }) => {
     await openWithHistory(page);
     const bar = head(page);
     const folds: number[] = [];
@@ -193,11 +192,10 @@ test.describe('page head in a narrow pane', () => {
       await expect(bar.getByRole('button', { name: 'Back' })).toBeVisible();
       await expect(bar.getByRole('button', { name: 'Forward' })).toBeVisible();
       await expect(bar.getByRole('button', { name: 'More', exact: true })).toBeVisible();
-      // The icon actions are buttons of the head until fold 1, entries of More after.
-      await expect(bar.locator('[data-screen-action]')).toHaveCount(fold === 0 ? 2 : 0);
-      // The zoom group is in the head until fold 3, entries of More after.
-      await expect(bar.getByRole('group', { name: 'Zoom' })).toHaveCount(fold < 3 ? 1 : 0);
-      await expect(bar.getByRole('button', { name: 'Zoom out' })).toHaveCount(fold < 3 ? 1 : 0);
+      // Plot and Copy link are never buttons of the row: they are entries of More.
+      await expect(bar.locator('.page-head__row [data-screen-action]')).toHaveCount(0);
+      // The zoom chip is in the head until fold 2, entries of More after.
+      await expect(bar.getByRole('button', { name: /^Zoom: / })).toHaveCount(fold < 2 ? 1 : 0);
     }
     // A narrower head never unfolds a control a wider one had folded, and the
     // widest shows everything while the narrowest has folded it all.

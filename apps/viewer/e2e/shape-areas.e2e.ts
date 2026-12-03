@@ -6,7 +6,7 @@
 // run at each display mode.
 
 import { expect, test, type Page } from '@playwright/test';
-import { zoomControl } from './dockHelpers';
+import { expectZoomMode, zoomControl } from './dockHelpers';
 
 const PREFIX = '/x/y/';
 const SCREEN = 'drafts/shape-areas';
@@ -246,10 +246,7 @@ test.describe('areas met on their shape, at every display mode', () => {
     const width = async () => Math.round((await openScreen(page).boundingBox())!.width);
 
     // Fit width stops at 200%.
-    await expect(page.getByRole('button', { name: 'Fit width', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    await expectZoomMode(page.getByTestId('page-head'), 'Fit width', true);
     await expect(percent).toHaveText('200%');
     await checkBands(page);
 
@@ -257,7 +254,7 @@ test.describe('areas met on their shape, at every display mode', () => {
     await expect.poll(width).toBeGreaterThan(1500);
     await checkBands(page);
 
-    await page.getByRole('button', { name: '100%', exact: true }).click();
+    await (await zoomControl(page.getByTestId('page-head'), '100%')).click();
     await expect(percent).toHaveText('100%');
     await expect.poll(width).toBe(640);
     await checkBands(page);

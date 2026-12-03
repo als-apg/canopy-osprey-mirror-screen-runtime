@@ -91,27 +91,17 @@ test.describe('page head', () => {
       await expect(title).toHaveText('E2E Panel');
       // The screen's category and id are in the title's tooltip.
       await expect(title).toHaveAttribute('title', 'E2E Panel\ndrafts/e2e-panel');
-      await expect(bar.getByRole('group', { name: 'Zoom' })).toBeVisible();
+      await expect(bar.getByRole('button', { name: /^Zoom: / })).toBeVisible();
       await expect(bar.getByTestId('zoom-percent')).toBeVisible();
-      const ids = await bar
-        .locator('[data-screen-action]')
-        .evaluateAll((els) => els.map((el) => el.getAttribute('data-screen-action')));
-      expect(ids).toEqual(['plot-data-browser', 'copy-link']);
-      await expect(bar.locator('[data-screen-action="plot-data-browser"]')).toHaveAccessibleName(
-        'Plot in Data Browser'
-      );
-      await expect(bar.locator('[data-screen-action="copy-link"]')).toHaveAccessibleName(
-        'Copy link'
-      );
 
-      // Reload, Download, Export PNG and Print are entries of More, not buttons of the head.
-      await expect(
-        bar.locator(
-          '[data-screen-action="reload"], [data-screen-action="download"], [data-screen-action="export-png"], [data-screen-action="print"]'
-        )
-      ).toHaveCount(0);
+      // Every screen action is an entry of More, not a button of the head:
+      // Plot in Data Browser and Copy link first, then Reload, Download,
+      // Export PNG and Print.
+      await expect(bar.locator('[data-screen-action]')).toHaveCount(0);
       const menu = await openMore(bar);
-      await expect(menu.getByRole('menuitem')).toHaveCount(4);
+      await expect(menu.getByRole('menuitem')).toHaveCount(6);
+      await expect(menu.getByRole('menuitem').nth(0)).toHaveAccessibleName('Plot in Data Browser');
+      await expect(menu.getByRole('menuitem').nth(1)).toHaveAccessibleName('Copy link');
       await expect(
         menu.getByRole('menuitem', { name: 'Reload screen', exact: true })
       ).toBeVisible();
@@ -122,23 +112,20 @@ test.describe('page head', () => {
         menu.getByRole('menuitem', { name: /^Export PNG \((⌘|Ctrl\+)I\)$/ })
       ).toBeVisible();
       await expect(menu.getByRole('menuitem', { name: /^Print \((⌘|Ctrl\+)P\)$/ })).toBeVisible();
-      await expect(
-        menu.getByRole('menuitemcheckbox', { name: 'Fit page', exact: true })
-      ).toBeVisible();
     });
   }
 
-  // An icon action carries its label as the native title; hovering renders no
+  // The zoom chip carries its state as the native title; hovering renders no
   // tooltip in the head and leaves it unscrolled.
-  test('labels an icon action with its native title and shows no tooltip @embed', async ({
+  test('labels the zoom chip with its native title and shows no tooltip @embed', async ({
     page,
   }) => {
     await open(page, PANEL);
     const bar = head(page);
     await expect(bar).toHaveAttribute('data-fold', '0');
-    const copy = bar.locator('[data-screen-action="copy-link"]');
-    await expect(copy).toHaveAttribute('title', 'Copy link');
-    await copy.hover();
+    const chip = bar.getByRole('button', { name: /^Zoom: / });
+    await expect(chip).toHaveAttribute('title', /^Zoom: /);
+    await chip.hover();
     await expect(bar.getByRole('tooltip')).toHaveCount(0);
     const overflow = await bar
       .locator('.page-head__row')
@@ -219,13 +206,13 @@ test.describe('page head', () => {
     await expect(page.locator('[data-testid="screen-root"]')).toBeVisible();
     const bar = page.getByTestId('page-head');
     await expect(bar.getByRole('link', { name: 'All screens' })).toBeVisible();
-    // No data browser beside it, so no "Plot in Data Browser": Copy link is the one icon action.
-    await expect(bar.locator('[data-screen-action]')).toHaveCount(1);
-    await expect(bar.locator('[data-screen-action="copy-link"]')).toBeVisible();
-    await expect(bar.locator('[data-screen-action="plot-data-browser"]')).toHaveCount(0);
-    // Reload, Download, Export PNG and Print are the four entries of More.
+    // No data browser beside it, so no "Plot in Data Browser": More holds Copy
+    // link, then Reload, Download, Export PNG and Print.
+    await expect(bar.locator('[data-screen-action]')).toHaveCount(0);
     const menu = await openMore(bar);
-    await expect(menu.getByRole('menuitem')).toHaveCount(4);
+    await expect(menu.getByRole('menuitem')).toHaveCount(5);
+    await expect(menu.getByRole('menuitem').nth(0)).toHaveAccessibleName('Copy link');
+    await expect(menu.getByRole('menuitem', { name: 'Plot in Data Browser' })).toHaveCount(0);
   });
 
   test('download saves <id>.screen.json exactly as served @embed', async ({ page, request }) => {
