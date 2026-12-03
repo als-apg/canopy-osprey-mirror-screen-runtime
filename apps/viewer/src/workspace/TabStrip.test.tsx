@@ -30,6 +30,33 @@ afterEach(() => {
   Element.prototype.scrollIntoView = originalScroll;
 });
 
+/** The strip's view and content widths in layOut: three 100 px tabs after an 8 px inset. */
+const STRIP_VIEW = 150;
+const STRIP_CONTENT = 8 + 3 * 100 + 8;
+
+/**
+ * Lays the strip out as a browser would: three 100 px tabs from x = 8 in its content, a
+ * 150 px view, its scroll position writable.
+ */
+function layOut(strip: HTMLElement): HTMLElement {
+  let scrollLeft = 0;
+  Object.defineProperty(strip, 'clientWidth', { configurable: true, value: STRIP_VIEW });
+  Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: STRIP_CONTENT });
+  Object.defineProperty(strip, 'scrollLeft', {
+    configurable: true,
+    get: () => scrollLeft,
+    set: (value: number) => {
+      scrollLeft = value;
+    },
+  });
+  strip.getBoundingClientRect = () => ({ left: 0, width: STRIP_VIEW }) as DOMRect;
+  strip.querySelectorAll<HTMLElement>('[role="tab"]').forEach((tab, i) => {
+    tab.getBoundingClientRect = () =>
+      ({ left: 8 + i * 100 - strip.scrollLeft, width: 100 }) as DOMRect;
+  });
+  return strip;
+}
+
 function renderStrip(activeKey: string | null = 'ops/main', tabs = TABS) {
   const onFocus = vi.fn();
   const onClose = vi.fn();
@@ -260,12 +287,16 @@ describe('TabStrip keyboard (APG tablist)', () => {
     expect(document.activeElement).toBe(tabOf('bts/bpm?SECTOR=3'));
   });
 
-  it('a tab that gets focus is scrolled into view', () => {
+  it('a tab that gets focus is scrolled into view, the strip alone', () => {
     renderStrip('ops/main');
-    scrollSpy.mockClear();
+    const strip = layOut(screen.getByRole('tablist'));
     fireEvent.keyDown(tabOf('ops/main'), { key: 'End' });
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
-    expect((scrollSpy.mock.contexts.at(-1) as Element).getAttribute('data-tab-key')).toBe('@trace');
+    expect(document.activeElement?.getAttribute('data-tab-key')).toBe('@trace');
+    // The last tab: the strip's very end, its right flare's room in view.
+    expect(strip.scrollLeft).toBe(STRIP_CONTENT - STRIP_VIEW);
+    fireEvent.keyDown(tabOf('@trace'), { key: 'Home' });
+    expect(strip.scrollLeft).toBe(0);
+    expect(scrollSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -304,27 +335,21 @@ describe('TabStrip overflow fades', () => {
 });
 
 describe('TabStrip scrolling', () => {
-  it('scrolls the active tab into view', () => {
-    renderStrip('@trace');
-    expect(scrollSpy).toHaveBeenCalled();
-    const target = scrollSpy.mock.contexts.at(-1) as Element;
-    expect(target.getAttribute('data-tab-key')).toBe('@trace');
-  });
-
-  it('scrolls again when the active tab changes', () => {
+  it('scrolls the active tab into view with its flares, never the page', () => {
     const { rerender, onFocus, onClose } = renderStrip('ops/main');
-    scrollSpy.mockClear();
-    rerender(
-      <TabStrip tabs={TABS} activeKey="bts/bpm?SECTOR=3" onFocus={onFocus} onClose={onClose} />
-    );
-    const target = scrollSpy.mock.contexts.at(-1) as Element;
-    expect(target.getAttribute('data-tab-key')).toBe('bts/bpm?SECTOR=3');
-  });
-
-  it('does not throw when scrollIntoView is missing', () => {
-    // @ts-expect-error -- simulate jsdom without the method
-    delete Element.prototype.scrollIntoView;
-    expect(() => renderStrip('@trace')).not.toThrow();
+    const strip = layOut(screen.getByRole('tablist'));
+    const show = (key: string) =>
+      rerender(<TabStrip tabs={TABS} activeKey={key} onFocus={onFocus} onClose={onClose} />);
+    show('@trace');
+    expect(strip.scrollLeft).toBe(STRIP_CONTENT - STRIP_VIEW);
+    // The middle tab, 108..208, with 8 px each side: its right flare ends at 216.
+    strip.scrollLeft = 0;
+    show('bts/bpm?SECTOR=3');
+    expect(strip.scrollLeft).toBe(216 - STRIP_VIEW);
+    // The first tab: back to the very start, the inset before it in view.
+    show('ops/main');
+    expect(strip.scrollLeft).toBe(0);
+    expect(scrollSpy).not.toHaveBeenCalled();
   });
 });
 

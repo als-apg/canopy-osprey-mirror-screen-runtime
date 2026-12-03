@@ -31,7 +31,8 @@
 // (`shareTileHeader`) and handed to TileBar.css as two custom properties on our own elements.
 // The tabs come first: each tab is 96 to 220 px wide, and the tab list with the spacer takes
 // its own width, up to half the row; one tab always fits. Tabs that do not fit scroll sideways in the list,
-// which keeps the showing tab, × included, in view whenever it, the tabs or the sizes change;
+// which keeps the showing tab, its flares and its × in view whenever it, the tabs or the sizes
+// change (tabReveal.ts: the first tab scrolls the list to its start, the last to its end);
 // a vertical wheel scrolls it sideways. The actions take the rest.
 //
 // The bar is marked focused (`--focused`, its showing tab's title in bold) only when
@@ -50,6 +51,7 @@ import {
   type TileFocusHandler,
 } from './useTileFocus.js';
 import { TILE_BAR_INTERACTIVE, dockDragStart } from './tabAdapter.js';
+import { revealTab } from '../tabReveal.js';
 import type { TabRects } from '@slaclab/canopy-dock-engine';
 import './TileBar.css';
 
@@ -107,24 +109,6 @@ export function tileHeaderCaps(
     actions: Math.max(0, Math.floor(width - list)),
     bar: Math.max(0, Math.floor(width - actions)),
   };
-}
-
-/**
- * The scroll offset that shows a tab `tabLeft`..`tabLeft + tabWidth` (list content
- * coordinates) in a list `view` wide scrolled to `scrollLeft`. A tab wider than the view keeps
- * its right end, where its × is, in view.
- */
-export function revealScrollLeft(
-  scrollLeft: number,
-  view: number,
-  tabLeft: number,
-  tabWidth: number
-): number {
-  const right = tabLeft + tabWidth;
-  if (tabWidth > view) return right - view;
-  if (tabLeft < scrollLeft) return tabLeft;
-  if (right > scrollLeft + view) return right - view;
-  return scrollLeft;
 }
 
 /**
@@ -191,17 +175,13 @@ export function shareTileHeader(element: Element): void {
   setCap(bar, TILE_BAR_CAP, tileHeaderCaps(width, tabs, used).bar);
 }
 
-/** Scrolls `list` so its showing tab, × included, is in view; never scrolls the page. */
+/**
+ * Scrolls `list` so its showing tab, its flares and its × are in view (tabReveal.ts: the
+ * first tab to the very start, the last to the very end); never scrolls the page.
+ */
 function revealShowing(list: HTMLElement): void {
   const tab = list.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-  if (!tab || list.clientWidth <= 0 || list.scrollWidth <= list.clientWidth) {
-    if (tab && list.scrollLeft !== 0 && list.scrollWidth <= list.clientWidth) list.scrollLeft = 0;
-    return;
-  }
-  const r = tab.getBoundingClientRect();
-  const left = r.left - list.getBoundingClientRect().left + list.scrollLeft;
-  const next = revealScrollLeft(list.scrollLeft, list.clientWidth, left, r.width);
-  if (next !== list.scrollLeft) list.scrollLeft = next;
+  if (tab) revealTab(list, tab);
 }
 
 /**

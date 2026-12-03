@@ -30,7 +30,6 @@ import {
   TileActions,
   TileBar,
   measureTabRects,
-  revealScrollLeft,
   shareTileHeader,
   tileHeaderCaps,
   tileBarFocused,
@@ -805,17 +804,6 @@ describe('the header row is shared', () => {
     expect(caps.bar + 241.2).toBeLessThanOrEqual(341.6);
   });
 
-  it('revealScrollLeft keeps the showing tab, × included, inside the list', () => {
-    // Already in view: unchanged.
-    expect(revealScrollLeft(0, 200, 50, 80)).toBe(0);
-    // Right of the view: its right end (the ×) lands on the view's right edge.
-    expect(revealScrollLeft(0, 200, 300, 80)).toBe(180);
-    // Left of the view: its left edge lands on the view's left edge.
-    expect(revealScrollLeft(250, 200, 100, 80)).toBe(100);
-    // Wider than the view: the right end, where the × is, stays in view.
-    expect(revealScrollLeft(0, 60, 100, 97)).toBe(137);
-  });
-
   it('lists the tabs in one scrolling tab list, then the spacer', () => {
     render(
       <TileBar
@@ -860,13 +848,14 @@ describe('the header row is shared', () => {
     const { rerender } = render(<TileBar {...props} panelKey="a" />);
     const bar = screen.getByTestId('tile-bar');
     const list = bar.querySelector<HTMLElement>('.canopy-tile-bar__tabs')!;
-    size(list, { clientWidth: 100, scrollWidth: 300 });
-    box(list, 20, 100);
+    // Three 100 px tabs after the list's 8 px inset, and its 8 px after the last.
+    size(list, { clientWidth: 150, scrollWidth: 316 });
+    box(list, 20, 150);
     const tabEls = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
-    // Laid out at 0, 100, 200 in the list's content (minus the current scroll).
+    // Laid out at 8, 108, 208 in the list's content (minus the current scroll).
     tabEls.forEach((t, i) => {
       t.getBoundingClientRect = () => {
-        const left = 20 + i * 100 - list.scrollLeft;
+        const left = 20 + 8 + i * 100 - list.scrollLeft;
         return {
           left,
           right: left + 100,
@@ -882,10 +871,15 @@ describe('the header row is shared', () => {
     // jsdom has no scrollIntoView; a stub records any call (one would scroll the page too).
     const pageScroll = vi.fn();
     Element.prototype.scrollIntoView = pageScroll;
+    // The last tab: the very end, its right flare's room in view.
     rerender(<TileBar {...props} panelKey="c" title="C" />);
-    expect(list.scrollLeft).toBe(200);
+    expect(list.scrollLeft).toBe(316 - 150);
+    // The first tab: the very start, the inset before it (its left flare) in view.
     rerender(<TileBar {...props} panelKey="a" />);
     expect(list.scrollLeft).toBe(0);
+    // A middle tab, 108..208: both flares in view (100..216).
+    rerender(<TileBar {...props} panelKey="b" title="B" />);
+    expect(list.scrollLeft).toBe(216 - 150);
     expect(pageScroll).not.toHaveBeenCalled();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });

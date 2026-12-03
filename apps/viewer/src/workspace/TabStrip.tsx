@@ -12,7 +12,9 @@
 // the focused tab and move focus to its neighbour (right, else left). The
 // focusable tab's close button is the next Tab stop, so it is reachable too.
 // A tab that gets focus, and the tab that becomes active, is scrolled into
-// view; when tabs overflow, the edge with hidden tabs fades out (a CSS mask
+// view with its flares, the first tab to the strip's start and the last to
+// its end (tabReveal.ts; only the strip scrolls, never the page); when tabs
+// overflow, the edge with hidden tabs fades out (a CSS mask
 // driven by the scroll position), with no chevron buttons and no scrollbar:
 // a vertical wheel scrolls the strip sideways.
 //
@@ -45,6 +47,7 @@ import type {
 import { Menu, MenuItem } from '@carbon/react';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import { closedMessage, UNDO } from './useToasts.js';
+import { revealTab } from './tabReveal.js';
 import './TabStrip.css';
 
 /** One open tab as the strip shows it; the shell derives the title. */
@@ -133,10 +136,6 @@ function tabElement(list: HTMLElement | null, key: string): HTMLElement | undefi
   );
 }
 
-function reveal(el: HTMLElement) {
-  el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-}
-
 interface MenuState {
   x: number;
   y: number;
@@ -200,7 +199,7 @@ export function TabStrip({
     const list = listRef.current;
     const el = tabElement(list, activeKey);
     if (!list || !el) return;
-    const again = () => reveal(el);
+    const again = () => revealTab(list, el);
     again();
     // Tab metrics can change after this effect ran (a late web-font face or a
     // strip resize): reveal the active tab again then.
@@ -394,7 +393,7 @@ export function TabStrip({
             onFocus={(e) => {
               if (e.target !== e.currentTarget) return;
               setFocusKey(key);
-              reveal(e.currentTarget);
+              if (listRef.current) revealTab(listRef.current, e.currentTarget);
             }}
             onKeyDown={(e) => tabKeyDown(e, key)}
             onMouseDown={(e: ReactMouseEvent) => {
