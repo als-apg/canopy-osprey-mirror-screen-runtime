@@ -13,7 +13,8 @@
 // focusable tab's close button is the next Tab stop, so it is reachable too.
 // A tab that gets focus, and the tab that becomes active, is scrolled into
 // view; when tabs overflow, the edge with hidden tabs fades out (a CSS mask
-// driven by the scroll position), with no chevron buttons.
+// driven by the scroll position), with no chevron buttons and no scrollbar:
+// a vertical wheel scrolls the strip sideways.
 //
 // A click on a tab hands it to the page (onFocus), which shows it in its
 // tile; a click on the focused tab does nothing. The close button,
@@ -225,6 +226,20 @@ export function TabStrip({
     observer.observe(list);
     return () => observer.disconnect();
   }, [tabs]);
+
+  // A vertical wheel (most mice) scrolls an overflowing strip sideways: it has no scrollbar.
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const onWheel = (event: WheelEvent) => {
+      if (list.scrollWidth <= list.clientWidth) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      list.scrollLeft += event.deltaY;
+    };
+    list.addEventListener('wheel', onWheel, { passive: false });
+    return () => list.removeEventListener('wheel', onWheel);
+  }, []);
 
   // A tab closed with focus inside it hands focus to its neighbour once it is gone.
   useEffect(() => {

@@ -4,6 +4,8 @@
 // restored afterwards.
 
 import '../test/memoryStorage.js';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { TabStrip } from './TabStrip.js';
@@ -323,5 +325,76 @@ describe('TabStrip scrolling', () => {
     // @ts-expect-error -- simulate jsdom without the method
     delete Element.prototype.scrollIntoView;
     expect(() => renderStrip('@trace')).not.toThrow();
+  });
+});
+
+describe('TabStrip wheel', () => {
+  it('a vertical wheel over an overflowing strip scrolls it sideways', () => {
+    renderStrip();
+    const list = screen.getByRole('tablist');
+    Object.defineProperty(list, 'clientWidth', { configurable: true, value: 100 });
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 300 });
+    const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+    list.dispatchEvent(wheel);
+    expect(list.scrollLeft).toBe(40);
+    expect(wheel.defaultPrevented).toBe(true);
+    // Nothing to scroll: the page keeps the wheel.
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 100 });
+    const free = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+    list.dispatchEvent(free);
+    expect(free.defaultPrevented).toBe(false);
+  });
+});
+
+describe('TabStrip.css and the strip row', () => {
+  const require = createRequire(import.meta.url);
+  const read = (file: string) =>
+    readFileSync(require.resolve(file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const strip = read('./TabStrip.css');
+  const row = read('./workspace.css');
+  /** The declarations of the first rule whose selector is exactly `selector` in `css`. */
+  function body(css: string, selector: string): string {
+    for (const rule of css.split('}')) {
+      const [head, decls = ''] = rule.split('{');
+      if (head!.trim() === selector) return decls;
+    }
+    return '';
+  }
+
+  it('the row is 2rem with its line, the tabs 1.75rem on its bottom edge', () => {
+    for (const [css, selector] of [
+      [strip, '.tab-strip'],
+      [row, '.workspace__strip'],
+    ] as const) {
+      expect(body(css, selector)).toMatch(/--canopy-tab-row-h\s*:\s*2rem/);
+      expect(body(css, selector)).toMatch(/block-size\s*:\s*var\(--canopy-tab-row-h\)/);
+      expect(body(css, selector)).toMatch(/background\s*:\s*var\(--canopy-bg-panel\)/);
+      expect(body(css, selector)).toMatch(/box-shadow\s*:\s*inset 0 -1px 0 var\(--canopy-border\)/);
+    }
+    expect(body(strip, '.tab-strip')).toMatch(/align-items\s*:\s*flex-end/);
+    expect(body(strip, '.tab-strip')).toMatch(/scrollbar-width\s*:\s*none/);
+    expect(body(strip, '.tab-strip__tab')).toMatch(/block-size\s*:\s*var\(--canopy-tab-h\)/);
+    expect(body(strip, '.tab-strip__tab')).toMatch(/padding\s*:\s*0 0\.375rem 0 0\.75rem/);
+  });
+
+  it('has no accent: the showing tab is the page\u2019s colour, joined to it by its flares', () => {
+    expect(strip).not.toMatch(/--canopy-accent/);
+    const active = body(strip, '.tab-strip__tab--active');
+    expect(active).toMatch(/background\s*:\s*var\(--canopy-bg-base\)/);
+    expect(active).toMatch(/font-weight\s*:\s*600/);
+    expect(active).not.toMatch(/border-top/);
+    for (const side of ['before', 'after']) {
+      expect(body(strip, `.tab-strip__tab--active::${side}`)).toMatch(
+        /radial-gradient\([\s\S]*var\(--canopy-border\)[\s\S]*var\(--canopy-bg-base\)/
+      );
+    }
+  });
+
+  it('the \u00d7 keeps its room when hidden; the \u2630 has no border of its own', () => {
+    expect(body(strip, '.tab-strip__close')).toMatch(/visibility\s*:\s*hidden/);
+    expect(body(strip, '.tab-strip__close')).toMatch(/border-radius\s*:\s*50%/);
+    expect(strip).toMatch(/@media \(hover: none\)/);
+    expect(strip).not.toMatch(/\.workspace__strip > \.canopy-window-menu/);
+    expect(body(strip, '.canopy-window-menu')).toMatch(/align-self\s*:\s*center/);
   });
 });
