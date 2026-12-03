@@ -11,7 +11,11 @@ tile to rearrange; where you let go decides what happens.
 ## Tiles and tabs
 
 - Every tile has a **bar**: one tab per screen, each with its own **×**,
-  then a free part at the right end. The bar is 2rem high.
+  then a free part at the right end. The bar is 2rem high. One line runs
+  along the bottom of the whole bar, from the left edge of the tile to its
+  right edge.
+- The first tab starts at the left edge of the tile. When it is the showing
+  tab, its left side is the edge of the tile.
 - The showing tab has the colour of the screen below it and no line under
   it, so the tab and the screen look like one surface. In the tile that has
   the focus (when two or more tiles are open), the title of the showing tab
@@ -26,7 +30,8 @@ tile to rearrange; where you let go decides what happens.
   always at least 1.5rem wide, also when the tabs do not fit and scroll.
 - With a single tile there is no tile bar: the **tab strip** above the dock
   is that tile's bar, with the same look, and accepts drops the same way.
-  The **☰** and the connection badge are at its right end.
+  At its right end are the **Save view** of a tool that shows, the
+  connection badge and the **☰**. The tile starts directly below the strip.
 - When the tabs do not fit, they scroll sideways: turn the mouse wheel over
   them.
 - Keyboard: the bar is one tab stop. ←/→ (wrapping), Home and End show
@@ -102,8 +107,8 @@ places are the same whichever tile you drag from:
 
 ## The tile header
 
-A tile's header holds its tabs and, for a tool, its **Save view**. The tabs
-come first: each is 96 to 220 px wide, and when they do not fit they
+A tile's header holds its tabs and, for a tool, its **Save view**, a small
+button on the same line as the tab titles. The tabs come first: each is 96 to 220 px wide, and when they do not fit they
 scroll sideways. The controls of a screen are not in the tile's header:
 they are in the head of the screen, in the tile (see
 [Pages and tabs](pages.md)).
