@@ -10,12 +10,25 @@ tile to rearrange; where you let go decides what happens.
 
 ## Tiles and tabs
 
-- Every tile has a **bar**: a grip on the left, then one tab per screen,
-  each with its own **×**. The showing tab is marked.
-- Click a tab to show it. Drag a tab to move that one screen; drag the
-  **grip** to move the whole tile with all its tabs.
+- Every tile has a **bar**: one tab per screen, each with its own **×**,
+  then a free part at the right end. The bar is 2rem high.
+- The showing tab has the colour of the screen below it and no line under
+  it, so the tab and the screen look like one surface. In the tile that has
+  the focus (when two or more tiles are open), the title of the showing tab
+  is in bold. The other tabs have no background; a short line separates
+  two of them. The **×** of a tab that is not showing appears when the
+  pointer is on the tab.
+- When two or more open tabs have the same title, each of them shows where
+  its screen is after the title (see [Pages and tabs](pages.md)).
+- Click a tab to show it. Drag a tab to move that one screen. To move the
+  whole tile with all its tabs, drag the bar where there is no tab: the free
+  part at its right end, or the space around the tabs. The free part is
+  always at least 1.5rem wide, also when the tabs do not fit and scroll.
 - With a single tile there is no tile bar: the **tab strip** above the dock
-  is that tile's bar and accepts drops the same way.
+  is that tile's bar, with the same look, and accepts drops the same way.
+  The **☰** and the connection badge are at its right end.
+- When the tabs do not fit, they scroll sideways: turn the mouse wheel over
+  them.
 - Keyboard: the bar is one tab stop. ←/→ (wrapping), Home and End show
   another tab; Delete or Backspace closes the showing tab; Enter or ↓ moves
   into the screen.
