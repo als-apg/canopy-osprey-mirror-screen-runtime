@@ -108,6 +108,7 @@ import { TargetBadge } from '../workspace/TargetBadge.js';
 import { urlForKey } from '../workspace/workspaceUrl.js';
 import { useZoom } from '../ZoomContext.js';
 import { fitScale, fitWidthScale, stepZoom } from '../zoom.js';
+import { useZoomGesture } from '../zoomGesture.js';
 
 /** .viewer-canvas padding (index.css, 1rem) — the fit area excludes it on each side. */
 const CANVAS_PADDING = 16;
@@ -610,6 +611,13 @@ export function ScreenPage({
   const [zoomBox, setZoomBox] = useState<HTMLDivElement | null>(null);
   const [screenBox, setScreenBox] = useState<HTMLDivElement | null>(null);
   const element = zoomed ? zoomBox : screenBox;
+  // Ctrl or Cmd with the wheel, or a pinch, on the drawing zooms it (zoomGesture.ts).
+  useZoomGesture({
+    scroller: zoomed ? scroller : null,
+    drawing: zoomBox,
+    scale,
+    setManual: zoom.setManual,
+  });
 
   const ready = state.status === 'ready' ? state : undefined;
   // The page: the open screen's, and while a document loads, the page a

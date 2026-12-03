@@ -7,6 +7,14 @@ import {
   stepZoom,
   ZOOM_LADDER,
 } from './zoom.js';
+import {
+  MAX_SCALE,
+  MIN_SCALE,
+  WHEEL_ZOOM_RATE,
+  anchorShift,
+  clampScale,
+  wheelScale,
+} from './zoom.js';
 
 describe('fitScale', () => {
   it('scales a wide panel down to the available width', () => {
@@ -101,5 +109,35 @@ describe('formatPercent', () => {
     expect(formatPercent(1)).toBe('100%');
     expect(formatPercent(0.4666)).toBe('47%');
     expect(formatPercent(0.33)).toBe('33%');
+  });
+});
+
+describe('zooming by wheel and pinch', () => {
+  it('zooms in for a wheel up and out for a wheel down, continuously', () => {
+    expect(wheelScale(1, -100)).toBeCloseTo(Math.exp(100 * WHEEL_ZOOM_RATE));
+    expect(wheelScale(1, 100)).toBeCloseTo(Math.exp(-100 * WHEEL_ZOOM_RATE));
+    // A pinch sends small deltas: a small change, off the ladder's rungs.
+    expect(wheelScale(0.65, -3)).toBeCloseTo(0.65 * Math.exp(3 * WHEEL_ZOOM_RATE));
+  });
+
+  it('counts lines and pages in pixels', () => {
+    expect(wheelScale(1, 1, 1)).toBeCloseTo(wheelScale(1, 16));
+    expect(wheelScale(1, 1, 2)).toBeCloseTo(wheelScale(1, 400));
+  });
+
+  it('stays within the least and the greatest scale', () => {
+    expect(wheelScale(MIN_SCALE, 1000)).toBe(MIN_SCALE);
+    expect(wheelScale(MAX_SCALE, -1000)).toBe(MAX_SCALE);
+    expect(clampScale(0.01)).toBe(MIN_SCALE);
+    expect(clampScale(9)).toBe(MAX_SCALE);
+    expect(clampScale(0.5)).toBe(0.5);
+  });
+
+  it('scrolls by what keeps the point under the pointer', () => {
+    // The drawing starts 16 px in; the pointer, 216 px in, is over drawn x = 200 at 100%.
+    // At 150% that point is 16 + 300 = 316 px in: scroll 100 px further.
+    expect(anchorShift(16, 200, 1.5, 216)).toBe(100);
+    // Zooming out to 50%: the point is at 116 px, 100 px back.
+    expect(anchorShift(16, 200, 0.5, 216)).toBe(-100);
   });
 });
