@@ -1,8 +1,23 @@
 // ECharts bar or line plot of scalar PVs gathered into arrays: each curve lists
 // one channel per sample (`y_channels`), so a BPM row or a magnet family plots
 // as one series. A disconnected, missing or non-numeric channel is a gap
-// (`null`), never a stale or zero value. The root element carries the values as
-// drawn in `data-plot-values`, the hook a headless walk samples.
+// (`null`), never a stale or zero value. The samples stand at equal steps,
+// numbered from 1, unless `xValues` gives each sample slot its place on the x
+// axis (a position along a line, say); a slot with no usable place is not
+// drawn. The root element carries the values as drawn in `data-plot-values`,
+// the hook a headless walk samples, and with `xValues` the places in
+// `data-plot-x`.
+//
+// With `xValues`, `xRange` (`[lowest, highest]`) fixes the x axis: the plot
+// area spans exactly that range from its left edge to its right edge, and
+// those edges stand PLOT_AREA_LEFT and PLOT_AREA_RIGHT px inside the widget's
+// box whatever the tick labels, axis names, title or legend are. The x of a
+// value `v` is then
+//   box.x + PLOT_AREA_LEFT
+//     + (v - lowest) / (highest - lowest) * (box.width - PLOT_AREA_LEFT - PLOT_AREA_RIGHT)
+// so a screen can line other widgets up with the samples. The range in force
+// is published in `data-plot-x-range`. Without `xRange` the axis spans the
+// places given and ECharts may move the plot area's edges to fit its labels.
 
 import type { ComponentType, CSSProperties } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,7 +36,7 @@ interface EChartsProps {
 const _mod = EChartsReactModule as unknown as { default?: unknown };
 const ReactECharts = (_mod.default ?? EChartsReactModule) as ComponentType<EChartsProps>;
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
-import { PLOT_COLORS, emphasisFor, themedAxisParts } from './plotTheme.js';
+import { PLOT_COLORS, bottomLegend, emphasisFor, themedAxisParts } from './plotTheme.js';
 
 interface ArrayCurveConfig {
   name?: string;
@@ -65,6 +80,39 @@ export function toScalarSample(value: unknown): number | null {
   return null;
 }
 
+/** Px from the widget's left edge to the plot area's left edge. */
+export const PLOT_AREA_LEFT = 48;
+/** Px from the plot area's right edge to the widget's right edge. */
+export const PLOT_AREA_RIGHT = 16;
+
+// ECharts keeps axis labels and names inside the grid's outer bounds by
+// shrinking the plot area. Bounds this far outside the box on the left and
+// right are never reached, so those two edges stay where `grid` puts them.
+const OUT_OF_REACH = -100000;
+
+/**
+ * The fixed x range from the `xRange` prop: `[lowest, highest]`, two finite
+ * numbers or numeric strings with lowest < highest. Anything else is
+ * `undefined`, which means the plot picks its own range.
+ */
+export function xRangeOf(value: unknown): [number, number] | undefined {
+  if (!Array.isArray(value) || value.length !== 2) return undefined;
+  const lowest = toScalarSample(value[0]);
+  const highest = toScalarSample(value[1]);
+  if (lowest === null || highest === null || lowest >= highest) return undefined;
+  return [lowest, highest];
+}
+
+/**
+ * The x value of each sample slot from the `xValues` prop: a finite number or
+ * numeric string, else `null` (no place). `undefined` when the prop is absent,
+ * empty or not a list, which means equal steps.
+ */
+export function xValuesOf(value: unknown): (number | null)[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  return value.map(toScalarSample);
+}
+
 // PyDM-style titles are sometimes HTML; ECharts wants plain text.
 function stripHtml(value: string): string {
   return value.replace(/<[^>]*>/g, '').trim();
@@ -93,6 +141,8 @@ export function PVArrayPlot({ layout, props }: WidgetRendererProps) {
   const rawCurves = props.curves;
   const rawYAxes = props.yAxes;
   const rawXLabels = props.xLabels;
+  const rawXValues = props.xValues;
+  const rawXRange = props.xRange;
   const title = typeof props.title === 'string' ? props.title : undefined;
   const mode = props.mode === 'bar' ? 'bar' : 'line';
   const scale = typeof props.scale === 'number' && Number.isFinite(props.scale) ? props.scale : 1;
@@ -128,6 +178,27 @@ export function PVArrayPlot({ layout, props }: WidgetRendererProps) {
     return JSON.stringify(out);
   }, [curves, drawn]);
 
+  // With `xValues`: the place of every sample slot of the longest curve, null
+  // where the list has none. Without: undefined, and the plot stands at steps.
+  const places = useMemo(() => {
+    const xs = xValuesOf(rawXValues);
+    if (xs === undefined) return undefined;
+    const length = channels.reduce((m, list) => Math.max(m, list.length), 0);
+    return Array.from({ length }, (_v, j) => xs[j] ?? null);
+  }, [rawXValues, channels]);
+  const plotX = useMemo(() => (places ? JSON.stringify(places) : undefined), [places]);
+
+  // The fixed x range, in force only with places: samples at equal steps have
+  // no x for a range to span. Held as its two numbers so a new list with the
+  // same ends does not rebuild the option.
+  const stated = places ? xRangeOf(rawXRange) : undefined;
+  const xLowest = stated?.[0];
+  const xHighest = stated?.[1];
+  const plotXRange =
+    xLowest !== undefined && xHighest !== undefined
+      ? JSON.stringify([xLowest, xHighest])
+      : undefined;
+
   // Chart text does not inherit CSS: draw with the wrapper's own family, named
   // only once it has loaded so the option changes (and the chart redraws) then.
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -142,12 +213,19 @@ export function PVArrayPlot({ layout, props }: WidgetRendererProps) {
     const series = curves.map((c, i) => ({
       name: arrayCurveName(c, i),
       type: mode,
-      data: drawn[i] ?? [],
+      data: places
+        ? (drawn[i] ?? []).map((v, j) => {
+            const x = places[j] ?? null;
+            return x === null ? [null, null] : [x, v];
+          })
+        : (drawn[i] ?? []),
       ...(mode === 'line' ? { showSymbol: true, symbolSize: 4, connectNulls: false } : {}),
       lineStyle: mode === 'line' ? { color: c.color, width: 1 } : undefined,
       itemStyle: { color: c.color },
       ...(emphasisFor(c.color) ? { emphasis: emphasisFor(c.color) } : {}),
     }));
+    const { legend, gridBottom } = bottomLegend(series.length, 28);
+    const fixed = xLowest !== undefined && xHighest !== undefined;
     return {
       backgroundColor: 'transparent',
       animation: false,
@@ -159,12 +237,38 @@ export function PVArrayPlot({ layout, props }: WidgetRendererProps) {
             textStyle: { fontSize: 11, color: PLOT_COLORS.title },
           }
         : undefined,
-      grid: { left: 48, right: 16, top: title ? 32 : 16, bottom: 28 },
+      grid: {
+        left: PLOT_AREA_LEFT,
+        right: PLOT_AREA_RIGHT,
+        top: title ? 32 : 16,
+        bottom: gridBottom,
+        // Top and bottom still make room for names and labels, as without a range.
+        ...(fixed
+          ? { outerBounds: { left: OUT_OF_REACH, right: OUT_OF_REACH, top: 0, bottom: 0 } }
+          : {}),
+      },
       tooltip: { trigger: 'axis' as const },
       xAxis: {
-        type: 'category' as const,
+        ...(fixed
+          ? {
+              type: 'value' as const,
+              min: xLowest,
+              max: xHighest,
+              // ECharts widens a value axis to hold its edge bars whole; the
+              // stated range is exact, and a bar past an edge is cut there.
+              containShape: false,
+              // The name stands under the axis: past the right end it would be
+              // cut off, now that the plot area no longer shrinks to hold it.
+              nameLocation: 'middle' as const,
+            }
+          : places
+            ? // `scale`: the axis spans the places given, it does not reach back to 0.
+              { type: 'value' as const, scale: true }
+            : {
+                type: 'category' as const,
+                data: Array.from({ length }, (_v, j) => String(j + 1)),
+              }),
         name: xName,
-        data: Array.from({ length }, (_v, j) => String(j + 1)),
         ...themedAxisParts(),
         axisLabel: { fontSize: 9, color: PLOT_COLORS.text },
       },
@@ -172,20 +276,30 @@ export function PVArrayPlot({ layout, props }: WidgetRendererProps) {
         type: 'value' as const,
         name: yAxes[0]?.label ?? yAxes[0]?.name ?? '',
         ...themedAxisParts(),
+        // The name starts at the box's left edge: centred over the axis line it
+        // would be cut off there, now that the plot area no longer moves right.
+        ...(fixed
+          ? {
+              nameTextStyle: {
+                color: PLOT_COLORS.text,
+                align: 'left' as const,
+                padding: [0, 0, 0, -PLOT_AREA_LEFT],
+              },
+            }
+          : {}),
         axisLabel: { fontSize: 9, color: PLOT_COLORS.text },
       },
-      legend:
-        series.length > 1
-          ? { bottom: 0, textStyle: { fontSize: 9, color: PLOT_COLORS.text } }
-          : undefined,
+      legend,
       series,
     };
-  }, [curves, drawn, mode, rawYAxes, rawXLabels, title, chartFont]);
+  }, [curves, drawn, places, xLowest, xHighest, mode, rawYAxes, rawXLabels, title, chartFont]);
 
   return (
     <div
       ref={wrapperRef}
       data-plot-values={plotValues}
+      data-plot-x={plotX}
+      data-plot-x-range={plotXRange}
       style={{ width: layout.width, height: layout.height, overflow: 'hidden' }}
     >
       {channels.map((list, ci) =>

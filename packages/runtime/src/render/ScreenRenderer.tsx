@@ -72,6 +72,7 @@ import type {
   WriteGateService,
 } from '@slaclab/canopy-screen-widgets';
 import { isStagingAction, readNodeActions } from '../actions/staged.js';
+import { readPVValue } from '../actions/readValue.js';
 import type { RuntimeAction } from '../actions/staged.js';
 import { isGateBypass } from '../channels.js';
 import { childMacros, resolveScreenMacros, substituteMacros, substituteProps } from '../macros.js';
@@ -118,6 +119,13 @@ import {
 import { actionName, offersMenu } from './actionMenu.js';
 import { PopupMenu } from './popupMenu.js';
 import type { MenuAnchor } from './popupMenu.js';
+import {
+  HoverDetailsContext,
+  ScreenMenu,
+  ScreenMenuStore,
+  hoverLabelShows,
+  isEditable,
+} from './hoverDetails.js';
 import { PvMenu, pvMenuChannels } from './pvMenu.js';
 import { ComputedMenu, InputsPanel, computedValueOf } from './computedMenu.js';
 import type { ComputedValue } from './computedMenu.js';
@@ -361,14 +369,18 @@ function wrapperAttributes(
 
 /**
  * Whether an action list holds a write that goes to the machine: a `write_pv`
- * to a machine channel, or an `apply_staged` (staged values are machine
- * channels' only).
+ * to a machine channel, an `apply_staged` (staged values are machine
+ * channels' only), a `restore_values` with a machine channel, or a
+ * `queue_plan` (a plan moves the machine).
  */
 function hasMachineWrite(actions: readonly RuntimeAction[], macros: MacroValues): boolean {
   return actions.some(
     (a) =>
       a.type === 'apply_staged' ||
-      (a.type === 'write_pv' && !isGateBypass(substituteMacros(a.pvName, macros)))
+      a.type === 'queue_plan' ||
+      (a.type === 'write_pv' && !isGateBypass(substituteMacros(a.pvName, macros))) ||
+      (a.type === 'restore_values' &&
+        a.pvs.some((pv) => !isGateBypass(substituteMacros(pv, macros))))
   );
 }
 
@@ -600,6 +612,7 @@ function MountedNodeView({
   // Hover groups: the node's part in what the pointer is on, anywhere on the
   // screen (hoverGroups.ts).
   const hoverGroup = useHoverGroup(effective.props, effective.visible);
+  const hoverDetails = useContext(HoverDetailsContext);
   // A node carrying a staging action (in its rule-patched props, as its
   // click reads them) follows the store: it is inert while its scopes hold
   // nothing or are being written, and shows how many values they hold.
@@ -682,14 +695,17 @@ function MountedNodeView({
   // The link cue outranks the hover outline, which outranks the resting one.
   const clickable = actions.length > 0 && inertReason === null;
   // A node with a hover label and nothing to click shows the label alone
-  // while the pointer is on it (a tooltip), without the clickable highlight.
-  // Containers and shape-hit nodes keep passing the pointer through.
+  // while the pointer is on it (a tooltip), without the clickable highlight,
+  // when hover labels show (the host's hover details setting, or the node's
+  // `hoverLabelAlways`); else it takes no pointer. Containers and shape-hit
+  // nodes keep passing the pointer through.
   const tooltipOnly =
     actions.length === 0 &&
     !grouped &&
     nodeHitShape(node.type, effective.props) === null &&
     !(node.children && node.children.length > 0) &&
-    (hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0);
+    (hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0) &&
+    hoverLabelShows(hoverDetails, effective.props);
   if (tooltipOnly) style.pointerEvents = 'auto';
   // A node with hover groups is highlighted with its group, wherever the
   // pointer is on it; the node the pointer is on alone shows the label.
@@ -788,6 +804,8 @@ function MountedNodeView({
         put: (pv: string) =>
           console.warn(`[canopy-screen-runtime] no PV service; write to '${pv}' ignored`),
       },
+      // What a save_values reads: the instance's channels, local ones included.
+      ...(pvService ? { readValue: (pv: string) => readPVValue(pvService, pv) } : {}),
       // Relative display files resolve against the declaring document.
       resolveManifest: (file) =>
         host.resolveManifest(resolveAgainstChain(embed.topScreenPath, embed.chain, file)),
@@ -826,8 +844,14 @@ function MountedNodeView({
   }
   // Carrier props the wrapper applies (parity with the builder's preview).
   const rotation = typeof effective.props.rotation === 'number' ? effective.props.rotation : 0;
+  // The highlight is the node's in every case; the label is the host's
+  // hover details setting, or the node's own `hoverLabelAlways`. A tooltip
+  // (tooltipOnly) exists only while its label shows.
   const tipShown = tooltipOnly && hovered;
-  const label = isHovered || tipShown ? hoverLabelContent(effective.props) : null;
+  const label =
+    (isHovered && hoverLabelShows(hoverDetails, effective.props)) || tipShown
+      ? hoverLabelContent(effective.props)
+      : null;
   // A label of a group or with live lines is lifted over the nodes drawn
   // after its own: it is larger than its part, and must stay readable.
   const raised = grouped || hoverLabelLines(effective.props).length > 0;
@@ -1216,16 +1240,40 @@ export function ScreenRenderer({
   // The scheme's stylesheet, scoped to this root by data-scheme; the mode is
   // mirrored onto data-theme imperatively, so a mode flip renders nothing.
   useSchemeStyleSheet(colorScheme);
-  // One device store and one hover-group store per screen document: a screen
-  // opened in place of this one starts with no focus, menu or hover left over.
+  // One device store, one hover-group store and one screen menu per screen
+  // document: a screen opened in place of this one starts with no focus, menu
+  // or hover left over.
   const [devices, setDevices] = useState(() => ({
     screen,
     store: new DeviceStore(),
     hoverGroups: new HoverGroupStore(),
+    menu: new ScreenMenuStore(),
   }));
   if (devices.screen !== screen) {
-    setDevices({ screen, store: new DeviceStore(), hoverGroups: new HoverGroupStore() });
+    setDevices({
+      screen,
+      store: new DeviceStore(),
+      hoverGroups: new HoverGroupStore(),
+      menu: new ScreenMenuStore(),
+    });
   }
+  // A right click no node's menu took opens the screen's own, where the host
+  // offers the hover details switch. A menu drawn over the screen is not the
+  // screen, and with Shift, or in a field, the browser's own menu opens.
+  const offersSwitch = useContext(HoverDetailsContext).setShown !== undefined;
+  const screenMenu = devices.menu;
+  const onContextMenu = useMemo(
+    () =>
+      offersSwitch
+        ? (e: MouseEvent<HTMLDivElement>) => {
+            if (e.shiftKey || isEditable(e.target)) return;
+            if (!e.currentTarget.contains(e.target as Node)) return;
+            e.preventDefault();
+            screenMenu.open({ x: e.clientX, y: e.clientY });
+          }
+        : undefined,
+    [offersSwitch, screenMenu]
+  );
   const deviceStore = devices.store;
   const stagingStore = useStagingInstance(screen, effectiveMacros);
   const host = useContext(ActionHostContext);
@@ -1257,6 +1305,7 @@ export function ScreenRenderer({
                     data-screen-id={screen.id}
                     data-scheme={colorScheme.meta.flatHash}
                     data-render-mode={mode}
+                    onContextMenu={onContextMenu}
                     style={{
                       position: 'relative',
                       width: screen.metadata.size.width,
@@ -1272,6 +1321,7 @@ export function ScreenRenderer({
                         idChain={[]}
                       />
                       {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
+                      <ScreenMenu store={screenMenu} />
                     </ScreenPVScope>
                   </div>
                 </Staging.Provider>

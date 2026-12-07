@@ -1,6 +1,7 @@
 // Composition root — the ONLY place concrete PV / formula services appear.
 // Everything below App consumes them through context.
 
+import { createPlanQueue } from './planQueue.js';
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { HareConnectionStatus, HareHeartbeatState, PVService } from '@slaclab/canopy-client';
 import {
@@ -24,6 +25,7 @@ import { statedLimits } from './writeGate/gate.js';
 import type { WriteBackend } from './writeGate/gate.js';
 import { badgeIdentity, createBackendBadgeStore } from './backendBadge.js';
 import type { BackendBadgeIdentity, BackendBadgeState, BackendBadgeStore } from './backendBadge.js';
+import type { CanopyScreenStatus } from './screenStatus.js';
 
 export interface ViewerServices {
   pv: PVService;
@@ -124,10 +126,15 @@ declare global {
   interface Window {
     /**
      * Read by headless consumers: `pvStatus` (e.g. screenshotting waits for PV
-     * data) and, in hare mode, `backend` (the badge's identity and link).
-     * Each writer merge-assigns its own key.
+     * data), `screenStatus` (whether the active screen is drawn, see
+     * screenStatus.ts) and, in hare mode, `backend` (the badge's identity and
+     * link). Each writer merge-assigns its own key.
      */
-    __canopy?: { pvStatus?: CanopyPVStatus; backend?: BackendBadgeIdentity };
+    __canopy?: {
+      pvStatus?: CanopyPVStatus;
+      screenStatus?: CanopyScreenStatus;
+      backend?: BackendBadgeIdentity;
+    };
   }
 }
 
@@ -235,6 +242,8 @@ export function createServices(
       controlLimits: (pv) => statedLimits(hare.getMeta(pv)),
       writes: () => ({ writes: backend.getSnapshot().writes, seen: writesSeen }),
       onWrites: (listener) => backend.subscribe(listener),
+      // The plan queue exists only where the config names its route.
+      ...(config.plans ? { queuePlan: createPlanQueue(config.plans.path, base.href) } : {}),
     };
     publishPVStatus(hare.status);
     backend.setStatus(hare.status);

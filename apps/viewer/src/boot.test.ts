@@ -19,6 +19,7 @@ function shippedRoot(): HTMLElement {
 
 beforeEach(() => {
   vi.mocked(reportPageReady).mockClear();
+  delete window.__canopy;
 });
 
 afterEach(() => {
@@ -42,6 +43,11 @@ describe('showBootFailure', () => {
     showBootFailure();
     expect(reportPageReady).toHaveBeenCalledTimes(1);
     expect(reportPageReady).toHaveBeenCalledWith('failed');
+  });
+
+  it('publishes the failure as the screen status', () => {
+    showBootFailure();
+    expect(window.__canopy?.screenStatus).toBe('failed');
   });
 
   it('still tells the host when the markup is gone', () => {

@@ -39,6 +39,77 @@ none of them; a deployment can set its own through `HostCapabilitiesContext`.
 | `compactSidebar`    | The folder tree folds single-child folder chains into one row.                                                                                                                                            |
 | `homeOnFirstOpen`   | A first visit opens the configured home screen, else the first screen of the tree, instead of the data browser.                                                                                           |
 
+## Sections in the screen browser
+
+A host can add sections of its own to the screen browser, such as a list of
+screens waiting for a review. The host names each section and a URL; the
+viewer fetches the URL and draws the list. The viewer does not know what a
+section holds.
+
+The sections come in the viewer's `config.json`:
+
+```json
+{
+  "hostSections": [
+    { "id": "proposals", "label": "Proposals", "url": "/panel/proposals/sections/proposals" }
+  ]
+}
+```
+
+| Key     | Rule                                                                                                                                                                       |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`    | `[a-z0-9][a-z0-9-]{0,31}`, unique.                                                                                                                                         |
+| `label` | The section's heading, 1 to 40 characters.                                                                                                                                 |
+| `url`   | An absolute path on the page's own origin: one leading `/`, no scheme, no `//`, no backslash, no whitespace. The host serves it; it need not lie below the viewer's mount. |
+
+An entry that breaks a rule or repeats an id is dropped, and at most 8 are
+kept. `canopy_mcp` writes the key from the file its `CANOPY_HOST_SECTIONS_FILE`
+names and refuses to start on a file the viewer would drop entries from.
+Without the key the screen browser is as it was and no request is made.
+
+For each section the viewer sends `GET <url>` (with the page's credentials,
+`Accept: application/json` and `cache: no-store`) when the screen browser
+mounts and when the user refreshes the section. The host answers
+
+```json
+{
+  "items": [
+    {
+      "label": "Vacuum overview",
+      "detail": "proposed 2 days ago",
+      "href": "https://example.org/reviews/12",
+      "screen": "library/vacuum/overview"
+    }
+  ],
+  "note": "1 waiting for review"
+}
+```
+
+| Field    | Rule                                                                                                                                                         |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `items`  | Required array. The first 200 valid items are drawn.                                                                                                         |
+| `label`  | Required, 1 to 200 characters. An item without one is dropped.                                                                                               |
+| `detail` | Optional secondary text, 1 to 200 characters: muted, after the label, and the second line of the row's tooltip.                                              |
+| `href`   | Optional absolute `http(s)` URL, opened in a new browser tab that cannot reach the viewer (`noopener`, `noreferrer`). A URL of any other scheme is left out. |
+| `screen` | Optional screen id (`<category>/<id>`, such as `library/vacuum/overview`), opened as a tab like a row of the tree. With both, the row opens the screen.      |
+| `note`   | Optional line of 1 to 200 characters, shown as the first row under the heading.                                                                              |
+
+Every value is rendered as text, never as HTML. An item with neither `href`
+nor `screen` is a row of plain text. An item whose `screen` the library does
+not list opens its `href` instead, or is disabled when it has none.
+
+The sections sit after the collections and before Browse and Tools, in the
+order given, and are headings of the same tree: they fold and are remembered like the
+others, the arrow keys walk through them, and the search filters their items
+by label and detail. A heading carries a refresh button; Refresh is also on
+its menu (right-click, Shift+F10), which is how the keyboard reaches it. A
+section reads "Loading" until its answer arrives, shows its `note` or "Nothing
+here" for an empty list, and "Could not load" after a failed request or a body
+of another shape, which leaves the rest of the screen browser as it is.
+
+Host items are not collection members: they cannot be pinned or dragged to
+the dock, and the open screen is not marked among them.
+
 ## Messages
 
 Every message goes to `window.parent` with `targetOrigin` set to the viewer's

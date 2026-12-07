@@ -163,6 +163,7 @@ it — the viewer talks to the origin that serves it.
 | `confirmWrites` | `true`  | Hare mode: ask before each machine write; only a literal `false` turns it off; `asked` asks anyway       |
 | `workspace`     | absent  | `{ "path", "protocol" }` of the server's shared workspace routes; absent makes no workspace request      |
 | `home`          | absent  | `{ "screen" }`: the library screen an embedded workspace opens on its first visit                        |
+| `hostSections`  | absent  | `[{ "id", "label", "url" }]`: the host's sections of the screen browser (`docs/host-embedding.md`)       |
 
 The parse rules for each key are in the header of `src/config.ts`.
 
@@ -194,14 +195,36 @@ sets the theme two ways:
 An id resolves to light or dark through `config.themes`, then through its own
 name (`light` or `*-light` is light, anything else dark).
 
-Browser storage (open tabs, dock layout, zoom, screen-tree state, sidebar
-width, where the shown screens are) is keyed by the mount path, so two mounts on one origin never share a
-record. A host that serves several users under one mount stamps a per-user
-scope on the framed page's root element,
+Browser storage (open tabs, dock layout, zoom, hover details, screen-tree
+state, sidebar width, where the shown screens are) is keyed by the mount path,
+so two mounts on one origin never share a record. A host that serves several
+users under one mount stamps a per-user scope on the framed page's root
+element,
 `<html data-canopy-storage-scope="<scope>">`, and every key gains `--<scope>`;
 a scoped page never reads the unscoped keys. `data-osprey-storage-scope` is
 read as a deprecated alias when `data-canopy-storage-scope` is absent, for one
 release; hosts should stamp `data-canopy-storage-scope`.
+
+## Hover details
+
+The label a hovered node shows (`hoverLabel`, `hoverLabelLines`) is off until
+asked for: on a dense screen the labels cover what lies under them. The
+highlight of the hovered node and of its hover groups always shows. A node a
+screen marks `hoverLabelAlways: true` shows its label either way.
+
+**Show hover details** switches them, from two places:
+
+- the right-click menu of a screen: the last entry of a channel's, a computed
+  value's or a device's menu, and the one entry of the menu any other part of
+  the screen opens. With Shift, or in a text field, the browser's own menu
+  opens. This is the way in a frame without chrome (`?_canopyChrome=0`).
+- the host header's ⋯ menu on a screen tab.
+
+One value for the viewer, remembered in browser storage under
+`canopy-viewer:hover-details` (keyed as described under [Embedding](#embedding)):
+it holds for every screen, every tile and every later visit, and another
+browser tab follows the switch. Without usable storage the switch works for
+the page view.
 
 ## Local dev against a canopy-screens checkout (smoke test)
 

@@ -66,13 +66,17 @@ import {
 import type { PVData, PVWriteOrigin } from '@slaclab/canopy-client';
 import { PVServiceContext } from '@slaclab/canopy-react';
 import { WriteGate } from '@slaclab/canopy-screen-widgets';
-import type { WriteRequest } from '@slaclab/canopy-screen-widgets';
+import type { PlanRequest, WriteRequest } from '@slaclab/canopy-screen-widgets';
 import {
   changeCount,
   dialogTitle,
   dialogVerb,
   differenceText,
   enteredNote,
+  planArgumentText,
+  planTitle,
+  planVerb,
+  waitNote,
   isPulse,
   limitsText,
   nowText,
@@ -295,11 +299,41 @@ function WritesTable({ writes, live }: { writes: readonly WriteRequest[]; live: 
                 <code>
                   <Written write={w} unit={unitOf(data)} />
                   {w.release ? ' (release)' : ''}
+                  {waitNote(w) === null ? '' : ` ${waitNote(w)}`}
                 </code>
               </td>
             </tr>
           );
         })}
+      </tbody>
+    </table>
+  );
+}
+
+/** The plan a dialog asks about: its name, then each argument, as labelled rows. */
+function PlanRows({ plan }: { plan: PlanRequest }) {
+  return (
+    <table
+      className="canopy-write-dialog__writes canopy-write-dialog__rows"
+      data-testid="canopy-plan"
+    >
+      <tbody>
+        <tr className="canopy-write-dialog__row">
+          <th scope="row">plan</th>
+          <td>
+            <code>
+              <strong>{plan.plan}</strong>
+            </code>
+          </td>
+        </tr>
+        {Object.entries(plan.args).map(([name, value]) => (
+          <tr className="canopy-write-dialog__row" key={name}>
+            <th scope="row">{name}</th>
+            <td>
+              <code>{planArgumentText(value)}</code>
+            </td>
+          </tr>
+        ))}
       </tbody>
     </table>
   );
@@ -320,7 +354,11 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
   const live = useLiveValues(dialog.writes.map((w) => w.pv));
   const say = dialog.say;
   const consequence = say?.kind === 'consequence';
-  const title = dialogTitle(dialog.writes, say, (pv) => unitOf(live(pv)));
+  const plan = dialog.plan;
+  const title =
+    plan !== null
+      ? planTitle(plan.plan, say)
+      : dialogTitle(dialog.writes, say, (pv) => unitOf(live(pv)));
   // Whether Cancel saw the Enter that is down go down on itself.
   const ownEnter = useRef(false);
   return (
@@ -356,7 +394,9 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
             {say.text}
           </p>
         )}
-        {changeCount(dialog.writes) === 1 ? (
+        {plan !== null ? (
+          <PlanRows plan={plan} />
+        ) : changeCount(dialog.writes) === 1 ? (
           <WriteRows
             writes={dialog.writes}
             live={live}
@@ -396,7 +436,7 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
           data-testid="canopy-write-confirm"
           onClick={() => gate.confirm(dialog.id)}
         >
-          {dialogVerb(dialog.writes, say)}
+          {plan !== null ? planVerb(say) : dialogVerb(dialog.writes, say)}
         </Button>
       </ModalFooter>
     </ComposedModal>

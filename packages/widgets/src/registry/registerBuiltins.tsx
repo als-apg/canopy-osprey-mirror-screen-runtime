@@ -152,13 +152,15 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
           // Authored line breaks are content (EDM draws one line per '\n',
           // the block vertically centred); lines themselves never wrap.
           whiteSpace: 'pre',
-          // Clipped across only, for the ellipsis. The inherited line box is
-          // as high as the font size, lower than the font's ascent plus
-          // descent, so a clip at the line box cuts the foot of g, p and y.
-          // The widget's box above still clips at the layout height.
+          // Clipped across only. The inherited line box is as high as the
+          // font size, lower than the font's ascent plus descent, so a clip
+          // at the line box cuts the foot of g, p and y. The widget's box
+          // above still clips at the layout height.
           overflowX: 'clip',
           overflowY: 'visible',
-          textOverflow: 'ellipsis',
+          // A label too long for its box is cut at the box, as EDM cuts it:
+          // an ellipsis would take the place of characters that fit.
+          textOverflow: 'clip',
           maxWidth: '100%',
         }}
       >

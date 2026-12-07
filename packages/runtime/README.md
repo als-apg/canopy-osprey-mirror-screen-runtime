@@ -26,7 +26,16 @@ What the renderer does:
   labeled placeholder boxes; every widget sits in its own error boundary.
 - **Clickable areas** — a node carrying `actions` runs them on a click. It
   shows a pointer cursor and, while hovered, an accent tint and outline with
-  its optional `hoverLabel`. The pointer meets the node on its box (the box
+  its optional `hoverLabel`. `hoverLabelPlacement` says where the label of a
+  node met on its box is drawn: inside the box (`bottom-left`, the default,
+  `bottom-right`, `top-left`, `top-right`, `center`) or outside it, a small
+  gap from one edge and centred along it (`above`, `below`, `left-of`,
+  `right-of`). Outside is for a control whose caption or value the label
+  must not cover (a button, an input): give the control `hoverGroups` (a
+  group of one will do) and the label says what a press writes. A label
+  outside is drawn over the nodes around it; one that its side would cut off
+  at the edge of the screen, or of an embedded screen, takes the opposite
+  side. The pointer meets the node on its box (the box
   turned by `rotation`, if any). A `polygon` can be met on its drawn shape
   instead, so that a band along an arc or a bent line is one area, not a row
   of boxes:
@@ -126,6 +135,30 @@ What the renderer does:
     }
   ]
   ```
+
+- **Hover details** — the label of a hovered node (`hoverLabel`,
+  `hoverLabelLines`) is a setting of the host. On a dense screen the labels
+  cover what lies under them, so a host may let its user switch them off:
+
+  ```tsx
+  <HoverDetailsContext.Provider value={{ shown, setShown }}>
+    <ScreenRenderer screen={screen} />
+  </HoverDetailsContext.Provider>
+  ```
+
+  | `HoverDetails` | Value                                                                                                                                                                                                                                                                                                       |
+  | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `shown`        | `false`: a hovered node shows no label. Its highlight, the highlight and dimming of its hover groups and its outline are the same either way, and a label that does not show subscribes none of its channels.                                                                                               |
+  | `setShown`     | Optional. With it, every right-click menu of the screen (a channel's, a computed value's, a device's) ends with a checked **Show hover details** entry, and a right click on any other part of the screen opens a menu with that entry alone. With Shift, or in a text field, the browser's own menu opens. |
+
+  Without a provider labels show and no menu offers the switch. The runtime
+  stores nothing: where the setting is kept is the host's.
+
+  One prop, on any node type, takes a label out of the setting:
+
+  | Prop               | Value                                                                                                                                             |
+  | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `hoverLabelAlways` | `true`: the node's label shows on hover whatever the setting says. For a label that is the only place its text or value appears. Default `false`. |
 
 - **Embedded screens** — resolved through the caller's `resolveScreen`, with
   a depth cap and a ref-chain cycle guard; schema-version-gated.

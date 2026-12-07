@@ -37,6 +37,7 @@ const gate: WriteGateService = {
     runs.push(all);
     return all.map(() => ({
       outcome: 'confirmed' as const,
+      row: 'confirmed' as const,
       code: null,
       status: null,
       detail: '',

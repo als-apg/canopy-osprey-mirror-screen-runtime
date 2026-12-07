@@ -7,6 +7,12 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { expectZoomMode, zoomControl } from './dockHelpers';
+import { showHoverDetails } from './hoverDetailsFixture';
+
+// These specs are about what a hover label shows: details are on throughout.
+test.beforeEach(async ({ page }) => {
+  await showHoverDetails(page);
+});
 
 const PREFIX = '/x/y/';
 const SCREEN = 'drafts/shape-areas';
