@@ -12,6 +12,7 @@ import {
   parseCollections,
   parseColorScheme,
   parseHome,
+  parseHostSections,
   readConfirmWrites,
 } from './config.js';
 
@@ -726,4 +727,92 @@ describe('loadConfig render mode', () => {
   it("falls back to 'edm' for an unknown mode", async () => {
     expect((await served({ renderMode: 'legacy' })).renderMode).toBe('edm');
   });
+});
+
+describe('parseHostSections', () => {
+  const SECTION = {
+    id: 'proposals',
+    label: 'Proposals',
+    url: '/panel/proposals/sections/proposals',
+  };
+
+  it('keeps the sections in order, with their three fields only', () => {
+    const other = { id: 'a-2', label: 'x'.repeat(40), url: '/host/list?open=1', extra: true };
+    expect(parseHostSections([SECTION, other])).toEqual([
+      SECTION,
+      { id: 'a-2', label: 'x'.repeat(40), url: '/host/list?open=1' },
+    ]);
+  });
+
+  it.each([undefined, null, {}, 'proposals', [], [null], ['proposals']])(
+    'is undefined for %j',
+    (raw) => {
+      expect(parseHostSections(raw)).toBeUndefined();
+    }
+  );
+
+  it.each([
+    { id: '' },
+    { id: 'Proposals' },
+    { id: '-proposals' },
+    { id: 'pro_posals' },
+    { id: 'p'.repeat(33) },
+    { id: 7 },
+    { label: '' },
+    { label: '   ' },
+    { label: 'x'.repeat(41) },
+    { label: 7 },
+    { url: '' },
+    { url: 'panel/proposals' },
+    { url: 'https://host.example/sections' },
+    { url: 'javascript:alert(1)' },
+    { url: '//host.example/sections' },
+    { url: '/panel//sections' },
+    { url: '/\\host.example/sections' },
+    { url: '/\t/host.example/sections' },
+    { url: '/panel/sections\n' },
+    { url: '/panel/my sections' },
+    { url: 7 },
+  ])('drops a section with %j and keeps the others', (fault) => {
+    const good = { id: 'reviews', label: 'Reviews', url: '/host/reviews' };
+    expect(parseHostSections([{ ...SECTION, ...fault }, good])).toEqual([good]);
+  });
+
+  it('keeps the first of two sections with one id', () => {
+    expect(parseHostSections([SECTION, { ...SECTION, label: 'Again' }])).toEqual([SECTION]);
+  });
+
+  it('keeps at most eight', () => {
+    const many = Array.from({ length: 10 }, (_, n) => ({
+      id: `s${n}`,
+      label: `S ${n}`,
+      url: `/h/${n}`,
+    }));
+    expect(parseHostSections(many)).toEqual(many.slice(0, 8));
+  });
+});
+
+describe('loadConfig hostSections', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function serve(body: unknown) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }))
+    );
+  }
+
+  it('carries the served sections', async () => {
+    const hostSections = [{ id: 'proposals', label: 'Proposals', url: '/panel/proposals/list' }];
+    serve({ pvMode: 'hare', hostSections });
+    expect((await loadConfig('http://h/')).hostSections).toEqual(hostSections);
+  });
+
+  it.each([undefined, [], {}, [{ id: 'x', label: 'X', url: 'https://h/x' }]])(
+    'omits hostSections for %j',
+    async (hostSections) => {
+      serve({ pvMode: 'hare', hostSections });
+      expect('hostSections' in (await loadConfig('http://h/'))).toBe(false);
+    }
+  );
 });
