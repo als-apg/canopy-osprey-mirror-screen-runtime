@@ -14,10 +14,14 @@ import { bootFailed } from './boot.js';
 import { canopyDefaultFlat } from '@slaclab/canopy-screen-ir';
 import { ColorSchemeContext } from './colorSchemeContext.js';
 import { loadConfig } from './config.js';
+import { publishScreenStatus } from './screenStatus.js';
 import { createServices, fixtureKeyFromSearch, loadFixture, ServicesContext } from './services.js';
 import { applyHostEmbeddedClass } from './workspace/host/hostEmbed.js';
 
 registerBuiltinWidgets();
+
+// No screen is drawn yet; the active screen says when it is (screenStatus.ts).
+publishScreenStatus('loading');
 
 // Runtime config (config.json next to the app) must be in hand before the
 // services are composed, so rendering waits for it. Until then the page shows

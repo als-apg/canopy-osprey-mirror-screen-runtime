@@ -110,6 +110,8 @@ import { isMac, shortcutBindings, useShortcuts } from '../screenActions/shortcut
 import type { ScreenAction, ScreenActionContext, ScreenTarget } from '../screenActions/types.js';
 import { ScreenVerbRegistry, useScreenVerbs } from '../screenActions/useScreenActions.js';
 import { getShowSubScreens, setShowSubScreens, useShowSubScreens } from '../screenList.js';
+import { getHoverDetails, setHoverDetails, useHoverDetailsShown } from '../hoverDetails.js';
+import { publishScreenStatus } from '../screenStatus.js';
 import { useBackendBadge } from '../services.js';
 import { createPushChannel } from '../pushChannel.js';
 import { PREFETCH_TTL_MS, prefetchScreenDocument } from '../screenDocuments.js';
@@ -309,6 +311,15 @@ export function dockAnnouncement(
   if (event.kind === 'open') return `${titleOf(key)} opened`;
   if (event.kind === 'close') return openKeys.includes(key) ? null : `${titleOf(key)} closed`;
   return undefined;
+}
+
+/**
+ * Rendered with the error panel of an active tab whose screen the manifest
+ * lacks: that panel is what the page shows for its screen (screenStatus.ts).
+ */
+function MissingScreenStatus() {
+  useEffect(() => publishScreenStatus('failed'), []);
+  return null;
 }
 
 function findEntry<S extends ListedScreen>(
@@ -1737,6 +1748,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const badge = useBackendBadge();
   const health = deriveConnectionHealth(badge);
   const showSubScreens = useShowSubScreens();
+  const showHoverDetails = useHoverDetailsShown();
   const focusedVerbs = useScreenVerbs(screenVerbs, activeIsScreen && !missing ? active : null);
   const focusedToolKey = activeTool !== undefined ? active : null;
   const focusedToolReport = useToolActions(focusedToolKey);
@@ -1761,6 +1773,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       multiTile: tileCount >= 2,
       health,
       showSubScreens,
+      showHoverDetails,
     }),
     [
       headerTab,
@@ -1773,6 +1786,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       tileCount,
       health,
       showSubScreens,
+      showHoverDetails,
     ]
   );
   // Bound to the focused tile on every render.
@@ -1786,6 +1800,8 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     resetLayout: dockApi !== null && !resetDisabled ? onResetLayout : undefined,
     getShowSubScreens: () => getShowSubScreens(),
     setShowSubScreens: (show) => setShowSubScreens(show),
+    getShowHoverDetails: () => getHoverDetails(),
+    setShowHoverDetails: (show) => setHoverDetails(show),
     openCollections,
     history: active !== null && activeIsScreen && !missing ? historyFor(active) : null,
     screenVerbs: focusedVerbs ?? null,
@@ -1943,11 +1959,12 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       </div>
     ) : null;
 
-  const missingPanel = (key: string) => {
+  const missingPanel = (key: string, focused: boolean) => {
     const parsed = parseTabKey(key);
     const name = parsed?.kind === 'screen' ? `${parsed.category}/${parsed.id}` : key;
     return (
       <div className="workspace__missing" data-testid="tab-missing">
+        {focused && <MissingScreenStatus />}
         <ErrorPanel
           title={`Screen '${name}' is not in the manifest`}
           detail="It may have been removed or renamed."
@@ -2045,7 +2062,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
               />
             );
           } else if (placement.showing && isMissing(key)) {
-            child = missingPanel(key);
+            child = missingPanel(key, placement.focused);
           } else {
             return null;
           }
@@ -2083,6 +2100,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       )}
       {missing && (
         <div className="workspace__missing" data-testid="tab-missing">
+          <MissingScreenStatus />
           <ErrorPanel
             title={`Screen '${activeParsed.category}/${activeParsed.id}' is not in the manifest`}
             detail="It may have been removed or renamed."

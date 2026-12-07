@@ -25,6 +25,7 @@ import { statedLimits } from './writeGate/gate.js';
 import type { WriteBackend } from './writeGate/gate.js';
 import { badgeIdentity, createBackendBadgeStore } from './backendBadge.js';
 import type { BackendBadgeIdentity, BackendBadgeState, BackendBadgeStore } from './backendBadge.js';
+import type { CanopyScreenStatus } from './screenStatus.js';
 
 export interface ViewerServices {
   pv: PVService;
@@ -125,10 +126,15 @@ declare global {
   interface Window {
     /**
      * Read by headless consumers: `pvStatus` (e.g. screenshotting waits for PV
-     * data) and, in hare mode, `backend` (the badge's identity and link).
-     * Each writer merge-assigns its own key.
+     * data), `screenStatus` (whether the active screen is drawn, see
+     * screenStatus.ts) and, in hare mode, `backend` (the badge's identity and
+     * link). Each writer merge-assigns its own key.
      */
-    __canopy?: { pvStatus?: CanopyPVStatus; backend?: BackendBadgeIdentity };
+    __canopy?: {
+      pvStatus?: CanopyPVStatus;
+      screenStatus?: CanopyScreenStatus;
+      backend?: BackendBadgeIdentity;
+    };
   }
 }
 
