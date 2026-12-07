@@ -1184,6 +1184,7 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
 /** PVToggle — Carbon Toggle bound to PV */
 export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const isOn = pv.connected && (typeof pv.value === 'number' ? pv.value !== 0 : Boolean(pv.value));
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
@@ -1197,7 +1198,14 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
 
   return (
     <div
-      style={{ width: layout.width, height: layout.height, display: 'flex', alignItems: 'center' }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        display: 'flex',
+        alignItems: 'center',
+        boxSizing: 'border-box',
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
       {...inert.hover}
     >
       <Toggle
