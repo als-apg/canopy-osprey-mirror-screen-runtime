@@ -106,3 +106,44 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The Drafts branch. A draft's link to the host's page about it shows on row
+   hover, on keyboard focus and on the selected row; its place is kept
+   otherwise, so the chip does not move. */
+.screen-tree .screen-tree__draft-link {
+  opacity: 0;
+  color: var(--canopy-text-secondary);
+}
+
+.screen-tree .nav-tree__row:hover .screen-tree__draft-link,
+.screen-tree .nav-tree__item:focus-visible > .nav-tree__row .screen-tree__draft-link,
+.screen-tree .nav-tree__row--selected .screen-tree__draft-link,
+.screen-tree .screen-tree__draft-link:focus-visible {
+  opacity: 1;
+}
+
+.screen-tree .screen-tree__draft-link:hover {
+  color: var(--canopy-accent);
+}
+
+.screen-tree .screen-tree__draft-link:focus-visible {
+  outline: 2px solid var(--canopy-focus);
+  outline-offset: -2px;
+}
+
+/* The one row of a branch without a draft: a sentence, which wraps on a
+   narrow pane instead of being cut. */
+.screen-tree__drafts-empty > .nav-tree__row {
+  block-size: auto;
+  min-block-size: var(--canopy-control-h-xs);
+  padding-block: 0.125rem;
+  cursor: default;
+}
+
+.screen-tree__drafts-empty > .nav-tree__row .nav-tree__label {
+  white-space: normal;
+}
+
+.screen-tree .screen-tree__draft-link svg {
+  fill: currentColor;
+}

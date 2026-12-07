@@ -230,6 +230,7 @@ describe('Browse tree branches', () => {
       collections: withPinned([OVERVIEW], { recent: [BTS], shown: [OPS, MINE] }),
     });
     expect(topLabels()).toEqual([
+      'Drafts',
       'Pinned',
       'Recent',
       'Operations',
@@ -258,14 +259,14 @@ describe('Browse tree branches', () => {
 
   it('omits each empty branch but Pinned; without the feature only Tools and All screens', () => {
     tree({ collections: api() });
-    expect(topLabels()).toEqual(['Pinned', 'Tools', 'All screens']);
+    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Tools', 'All screens']);
     cleanup();
     tree({ collections: api({ enabled: false, shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual(['Tools', 'All screens']);
+    expect(topLabels()).toEqual(['Drafts', 'Tools', 'All screens']);
     expect(screen.queryByRole('button', { name: 'Pin' })).toBeNull();
     cleanup();
     tree({ tools: [], screens: [] });
-    expect(topLabels()).toEqual([]);
+    expect(topLabels()).toEqual(['Drafts']);
     expect(screen.getByText('No screens to show.')).toBeTruthy();
   });
 

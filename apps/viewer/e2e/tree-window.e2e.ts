@@ -55,17 +55,21 @@ test('scrolling brings the rows there into the DOM, at their place @embed', asyn
   await expect(leaf(page, 0)).toHaveCount(0);
   expect(await items(page).count()).toBeLessThan(100);
 
+  // The drafts fill all but a few rows of the list, so its middle is theirs.
   await body.evaluate((el) => el.scrollTo(0, el.scrollHeight / 2));
-  await expect(leaf(page, COUNT / 2)).toBeVisible();
-  await expect(leaf(page, COUNT / 2)).toBeInViewport();
+  await expect(leaf(page, COUNT / 2 + 5)).toBeVisible();
+  await expect(leaf(page, COUNT / 2 + 5)).toBeInViewport();
 });
 
 test('End and Home move the focus across rows that were not rendered @embed', async ({ page }) => {
   // The tree item is what holds the focus, not the row inside it.
   await leaf(page, 0).focus();
+  // End lands on the tree's last row, a heading below the drafts; the last
+  // draft is a few rows above it.
   await page.keyboard.press('End');
-  await expect(leaf(page, COUNT - 1)).toBeFocused();
+  await expect(items(page).last()).toBeFocused();
   await expect(leaf(page, COUNT - 1)).toBeInViewport();
+  await leaf(page, COUNT - 1).focus();
   await page.keyboard.press('ArrowUp');
   await expect(leaf(page, COUNT - 2)).toBeFocused();
   await page.keyboard.press('Home');

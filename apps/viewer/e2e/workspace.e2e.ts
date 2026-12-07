@@ -632,8 +632,8 @@ test.describe('workspace tabs', () => {
     await page.goto(`${PREFIX}embed/drafts/xss-title`);
     await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'xss-title');
 
-    // The row's DOM id is `screen-tree-` + its node id, `screens:<member key>`.
-    const nodeId = encodeURIComponent('screens:screen:drafts/xss-title');
+    // The row's DOM id is `screen-tree-` + its node id, `drafts:<member key>`.
+    const nodeId = encodeURIComponent('drafts:screen:drafts/xss-title');
     const label = page.locator(`[id="screen-tree-${nodeId}__label"]`);
     await expect(label).toBeVisible();
     await expect(label).toHaveText(title);
@@ -691,11 +691,11 @@ test.describe('workspace data browser default', () => {
     await expect(titleBar(page)).toHaveCount(0);
     await expect(traceIframe(page)).toHaveAttribute('data-visible', 'true');
 
-    // The top-level branches (no collections served): Tools, then All screens.
+    // The top-level branches (no collections served): Drafts, Tools, then All screens.
     const branches = tree(page).locator(
       '[role="tree"] > [role="treeitem"][aria-level="1"] > .nav-tree__row .nav-tree__label'
     );
-    await expect(branches).toHaveText(['Tools', 'All screens']);
+    await expect(branches).toHaveText(['Drafts', 'Tools', 'All screens']);
     await expect(leaf(page, '@trace')).toContainText('Data Browser (Trace)');
     await expect(leaf(page, '@trace')).toHaveAttribute('aria-selected', 'true');
   });

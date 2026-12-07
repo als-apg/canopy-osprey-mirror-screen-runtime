@@ -183,7 +183,7 @@ describe('sidebarHint', () => {
 describe('compact sections', () => {
   it('never-stored: TOOLS, SCREENS and the footer hint, no PINNED or RECENT', () => {
     compact({ collections: api() });
-    expect(topLabels()).toEqual(['Tools', SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Tools', SCREENS_LABEL]);
     expect(SCREENS_LABEL).toBe('Screens');
     expect(hint()?.textContent).toBe(sidebarHint());
     expect(screen.queryByText(/Pin a screen with/)).toBeNull();
@@ -191,13 +191,13 @@ describe('compact sections', () => {
 
   it('pin one: PINNED comes first and the hint goes', () => {
     compact({ collections: api({ pinned: [OVERVIEW] }) });
-    expect(topLabels()).toEqual(['Pinned', 'Tools', SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Tools', SCREENS_LABEL]);
     expect(hint()).toBeNull();
   });
 
   it('open two: RECENT is last, collapsed, with count 2', () => {
     compact({ collections: api({ recent: [OVERVIEW, BTS] }) });
-    expect(topLabels()).toEqual(['Tools', SCREENS_LABEL, RECENT_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Tools', SCREENS_LABEL, RECENT_LABEL]);
     const recent = branchItem(BRANCH_RECENT);
     expect(recent.getAttribute('aria-expanded')).toBe('false');
     expect(rowOf(recent).querySelector('.nav-tree__count')?.textContent).toBe('2');
@@ -212,13 +212,20 @@ describe('compact sections', () => {
 
   it('ticked collections sit between PINNED and TOOLS', () => {
     compact({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual(['Pinned', 'Operations', 'Tools', SCREENS_LABEL, RECENT_LABEL]);
+    expect(topLabels()).toEqual([
+      'Drafts',
+      'Pinned',
+      'Operations',
+      'Tools',
+      SCREENS_LABEL,
+      RECENT_LABEL,
+    ]);
     expect(hint()).toBeNull();
   });
 
   it('a shown collection keeps the hint while PINNED and RECENT are empty', () => {
     compact({ collections: api({ shown: [OPS] }) });
-    expect(topLabels()).toEqual(['Operations', 'Tools', SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Operations', 'Tools', SCREENS_LABEL]);
     expect(hint()?.textContent).toBe(sidebarHint());
   });
 
@@ -226,10 +233,10 @@ describe('compact sections', () => {
     const view = compact({ collections: api({ shown: [OPS] }) });
     expect(hint()).not.toBeNull();
     view.update({ collections: api({ shown: [OPS], pinned: [OVERVIEW] }) });
-    expect(topLabels()).toEqual(['Pinned', 'Operations', 'Tools', SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Operations', 'Tools', SCREENS_LABEL]);
     expect(hint()).toBeNull();
     view.update({ collections: api({ shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual(['Operations', 'Tools', SCREENS_LABEL, RECENT_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Operations', 'Tools', SCREENS_LABEL, RECENT_LABEL]);
     expect(hint()).toBeNull();
   });
 
@@ -252,7 +259,7 @@ describe('compact sections', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Clear recent' }));
     expect(live.recentClear).toHaveBeenCalledTimes(1);
     view.update({ collections: { ...live, recent: [] } });
-    expect(topLabels()).toEqual(['Tools', SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Tools', SCREENS_LABEL]);
     expect(hint()?.textContent).toBe(sidebarHint());
   });
 
@@ -291,7 +298,7 @@ describe('compact sections', () => {
 
   it('without collections the compact tree shows TOOLS and SCREENS and no hint', () => {
     compact();
-    expect(topLabels()).toEqual(['Tools', SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Tools', SCREENS_LABEL]);
     expect(hint()).toBeNull();
   });
 });
@@ -321,7 +328,14 @@ describe('compact SCREENS folders', () => {
 describe('standard order without the capabilities', () => {
   it('keeps Pinned, Recent, collections, Tools, All screens and plain folders', () => {
     standalone({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual(['Pinned', 'Recent', 'Operations', 'Tools', ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual([
+      'Drafts',
+      'Pinned',
+      'Recent',
+      'Operations',
+      'Tools',
+      ALL_SCREENS_LABEL,
+    ]);
     expect(ALL_SCREENS_LABEL).toBe('All screens');
     expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
     expect(rowOf(branchItem(BRANCH_RECENT)).querySelector('.nav-tree__count')).toBeNull();
@@ -331,7 +345,7 @@ describe('standard order without the capabilities', () => {
 
   it('keeps the empty Pinned placeholder', () => {
     standalone({ collections: api() });
-    expect(topLabels()).toEqual(['Pinned', 'Tools', ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Tools', ALL_SCREENS_LABEL]);
     expect(screen.getByText(/Pin a screen with/)).toBeTruthy();
   });
 });

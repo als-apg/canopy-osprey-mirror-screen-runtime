@@ -17,6 +17,10 @@
 // Rows are taken to be one height (the host's row recipe). A row that is a
 // pixel taller (a branch set off by a rule) shifts what follows by that pixel:
 // the window is a little off, the overscan covers it, nothing is mispositioned.
+// A row of two lines is two rows tall, exactly: a list that holds one is
+// measured in units of one row's height (rowOffsets), the window is found in
+// those units and turned back into rows (rowsOfUnits), and a gap is as tall
+// as the units it stands in for.
 
 /** A tree node as the row model reads it. */
 export interface TreeNodeLike {
@@ -109,6 +113,42 @@ export function rowWindow({
   const start = Math.min(Math.max(first - overscan, 0), count);
   const end = Math.max(Math.min(last + overscan, count), start);
   return { start, end };
+}
+
+/**
+ * Where each row starts, in units of one row's height, for rows that are
+ * `spans[i]` units tall: `offsets[i]` is row i's start and `offsets[count]`
+ * the list's height.
+ */
+export function rowOffsets(spans: readonly number[]): number[] {
+  const offsets = new Array<number>(spans.length + 1);
+  offsets[0] = 0;
+  for (let i = 0; i < spans.length; i++) offsets[i + 1] = offsets[i]! + spans[i]!;
+  return offsets;
+}
+
+/**
+ * The rows a window of units covers: every row that lies in it at least in
+ * part. `offsets` is rowOffsets() of the list.
+ */
+export function rowsOfUnits(offsets: readonly number[], units: RowWindow): RowWindow {
+  const count = offsets.length - 1;
+  if (count <= 0 || units.end <= units.start) return { start: 0, end: 0 };
+  /** The first row index whose start is at or after `unit`. */
+  const firstAtOrAfter = (unit: number): number => {
+    let low = 0;
+    let high = count;
+    while (low < high) {
+      const mid = (low + high) >> 1;
+      if (offsets[mid]! < unit) low = mid + 1;
+      else high = mid;
+    }
+    return low;
+  };
+  const at = firstAtOrAfter(units.start);
+  // A row that starts before the window and reaches into it belongs to it.
+  const start = at > 0 && offsets[at]! > units.start ? at - 1 : Math.min(at, count);
+  return { start, end: Math.max(firstAtOrAfter(units.end), start) };
 }
 
 /** One step of a render plan: a row, or a gap as tall as `rows` rows left out before `before`. */

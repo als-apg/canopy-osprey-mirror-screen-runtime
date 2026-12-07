@@ -11,6 +11,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ManifestScreen } from '../api.js';
 import {
   BRANCH_PINNED,
+  DRAFTS_EMPTY,
   NO_MATCHES_PREFIX,
   PINNED_PLACEHOLDER,
   ScreenTree,
@@ -235,21 +236,22 @@ describe('ScreenTree drafts', () => {
     entry('examples', 'vacuum', 'Vacuum System'),
   ];
 
-  it('has no drafts node: its folders and screens are the top level of All screens', () => {
+  it('lists the drafts under Drafts, by title, and nowhere under All screens', () => {
     render(<ScreenTree screens={DRAFTS} onOpen={() => {}} />);
-    expect(screen.queryByText('drafts')).toBeNull();
     const top = Array.from(
       topItems(),
       (item) => item.querySelector(':scope > .nav-tree__row .nav-tree__label')?.textContent
     );
-    expect(top).toEqual(['All screens']);
-    const under = Array.from(
-      childItems(branch('All screens')),
-      (item) => item.querySelector(':scope > .nav-tree__row .nav-tree__label')?.textContent
-    );
-    expect(under).toEqual(['bts', 'examples', 'gtb', 'Loose Draft']);
-    expect(treeItem('bts').getAttribute('aria-level')).toBe('2');
-    expect(treeItem('BTS View').getAttribute('aria-level')).toBe('3');
+    expect(top).toEqual(['Drafts', 'All screens']);
+    const under = (name: string) =>
+      Array.from(
+        childItems(branch(name)),
+        (item) => item.querySelector(':scope > .nav-tree__row .nav-tree__label')?.textContent
+      );
+    expect(under('Drafts')).toEqual(['BTS View', 'GTL View', 'Loose Draft']);
+    expect(under('All screens')).toEqual(['examples']);
+    expect(treeItem('BTS View').getAttribute('aria-level')).toBe('2');
+    expect(document.querySelectorAll('[data-screen-key^="drafts/"]')).toHaveLength(3);
   });
 
   it('still opens drafts by their full key', () => {
@@ -271,6 +273,10 @@ describe('ScreenTree keyboard', () => {
     const tabbable = document.querySelectorAll('[role="treeitem"][tabindex="0"]');
     expect(tabbable).toHaveLength(1);
     (tabbable[0] as HTMLElement).focus();
+    expect(focused()).toBe('Drafts');
+    key('ArrowDown');
+    expect(focused()).toBe(DRAFTS_EMPTY);
+    key('ArrowDown');
     expect(focused()).toBe('All screens');
     key('ArrowDown');
     expect(focused()).toBe('examples');
@@ -279,9 +285,9 @@ describe('ScreenTree keyboard', () => {
     key('End');
     expect(focused()).toBe('GTL Overview');
     key('Home');
-    expect(focused()).toBe('All screens');
+    expect(focused()).toBe('Drafts');
     key('ArrowUp');
-    expect(focused()).toBe('All screens');
+    expect(focused()).toBe('Drafts');
   });
 
   it('closes and opens folders with Left and Right, and walks to parent and child', () => {
@@ -774,8 +780,8 @@ describe('ScreenTree Pinned branch and Pin star', () => {
     const pinned = branch('Pinned');
     expect(pinned).not.toBeNull();
     expect(pinned!.id).toBe('screen-tree-' + encodeURIComponent(BRANCH_PINNED));
-    // Top-level order still starts with Pinned.
-    expect(labels()[0]).toBe('Pinned');
+    // Pinned comes right after Drafts and its one row.
+    expect(labels().slice(0, 3)).toEqual(['Drafts', DRAFTS_EMPTY, 'Pinned']);
     const rows = pinnedRows();
     expect(rows).toHaveLength(1);
     const placeholder = rows[0]!;

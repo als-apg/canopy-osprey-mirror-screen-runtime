@@ -67,6 +67,14 @@
 //               the label, joined by ›, and are part of the row's name.
 //   count       a number after the label (RECENT's size); it is the row's
 //               description (aria-describedby), not part of its name.
+//   badge       a short text after the label (a draft's state chip), and
+//   detail      a second, muted line under the label. Both describe the row
+//               and are not part of its name. A row with a detail is two rows
+//               tall (treeWindow.ts counts it as two).
+//   link        a link at the row's end, before the hover action: it opens
+//               in a new browser tab cut off from this page. Like the row's
+//               buttons it is out of the tab order; the row's menu offers
+//               the same.
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -78,7 +86,7 @@ import type {
 import { ChevronRight } from '@carbon/icons-react';
 import { isMac, openModifier } from '../screenActions/shortcuts.js';
 import { BREADCRUMB_SEPARATOR } from './treeCompaction.js';
-import { renderPlan, rowWindow, visibleRows } from './treeWindow.js';
+import { renderPlan, rowOffsets, rowWindow, rowsOfUnits, visibleRows } from './treeWindow.js';
 import type { RowWindow, TreeRow } from './treeWindow.js';
 import './NavTree.css';
 
@@ -119,6 +127,12 @@ export interface NavNode {
   breadcrumb?: readonly string[];
   /** A count shown after the label (a section heading's size); it describes the row. */
   count?: number;
+  /** A short text after the label (a state chip); it describes the row. */
+  badge?: NavNodeBadge;
+  /** A second, muted line under the label; it describes the row, which is two rows tall. */
+  detail?: string;
+  /** A link at the row's end, opened in a new browser tab. */
+  link?: NavNodeLink;
   /** A trailing button shown on row hover or item focus (always when `persistent`). */
   hoverAction?: NavNodeAction & { persistent?: boolean };
   /** Makes the row a drag source: `dragstart` with the transfer to write. */
@@ -161,6 +175,28 @@ export interface NavNodeAction {
   icon: ReactNode;
   disabled?: boolean;
   onClick: () => void;
+}
+
+/** A link at the row's end, before its hover action. */
+export interface NavNodeLink {
+  /** Accessible name. */
+  label: string;
+  /** Tooltip. */
+  title?: string;
+  /** The glyph (16 px). */
+  icon: ReactNode;
+  /** An http(s) URL, opened in a new browser tab cut off from this page. */
+  href: string;
+  /** Extra class on the link. */
+  className?: string;
+  /** Extra attributes on the link (data-* hooks). */
+  data?: Readonly<Record<`data-${string}`, string>>;
+}
+
+export interface NavNodeBadge {
+  text: string;
+  /** Extra class on the badge. */
+  className?: string;
 }
 
 /** Folded folder names: muted, before the label. */
@@ -246,11 +282,27 @@ export function NavTree({
     return { indexById, editing };
   }, [rows]);
   const count = rows.length;
+  // Where each row starts in units of one row's height, when a row of two
+  // lines makes that differ from its index; null for a list of plain rows.
+  const offsets = useMemo(
+    () =>
+      rows.some((row) => row.node.detail !== undefined)
+        ? rowOffsets(rows.map((row) => (row.node.detail !== undefined ? 2 : 1)))
+        : null,
+    [rows]
+  );
+  /** The list's height in units of one row's height. */
+  const units = offsets ? offsets[count]! : count;
   /** One row's height as laid out, px. */
   const [rowPx, setRowPx] = useState(DEFAULT_ROW_PX);
   /** The rows in or near the viewport. */
   const [win, setWin] = useState<RowWindow>(() =>
-    rowWindow({ count, rowPx: DEFAULT_ROW_PX, offsetPx: 0, viewportPx: UNMEASURED_VIEWPORT_PX })
+    rowWindow({
+      count: units,
+      rowPx: DEFAULT_ROW_PX,
+      offsetPx: 0,
+      viewportPx: UNMEASURED_VIEWPORT_PX,
+    })
   );
   const [focusId, setFocusId] = useState<string | null>(null);
   /** The row a control inside it (its pin or remove button) holds the focus in, if any. */
@@ -279,7 +331,7 @@ export function NavTree({
     // its own, and a list laid out by a taller row than most leaves the end of
     // the viewport empty.
     const heights = Array.from(
-      tree.querySelectorAll('.nav-tree__row'),
+      tree.querySelectorAll('.nav-tree__row:not(.nav-tree__row--two-line)'),
       (el) => el.getBoundingClientRect().height
     )
       .filter((height) => height > 0)
@@ -287,13 +339,13 @@ export function NavTree({
     const sample = heights[heights.length >> 1] ?? 0;
     if (sample > 0) setRowPx((prev) => (Math.abs(prev - sample) < 0.01 ? prev : sample));
     const next = rowWindow({
-      count,
+      count: units,
       rowPx,
       offsetPx: viewportTop - tree.getBoundingClientRect().top,
       viewportPx,
     });
     setWin((prev) => (sameWindow(prev, next) ? prev : next));
-  }, [count, rowPx]);
+  }, [units, rowPx]);
 
   // Measured before the first paint and again whenever the list scrolls, the
   // element that scrolls it is resized (a panel shown again, a splitter moved)
@@ -433,6 +485,15 @@ export function NavTree({
     const { node, depth } = row;
     const labelId = `${domId(node.id)}__label`;
     const countId = `${domId(node.id)}__count`;
+    const badgeId = `${domId(node.id)}__badge`;
+    const detailId = `${domId(node.id)}__detail`;
+    const describedBy = [
+      node.count !== undefined ? countId : null,
+      node.badge ? badgeId : null,
+      node.detail !== undefined ? detailId : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
     const selected = selectedId === node.id;
     const classes = [
       'nav-tree__item',
@@ -454,12 +515,23 @@ export function NavTree({
       'canopy-row',
       'nav-tree__row',
       node.rowClassName ?? '',
+      node.detail !== undefined ? 'nav-tree__row--two-line' : '',
       selected ? 'nav-tree__row--selected' : '',
       draggingId === node.id ? 'nav-tree__row--dragging' : '',
       dropId === node.id ? 'nav-tree__row--drop-target' : '',
     ]
       .filter(Boolean)
       .join(' ');
+    const label = (
+      <span className="canopy-row__label nav-tree__label" id={labelId}>
+        {node.breadcrumb && node.breadcrumb.length > 0 && (
+          <span className="nav-tree__breadcrumb" style={BREADCRUMB_STYLE}>
+            {[...node.breadcrumb, ''].join(BREADCRUMB_SEPARATOR)}
+          </span>
+        )}
+        {node.label}
+      </span>
+    );
     return (
       <li
         key={node.id}
@@ -467,7 +539,7 @@ export function NavTree({
         role="treeitem"
         className={classes}
         aria-labelledby={labelId}
-        aria-describedby={node.count !== undefined ? countId : undefined}
+        aria-describedby={describedBy || undefined}
         aria-level={depth + 1}
         aria-setsize={row.setSize}
         aria-posinset={row.posInSet}
@@ -616,19 +688,37 @@ export function NavTree({
             >
               {node.editor}
             </span>
-          ) : (
-            <span className="canopy-row__label nav-tree__label" id={labelId}>
-              {node.breadcrumb && node.breadcrumb.length > 0 && (
-                <span className="nav-tree__breadcrumb" style={BREADCRUMB_STYLE}>
-                  {[...node.breadcrumb, ''].join(BREADCRUMB_SEPARATOR)}
-                </span>
-              )}
-              {node.label}
+          ) : node.detail !== undefined ? (
+            <span className="nav-tree__lines">
+              {label}
+              <span
+                className="nav-tree__detail"
+                id={detailId}
+                // Starts under the label and runs to the row's end, below the
+                // badge and the controls: the indent, the chevron, the icon.
+                style={{
+                  insetInlineStart: `calc(${depth * INDENT_REM + 0.25 + (node.icon ? 2 : 1)}rem + ${node.icon ? 8 : 4}px)`,
+                }}
+              >
+                {node.detail}
+              </span>
             </span>
+          ) : (
+            label
           )}
           {node.count !== undefined && (
             <span className="nav-tree__count" id={countId} style={COUNT_STYLE}>
               {node.count}
+            </span>
+          )}
+          {node.badge && (
+            <span
+              className={
+                'nav-tree__badge' + (node.badge.className ? ` ${node.badge.className}` : '')
+              }
+              id={badgeId}
+            >
+              {node.badge.text}
             </span>
           )}
           {node.marker && (
@@ -658,6 +748,27 @@ export function NavTree({
             >
               {node.action.icon}
             </button>
+          )}
+          {node.link && (
+            <a
+              className={
+                'nav-tree__action nav-tree__link' +
+                (node.link.className ? ` ${node.link.className}` : '')
+              }
+              href={node.link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={node.link.label}
+              title={node.link.title ?? node.link.label}
+              tabIndex={-1}
+              draggable={false}
+              style={ACTION_STYLE}
+              onClick={(event) => event.stopPropagation()}
+              onAuxClick={(event) => event.stopPropagation()}
+              {...node.link.data}
+            >
+              {node.link.icon}
+            </a>
           )}
           {!node.action && node.hoverAction && (
             <button
@@ -715,11 +826,16 @@ export function NavTree({
     const index = id === null ? undefined : indexById.get(id);
     if (index !== undefined) kept.push(index);
   }
+  // `win` is in units of one row's height: rows, unless one has two lines.
+  const shown = offsets ? rowsOfUnits(offsets, win) : win;
   const plan = renderPlan(
     count,
-    { start: Math.min(win.start, count), end: Math.min(win.end, count) },
+    { start: Math.min(shown.start, count), end: Math.min(shown.end, count) },
     kept
   );
+  /** How many units the `rows` rows before row `before` are tall. */
+  const gapUnits = (left: number, before: number) =>
+    offsets ? offsets[before]! - offsets[before - left]! : left;
 
   return (
     <ul ref={treeRef} role="tree" aria-label={label} className="nav-tree">
@@ -732,7 +848,7 @@ export function NavTree({
             role="none"
             aria-hidden="true"
             className="nav-tree__gap"
-            style={{ height: `${step.rows * rowPx}px` }}
+            style={{ height: `${gapUnits(step.rows, step.before) * rowPx}px` }}
           />
         )
       )}
