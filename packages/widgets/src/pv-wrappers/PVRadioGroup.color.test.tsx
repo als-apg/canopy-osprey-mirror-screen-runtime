@@ -69,3 +69,17 @@ describe('PVRadioGroup colour', () => {
     }
   });
 });
+
+describe('PVRadioGroup background', () => {
+  const outer = (props: Record<string, unknown>) =>
+    render(<Radio {...base} props={{ pvName: 'X', customItems: ['Off', 'On'], ...props }} />)
+      .container.firstElementChild as HTMLElement;
+
+  it('without a background sets none, as before', () => {
+    expect(outer({}).style.backgroundColor).toBe('');
+  });
+
+  it('fills its box with backgroundColor', () => {
+    expect(outer({ backgroundColor: '#c8c8c8' }).style.backgroundColor).toBe('rgb(200, 200, 200)');
+  });
+});
