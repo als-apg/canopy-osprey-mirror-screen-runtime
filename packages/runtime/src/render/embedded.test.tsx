@@ -95,6 +95,17 @@ describe('embedded screens', () => {
     expect(await screen.findByText('TOP:sub|TOP')).toBeTruthy();
   });
 
+  it('resolves a node macro that names a later macro of the same list', async () => {
+    // The host declares SECTOR (empty default); the list's own SECTOR wins.
+    const parent: ScreenJSON = {
+      ...host({ file: 'leaf.screen.json', macros: { GC: '${SECTOR}:GC1', SECTOR: 'AB01' } }),
+      macros: [{ name: 'SECTOR', default: '' }],
+    };
+    const resolveScreen = vi.fn().mockResolvedValue(leaf('leaf', '${GC}'));
+    render(wrap(<ScreenRenderer screen={parent} resolveScreen={resolveScreen} />));
+    expect(await screen.findByText('AB01:GC1')).toBeTruthy();
+  });
+
   it('falls back to child declared defaults when nothing provides the macro', async () => {
     const child = leaf('leaf', '${M}', 'M');
     const resolveScreen = vi.fn().mockResolvedValue(child);

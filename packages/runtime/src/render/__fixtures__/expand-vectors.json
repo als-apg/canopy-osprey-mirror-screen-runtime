@@ -308,7 +308,7 @@
             "props": {
               "file": "${LEAFNAME}.screen.json",
               "macros": {
-                "DEV": "SR:BPM:7",
+                "DEV": "${P}:7",
                 "OVR": "node"
               }
             },
@@ -521,7 +521,7 @@
             "props": {
               "file": "sub/mid.screen.json",
               "macros": {
-                "DEV": "Q7"
+                "DEV": "Q${N}"
               }
             },
             "ruleChannels": [],
@@ -741,7 +741,7 @@
             "props": {
               "file": "sub/mid.screen.json",
               "macros": {
-                "DEV": "Q7"
+                "DEV": "Q${N}"
               }
             },
             "ruleChannels": [],

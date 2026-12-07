@@ -242,6 +242,25 @@ describe('collectScreenPVs through embedded screens', () => {
     expect(new Set(groups.map((g) => g.key)).size).toBe(groups.length);
   });
 
+  it('resolves an embed macro that names a later macro of the same list', async () => {
+    const leafDoc = doc('leaf', [w('pv-label', { pv: '${GC}' })], { title: 'leaf' });
+    const top = doc(
+      'top',
+      [
+        w('embedded-display', {
+          file: 'leaf.screen.json',
+          macros: { GC: '${SECTOR}:GC1', SECTOR: 'AB01' },
+        }),
+      ],
+      { macros: [{ name: 'SECTOR', default: '' }] }
+    );
+    const groups = await collectScreenPVs(top, {
+      resolveScreen: resolver({ 'leaf.screen.json': leafDoc }),
+    });
+    expect(groups[1]?.detail).toBe('GC=AB01:GC1, SECTOR=AB01');
+    expect(names(groups)).toEqual([[], ['AB01:GC1']]);
+  });
+
   it('resolves nested refs against the declaring document and passes macros down', async () => {
     const inner = doc('inner', [w('pv-label', { pv: '${DEV}:${SIG}' })], { title: 'inner' });
     const middle = doc(

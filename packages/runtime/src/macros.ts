@@ -115,13 +115,33 @@ export function substituteDeep(value: PropertyValue, macros: MacroValues): Prope
   return value;
 }
 
-/** Substitute macros in every string prop of a widget props bag. */
+/**
+ * Substitute macros in every string prop of a widget props bag, except the
+ * values of a macro list: the node's `macros` (an embedded screen's) and the
+ * `macros` of each of its `actions` (an opened screen's). A list's values may
+ * name macros of the same list, so `childMacros` resolves them when the list
+ * is applied, not here against the parent alone.
+ */
 export function substituteProps(props: Props, macros: MacroValues): Record<string, PropertyValue> {
   const out: Record<string, PropertyValue> = {};
   for (const [k, v] of Object.entries(props)) {
-    out[k] = substituteDeep(v, macros);
+    if (k === 'macros' && isMacroList(v)) out[k] = v;
+    else if (k === 'actions' && Array.isArray(v))
+      out[k] = v.map((a) => substituteAction(a, macros));
+    else out[k] = substituteDeep(v, macros);
   }
   return out;
+}
+
+function isMacroList(value: unknown): value is Record<string, PropertyValue> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** One entry of an `actions` list substituted, its macro list left as written. */
+function substituteAction(action: PropertyValue, macros: MacroValues): PropertyValue {
+  if (!isMacroList(action) || !isMacroList(action.macros)) return substituteDeep(action, macros);
+  const { macros: list, ...rest } = action;
+  return { ...(substituteDeep(rest, macros) as Record<string, PropertyValue>), macros: list };
 }
 
 /** Upper bound on default-substitution passes in `resolveScreenMacros`. */
@@ -165,19 +185,42 @@ export function resolveScreenMacros(screen: ScreenJSON, provided: MacroValues = 
 }
 
 /**
- * Macros handed to an embedded screen: the parent's effective macros, plus
- * the embedding node's `macros` prop (whose *values* are themselves resolved
- * against the parent macros first — `{ MOTOR: "${PREFIX}:M1" }`). The child
- * screen's own declared defaults then fill anything still missing via
+ * The macros a node's macro list hands on: an embedded screen's (`macros`
+ * prop) or an opened screen's (`open_display` action), the one resolution
+ * both use. The parent's effective macros, overridden by the list, whose
+ * values are resolved as Phoebus does: a reference to another name of the
+ * list reads the list (`{ A: "${S}:X", S: "AR01" }` gives `AR01:X`, even when
+ * the parent has an `S`), a reference to the name being defined reads the
+ * parent (`{ P: "${P}:SUB" }`), anything else the parent; a default
+ * (`${NAME=text}`) applies when neither has a value. Resolved to a fixpoint;
+ * a cycle ends with its references left verbatim. The child screen's own
+ * declared defaults then fill anything still missing via
  * `resolveScreenMacros(child, thisResult)`.
  */
 export function childMacros(
   parentMacros: MacroValues,
   nodeMacros: Readonly<Record<string, string>> | undefined
 ): MacroValues {
-  const resolved: Record<string, string> = { ...parentMacros };
+  const own: Record<string, string> = {};
   for (const [name, value] of Object.entries(nodeMacros ?? {})) {
-    resolved[name] = substituteMacros(value, parentMacros);
+    if (typeof value === 'string') own[name] = value;
   }
-  return resolved;
+  const names = Object.keys(own);
+  const parent = lookupIn(parentMacros);
+  // A chain of n references settles in n passes; one more sees no change.
+  for (let pass = 0; pass <= names.length; pass++) {
+    let changed = false;
+    for (const name of names) {
+      const current = own[name] ?? '';
+      const next = substituteWith(current, (ref) =>
+        ref !== name && Object.hasOwn(own, ref) ? own[ref] : parent(ref)
+      );
+      if (next !== current) {
+        own[name] = next;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return { ...parentMacros, ...own };
 }

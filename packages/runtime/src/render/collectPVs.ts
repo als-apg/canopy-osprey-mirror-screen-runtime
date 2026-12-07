@@ -122,7 +122,7 @@ export interface EmbedSlot {
   index: number;
   /** The authored file, as `embedFile` substitutes it. */
   file: string;
-  /** The node's `macros` prop, substituted once (`childMacros` resolves the values again). */
+  /** The node's `macros` prop as written (`childMacros` resolves its values). */
   nodeMacros: Record<string, string> | undefined;
 }
 
@@ -295,7 +295,10 @@ export function embedFile(
   return typeof file === 'string' && file !== '' ? substituteMacros(file, macros) : undefined;
 }
 
-/** An embed node's (substituted) `macros` prop, when it is an object. */
+/**
+ * An embed node's `macros` prop, when it is an object: the list as written
+ * (`substituteProps` leaves its values alone), for `childMacros`.
+ */
 export function embedNodeMacros(
   substitutedProps: Readonly<Record<string, unknown>>
 ): Record<string, string> | undefined {
@@ -375,9 +378,13 @@ export function embedInstanceKey(parentKey: string, index: number, nodeId: strin
   return `${parentKey}/${index}:${nodeId}`;
 }
 
-function macroSummary(macros: Readonly<Record<string, string>> | undefined): string {
-  return Object.entries(macros ?? {})
-    .map(([name, value]) => `${name}=${value}`)
+/** `NAME=value, ...` over the names of an embed's macro list, with their resolved values. */
+function macroSummary(
+  list: Readonly<Record<string, string>> | undefined,
+  resolved: MacroValues
+): string {
+  return Object.keys(list ?? {})
+    .map((name) => `${name}=${resolved[name] ?? ''}`)
     .join(', ');
 }
 
@@ -501,12 +508,13 @@ export async function expandScreen(
           return null;
         }
         if (!isSupportedSchemaVersion(child.schemaVersion)) return null;
+        const handed = childMacros(macros, slot.nodeMacros);
         return {
           screen: child,
-          macros: resolveScreenMacros(child, childMacros(macros, slot.nodeMacros)),
+          macros: resolveScreenMacros(child, handed),
           depth: instance.depth + 1,
           key: embedInstanceKey(instance.key, slot.index, slot.node.id),
-          detail: macroSummary(slot.nodeMacros),
+          detail: macroSummary(slot.nodeMacros, handed),
           screenRef: ref,
           chain: [...instance.chain, slot.file],
           ancestors: [...instance.ancestors, ref],

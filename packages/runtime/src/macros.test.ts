@@ -73,6 +73,25 @@ describe('substituteDeep / substituteProps', () => {
     ).toEqual({ file: 'DEV.json', list: ['DEV:A', 42, null], nested: { pv: 'DEV:B' } });
   });
 
+  it('leaves the values of a macro list for childMacros', () => {
+    const props = {
+      file: '${F}.json',
+      macros: { A: '${S}:X', S: 'AB01' },
+      actions: [
+        { type: 'open_display', file: '${F}.json', macros: { A: '${S}:X' } },
+        { type: 'write_pv', pvName: '${S}:Y', value: 1 },
+      ],
+    };
+    expect(substituteProps(props, { F: 'f', S: '' })).toEqual({
+      file: 'f.json',
+      macros: { A: '${S}:X', S: 'AB01' },
+      actions: [
+        { type: 'open_display', file: 'f.json', macros: { A: '${S}:X' } },
+        { type: 'write_pv', pvName: ':Y', value: 1 },
+      ],
+    });
+  });
+
   it('substitutes across ALL string props, not just pv channels', () => {
     expect(
       substituteProps(
@@ -201,4 +220,35 @@ describe('childMacros', () => {
     expect(childMacros({ A: '1' }, undefined)).toEqual({ A: '1' });
   });
 
+  it('resolves a value that names a later macro of the list before the parent', () => {
+    const parent = { SECTOR: '', RACK: 'R9' };
+    const list = { GC: '${SECTOR}:GC1', PC: '$(SECTOR)S:PC1', SPARE: '${RACK}:X', SECTOR: 'AB01' };
+    expect(childMacros(parent, list)).toEqual({
+      SECTOR: 'AB01',
+      RACK: 'R9',
+      GC: 'AB01:GC1',
+      PC: 'AB01S:PC1',
+      SPARE: 'R9:X',
+    });
+  });
+
+  it('resolves chains in the list in any order', () => {
+    expect(childMacros({}, { A: '${B}a', B: '${C}b', C: 'c' })).toEqual({
+      A: 'cba',
+      B: 'cb',
+      C: 'c',
+    });
+  });
+
+  it('reads the parent for the name being defined', () => {
+    expect(childMacros({ P: 'DEV' }, { P: '${P}:SUB' })).toEqual({ P: 'DEV:SUB' });
+    expect(childMacros({}, { VIS: '$(VIS=false)' })).toEqual({ VIS: 'false' });
+    expect(childMacros({ VIS: 'true' }, { VIS: '$(VIS=false)' })).toEqual({ VIS: 'true' });
+  });
+
+  it('ends on a cycle in the list', () => {
+    const out = childMacros({}, { A: '${B}x', B: '${A}y' });
+    expect(hasMacro(out.A ?? '')).toBe(true);
+    expect(hasMacro(out.B ?? '')).toBe(true);
+  });
 });

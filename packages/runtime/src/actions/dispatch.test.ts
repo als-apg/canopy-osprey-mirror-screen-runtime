@@ -137,6 +137,23 @@ describe('dispatchActions', () => {
     expect(ctx.calls).toEqual(['openWindow /screens/x']);
   });
 
+  it('resolves an open_display macro list against itself before the screen', async () => {
+    const ctx = makeCtx({ macros: { SECTOR: '', DIR: 'sub/' } });
+    await dispatchActions(
+      [
+        {
+          type: 'open_display',
+          file: '${DIR}${KIND}.bob',
+          target: 'replace',
+          macros: { PV: '${SECTOR}:GC1', SECTOR: 'AB01', KIND: 'gauge' },
+        },
+      ],
+      ctx
+    );
+    expect(ctx.resolveManifest).toHaveBeenCalledWith('sub/gauge.bob');
+    expect(ctx.calls).toEqual(['navigate /screens/sub/gauge?PV=AB01%3AGC1&SECTOR=AB01&KIND=gauge']);
+  });
+
   it('passes resolved open_display macros as query params', async () => {
     const ctx = makeCtx();
     await dispatchActions(
