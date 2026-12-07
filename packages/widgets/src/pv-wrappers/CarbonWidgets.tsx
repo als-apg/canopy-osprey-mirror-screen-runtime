@@ -300,6 +300,13 @@ export function CarbonPVTextInput({
   // with the arrow keys is written by Enter alone, never by leaving the field.
   const [edit, setEdit] = useState<{ text: string; typed: boolean } | null>(null);
   const draft = edit?.text ?? null;
+  // With `showUnits` the field shows the channel's units after the value; a
+  // draft that still ends with them is read without them.
+  const units = props.showUnits === true && pv.units ? pv.units : '';
+  const draftValue =
+    draft !== null && units !== '' && draft.trimEnd().endsWith(units)
+      ? draft.trimEnd().slice(0, -units.length).trimEnd()
+      : draft;
   const gated = useGatedWrite(pv, setsValue(props));
   // An entry with a `stage` scope writes nothing itself: Enter keeps the value
   // in the screen's staging store, the field shows the value that will be
@@ -347,11 +354,11 @@ export function CarbonPVTextInput({
   // write dialog, and the reason sits under the field while it is typed.
   const numeric = pv.connected && typeof pv.value === 'number' && pv.enumChoices === undefined;
   if (numeric) inputStyle.fontVariantNumeric = 'tabular-nums';
-  const entry = numeric && draft !== null ? parseNumericEntry(draft) : null;
+  const entry = numeric && draftValue !== null ? parseNumericEntry(draftValue) : null;
   const rejected = entry !== null && !entry.ok ? entry.message : null;
 
   const commit = useCallback(() => {
-    if (draft === null || !pv.connected) return;
+    if (draftValue === null || !pv.connected) return;
     if (inert.inert) {
       setEdit(null);
       return;
@@ -359,40 +366,42 @@ export function CarbonPVTextInput({
     let value: number | string;
     let entered: string | undefined;
     if (numeric) {
-      const parsed = parseNumericEntry(draft);
+      const parsed = parseNumericEntry(draftValue);
       if (!parsed.ok) return; // The field keeps the draft and says why.
       value = parsed.value;
-      entered = draft;
+      entered = draftValue;
     } else {
-      const numVal = parseFloat(draft);
-      value = isNaN(numVal) ? draft : numVal;
+      const numVal = parseFloat(draftValue);
+      value = isNaN(numVal) ? draftValue : numVal;
     }
     if (stages) {
       // Staged or nothing: an entry that stages never writes.
-      if (scope !== null) staging?.set(scope, { pv: pv.address, value, entered: draft });
+      if (scope !== null) staging?.set(scope, { pv: pv.address, value, entered: draftValue });
     } else if (entered === undefined) void gated.write(value);
     else void gated.write(value, { entered });
     setEdit(null);
-  }, [draft, numeric, pv.connected, pv.address, gated, inert.inert, staging, scope, stages]);
+  }, [draftValue, numeric, pv.connected, pv.address, gated, inert.inert, staging, scope, stages]);
 
   const handleBlur = useCallback(() => {
     // Leaving the field with a draft it cannot write drops the draft, as Escape
     // does; so does leaving it with a draft only nudged by the arrow keys.
-    if (rejected !== null || edit?.typed === false) setEdit(null);
+    // A converted entry that loses the focus puts the channel's value back
+    // (`revertOnBlur`, as Phoebus does) and writes nothing.
+    if (props.revertOnBlur === true || rejected !== null || edit?.typed === false) setEdit(null);
     else commit();
-  }, [rejected, edit, commit]);
+  }, [rejected, edit, commit, props.revertOnBlur]);
 
   // Arrow up/down nudge a numeric draft by one unit of its last shown digit
   // (Shift: ten units). Only the draft changes: Enter writes it.
   const nudge = useCallback(
     (direction: 1 | -1, coarse: boolean) => {
-      const shown = draft ?? stagedText ?? entryText(pv, props);
+      const shown = draftValue ?? stagedText ?? entryText(pv, props);
       const parsed = parseNumericEntry(shown);
       if (!parsed.ok) return;
       // A staged value too long for plain decimals is shown with an exponent:
       // it steps by the widget's or the channel's precision, and the result
       // is shown exactly, as every staged value is.
-      if (draft === null && stagedText !== null && /e/i.test(shown)) {
+      if (draftValue === null && stagedText !== null && /e/i.test(shown)) {
         // No step that is not a sensible nudge of the value: no jump.
         const step = 10 ** -(precision ?? 0) * (coarse ? 10 : 1);
         const next = nudgedExactly(parsed.value, direction * step);
@@ -420,7 +429,7 @@ export function CarbonPVTextInput({
       const text = (parsed.value + direction * step).toFixed(decimals);
       setEdit((prev) => ({ text, typed: prev?.typed ?? false }));
     },
-    [draft, stagedText, precision, pv, props]
+    [draftValue, stagedText, precision, pv, props]
   );
 
   const handleKeyDown = useCallback(
@@ -471,7 +480,15 @@ export function CarbonPVTextInput({
         invalidText={rejected ?? ''}
         size="sm"
         value={
-          draft ?? stagedText ?? (pv.connected ? entryText(pv, props) : alarm.blank ? '' : '---')
+          draft ??
+          stagedText ??
+          (pv.connected
+            ? units !== ''
+              ? `${entryText(pv, props)} ${units}`
+              : entryText(pv, props)
+            : alarm.blank
+              ? ''
+              : '---')
         }
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
           if (!inert.inert) setEdit({ text: e.target.value, typed: true });
