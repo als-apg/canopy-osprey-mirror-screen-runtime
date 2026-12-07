@@ -1,7 +1,7 @@
 {
   "collected": {
-    "literals": 70,
-    "compiled": 41,
+    "literals": 71,
+    "compiled": 42,
     "leftOut": 29
   },
   "rules": {
@@ -86,6 +86,21 @@
     },
     "packages/runtime/src/render/collectPVs.test.ts#4": {
       "error": "no formulas[] entry declares 'formula://f'"
+    },
+    "packages/runtime/src/render/enabled.test.tsx#0": {
+      "kind": "ladder",
+      "targetProperty": "enabled",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} == 1) else (-1)",
+        "bindings": {
+          "0": "DEV:BUSY"
+        }
+      },
+      "values": [
+        false
+      ],
+      "default": true
     },
     "packages/runtime/src/render/hover.test.tsx#0": {
       "kind": "ladder",
