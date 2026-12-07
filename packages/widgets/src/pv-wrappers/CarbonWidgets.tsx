@@ -1991,8 +1991,22 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   );
 }
 
-/** PVRadioGroup — Carbon RadioButtonGroup bound to a PV, writing the selected ordinal (PyDMEnumButton) */
-export function CarbonPVRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps) {
+/**
+ * PVRadioGroup — one choice among the channel's values. With `variant` it is
+ * drawn as Phoebus draws its choice and radio widgets (see
+ * {@link PhoebusChoices}); without, as a Carbon radio group.
+ */
+export function CarbonPVRadioGroup(rendererProps: WidgetRendererProps) {
+  const variant = rendererProps.props.variant;
+  return variant === 'buttons' || variant === 'radio' ? (
+    <PhoebusChoices {...rendererProps} />
+  ) : (
+    <CarbonRadioGroup {...rendererProps} />
+  );
+}
+
+/** Carbon RadioButtonGroup bound to a PV, writing the selected ordinal (PyDMEnumButton) */
+function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const items = (props.customItems as string[] | undefined) ??
     (props.items as string[] | undefined) ??
@@ -2087,6 +2101,169 @@ export function CarbonPVRadioGroup({ id, layout, props, isEditing }: WidgetRende
           ))}
         </RadioButtonGroup>
       </div>
+    </div>
+  );
+}
+
+/** The items a Phoebus choice or radio widget has when it states none: `Item 1`, `Item 2`. */
+const PHOEBUS_DEFAULT_ITEMS: readonly string[] = ['Item 1', 'Item 2'];
+/** Phoebus's default `selected_color` of a choice: grey 200. */
+const PHOEBUS_SELECTED_COLOR = '#c8c8c8';
+/** Phoebus's `Button_Background`, the face of a choice button that states none. */
+const PHOEBUS_BUTTON_BACKGROUND = '#d2d2d2';
+/** Phoebus's default font size, for a widget that states none. */
+const PHOEBUS_FONT_SIZE = 14;
+
+/**
+ * The items of a Phoebus choice or radio: the channel's enum labels unless
+ * `itemsFromPV` is false, else the screen's `items`, else Phoebus's default
+ * pair (what Phoebus shows for a channel that is not an enum).
+ */
+function phoebusItems(
+  props: WidgetProps,
+  enumChoices: readonly string[] | undefined
+): readonly string[] {
+  if (props.itemsFromPV !== false && enumChoices !== undefined) return enumChoices;
+  const items = props.items;
+  return Array.isArray(items) && items.every((item) => typeof item === 'string')
+    ? (items as string[])
+    : PHOEBUS_DEFAULT_ITEMS;
+}
+
+/**
+ * A Phoebus choice (`variant: 'buttons'`) or radio (`variant: 'radio'`).
+ *
+ * A choice is a row (or, `orientation: 'vertical'`, a column) of toggle
+ * buttons that share the box 1 px apart; the selected one has
+ * `selectedColor`, the others `backgroundColor` (ChoiceButtonRepresentation).
+ * A radio is a row or column of radio buttons 5 px apart at the widget's
+ * font size, wrapped to the next column (row) where the box ends and never
+ * scaled down: a list larger than its box overflows it (RadioRepresentation's
+ * TilePane). Both are horizontal unless the screen says otherwise.
+ *
+ * The selected item is the channel's value as an index, or the item with its
+ * text. A click writes the item's index to a number or enum channel, its text
+ * to any other; the selection shown follows the channel, not the click.
+ */
+function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
+  const pv = usePV(props.pvName as string | undefined);
+  const items = phoebusItems(props, pv.enumChoices);
+  const vertical = props.orientation === 'vertical';
+  const buttons = props.variant === 'buttons';
+  const gated = useGatedWrite(pv, setsValue(props));
+  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  const off = !pv.connected && !!props.pvName;
+
+  let selected = -1;
+  if (pv.connected) {
+    if (typeof pv.value === 'number') selected = Math.trunc(pv.value);
+    else if (pv.value !== undefined && pv.value !== null)
+      selected = items.indexOf(String(pv.value));
+  }
+  const choose = (index: number) => {
+    if (isEditing || inert.inert || off || index === selected) return;
+    void gated.write(typeof pv.value === 'number' ? index : items[index]);
+  };
+
+  const fg = styleProp(props.foregroundColor);
+  const fontSize = typeof props.fontSize === 'number' ? props.fontSize : PHOEBUS_FONT_SIZE;
+  const fontFamily = styleProp(props.fontFamily);
+  const cursor = isEditing || inert.inert || off ? 'default' : 'pointer';
+  const box: CSSProperties = {
+    width: layout.width,
+    height: layout.height,
+    display: 'flex',
+    flexDirection: vertical ? 'column' : 'row',
+    boxSizing: 'border-box',
+    fontSize,
+    fontFamily,
+    color: fg,
+  };
+
+  if (buttons) {
+    const face = styleProp(props.backgroundColor) ?? PHOEBUS_BUTTON_BACKGROUND;
+    const chosen = styleProp(props.selectedColor) ?? PHOEBUS_SELECTED_COLOR;
+    return (
+      <div
+        role="radiogroup"
+        aria-orientation={vertical ? 'vertical' : 'horizontal'}
+        style={{ ...box, gap: 1, overflow: 'hidden' }}
+        {...inert.hover}
+      >
+        {inert.note}
+        {items.map((item, index) => (
+          <button
+            {...inert.attrs}
+            key={`${id}-${index}`}
+            type="button"
+            role="radio"
+            aria-checked={index === selected}
+            onClick={() => choose(index)}
+            style={{
+              flex: '1 1 0',
+              minWidth: 0,
+              minHeight: 0,
+              margin: 0,
+              padding: '0 2px',
+              boxSizing: 'border-box',
+              border: '1px solid #8c8c8c',
+              borderRadius: 3,
+              backgroundColor: index === selected ? chosen : face,
+              color: fg ?? '#000000',
+              font: 'inherit',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'clip',
+              cursor,
+              opacity: off ? 0.6 : undefined,
+            }}
+          >
+            {item}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="radiogroup"
+      aria-orientation={vertical ? 'vertical' : 'horizontal'}
+      style={{
+        ...box,
+        flexWrap: 'wrap',
+        alignContent: 'flex-start',
+        alignItems: 'flex-start',
+        gap: 5,
+        overflow: 'visible',
+      }}
+      {...inert.hover}
+    >
+      {inert.note}
+      {items.map((item, index) => (
+        <label
+          key={`${id}-${index}`}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '0.25em',
+            lineHeight: 1,
+            whiteSpace: 'nowrap',
+            cursor,
+          }}
+        >
+          <input
+            {...inert.attrs}
+            type="radio"
+            name={`pv-radio-${id}`}
+            checked={index === selected}
+            disabled={off}
+            onChange={() => choose(index)}
+            style={{ margin: 0, width: '1em', height: '1em', accentColor: fg }}
+          />
+          {item}
+        </label>
+      ))}
     </div>
   );
 }
