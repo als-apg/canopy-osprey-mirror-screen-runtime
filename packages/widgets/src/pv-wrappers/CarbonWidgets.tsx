@@ -38,6 +38,7 @@ import {
   useInertOnInner,
 } from '../writeGate/inert.js';
 import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } from './pvText.js';
+import { bitIsSet, widgetBit } from './bits.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -920,7 +921,15 @@ export function CarbonPVProgressBar({ layout, props, isSelected, isEditing }: Wi
 export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const nostate = noState(props.pvName, pv, isEditing);
-  const isOn = pv.connected && (typeof pv.value === 'number' ? pv.value !== 0 : Boolean(pv.value));
+  // An LED on one bit (`bit`) shows that bit; without one, the whole value.
+  const bit = widgetBit(props);
+  const isOn =
+    pv.connected &&
+    (bit !== undefined
+      ? bitIsSet(pv.value, bit)
+      : typeof pv.value === 'number'
+        ? pv.value !== 0
+        : Boolean(pv.value));
   const onColor = (props.onColor as string) ?? '#24a148';
   const offColor = (props.offColor as string) ?? '#525252';
   const color = isOn ? onColor : offColor;
