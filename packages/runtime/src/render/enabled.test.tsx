@@ -1,0 +1,154 @@
+// A node the screen disables (`enabled: false`, static or by a rule) runs no
+// action, its widget writes nothing, and it is drawn faded. A node that does
+// not set `enabled` renders and runs as before.
+
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MockPVService } from '@slaclab/canopy-client';
+import { PVServiceProvider } from '@slaclab/canopy-react';
+import { DISABLED_REASON, registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
+import type { PropertyValue, ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
+import { ScreenRenderer } from './ScreenRenderer.js';
+import { FormulaSubscriberContext } from '../formula.js';
+import type { FormulaScalarValue, FormulaSpec, FormulaSubscribeOptions } from '../formula.js';
+
+/** Delivers rule results by hand: the rule's ladder index (0 = its first arm, -1 = none). */
+class StubSubscriber {
+  readonly subscriptions: { spec: FormulaSpec; options: FormulaSubscribeOptions }[] = [];
+  subscribe(spec: FormulaSpec, options: FormulaSubscribeOptions): () => void {
+    this.subscriptions.push({ spec, options });
+    return () => {};
+  }
+  push(value: FormulaScalarValue): void {
+    act(() => {
+      for (const s of this.subscriptions) s.options.onResult(value);
+    });
+  }
+}
+
+let service: MockPVService;
+
+beforeAll(() => {
+  registerBuiltinWidgets();
+});
+
+beforeEach(() => {
+  service = new MockPVService();
+  service.connect();
+});
+
+afterEach(() => {
+  cleanup();
+  service.disconnect();
+  vi.restoreAllMocks();
+});
+
+function doc(children: WidgetNode[]): ScreenJSON {
+  return {
+    schemaVersion: '1.0',
+    kind: 'screen',
+    id: 'top',
+    metadata: {
+      title: 'top',
+      source: { type: 'hand-authored' },
+      size: { width: 400, height: 300 },
+    },
+    macros: [],
+    root: {
+      id: 'root',
+      type: 'absolute-canvas',
+      props: {},
+      geometry: { x: 0, y: 0, width: 400, height: 300 },
+      children,
+    },
+  };
+}
+
+const WRITE = [{ type: 'write_pv', pvName: 'loc://target', value: 7 }];
+
+function button(id: string, label: string, extra: Record<string, PropertyValue> = {}): WidgetNode {
+  return {
+    id,
+    type: 'regular-button',
+    props: { label, actions: WRITE as unknown as PropertyValue, ...extra },
+    geometry: { x: 10, y: 10, width: 100, height: 30 },
+  };
+}
+
+function wrapperOf(id: string): HTMLElement {
+  const el = document.querySelector<HTMLElement>(`[data-node-id="${id}"]`);
+  if (!el) throw new Error(`no node ${id}`);
+  return el;
+}
+
+describe('enabled', () => {
+  it('a node without `enabled` runs its actions and is drawn as before', async () => {
+    const put = vi.spyOn(service, 'put');
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc([button('b', 'Go')])} />
+      </PVServiceProvider>
+    );
+    expect(wrapperOf('b').style.opacity).toBe('1');
+    expect(wrapperOf('b').getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('loc://target', 7));
+  });
+
+  it('a node with `enabled: false` runs nothing, is inert and drawn faded', () => {
+    const put = vi.spyOn(service, 'put');
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc([button('b', 'Go', { enabled: false })])} />
+      </PVServiceProvider>
+    );
+    const btn = screen.getByRole('button', { name: 'Go' });
+    fireEvent.click(btn);
+    expect(put).not.toHaveBeenCalled();
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.getAttribute('title')).toBe(DISABLED_REASON);
+    expect(wrapperOf('b').style.opacity).toBe('0.4');
+  });
+
+  it('`enabled: true` is the same as leaving it out', () => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc([button('b', 'Go', { enabled: true })])} />
+      </PVServiceProvider>
+    );
+    expect(wrapperOf('b').style.opacity).toBe('1');
+  });
+
+  it('a rule on `enabled` disables and enables the node', async () => {
+    const put = vi.spyOn(service, 'put');
+    const stub = new StubSubscriber();
+    const node: WidgetNode = {
+      ...button('b', 'Go'),
+      rules: [
+        {
+          id: 'r-001',
+          name: 'lock',
+          targetProperty: 'enabled',
+          pvs: [{ name: 'DEV:BUSY', trigger: true }],
+          conditions: [{ expression: '{0} == 1', value: false }],
+          default: true,
+        },
+      ],
+    };
+    render(
+      <PVServiceProvider service={service}>
+        <FormulaSubscriberContext.Provider value={stub}>
+          <ScreenRenderer screen={doc([node])} />
+        </FormulaSubscriberContext.Provider>
+      </PVServiceProvider>
+    );
+    stub.push(0); // the first arm: enabled false
+    expect(wrapperOf('b').style.opacity).toBe('0.4');
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    expect(put).not.toHaveBeenCalledWith('loc://target', 7);
+    stub.push(-1); // no arm: the default, enabled
+    expect(wrapperOf('b').style.opacity).toBe('1');
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('loc://target', 7));
+  });
+});

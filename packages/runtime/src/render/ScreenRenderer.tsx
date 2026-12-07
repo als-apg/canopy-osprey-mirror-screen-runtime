@@ -53,8 +53,10 @@ import type { FormulaDeclaration } from '@slaclab/canopy-screen-ir';
 import {
   AssetResolverContext,
   CONFIRM_WRITES_PROP,
+  DISABLED_REASON,
   asksToConfirm,
   dialogText,
+  isDisabled,
   PVServiceContext,
   RenderModeContext,
   Staging,
@@ -373,6 +375,9 @@ const NOTHING_STAGED = 'nothing staged';
 /** The hover of a node whose staging scope a run is writing now. */
 const STAGED_BEING_WRITTEN = 'the staged values are being written';
 
+/** How opaque a disabled node (`enabled: false`) is drawn: JavaFX's disabled look. */
+const DISABLED_OPACITY = 0.4;
+
 /** The count badge of a node with staging actions: its top right corner. */
 const STAGED_COUNT_STYLE: CSSProperties = {
   position: 'absolute',
@@ -633,8 +638,12 @@ function MountedNodeView({
   const nothingStaged = stagedCount === 0 && actions.every(isStagingAction);
   // A scope a run is writing takes no second Apply and no Clear.
   const beingWritten = staging !== null && scopes.some((s) => staging.busy(s));
-  const inertReason =
-    writesInert !== null && hasMachineWrite(actions, macros)
+  // A node the screen disables (`enabled: false`, static or by a rule) runs
+  // no action, and its widget writes nothing.
+  const disabled = isDisabled(effective.props);
+  const inertReason = disabled
+    ? DISABLED_REASON
+    : writesInert !== null && hasMachineWrite(actions, macros)
       ? writesInert
       : beingWritten
         ? STAGED_BEING_WRITTEN
@@ -861,6 +870,8 @@ function MountedNodeView({
   style.opacity = 1 - transparency / 100;
   // A part of the hovered drawing with no highlight steps back.
   if (hoverGroup.role === 'dimmed') style.opacity *= DIMMED_OPACITY;
+  // A disabled node is drawn faded, as a disabled control is.
+  if (disabled) style.opacity *= DISABLED_OPACITY;
 
   // The IR root container: a chrome-less positioned box; children only.
   // The converter carries the EDM screen background on the canvas so the page
