@@ -839,6 +839,159 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
   );
 }
 
+/**
+ * The limits a spinner steps within: the channel's (`limitsFromPV` not false,
+ * and the channel states a range), else the widget's `minValue`/`maxValue`;
+ * either bound may be missing.
+ */
+function spinnerLimits(
+  props: WidgetProps,
+  pv: { lowerLimit?: number; upperLimit?: number }
+): { min?: number; max?: number } {
+  const lower = pv.lowerLimit;
+  const upper = pv.upperLimit;
+  if (
+    props.limitsFromPV !== false &&
+    typeof lower === 'number' &&
+    typeof upper === 'number' &&
+    lower < upper
+  ) {
+    return { min: lower, max: upper };
+  }
+  return {
+    min: typeof props.minValue === 'number' ? props.minValue : undefined,
+    max: typeof props.maxValue === 'number' ? props.maxValue : undefined,
+  };
+}
+
+/**
+ * PVSpinbox — a number field with step buttons (Phoebus spinner): it shows
+ * the channel's value in its `format` and precision, a step button or an
+ * arrow key writes the value ± `increment` (default 1) kept within the
+ * limits, and Enter writes a typed number. It writes through the gate, asks
+ * for confirmation when the node does, and renders inert while disabled.
+ */
+export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRendererProps) {
+  const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
+  const nostate = noState(props.pvName, pv, isEditing);
+  const gated = useGatedWrite(pv, setsValue(props));
+  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  const [draft, setDraft] = useState<string | null>(null);
+  const increment =
+    typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
+  const { min, max } = spinnerLimits(props, pv);
+  const current = pv.connected && typeof pv.value === 'number' ? pv.value : undefined;
+  const entry = draft !== null ? parseNumericEntry(draft) : null;
+  const rejected = entry !== null && !entry.ok ? entry.message : null;
+
+  const write = (value: number) => {
+    if (isEditing || inert.inert) return;
+    const kept = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value));
+    void gated.write(kept);
+  };
+  const step = (direction: 1 | -1) => {
+    if (current === undefined) return;
+    write(current + direction * increment);
+  };
+  const commit = () => {
+    if (draft === null) return;
+    const parsed = parseNumericEntry(draft);
+    if (!parsed.ok) return; // the field keeps the draft and says why
+    write(parsed.value);
+    setDraft(null);
+  };
+
+  const fg = styleProp(props.foregroundColor);
+  const bg = styleProp(props.backgroundColor);
+  const shown =
+    draft ?? (pv.connected && current !== undefined ? entryText(pv, props) : nostate ? '' : '---');
+  const buttonStyle: CSSProperties = {
+    flex: '1 1 0',
+    minHeight: 0,
+    padding: 0,
+    border: 'none',
+    fontSize: 8,
+    lineHeight: 1,
+    cursor: inert.inert ? 'not-allowed' : 'pointer',
+    backgroundColor: 'var(--cds-layer-accent, #e0e0e0)',
+    color: 'var(--cds-text-primary, #161616)',
+  };
+  const buttons = (
+    <div style={{ display: 'flex', flexDirection: 'column', width: 16, flex: '0 0 16px' }}>
+      <button
+        type="button"
+        aria-label="Increase"
+        {...inert.attrs}
+        style={buttonStyle}
+        onClick={() => step(1)}
+      >
+        ▲
+      </button>
+      <button
+        type="button"
+        aria-label="Decrease"
+        {...inert.attrs}
+        style={buttonStyle}
+        onClick={() => step(-1)}
+      >
+        ▼
+      </button>
+    </div>
+  );
+
+  return (
+    <div
+      className="carbon-pv-spinbox"
+      {...noStateAttr(nostate)}
+      {...inert.hover}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        display: 'flex',
+        flexDirection: props.buttonsOnLeft === true ? 'row-reverse' : 'row',
+        boxSizing: 'border-box',
+        border: '1px solid var(--cds-border-subtle, #8d8d8d)',
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
+    >
+      <input
+        id={`pv-spinbox-${id}`}
+        {...inert.attrs}
+        aria-invalid={rejected !== null ? 'true' : undefined}
+        title={rejected ?? inert.attrs.title}
+        value={shown}
+        readOnly={isEditing || inert.inert}
+        onChange={(e) => {
+          if (!inert.inert) setDraft(e.target.value);
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+          else if (e.key === 'Escape') setDraft(null);
+          else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            e.preventDefault();
+            step(e.key === 'ArrowUp' ? 1 : -1);
+          }
+        }}
+        style={{
+          flex: '1 1 auto',
+          minWidth: 0,
+          border: 'none',
+          padding: '0 4px',
+          fontVariantNumeric: 'tabular-nums',
+          fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
+          color: fg,
+          backgroundColor: bg ?? 'var(--cds-field, #ffffff)',
+          textAlign: props.align as CSSProperties['textAlign'],
+        }}
+      />
+      {buttons}
+      {inert.note}
+    </div>
+  );
+}
+
 /** PVToggle — Carbon Toggle bound to PV */
 export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);

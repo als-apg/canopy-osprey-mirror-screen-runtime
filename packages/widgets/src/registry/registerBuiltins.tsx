@@ -13,6 +13,7 @@ import {
   CarbonPVCheckbox,
   CarbonPVByteIndicator,
   CarbonPVMeter,
+  CarbonPVSpinbox,
 } from '../pv-wrappers/CarbonWidgets.js';
 import { LineWidget } from '../drawing/LineWidget.js';
 import { PolygonWidget } from '../drawing/PolygonWidget.js';
@@ -363,6 +364,25 @@ export function registerBuiltinWidgets() {
       { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
       { key: 'showValueLabel', label: 'Show Value', type: 'boolean', section: 'display' },
       ...alarmSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'PVSpinbox',
+    label: 'Spinbox',
+    category: 'input',
+    icon: 'NumberInput',
+    defaultLayout: { x: 0, y: 0, width: 120, height: 28 },
+    defaultProps: { increment: 1 },
+    component: CarbonPVSpinbox,
+    propsSchema: [
+      pvSchema,
+      { key: 'increment', label: 'Increment', type: 'number', section: 'behavior' },
+      { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
+      { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
+      { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
+      ...alarmSchemas,
+      ...appearanceSchemas,
     ],
   });
 

@@ -12,8 +12,8 @@
 //  - IR types that share one runtime type (the buttons on `PVButton`, the
 //    containers on `Group`), so every IR type keeps a distinct name;
 //  - the renderer-native types (`absolute-canvas`, `embedded-display`);
-//  - runtime types the registry does not register (`PVSpinbox`, `PVTabs`,
-//    `PVGauge`, `PVTank`, `PVThermometer`).
+//  - runtime types the registry does not register (`PVTabs`, `PVGauge`,
+//    `PVTank`, `PVThermometer`).
 //
 // `supportsChildren` is derived, never authored: a type holds children when
 // its category is `container` or it renders as `Group` / `EmbeddedScreen`.
@@ -58,6 +58,7 @@ export const REGISTRY_CATALOG: Partial<Record<WidgetType, CatalogEntry>> = {
   PVDropdown: { label: 'Dropdown', category: 'input' },
   PVRadioGroup: { label: 'Radio Group', category: 'input' },
   PVCheckbox: { label: 'Checkbox', category: 'input' },
+  PVSpinbox: { label: 'Spinbox', category: 'input' },
   PVLed: { label: 'LED', category: 'indicator' },
   PVProgressBar: { label: 'Progress Bar', category: 'indicator' },
   PVByteIndicator: { label: 'Byte Indicator', category: 'indicator' },
@@ -77,7 +78,6 @@ export const REGISTRY_CATALOG: Partial<Record<WidgetType, CatalogEntry>> = {
 
 /** Runtime types the registry does not register; their IR types carry a full override. */
 export const UNREGISTERED_TYPES: readonly WidgetType[] = [
-  'PVSpinbox',
   'PVTabs',
   'PVGauge',
   'PVTank',
@@ -111,7 +111,6 @@ export const IR_META_OVERRIDES: Record<string, Partial<CatalogEntry> & { renderA
     'scroll-area': { label: 'Scroll Area' },
     tabs: { label: 'Tab Widget' },
     // Runtime types the registry does not register.
-    'pv-spinbox': { label: 'Spinbox', category: 'input' },
     'pv-tabs': { label: 'PV Tabs', category: 'input' },
     'pv-gauge': { label: 'Gauge', category: 'indicator' },
     'pv-tank': { label: 'Tank', category: 'indicator' },
