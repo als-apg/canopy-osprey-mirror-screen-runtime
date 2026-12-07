@@ -1001,6 +1001,28 @@ export function CarbonPVDropdown(rendererProps: WidgetRendererProps) {
   );
 }
 
+/**
+ * A dropdown's authored colours as the Carbon variables its field and list
+ * read: `backgroundColor` the field, `foregroundColor` the text and arrow.
+ * Neither set: {} (Carbon's own field, unchanged).
+ */
+function dropdownColorStyle(props: WidgetProps): CSSProperties {
+  const style: Record<string, string> = {};
+  const fg = styleProp(props.foregroundColor);
+  const bg = styleProp(props.backgroundColor);
+  if (bg !== undefined) {
+    style['--cds-field'] = bg;
+    style['--cds-field-hover'] = bg;
+    style['--cds-layer'] = bg;
+  }
+  if (fg !== undefined) {
+    style['--cds-text-primary'] = fg;
+    style['--cds-icon-primary'] = fg;
+    style.color = fg;
+  }
+  return style as CSSProperties;
+}
+
 /** A dropdown over the items the screen states. */
 function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
@@ -1012,7 +1034,11 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   useInertOnInner(boxRef, 'button', inert);
 
   return (
-    <div ref={boxRef} style={{ width: layout.width, height: layout.height }} {...inert.hover}>
+    <div
+      ref={boxRef}
+      style={{ width: layout.width, height: layout.height, ...dropdownColorStyle(props) }}
+      {...inert.hover}
+    >
       <Dropdown
         key={gated.resetKey}
         id={`pv-dropdown-${id}`}
@@ -1063,7 +1089,11 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
     null;
 
   return (
-    <div ref={boxRef} style={{ width: layout.width, height: layout.height }} {...inert.hover}>
+    <div
+      ref={boxRef}
+      style={{ width: layout.width, height: layout.height, ...dropdownColorStyle(props) }}
+      {...inert.hover}
+    >
       <Dropdown
         id={`pv-dropdown-${id}`}
         titleText=""
