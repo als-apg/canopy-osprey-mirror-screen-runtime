@@ -1,0 +1,138 @@
+// A button or checkbox on one bit of a channel (`bit`) shows that bit and
+// writes the channel's current word with only that bit changed, through the
+// gate, and writes nothing while the current word is not known. Without `bit`
+// they behave as before.
+import type React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
+import type { WriteGateService, WriteRequest } from '../writeGate/types.js';
+
+let pvState: Record<string, { connected: boolean; value: number | string | undefined }> = {};
+
+vi.mock('@slaclab/canopy-react', () => ({
+  usePV: (address?: string) => ({
+    address: address ?? '',
+    connected: (address && pvState[address]?.connected) || false,
+    value: address ? pvState[address]?.value : undefined,
+    displayValue: address ? String(pvState[address]?.value ?? '') : '',
+    severity: 0,
+    precision: 0,
+    put: () => {
+      throw new Error('a write must go through the gate');
+    },
+  }),
+}));
+
+const W = await import('./CarbonWidgets.js');
+const { WriteGate } = await import('../writeGate/WriteGate.js');
+const { BIT_VALUE_UNKNOWN } = await import('./bits.js');
+
+let runs: WriteRequest[][] = [];
+const gate: WriteGateService = {
+  confirmWrites: () => false,
+  run: async (writes, options) => {
+    // A momentary press runs with its release as the tail, sent when the hold ends.
+    const all = [...writes, ...(options?.tail ? await options.tail : [])];
+    runs.push(all);
+    return all.map(() => ({
+      outcome: 'confirmed' as const,
+      code: null,
+      status: null,
+      detail: '',
+      coalesced: false,
+    }));
+  },
+};
+
+afterEach(cleanup);
+beforeEach(() => {
+  pvState = {};
+  runs = [];
+});
+
+const base = {
+  id: 'w-1',
+  layout: { x: 0, y: 0, width: 40, height: 40 },
+  isSelected: false,
+  isEditing: false,
+} as unknown as WidgetRendererProps;
+
+function show(C: unknown, props: Record<string, unknown>) {
+  const Comp = C as React.FC<WidgetRendererProps>;
+  return render(
+    <WriteGate.Provider value={gate}>
+      <Comp {...base} props={props} />
+    </WriteGate.Provider>
+  );
+}
+
+const flush = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+describe('button and checkbox on one bit', () => {
+  it('a toggle flips only its bit of the current word', async () => {
+    pvState['W'] = { connected: true, value: 0b1001 };
+    show(W.CarbonPVButton, {
+      controlPV: 'W',
+      readbackPV: 'W',
+      bit: 1,
+      buttonType: 'toggle',
+      label: 'B',
+    });
+    fireEvent.click(screen.getByRole('button'));
+    await flush();
+    expect(runs).toEqual([[{ pv: 'W', value: 0b1011 }]]);
+  });
+
+  it('a push button sets its bit on press and clears it on release', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    show(W.CarbonPVButton, {
+      controlPV: 'W',
+      bit: 0,
+      buttonType: 'push',
+      pressValue: 1,
+      releaseValue: 0,
+      label: 'B',
+    });
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await flush();
+    expect(runs.flat().map((w) => [w.pv, w.value])).toEqual([
+      ['W', 0b0101],
+      ['W', 0b0100],
+    ]);
+  });
+
+  it('a checkbox shows its bit and writes only it', async () => {
+    pvState['W'] = { connected: true, value: 0b0110 };
+    show(W.CarbonPVCheckbox, { pvName: 'W', bit: 2, label: 'cb' });
+    const cb = screen.getByRole('checkbox') as HTMLInputElement;
+    expect(cb.checked).toBe(true);
+    fireEvent.click(cb);
+    await flush();
+    expect(runs).toEqual([[{ pv: 'W', value: 0b0010 }]]);
+  });
+
+  it('writes nothing while the current word is not known', async () => {
+    pvState['W'] = { connected: true, value: 'busy' };
+    show(W.CarbonPVButton, { controlPV: 'W', bit: 3, buttonType: 'toggle', label: 'B' });
+    const btn = screen.getByRole('button');
+    expect(btn.getAttribute('title')).toBe(BIT_VALUE_UNKNOWN);
+    fireEvent.click(btn);
+    show(W.CarbonPVCheckbox, { pvName: 'W', bit: 3, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await flush();
+    expect(runs).toEqual([]);
+  });
+
+  it('without a bit, a toggle writes 0 or 1 as before', async () => {
+    pvState['W'] = { connected: true, value: 0b1001 };
+    show(W.CarbonPVButton, { controlPV: 'W', readbackPV: 'W', buttonType: 'toggle', label: 'B' });
+    fireEvent.click(screen.getByRole('button'));
+    await flush();
+    expect(runs).toEqual([[{ pv: 'W', value: 0 }]]);
+  });
+});

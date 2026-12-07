@@ -38,7 +38,7 @@ import {
   useInertOnInner,
 } from '../writeGate/inert.js';
 import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } from './pvText.js';
-import { bitIsSet, widgetBit } from './bits.js';
+import { BIT_VALUE_UNKNOWN, bitIsSet, flippedBit, widgetBit, withBit } from './bits.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -511,12 +511,21 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // A control-only button (no readbackPV) keeps its normal rendering.
   const nostate = noState(props.readbackPV, readbackPV, isEditing);
 
+  // A button on one bit (`bit`, Phoebus bool_button) shows that bit and writes
+  // only it: the control channel's current word with the bit changed.
+  const bit = widgetBit(props);
+  const current = controlPV.connected ? controlPV.value : undefined;
   // EDM/PyDM treat the state value as an INTEGER: 0.5 is OFF (trunc -> 0).
   const isOn =
     readbackPV.connected &&
-    (typeof readbackPV.value === 'number'
-      ? Math.trunc(readbackPV.value) !== 0
-      : Boolean(readbackPV.value));
+    (bit !== undefined
+      ? bitIsSet(readbackPV.value, bit)
+      : typeof readbackPV.value === 'number'
+        ? Math.trunc(readbackPV.value) !== 0
+        : Boolean(readbackPV.value));
+  // Without a current word there is nothing to change one bit of.
+  const bitUnknown =
+    bit !== undefined && !!controlPV.address && withBit(current, bit, true) === null;
 
   // EDM message buttons write authored press/release values ("1", "RESET",
   // enum names) — numeric strings become numbers, anything else writes as-is.
@@ -527,8 +536,15 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     }
     return undefined;
   };
-  const pressValue = writeValue(props.pressValue);
-  const releaseValue = writeValue(props.releaseValue);
+  // On one bit, a press or release value sets the bit (non-zero) or clears it.
+  const onBit = (v: number | string | undefined): number | string | undefined =>
+    v === undefined || bit === undefined
+      ? v
+      : (withBit(current, bit, Number(v) !== 0) ?? undefined);
+  const pressValue = onBit(writeValue(props.pressValue));
+  const releaseValue = onBit(writeValue(props.releaseValue));
+  // What a press writes: its value, else 1 (on one bit: the bit set).
+  const pressed = pressValue ?? onBit(1);
   // For a confirmation dialog that builds its own title: a push button is a
   // press named by the caption pressed, a toggle sets its channel.
   const pressedCaption =
@@ -548,23 +564,30 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   );
   // Inert for its own control write, or for the actions its host runs on a click.
   const inert = useInert(
-    disabledReason(props) ?? ownInertReason(gated, controlPV.address) ?? hostInertReason(props)
+    disabledReason(props) ??
+      ownInertReason(gated, controlPV.address) ??
+      hostInertReason(props) ??
+      (bitUnknown ? BIT_VALUE_UNKNOWN : null)
   );
 
   // One run per click.
   const handlePress = useCallback(() => {
     if (isEditing || inert.inert || !controlPV.address) return;
-    void gated.write(buttonType === 'toggle' ? (isOn ? 0 : 1) : (pressValue ?? 1));
-  }, [isEditing, inert.inert, controlPV.address, gated, buttonType, isOn, pressValue]);
+    const toggled = bit === undefined ? (isOn ? 0 : 1) : (flippedBit(current, bit) ?? undefined);
+    const value = buttonType === 'toggle' ? toggled : pressed;
+    if (value === undefined) return;
+    void gated.write(value);
+  }, [isEditing, inert.inert, controlPV.address, gated, buttonType, isOn, pressed, bit, current]);
 
   // A momentary press: the hook pairs it with the release (see useGatedWrite.press).
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (isEditing || inert.inert || !controlPV.address || releaseValue === undefined) return;
       if (e.button > 0) return; // primary button / touch / pen contact only
-      void gated.press(pressValue ?? 1, releaseValue, e.pointerId);
+      if (pressed === undefined) return;
+      void gated.press(pressed, releaseValue, e.pointerId);
     },
-    [isEditing, inert.inert, controlPV.address, gated, pressValue, releaseValue]
+    [isEditing, inert.inert, controlPV.address, gated, pressed, releaseValue]
   );
 
   // State images (Phoebus bool_button on/off image): readback on -> onImage,
@@ -1249,16 +1272,32 @@ export function CarbonPVRadioGroup({ id, layout, props, isEditing }: WidgetRende
 export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const nostate = noState(props.pvName, pv, isEditing);
+  // A checkbox on one bit (`bit`) shows that bit and writes only it.
+  const bit = widgetBit(props);
   const isChecked =
-    pv.connected && (typeof pv.value === 'number' ? pv.value !== 0 : Boolean(pv.value));
+    pv.connected &&
+    (bit !== undefined
+      ? bitIsSet(pv.value, bit)
+      : typeof pv.value === 'number'
+        ? pv.value !== 0
+        : Boolean(pv.value));
+  const current = pv.connected ? pv.value : undefined;
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  const inert = useInert(
+    disabledReason(props) ??
+      ownInertReason(gated, pv.address) ??
+      (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
+        ? BIT_VALUE_UNKNOWN
+        : null)
+  );
 
   const handleChange = useCallback(
     (_: unknown, { checked }: { checked: boolean }) => {
-      if (!isEditing && !inert.inert) void gated.write(checked ? 1 : 0);
+      if (isEditing || inert.inert) return;
+      const value = bit === undefined ? (checked ? 1 : 0) : withBit(current, bit, checked);
+      if (value !== null) void gated.write(value);
     },
-    [isEditing, inert.inert, gated]
+    [isEditing, inert.inert, gated, bit, current]
   );
 
   return (
