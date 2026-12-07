@@ -21,6 +21,7 @@ import { WaveformPlot } from '../charts/WaveformPlot.js';
 import { XYPlot } from '../charts/XYPlot.js';
 import { PVArrayPlot } from '../charts/PVArrayPlot.js';
 import { useFitText } from '../shared/useFitText.js';
+import { TabPages, tabTitles } from '../shared/TabPages.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -159,6 +160,16 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
 }
 
 function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetRendererProps) {
+  // A group that names its pages (`tabs`, a converted tab widget) is a tabbed
+  // container: one page at a time under its headers.
+  const titles = tabTitles(props);
+  if (titles !== undefined) {
+    return (
+      <TabPages titles={titles} width={layout.width} height={layout.height} props={props}>
+        {children}
+      </TabPages>
+    );
+  }
   // The dashed outline is an EDITOR affordance. At runtime groups are
   // invisible containers (EDM semantics) — converted screens are full of
   // them, and the outlines read as authored dashed rectangles.
