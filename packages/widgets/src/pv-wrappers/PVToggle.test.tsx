@@ -30,7 +30,7 @@ let runs: WriteRequest[][] = [];
 const gate: WriteGateService = {
   confirmWrites: () => false,
   run: async (writes) => {
-    runs.push(writes);
+    runs.push([...writes]);
     return writes.map(() => ({
       outcome: 'confirmed' as const,
       code: null,
