@@ -74,7 +74,7 @@ const collectionBranch = (page: Page, ref: string) =>
   page.locator(`li[data-branch="collection"][data-collection-ref="${ref}"]`);
 const allScreens = (page: Page) => branch(page, 'screens');
 const leaf = (page: Page, key: string) =>
-  page.locator(`li[data-group="screens"][data-screen-key="${key}"]`);
+  page.locator(`li:is([data-group="screens"], [data-group="drafts"])[data-screen-key="${key}"]`);
 const popover = (page: Page) => page.getByRole('group', { name: 'Collections' });
 
 /** Every open key, tile by tile (the dock root's `data-layout`). */

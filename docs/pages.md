@@ -59,7 +59,7 @@ thing:
 - One tab for each screen of the page. The tab of the open screen is
   underlined.
 - At the right end, one line about the thing, for example **powered by
-  A0101:UPC4**. When the line is too long for the pane, it is cut short, and
+  RACK01:PS4**. When the line is too long for the pane, it is cut short, and
   its tooltip shows all of it.
 
 A screen that states no page has a head with its title and its controls,
@@ -199,7 +199,7 @@ A screen states its page in the `page` prop of its root node:
         { "label": "Channels", "file": "../channels/qf1.screen.json" },
         { "label": "Calibration", "file": "../calibration/qf1.screen.json" }
       ],
-      "about": "powered by A0101:UPC4",
+      "about": "powered by RACK01:PS4",
       "model": "2e89c696"
     }
   }

@@ -1210,11 +1210,9 @@ describe('TileBar.css', () => {
     expect(spacer).toMatch(/cursor\s*:\s*grab/);
   });
 
-  it('has no accent outside the host gate: the showing tab is the page\u2019s colour, joined to it by its flares', () => {
-    for (const { selector, body: text } of rules) {
-      if (selector.startsWith('html[data-canopy-host]')) continue;
-      expect(text).not.toMatch(/--canopy-accent/);
-    }
+  it('has no accent, in a host either: the showing tab is the page\u2019s colour, joined to it by its flares', () => {
+    expect(css).not.toMatch(/--canopy-accent/);
+    expect(css).not.toMatch(/--canopy-tab-underline/);
     const showing = body('.canopy-tile-bar__tab--showing');
     expect(showing).toMatch(/background\s*:\s*var\(--canopy-bg-base\)/);
     expect(showing).toMatch(/border-color\s*:\s*var\(--canopy-border\)/);
@@ -1238,7 +1236,7 @@ describe('TileBar.css', () => {
     );
   });
 
-  it('under the host gate the tabs, icons and accent read the contract, else the standalone lengths', () => {
+  it('under the host gate the tabs and icons read the contract, else the standalone lengths', () => {
     const GATE = 'html[data-canopy-host]';
     /** The declarations of the rule whose selector, whitespace folded, is `selector`. */
     const gated = (selector: string): string =>
@@ -1247,7 +1245,7 @@ describe('TileBar.css', () => {
     // Only gated rules read these names: a standalone page keeps its own lengths.
     for (const { selector, body: text } of rules) {
       if (selector.startsWith(GATE)) continue;
-      expect(text).not.toMatch(/--canopy-(bar-icon|tab-min-w|tab-max-w|tab-underline)\b/);
+      expect(text).not.toMatch(/--canopy-(bar-icon|tab-min-w|tab-max-w)\b/);
     }
 
     const tab = gated(`${GATE} .canopy-tile-bar__tab`);
@@ -1259,14 +1257,7 @@ describe('TileBar.css', () => {
     expect(icons).toMatch(/(^|;)\s*width\s*:\s*var\(--canopy-bar-icon, 12px\)/);
     expect(icons).toMatch(/height\s*:\s*var\(--canopy-bar-icon, 12px\)/);
 
-    // The 1px hairline plus a band of the rest: tab-underline in all, 1px without it.
-    expect(gated(`${GATE} .canopy-tile-bar--focused`)).toMatch(/position\s*:\s*relative/);
-    const band = gated(`${GATE} .canopy-tile-bar--focused::after`);
-    expect(band).toMatch(
-      /height\s*:\s*max\(0px, calc\(var\(--canopy-tab-underline, 1px\) - 1px\)\)/
-    );
-    expect(band).toMatch(/background\s*:\s*var\(--canopy-accent\)/);
-    expect(band).toMatch(/bottom\s*:\s*0/);
-    expect(band).toMatch(/pointer-events\s*:\s*none/);
+    // No rule draws a band on the focused bar.
+    expect(gated(`${GATE} .canopy-tile-bar--focused::after`)).toBe('');
   });
 });

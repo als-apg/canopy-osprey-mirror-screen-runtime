@@ -18,7 +18,7 @@
 //       { "label": "Operate",  "file": "../card/qf1.screen.json" },
 //       { "label": "Channels", "file": "../channels/qf1.screen.json" }
 //     ],
-//     "about": "powered by A0101:UPC4",
+//     "about": "powered by RACK01:PS4",
 //     "model": "2e89c696"
 //   }
 //

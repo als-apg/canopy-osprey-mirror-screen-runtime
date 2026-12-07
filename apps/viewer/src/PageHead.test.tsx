@@ -168,10 +168,10 @@ describe('the tabs', () => {
     const { container } = head(host(), { page: { ...EMPTY_PAGE, id: 'QF1' } });
     expect(container.querySelector('.page-head__sub')).toBeNull();
     cleanup();
-    head(host(), { page: { ...EMPTY_PAGE, about: 'powered by A0101:UPC4' } });
+    head(host(), { page: { ...EMPTY_PAGE, about: 'powered by RACK01:PS4' } });
     const about = screen.getByTestId('page-about');
-    expect(about.textContent).toBe('powered by A0101:UPC4');
-    expect(about.getAttribute('title')).toBe('powered by A0101:UPC4');
+    expect(about.textContent).toBe('powered by RACK01:PS4');
+    expect(about.getAttribute('title')).toBe('powered by RACK01:PS4');
     expect(screen.queryByRole('navigation', { name: 'Views of this page' })).toBeNull();
   });
 });

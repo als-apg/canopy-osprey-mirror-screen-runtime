@@ -208,7 +208,7 @@ describe('ScreenPage head', () => {
       doc('card/plain', 'alone', undefined, {
         id: 'QD1',
         path: [{ label: 'Facility overview', file: '../home.screen.json' }, UP],
-        about: 'powered by A0101:UPC4',
+        about: 'powered by RACK01:PS4',
         model: '2e89c696',
       })
     );
@@ -218,7 +218,7 @@ describe('ScreenPage head', () => {
       'Facility overview',
       'Sector 1',
     ]);
-    expect(screen.getByTestId('page-about').textContent).toBe('powered by A0101:UPC4');
+    expect(screen.getByTestId('page-about').textContent).toBe('powered by RACK01:PS4');
     expect(chip()?.getAttribute('title')).toBe('Identifier\nmodel 2e89c696');
   });
 

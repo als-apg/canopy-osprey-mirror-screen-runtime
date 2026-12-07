@@ -83,6 +83,14 @@
 //               and ends, its gap and the space after its last line are the
 //               properties --nav-tree-chip-start, -end, -gap and -after
 //               (NavTree.css has the defaults).
+//   badge       a short text after the label (a draft's state chip), and
+//   detail      a second, muted line under the label. Both describe the row
+//               and are not part of its name. A row with a detail is two rows
+//               tall (treeWindow.ts counts it as two).
+//   link        a link at the row's end, before the hover action: it opens
+//               in a new browser tab cut off from this page. Like the row's
+//               buttons it is out of the tab order; the row's menu offers
+//               the same.
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -95,7 +103,7 @@ import type {
 import { ChevronRight } from '@carbon/icons-react';
 import { isMac, openModifier } from '../screenActions/shortcuts.js';
 import { BREADCRUMB_SEPARATOR } from './treeCompaction.js';
-import { renderPlan, rowWindow, visibleRows } from './treeWindow.js';
+import { renderPlan, rowWindow, rowsOfUnits, visibleRows } from './treeWindow.js';
 import type { RowWindow, TreeRow } from './treeWindow.js';
 import './NavTree.css';
 
@@ -138,6 +146,12 @@ export interface NavNode {
   count?: number;
   /** Muted text after the label, cut short first (where the row's screen is). */
   context?: string;
+  /** A short text after the label (a state chip); it describes the row. */
+  badge?: NavNodeBadge;
+  /** A second, muted line under the label; it describes the row, which is two rows tall. */
+  detail?: string;
+  /** A link at the row's end, opened in a new browser tab. */
+  link?: NavNodeLink;
   /** A trailing button shown on row hover or item focus (always when `persistent`). */
   hoverAction?: NavNodeAction & { persistent?: boolean };
   /** Makes the row a drag source: `dragstart` with the transfer to write. */
@@ -182,6 +196,28 @@ export interface NavNodeAction {
   icon: ReactNode;
   disabled?: boolean;
   onClick: () => void;
+}
+
+/** A link at the row's end, before its hover action. */
+export interface NavNodeLink {
+  /** Accessible name. */
+  label: string;
+  /** Tooltip. */
+  title?: string;
+  /** The glyph (16 px). */
+  icon: ReactNode;
+  /** An http(s) URL, opened in a new browser tab cut off from this page. */
+  href: string;
+  /** Extra class on the link. */
+  className?: string;
+  /** Extra attributes on the link (data-* hooks). */
+  data?: Readonly<Record<`data-${string}`, string>>;
+}
+
+export interface NavNodeBadge {
+  text: string;
+  /** Extra class on the badge. */
+  className?: string;
 }
 
 /** Folded folder names: muted, before the label. */
@@ -257,13 +293,14 @@ const INDENT_REM = 1;
 export const CHIPS_PER_LINE = 6;
 
 /**
- * The line each row starts on, and at `rows.length` the number of lines: a
- * row takes a line of its own, a chip shares one with up to CHIPS_PER_LINE - 1
- * chips of the same parent right before it.
+ * The line each row starts on, in units of one row's height, and at
+ * `rows.length` the number of lines: a row takes a line of its own, a row
+ * with a detail two, and a chip shares one with up to CHIPS_PER_LINE - 1 chips
+ * of the same parent right before it.
  */
 export function lineStarts(rows: readonly TreeRow<NavNode>[]): number[] {
   const lines: number[] = [];
-  let line = -1;
+  let next = 0;
   let run = 0;
   rows.forEach((row, index) => {
     const prev = rows[index - 1];
@@ -273,22 +310,12 @@ export function lineStarts(rows: readonly TreeRow<NavNode>[]): number[] {
       prev.parent === row.parent &&
       run % CHIPS_PER_LINE !== 0;
     run = row.node.chip !== undefined ? (inRun ? run + 1 : 1) : 0;
-    if (!inRun) line += 1;
-    lines.push(line);
+    const start = inRun ? lines[index - 1]! : next;
+    if (!inRun) next = start + (row.node.detail !== undefined ? 2 : 1);
+    lines.push(start);
   });
-  lines.push(line + 1);
+  lines.push(next);
   return lines;
-}
-
-/** The rows that start on the lines of `lines` (a window of lines). */
-function rowsOfLines(starts: readonly number[], lines: RowWindow): RowWindow {
-  const count = starts.length - 1;
-  const first = (line: number) => {
-    let index = 0;
-    while (index < count && starts[index]! < line) index += 1;
-    return index;
-  };
-  return { start: first(lines.start), end: first(lines.end) };
 }
 
 export function NavTree({
@@ -311,14 +338,17 @@ export function NavTree({
     return { indexById, editing };
   }, [rows]);
   const count = rows.length;
-  /** The line each row starts on (chips share lines), and the number of lines. */
+  /**
+   * The line each row starts on, in units of one row's height (chips share a
+   * line, a row with a detail takes two), and the number of lines.
+   */
   const starts = useMemo(() => lineStarts(rows), [rows]);
   const lineCount = starts[count]!;
   /** One row's height as laid out, px. */
   const [rowPx, setRowPx] = useState(DEFAULT_ROW_PX);
   /** The rows in or near the viewport. */
   const [win, setWin] = useState<RowWindow>(() =>
-    rowsOfLines(
+    rowsOfUnits(
       starts,
       rowWindow({
         count: lineCount,
@@ -355,14 +385,14 @@ export function NavTree({
     // its own, and a list laid out by a taller row than most leaves the end of
     // the viewport empty.
     const heights = Array.from(
-      tree.querySelectorAll('.nav-tree__row'),
+      tree.querySelectorAll('.nav-tree__row:not(.nav-tree__row--two-line)'),
       (el) => el.getBoundingClientRect().height
     )
       .filter((height) => height > 0)
       .sort((a, b) => a - b);
     const sample = heights[heights.length >> 1] ?? 0;
     if (sample > 0) setRowPx((prev) => (Math.abs(prev - sample) < 0.01 ? prev : sample));
-    const next = rowsOfLines(
+    const next = rowsOfUnits(
       starts,
       rowWindow({
         count: lineCount,
@@ -535,6 +565,15 @@ export function NavTree({
     const chip = node.chip !== undefined;
     const labelId = `${domId(node.id)}__label`;
     const countId = `${domId(node.id)}__count`;
+    const badgeId = `${domId(node.id)}__badge`;
+    const detailId = `${domId(node.id)}__detail`;
+    const describedBy = [
+      node.count !== undefined ? countId : null,
+      node.badge ? badgeId : null,
+      node.detail !== undefined ? detailId : null,
+    ]
+      .filter(Boolean)
+      .join(' ');
     const selected = selectedId === node.id;
     const classes = [
       'nav-tree__item',
@@ -557,12 +596,28 @@ export function NavTree({
       'canopy-row',
       'nav-tree__row',
       node.rowClassName ?? '',
+      node.detail !== undefined ? 'nav-tree__row--two-line' : '',
       selected ? 'nav-tree__row--selected' : '',
       draggingId === node.id ? 'nav-tree__row--dragging' : '',
       dropId === node.id ? 'nav-tree__row--drop-target' : '',
     ]
       .filter(Boolean)
       .join(' ');
+    const label = (
+      <span className="canopy-row__label nav-tree__label" id={labelId}>
+        {node.breadcrumb && node.breadcrumb.length > 0 && (
+          <span className="nav-tree__breadcrumb" style={BREADCRUMB_STYLE}>
+            {[...node.breadcrumb, ''].join(BREADCRUMB_SEPARATOR)}
+          </span>
+        )}
+        {node.label}
+        {node.context && (
+          <span className="nav-tree__context" style={CONTEXT_STYLE}>
+            {` ${node.context}`}
+          </span>
+        )}
+      </span>
+    );
     return (
       <li
         key={node.id}
@@ -571,7 +626,7 @@ export function NavTree({
         className={classes}
         aria-labelledby={chip ? undefined : labelId}
         aria-label={chip ? node.label : undefined}
-        aria-describedby={node.count !== undefined ? countId : undefined}
+        aria-describedby={describedBy || undefined}
         aria-level={depth + 1}
         aria-setsize={row.setSize}
         aria-posinset={row.posInSet}
@@ -725,24 +780,40 @@ export function NavTree({
             <span className="canopy-row__label nav-tree__label nav-tree__chip" aria-hidden="true">
               {node.chip}
             </span>
-          ) : (
-            <span className="canopy-row__label nav-tree__label" id={labelId}>
-              {node.breadcrumb && node.breadcrumb.length > 0 && (
-                <span className="nav-tree__breadcrumb" style={BREADCRUMB_STYLE}>
-                  {[...node.breadcrumb, ''].join(BREADCRUMB_SEPARATOR)}
-                </span>
-              )}
-              {node.label}
-              {node.context && (
-                <span className="nav-tree__context" style={CONTEXT_STYLE}>
-                  {` ${node.context}`}
-                </span>
-              )}
+          ) : node.detail !== undefined ? (
+            <span className="nav-tree__lines">
+              {label}
+              <span
+                className="nav-tree__detail"
+                id={detailId}
+                // Starts under the label and runs to the row's end, below the
+                // badge and the controls: past the chevron and the icon
+                // (NavTree.css adds the row's indent).
+                style={
+                  {
+                    '--nav-tree-detail-lead': node.icon ? 'calc(2rem + 8px)' : 'calc(1rem + 4px)',
+                  } as CSSProperties
+                }
+              >
+                {node.detail}
+              </span>
             </span>
+          ) : (
+            label
           )}
           {node.count !== undefined && (
             <span className="nav-tree__count" id={countId} style={COUNT_STYLE}>
               {node.count}
+            </span>
+          )}
+          {node.badge && (
+            <span
+              className={
+                'nav-tree__badge' + (node.badge.className ? ` ${node.badge.className}` : '')
+              }
+              id={badgeId}
+            >
+              {node.badge.text}
             </span>
           )}
           {node.marker && (
@@ -772,6 +843,27 @@ export function NavTree({
             >
               {node.action.icon}
             </button>
+          )}
+          {node.link && (
+            <a
+              className={
+                'nav-tree__action nav-tree__link' +
+                (node.link.className ? ` ${node.link.className}` : '')
+              }
+              href={node.link.href}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={node.link.label}
+              title={node.link.title ?? node.link.label}
+              tabIndex={-1}
+              draggable={false}
+              style={ACTION_STYLE}
+              onClick={(event) => event.stopPropagation()}
+              onAuxClick={(event) => event.stopPropagation()}
+              {...node.link.data}
+            >
+              {node.link.icon}
+            </a>
           )}
           {!node.action && node.hoverAction && (
             <button

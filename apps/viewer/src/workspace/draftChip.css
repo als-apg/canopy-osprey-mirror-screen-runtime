@@ -1,0 +1,31 @@
+/* A draft's state chip: on its row of the Drafts branch (ScreenTree.tsx) and
+   in the strip above the open draft (DraftStrip.tsx). Both read the text
+   colour of the theme on a tint of the panel, so the pair holds its contrast
+   in a light and in a dark theme: "Draft" on a neutral tint, a state the
+   host gives on a tint of the warning colour. */
+.draft-chip {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  padding: 0.125rem 0.375rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--canopy-text-primary) 10%, var(--canopy-bg-panel));
+  color: var(--canopy-text-primary);
+  font-family: var(--canopy-font-ui);
+  font-size: var(--canopy-text-sm);
+  font-style: normal;
+  font-weight: 500;
+  letter-spacing: normal;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.draft-chip--annotated {
+  background: color-mix(in srgb, var(--canopy-status-warning) 28%, var(--canopy-bg-panel));
+}
+
+/* A row without a link, among rows that have one: the link's place stays free. */
+.draft-chip--inset {
+  margin-inline-end: calc(1.25rem + 4px);
+}

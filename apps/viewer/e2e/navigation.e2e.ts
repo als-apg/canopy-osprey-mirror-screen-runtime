@@ -125,11 +125,16 @@ test.describe('library navigation', () => {
   }) => {
     await withNavigation(page);
     await seedTabs(page, { keys: [], active: null });
-    // The open screen sits under a top-level group that starts collapsed: its path is opened and it is marked.
+    // The open screen sits under a top-level group that starts collapsed: its path is opened.
+    // It is a draft, so the row that is marked is its row under Drafts, the first that shows it.
     await page.goto(`${PREFIX}embed/drafts/label-fit`);
     await expect(item(page, 'Operations')).toHaveAttribute('aria-expanded', 'true');
     await expect(item(page, 'Checks')).toHaveAttribute('aria-expanded', 'true');
-    await expect(itemAfter(page, 'Checks', 'Label Fit')).toHaveAttribute('aria-selected', 'true');
+    await expect(itemAfter(page, 'Checks', 'Label Fit')).toBeVisible();
+    await expect(tree(page).locator('[data-draft-row="drafts/label-fit"]')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
 
     await row(page, 'Lines').getByTestId('nav-tree-chevron').click();
     await expect(item(page, 'Lines')).toHaveAttribute('aria-expanded', 'false');
@@ -160,15 +165,15 @@ test.describe('library navigation', () => {
   }) => {
     await withNavigation(page);
     await openWorkspace(page);
-    await expect(item(page, 'Macro Panel')).toHaveCount(0);
+    await expect(item(page, 'Alpha B')).toHaveCount(0);
     await expect(item(page, 'All screens')).toHaveCount(0);
 
     // A search appends the folder tree, opened, for as long as it lasts.
     const box = tree(page).getByRole('searchbox');
-    await box.fill('macro');
-    expect(await screenRows(page)).toEqual(['All screens', 'Macro Panel']);
-    await row(page, 'Macro Panel').click();
-    await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'macro-panel');
+    await box.fill('alpha b');
+    expect(await screenRows(page)).toEqual(['All screens', 'lines', 'line-a', 'Alpha B']);
+    await row(page, 'Alpha B').click();
+    await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'line-a/b');
     await box.fill('');
     await expect(item(page, 'All screens')).toHaveCount(0);
 
@@ -179,9 +184,11 @@ test.describe('library navigation', () => {
     expect((await screenRows(page)).at(-1)).toBe('All screens');
     await row(page, 'All screens').click();
     await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'true');
-    for (const name of ['lines', 'ops', 'Macro Panel', 'E2E Panel']) {
+    for (const name of ['lines', 'ops']) {
       await expect(itemAfter(page, 'All screens', name)).toBeVisible();
     }
+    // The drafts have their own branch, not a place here.
+    await expect(itemAfter(page, 'All screens', 'Macro Panel')).toHaveCount(0);
     // Both the choice and the opening are remembered across a reload.
     await page.reload();
     await expect(item(page, 'All screens')).toHaveAttribute('aria-expanded', 'true');

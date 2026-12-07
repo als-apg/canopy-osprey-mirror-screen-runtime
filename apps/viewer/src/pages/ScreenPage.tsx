@@ -62,6 +62,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useHref, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { PVServiceProvider } from '@slaclab/canopy-react';
 import {
@@ -413,6 +414,7 @@ export function ScreenPage({
   config,
   active = true,
   onReady,
+  underHead,
 }: {
   screensBaseUrl: string;
   /** A page of its own (/s/): its head has its own controls and the target badge. */
@@ -438,6 +440,12 @@ export function ScreenPage({
   onScreen?: (screen: ScreenTarget | null) => void;
   /** The viewer config, passed on to the head's actions (chrome only). */
   config?: Readonly<Partial<ViewerConfig>>;
+  /**
+   * Workspace chrome drawn between the head and the screen (the draft strip,
+   * DraftStrip.tsx): under the head, so the showing tab and the head stay one
+   * surface, and outside the screen's own element.
+   */
+  underHead?: ReactNode;
   /**
    * False while a workspace keeps this screen mounted but hidden, or shows it
    * in a tile without focus: only an active screen fits the print.
@@ -786,6 +794,7 @@ export function ScreenPage({
         }
         trail={chrome ? <TargetBadge /> : undefined}
       />
+      {underHead}
       {state.status === 'ready' && state.problems.length > 0 && (
         // Above <main>, not inside it: the zoom fit measures <main>'s client
         // box, so the notice takes its height from the column, not the fit.

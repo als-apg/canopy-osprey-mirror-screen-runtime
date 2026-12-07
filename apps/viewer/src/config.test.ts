@@ -808,6 +808,16 @@ describe('loadConfig hostSections', () => {
     expect((await loadConfig('http://h/')).hostSections).toEqual(hostSections);
   });
 
+  it('carries an entry that annotates the drafts, and drops one that annotates anything else', async () => {
+    const notes = { id: 'proposals', label: 'Proposals', url: '/p/drafts', annotates: 'drafts' };
+    const plain = { id: 'reviews', label: 'Reviews', url: '/p/reviews' };
+    serve({
+      pvMode: 'hare',
+      hostSections: [notes, { ...plain, id: 'bad', annotates: 'library' }, plain],
+    });
+    expect((await loadConfig('http://h/')).hostSections).toEqual([notes, plain]);
+  });
+
   it.each([undefined, [], {}, [{ id: 'x', label: 'X', url: 'https://h/x' }]])(
     'omits hostSections for %j',
     async (hostSections) => {

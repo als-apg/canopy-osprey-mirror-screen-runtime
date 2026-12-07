@@ -165,3 +165,63 @@
 .nav-tree__chip {
   text-align: center;
 }
+
+/* A row with a detail: two lines in a row exactly two rows tall, which is
+   what the window counts it as (treeWindow.ts). The label and the detail
+   sit in the middle of the row; the chevron, the icon, the badge and the
+   trailing control stay on the label's line. */
+.nav-tree__row--two-line {
+  block-size: calc(2 * var(--canopy-control-h-xs));
+  align-items: flex-start;
+  /* What is left above and below the two lines, halved. */
+  --nav-tree-two-line-pad: calc(
+    (
+        2 * var(--canopy-control-h-xs) - 1.25 * var(--canopy-text-md) - 0.125rem - 1.25 *
+          var(--canopy-text-sm)
+      ) /
+      2
+  );
+}
+
+.nav-tree__lines {
+  display: flex;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  padding-block-start: var(--nav-tree-two-line-pad);
+}
+
+/* The second line is placed on the row, not in the label's column, so it has
+   the row's width to its end. It starts at the row's indent plus the lead
+   NavTree.tsx sets (the chevron and the icon). */
+.nav-tree__detail {
+  position: absolute;
+  inset-inline-start: calc(var(--nav-tree-depth, 0) * 1rem + 0.25rem + var(--nav-tree-detail-lead));
+  inset-block-end: var(--nav-tree-two-line-pad);
+  inset-inline-end: 0.5rem;
+  overflow: hidden;
+  color: var(--canopy-text-secondary);
+  font-size: var(--canopy-text-sm);
+  font-weight: normal;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* One line of the label is 1.25 x text-md tall and the two lines are centred:
+   the first line's box starts 0.42rem down, and a 1rem glyph is centred on it
+   a little lower. */
+.nav-tree__row--two-line > .nav-tree__chevron,
+.nav-tree__row--two-line > .nav-tree__icon,
+.nav-tree__row--two-line > .nav-tree__badge {
+  margin-block-start: 0.4375rem;
+}
+
+.nav-tree__row--two-line > .nav-tree__action {
+  margin-block-start: 0.3125rem;
+}
+
+/* A badge keeps its width; the label gives way first. */
+.nav-tree__badge {
+  flex: none;
+  white-space: nowrap;
+}

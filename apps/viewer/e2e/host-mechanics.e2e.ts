@@ -45,7 +45,7 @@ import {
   tileContentRect,
   type Layout,
 } from './dockHelpers';
-import { installHareMock, installHost, type HostScenario } from './hostFixture';
+import { installHareMock, installHost, runViewerSetups, type HostScenario } from './hostFixture';
 import {
   checkRow,
   hostFixture,
@@ -659,7 +659,10 @@ test.describe('standalone: every viewer probe row holds its standalone branch', 
       expect(seeded.ok()).toBe(true);
 
       await goto(page)(pageFor(hostProbes, row, 'light'));
-      await runSetups(page, row, { theme: 'light', goto: goto(page) });
+      await runSetups(page, await runViewerSetups(page, row), {
+        theme: 'light',
+        goto: goto(page),
+      });
       const bars = page.locator(TILE_BAR);
       if (twoTiles) await expect(bars).toHaveCount(2);
       if (held) await holdDockDrag(page);

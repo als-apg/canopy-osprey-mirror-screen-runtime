@@ -98,8 +98,8 @@ Every value is rendered as text, never as HTML. An item with neither `href`
 nor `screen` is a row of plain text. An item whose `screen` the library does
 not list opens its `href` instead, or is disabled when it has none.
 
-The sections sit after the collections and before Browse and Tools, in the
-order given, and are headings of the same tree: they fold and are remembered like the
+The sections sit after Drafts and the collections and before Browse and Tools,
+in the order given, and are headings of the same tree: they fold and are remembered like the
 others, the arrow keys walk through them, and the search filters their items
 by label and detail. A heading carries a refresh button; Refresh is also on
 its menu (right-click, Shift+F10), which is how the keyboard reaches it. A
@@ -109,6 +109,79 @@ of another shape, which leaves the rest of the screen browser as it is.
 
 Host items are not collection members: they cannot be pinned or dragged to
 the dock, and the open screen is not marked among them.
+
+## Notes on the drafts
+
+The screen browser's first branch is Drafts: one row per screen of the draft
+store, by title, each with a grey "Draft" chip. A draft is listed there and
+nowhere else in the tree. The branch is drawn from the listing, so a draft
+appears as soon as the listing names it, without a reload; "Refresh Drafts" on
+the heading reads the listing and the host's notes again.
+
+A host that tracks what happens to a draft, such as a review request, can say
+so on the draft's row. It marks one entry of `hostSections`:
+
+```json
+{
+  "hostSections": [
+    {
+      "id": "proposals",
+      "label": "Proposals",
+      "url": "/panel/proposals/sections/drafts",
+      "annotates": "drafts"
+    }
+  ]
+}
+```
+
+`annotates` takes the one value `drafts`; an entry with another value is
+dropped. Such an entry draws no section. The first one is used and a later
+one is ignored. The viewer sends the same `GET <url>` as for a section: when
+the screen browser mounts, when the set of drafts changes, when the window is
+looked at again, every 30 seconds while it is visible, and on "Refresh
+Drafts". The host answers
+
+```json
+{
+  "items": [
+    {
+      "screen": "drafts/beam-status",
+      "state": "In review",
+      "detail": "Panels › diagnostics",
+      "href": "https://example.org/reviews/41",
+      "hrefLabel": "Open request !41",
+      "summary": "Proposed by alice for Panels › diagnostics. It joins the library when a maintainer merges the request."
+    }
+  ],
+  "draftSummary": "Ask the agent to propose it when it is ready for the library."
+}
+```
+
+| Field          | Rule                                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `items`        | Required array. The first 200 valid items are read.                                                                                                     |
+| `screen`       | Required: the draft's screen id, `drafts/<id>`. An item for a screen that is not a listed draft is ignored; of two for one draft the first is used.     |
+| `state`        | Required chip text, 1 to 24 characters, in place of "Draft". An item without one is dropped.                                                            |
+| `detail`       | Optional second line of the row, 1 to 200 characters, shown after an arrow and cut with an ellipsis.                                                    |
+| `href`         | Optional absolute `http(s)` URL: a link button at the end of the row and a link in the strip, opened in a new browser tab that cannot reach the viewer. |
+| `hrefLabel`    | Optional name of the link, 1 to 60 characters; "Open the review request" without one. The row's button is named "`<hrefLabel>` for `<title>`".          |
+| `summary`      | Optional sentence for the strip above the open draft, 1 to 300 characters.                                                                              |
+| `draftSummary` | Optional sentence for the strip of a draft that has no item, 1 to 300 characters; "Only in the draft store." without one.                               |
+
+Every value is rendered as text. A failed request, or a body of another
+shape, leaves every row a plain "Draft" and shows no error; the branch then
+carries `data-drafts-annotations="failed"`.
+
+An open draft has a strip between the screen's head and the screen: the chip, the
+summary, and the link when the item has one. The strip belongs to the
+workspace, not to the screen: an image of the screen (Export PNG, a capture of
+`[data-testid="screen-root"]`, a page opened with `_canopyChrome=0`) does not
+hold it, and it is left out of a print.
+
+For tests and host style sheets: the branch is `[data-drafts-section]`, a row
+`[data-draft-row="<screen id>"]` with `data-draft-state="draft"` or
+`"annotated"`, the chip `.draft-chip`, the link `[data-draft-link]` and the
+strip `[data-draft-strip]`.
 
 ## Messages
 

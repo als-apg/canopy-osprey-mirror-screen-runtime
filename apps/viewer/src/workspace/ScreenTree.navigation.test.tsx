@@ -12,6 +12,8 @@ import type { ManifestScreen } from '../api.js';
 import { memberKey } from './collections.js';
 import {
   ALL_SCREENS_LABEL,
+  DRAFTS_EMPTY,
+  DRAFTS_LABEL,
   NAV_ALL_EXPANDED_MARKER,
   NAV_OPENED_SUFFIX,
   OPEN_TOP_ENTRIES,
@@ -77,10 +79,17 @@ const NAVIGATION = [
 const stored = (): string[] =>
   JSON.parse(globalThis.localStorage.getItem(collapsedStorageKey()) ?? '[]') as string[];
 
+/**
+ * The rows after the Drafts branch, which comes first and holds no draft in
+ * these tests (a search leaves it out).
+ */
 function labels(): string[] {
-  return Array.from(document.querySelectorAll('[role="treeitem"]')).map(
+  const all = Array.from(document.querySelectorAll('[role="treeitem"]')).map(
     (item) => item.querySelector(':scope > .nav-tree__row .nav-tree__label')?.textContent ?? ''
   );
+  if (all[0] !== DRAFTS_LABEL) return all;
+  expect(all[1]).toBe(DRAFTS_EMPTY);
+  return all.slice(2);
 }
 
 const item = (name: string) => screen.getByRole('treeitem', { name });

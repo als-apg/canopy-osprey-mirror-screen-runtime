@@ -193,7 +193,7 @@ describe('parsePage: the path, the line about the thing and the model stamp', ()
         id: 'QF1',
         path: PATH,
         up: UP,
-        about: 'powered by A0101:UPC4',
+        about: 'powered by RACK01:PS4',
         model: '2e89c696',
       })
     ).toEqual({
@@ -201,7 +201,7 @@ describe('parsePage: the path, the line about the thing and the model stamp', ()
       id: 'QF1',
       path: PATH,
       up: UP,
-      about: 'powered by A0101:UPC4',
+      about: 'powered by RACK01:PS4',
       model: '2e89c696',
       problems: [],
     });
@@ -309,7 +309,7 @@ describe('readPage', () => {
 
   it('gives each step of the path the manifest path of its document', () => {
     const page = readPage(
-      screen({ path: PATH, about: 'powered by A0101:UPC4', model: '2e89c696' }),
+      screen({ path: PATH, about: 'powered by RACK01:PS4', model: '2e89c696' }),
       'library/screens/card/qf1.screen.json'
     );
     expect(page?.path).toEqual([
@@ -317,7 +317,7 @@ describe('readPage', () => {
       { label: 'Accumulator ring', path: 'library/screens/ring/ar.screen.json' },
       { label: 'Sector 1', path: 'library/screens/sector/sr01.screen.json' },
     ]);
-    expect(page?.about).toBe('powered by A0101:UPC4');
+    expect(page?.about).toBe('powered by RACK01:PS4');
     expect(page?.model).toBe('2e89c696');
   });
 

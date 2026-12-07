@@ -712,7 +712,7 @@ describe('WorkspaceSidebar menu: Show Pinned and Show Recent', () => {
       SHOW_SUB_SCREENS_LABEL,
       BROWSE_ALL_FILES_LABEL,
     ]);
-    expect(sections().slice(0, 2)).toEqual(['pinned', 'recent']);
+    expect(sections().slice(0, 3)).toEqual(['drafts', 'pinned', 'recent']);
   });
 
   it('are not in the menu without collections, which have no Pinned or Recent', () => {
@@ -779,7 +779,7 @@ describe('WorkspaceSidebar menu: Show Pinned and Show Recent', () => {
       setShowPinned(true);
       setShowRecent(true);
     });
-    expect(sections().slice(0, 2)).toEqual(['pinned', 'recent']);
+    expect(sections().slice(0, 3)).toEqual(['drafts', 'pinned', 'recent']);
     const rows = (group: string) =>
       Array.from(document.querySelectorAll(`[data-group="${group}"]`), (row) => row.textContent);
     expect(rows('pinned')).toEqual(['Alpha BTS']);
