@@ -91,6 +91,7 @@ import {
   ShapeHoverLayer,
   hoverLabel,
   hoverLabelContent,
+  hoverLabelLines,
   hoverLabelPlacement,
   nodeHitShape,
   restingOutline,
@@ -878,7 +879,6 @@ function MountedNodeView({
           label={label}
           placement={hoverLabelPlacement(effective.props)}
           bare
-          raised
           flat={flat}
         />
       )}
