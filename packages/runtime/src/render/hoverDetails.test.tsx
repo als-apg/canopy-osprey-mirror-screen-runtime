@@ -225,6 +225,27 @@ describe('hover details off', () => {
   });
 });
 
+describe('a node without actions', () => {
+  it('with details off shows no label and takes no pointer', () => {
+    renderDoc([node('note', 'rectangle', { hoverLabel: 'Note' })], OFF);
+    expect(wrapper('note').style.pointerEvents).toBe('none');
+    fireEvent.mouseEnter(wrapper('note'));
+    expect(layer('note')).toBeNull();
+    expect(screen.queryByText('Note')).toBeNull();
+  });
+
+  it('with hoverLabelAlways shows its label alone with details off', () => {
+    renderDoc([node('note', 'rectangle', { hoverLabel: 'Note', hoverLabelAlways: true })], OFF);
+    expect(wrapper('note').style.pointerEvents).toBe('auto');
+    fireEvent.mouseEnter(wrapper('note'));
+    expect(chip('note')!.textContent).toBe('Note');
+    expect(layer('note')!.style.outline).toBe('');
+    expect(layer('note')!.querySelector('[data-canopy-hover-fill]')).toBeNull();
+    fireEvent.mouseLeave(wrapper('note'));
+    expect(chip('note')).toBeNull();
+  });
+});
+
 describe('hoverLabelAlways', () => {
   it('shows the node’s label and lines with details off, and subscribes their channels', () => {
     renderDoc(coil({ hoverLabelAlways: true }), OFF);

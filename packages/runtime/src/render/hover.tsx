@@ -272,6 +272,7 @@ export function HoverLayer({
   level = 'strong',
   round = false,
   raised = false,
+  bare = false,
   flat,
 }: {
   label: ReactNode | null;
@@ -279,6 +280,8 @@ export function HoverLayer({
   level?: HoverLevel;
   /** Draw the layer as the ellipse inscribed in the box. */
   round?: boolean;
+  /** The label alone: no outline and no fill (a node with nothing to click). */
+  bare?: boolean;
   /** Lift the label over later nodes and keep it in view. */
   raised?: boolean;
   flat: FlatScheme;
@@ -306,7 +309,7 @@ export function HoverLayer({
         position: 'absolute',
         inset: 0,
         pointerEvents: 'none',
-        outline: `${HOVER_OUTLINE_WIDTH}px solid ${accent}`,
+        ...(bare ? {} : { outline: `${HOVER_OUTLINE_WIDTH}px solid ${accent}` }),
         outlineOffset: -HOVER_OUTLINE_WIDTH,
         borderRadius: radius,
         opacity: levelOpacity(level),
@@ -316,16 +319,18 @@ export function HoverLayer({
         ...(isOutside(placement) ? {} : PLACEMENTS[placement]),
       }}
     >
-      <div
-        data-canopy-hover-fill=""
-        style={{
-          position: 'absolute',
-          inset: 0,
-          borderRadius: radius,
-          background: accent,
-          opacity: FILL_OPACITY,
-        }}
-      />
+      {!bare && (
+        <div
+          data-canopy-hover-fill=""
+          style={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: radius,
+            background: accent,
+            opacity: FILL_OPACITY,
+          }}
+        />
+      )}
       {label !== null && (
         <span
           ref={labelRef}

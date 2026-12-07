@@ -236,12 +236,25 @@ describe('clickable areas', () => {
     await vi.waitFor(() => expect(host.navigate).toHaveBeenCalled());
   });
 
-  it('leave a node without actions alone: no cursor, no highlight, no label', () => {
-    const { wrapper } = renderDoc([area({ hoverLabel: 'Open Booster →' })]);
+  it('leave a node without actions or label alone: no cursor, no pointer, no layer', () => {
+    const { wrapper } = renderDoc([area({})]);
     expect(wrapper.style.cursor).toBe('');
+    expect(wrapper.style.pointerEvents).toBe('none');
     fireEvent.mouseEnter(wrapper);
     expect(hoverLayer(wrapper)).toBeNull();
-    expect(screen.queryByText('Open Booster →')).toBeNull();
+  });
+
+  it('show the label of a node without actions while hovered, with no highlight or cursor', () => {
+    const { wrapper } = renderDoc([area({ hoverLabel: 'Booster ${SECTION}' })]);
+    expect(wrapper.style.cursor).toBe('');
+    expect(screen.queryByText('Booster Booster')).toBeNull();
+    fireEvent.mouseEnter(wrapper);
+    const layer = hoverLayer(wrapper)!;
+    expect(layer.style.outline).toBe('');
+    expect(layer.querySelector('[data-canopy-hover-fill]')).toBeNull();
+    expect(screen.getByText('Booster Booster')).not.toBeNull();
+    fireEvent.mouseLeave(wrapper);
+    expect(screen.queryByText('Booster Booster')).toBeNull();
   });
 });
 
