@@ -72,6 +72,7 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
   ['pv-progress-bar', { pv: 'DEV:PROG', min: 0, max: 100 }],
   ['pv-byte-led', { pv: 'DEV:BITS', numBits: 8 }],
   ['pv-led', { pv: 'DEV:STATE' }],
+  ['pv-multi-state-led', { pv: 'DEV:STATE', states: [{ value: 0, label: 'Off', color: '#000' }] }],
   ['pv-toggle', { pv: 'DEV:ON' }],
   ['pv-meter', { pv: 'DEV:PRESSURE' }],
   ['image-view', { src: 'nonexistent.png' }],

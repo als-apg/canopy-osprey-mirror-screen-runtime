@@ -8,6 +8,7 @@ import {
   CarbonPVToggle,
   CarbonPVProgressBar,
   CarbonPVLed,
+  CarbonPVMultiStateLed,
   CarbonPVDropdown,
   CarbonPVRadioGroup,
   CarbonPVCheckbox,
@@ -460,6 +461,30 @@ export function registerBuiltinWidgets() {
       { key: 'onColor', label: 'On Color', type: 'color', section: 'appearance' },
       { key: 'offColor', label: 'Off Color', type: 'color', section: 'appearance' },
       { key: 'bit', label: 'Bit', type: 'number', section: 'behavior', min: 0, max: 31 },
+      ...alarmSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'PVMultiStateLed',
+    label: 'Multi-State LED',
+    category: 'indicator',
+    icon: 'CircleFilled',
+    defaultLayout: { x: 0, y: 0, width: 24, height: 24 },
+    defaultProps: {
+      states: [
+        { value: 0, label: 'State 1', color: '#3c643c' },
+        { value: 1, label: 'State 2', color: '#00ff00' },
+      ],
+    },
+    component: CarbonPVMultiStateLed,
+    propsSchema: [
+      pvSchema,
+      { key: 'fallbackLabel', label: 'Fallback Label', type: 'string', section: 'display' },
+      { key: 'fallbackColor', label: 'Fallback Color', type: 'color', section: 'appearance' },
+      { key: 'square', label: 'Square', type: 'boolean', section: 'appearance' },
+      { key: 'lineColor', label: 'Line Color', type: 'color', section: 'appearance' },
+      ...appearanceSchemas,
       ...alarmSchemas,
     ],
   });

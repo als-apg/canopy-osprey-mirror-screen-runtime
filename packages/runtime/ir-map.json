@@ -210,6 +210,14 @@
     "category": "indicator",
     "supportsChildren": false
   },
+  "pv-multi-state-led": {
+    "consumes": [],
+    "verbatim": true,
+    "displayName": "Multi-State LED",
+    "description": "LED with one colour and label per PV value.",
+    "category": "indicator",
+    "supportsChildren": false
+  },
   "pv-progress-bar": {
     "consumes": [
       "pv",
