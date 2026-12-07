@@ -34,6 +34,33 @@ describe('substituteMacros', () => {
   it('does not re-scan substituted values (no recursion)', () => {
     expect(substituteMacros('${A}', { A: '${B}', B: 'never' })).toBe('${B}');
   });
+
+  it('takes the default of ${NAME=text} / $(NAME=text) only when NAME has no value', () => {
+    expect(substituteMacros('${P=DEV:1}:X', {})).toBe('DEV:1:X');
+    expect(substituteMacros('$(P=DEV:1):X', {})).toBe('DEV:1:X');
+    expect(substituteMacros('$(P=DEV:1):X', { P: 'DEV:2' })).toBe('DEV:2:X');
+    expect(substituteMacros('$(P=DEV:1):X', { P: '' })).toBe(':X');
+    expect(substituteMacros('$(VIS=)', {})).toBe('');
+  });
+
+  it('substitutes macros in a default, nested in either brace', () => {
+    expect(substituteMacros('$(A=$(B):x)', { B: 'b' })).toBe('b:x');
+    expect(substituteMacros('${A=$(B)}', {})).toBe('$(B)');
+  });
+
+  it('keeps a reference with an invalid name, substituting inside it', () => {
+    expect(substituteMacros('$(echo ${X})', { X: '1' })).toBe('$(echo 1)');
+    expect(substituteMacros('$(P', { P: '1' })).toBe('$(P');
+  });
+
+  it('reads only own macro names', () => {
+    expect(substituteMacros('${constructor}', {})).toBe('${constructor}');
+  });
+
+  it('counts a reference with a default as a macro', () => {
+    expect(hasMacro('${P=1}')).toBe(true);
+    expect(hasMacro('$ (P)')).toBe(false);
+  });
 });
 
 describe('substituteDeep / substituteProps', () => {
@@ -173,4 +200,5 @@ describe('childMacros', () => {
   it('passes parent macros through when the node adds none', () => {
     expect(childMacros({ A: '1' }, undefined)).toEqual({ A: '1' });
   });
+
 });

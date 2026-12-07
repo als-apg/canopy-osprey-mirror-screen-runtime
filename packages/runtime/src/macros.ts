@@ -10,32 +10,89 @@
 import type { MacroValues, ScreenJSON } from '@slaclab/canopy-screen-ir';
 import type { PropertyValue, Props } from '@slaclab/canopy-screen-ir';
 
-// `${NAME}` (canonical) or `$(NAME)` (legacy). Macro names are
-// MACRO_NAME_PATTERN (^[A-Z][A-Z0-9_]*$); the match is deliberately broader
-// (\w+) so near-miss names still round-trip visibly instead of vanishing.
-const MACRO_RE = /\$\{(\w+)\}|\$\((\w+)\)/g;
+// A reference is `${NAME}` (canonical) or `$(NAME)` (legacy), optionally with
+// a default: `${NAME=text}` / `$(NAME=text)` stands for `text` when NAME has
+// no value (Phoebus MacroHandler). Macro names are MACRO_NAME_PATTERN
+// (^[A-Z][A-Z0-9_]*$); the scan is deliberately broader (\w+) so near-miss
+// names still round-trip visibly instead of vanishing.
+const NAME_RE = /^\w+$/;
+const CLOSER: Readonly<Record<string, string>> = { '(': ')', '{': '}' };
+
+/**
+ * The index of the brace that closes the one opened at `open` (`(` or `{`),
+ * nested braces of either kind skipped as Phoebus `findClosingBrace` does;
+ * -1 when it does not close.
+ */
+function closingBrace(text: string, open: number): number {
+  const closer = CLOSER[text[open] ?? ''];
+  if (closer === undefined) return -1;
+  for (let i = open + 1; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === closer) return i;
+    else if (c === '(' || c === '{') {
+      i = closingBrace(text, i);
+      if (i < 0) return -1;
+    }
+  }
+  return -1;
+}
+
+/** A macro's value by name, `undefined` when it has none. */
+type Lookup = (name: string) => string | undefined;
+
+function lookupIn(macros: MacroValues): Lookup {
+  return (name) => (Object.hasOwn(macros, name) ? macros[name] : undefined);
+}
+
+/**
+ * `template` with each reference replaced by its value, else by its default
+ * (itself substituted), else left verbatim. Values are not re-scanned.
+ */
+function substituteWith(template: string, lookup: Lookup): string {
+  if (!template.includes('$')) return template;
+  let out = '';
+  let from = 0;
+  let i = template.indexOf('$');
+  while (i >= 0 && i + 1 < template.length) {
+    const end = closingBrace(template, i + 1);
+    if (end < 0) {
+      i = template.indexOf('$', i + 1);
+      continue;
+    }
+    const body = template.slice(i + 2, end);
+    const eq = body.indexOf('=');
+    const name = eq > 0 ? body.slice(0, eq) : body;
+    if (!NAME_RE.test(name)) {
+      // Not a reference; one may still sit inside it (Phoebus scans on).
+      i = template.indexOf('$', i + 2);
+      continue;
+    }
+    const value = lookup(name);
+    if (value !== undefined || eq > 0) {
+      out += template.slice(from, i) + (value ?? substituteWith(body.slice(eq + 1), lookup));
+      from = end + 1;
+    }
+    i = template.indexOf('$', end + 1);
+  }
+  return from === 0 ? template : out + template.slice(from);
+}
 
 /**
  * Substitute `${NAME}` / `$(NAME)` occurrences in `template` using `macros`.
- * Unresolved macros are left verbatim so a missing value is visible on the
- * screen (and in PV names) rather than silently collapsing to ''.
+ * A reference with a default (`${NAME=text}`) gives `text` when NAME has no
+ * value. Unresolved macros are left verbatim so a missing value is visible on
+ * the screen (and in PV names) rather than silently collapsing to ''.
  * Substitution is a single pass — macro *values* are not re-scanned, so a
  * value containing `${X}` cannot recurse.
  */
 export function substituteMacros(template: string, macros: MacroValues): string {
-  return template.replace(
-    MACRO_RE,
-    (whole, curly: string | undefined, paren: string | undefined) => {
-      const name = curly ?? paren ?? '';
-      return macros[name] ?? whole;
-    }
-  );
+  return substituteWith(template, lookupIn(macros));
 }
 
 /** Whether `template` still contains an unresolved macro reference. */
 export function hasMacro(template: string): boolean {
-  MACRO_RE.lastIndex = 0;
-  return MACRO_RE.test(template);
+  return substituteWith(template, () => '') !== template;
 }
 
 /**
