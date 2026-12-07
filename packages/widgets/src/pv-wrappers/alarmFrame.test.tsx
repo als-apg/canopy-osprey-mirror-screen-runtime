@@ -61,3 +61,24 @@ describe('PVLed alarm border', () => {
     expect(quiet.style.borderWidth).toBe('1px');
   });
 });
+
+describe('PVDropdown alarm border', () => {
+  it('without alarmSensitiveBorder it is drawn as before', () => {
+    severity = AlarmSeverity.MAJOR;
+    for (const props of [{ pvName: 'X' }, { pvName: 'X', customItems: ['A', 'B'] }]) {
+      const el = draw(W.CarbonPVDropdown, props, 'div');
+      expect(el.style.borderStyle).toBe('');
+      cleanup();
+    }
+  });
+
+  it('asked for, it draws the border while in alarm', () => {
+    severity = AlarmSeverity.MINOR;
+    for (const props of [{ pvName: 'X' }, { pvName: 'X', customItems: ['A', 'B'] }]) {
+      const el = draw(W.CarbonPVDropdown, { ...props, alarmSensitiveBorder: true }, 'div');
+      expect(el.style.borderWidth).toBe('2px');
+      expect(el.style.borderStyle).toBe('solid');
+      cleanup();
+    }
+  });
+});
