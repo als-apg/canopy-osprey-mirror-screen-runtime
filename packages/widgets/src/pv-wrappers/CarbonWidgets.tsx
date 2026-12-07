@@ -1360,6 +1360,158 @@ export function CarbonPVProgressBar({ layout, props, isSelected, isEditing }: Wi
   );
 }
 
+/**
+ * The range a level indicator spans: the channel's limits (`limitsFromPV`
+ * not false and the channel states a range), else `minValue`/`maxValue` (0 to
+ * 100); a range that is not one is 0 to 100.
+ */
+function levelRange(
+  props: WidgetProps,
+  pv: { lowerLimit?: number; upperLimit?: number }
+): { min: number; max: number } {
+  const lower = pv.lowerLimit;
+  const upper = pv.upperLimit;
+  if (
+    props.limitsFromPV !== false &&
+    typeof lower === 'number' &&
+    typeof upper === 'number' &&
+    lower < upper
+  ) {
+    return { min: lower, max: upper };
+  }
+  const min = typeof props.minValue === 'number' ? props.minValue : 0;
+  const max = typeof props.maxValue === 'number' ? props.maxValue : 100;
+  return min < max ? { min, max } : { min: 0, max: 100 };
+}
+
+/** Where `value` sits in the range, 0 to 1 (`logScale`: on a log scale). */
+function levelFraction(value: number, min: number, max: number, log: boolean): number {
+  const f =
+    log && min > 0 && value > 0
+      ? (Math.log10(value) - Math.log10(min)) / (Math.log10(max) - Math.log10(min))
+      : (value - min) / (max - min);
+  return Math.min(1, Math.max(0, f));
+}
+
+/** About five round tick values from `min` to `max`, both ends included when round. */
+export function scaleTicks(min: number, max: number): number[] {
+  const raw = (max - min) / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * magnitude).find((s) => s >= raw) ?? raw;
+  const ticks: number[] = [];
+  for (let t = Math.ceil(min / step) * step; t <= max + step * 1e-9; t += step) {
+    ticks.push(Number(t.toPrecision(12)));
+  }
+  return ticks;
+}
+
+/**
+ * PVTank — a tank filled to the channel's value within its range (Phoebus
+ * tank): `fillColor` up to the level, `emptyColor` above it, on
+ * `backgroundColor`, with a scale of round values in `foregroundColor` beside
+ * it (`scaleVisible` not false; `oppositeScaleVisible` on the other side too).
+ * Horizontal (`orientation`) it fills from the left. Without a state it shows
+ * no level.
+ */
+export function CarbonPVTank({ layout, props, isEditing }: WidgetRendererProps) {
+  const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
+  const nostate = noState(props.pvName, pv, isEditing);
+  const { min, max } = levelRange(props, pv);
+  const horizontal = props.orientation === 'horizontal';
+  const log = props.logScale === true;
+  const value = pv.connected && typeof pv.value === 'number' ? pv.value : undefined;
+  const fraction = value === undefined ? undefined : levelFraction(value, min, max, log);
+  const fontSize = typeof props.fontSize === 'number' ? props.fontSize : 11;
+  const fg = styleProp(props.foregroundColor) ?? 'var(--cds-text-primary, #161616)';
+  const ticks = scaleTicks(min, max);
+  const scale = (side: 'start' | 'end') => (
+    <div
+      className="carbon-pv-tank__scale"
+      style={{
+        position: 'relative',
+        flex: horizontal ? `0 0 ${fontSize + 6}px` : `0 0 ${fontSize * 3}px`,
+        color: fg,
+        fontSize,
+        lineHeight: 1,
+      }}
+    >
+      {ticks.map((t) => {
+        const at = `${levelFraction(t, min, max, log) * 100}%`;
+        return (
+          <span
+            key={t}
+            style={{
+              position: 'absolute',
+              whiteSpace: 'nowrap',
+              ...(horizontal
+                ? {
+                    left: at,
+                    transform: 'translateX(-50%)',
+                    [side === 'start' ? 'bottom' : 'top']: 2,
+                  }
+                : {
+                    bottom: at,
+                    transform: 'translateY(50%)',
+                    [side === 'start' ? 'right' : 'left']: 3,
+                  }),
+            }}
+          >
+            {t}
+          </span>
+        );
+      })}
+    </div>
+  );
+
+  return (
+    <div
+      className="carbon-pv-tank"
+      {...noStateAttr(nostate)}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        display: 'flex',
+        flexDirection: horizontal ? 'column' : 'row',
+        boxSizing: 'border-box',
+        padding: 2,
+        backgroundColor: styleProp(props.backgroundColor) ?? 'transparent',
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
+    >
+      {props.scaleVisible !== false && scale('start')}
+      <div
+        className="carbon-pv-tank__body"
+        style={{
+          position: 'relative',
+          flex: '1 1 auto',
+          minWidth: 0,
+          minHeight: 0,
+          overflow: 'hidden',
+          borderRadius: 4,
+          backgroundColor: styleProp(props.emptyColor) ?? '#c0c0c0',
+        }}
+      >
+        {fraction !== undefined && !nostate && (
+          <div
+            className="carbon-pv-tank__fill"
+            style={{
+              position: 'absolute',
+              left: 0,
+              bottom: 0,
+              backgroundColor: styleProp(props.fillColor) ?? '#0000ff',
+              ...(horizontal
+                ? { top: 0, width: `${fraction * 100}%` }
+                : { right: 0, height: `${fraction * 100}%` }),
+            }}
+          />
+        )}
+      </div>
+      {props.oppositeScaleVisible === true && scale('end')}
+    </div>
+  );
+}
+
 /** PVLed — Custom LED indicator (no Carbon equivalent) */
 export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
