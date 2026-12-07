@@ -58,6 +58,7 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
   ['pv-text-input', { pv: 'DEV:SP' }],
   ['pv-spinbox', { pv: 'DEV:SP', increment: 0.5 }],
   ['pv-scrollbar', { pv: 'DEV:SP', orientation: 'vertical' }],
+  ['pv-tank', { pv: 'DEV:LVL', minValue: 0, maxValue: 10 }],
   ['pv-button', { pv: 'DEV:CMD', label: 'Fire', pressValue: 1 }],
   ['regular-button', { label: 'Plain' }],
   ['related-display-button', { file: 'other.screen.json', label: 'Open it' }],
@@ -101,9 +102,9 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
 
 // Identity-mapped IR types whose catalog widgets have no registered
 // component on this branch — they must degrade to labeled placeholders.
-// (pv-tank is exercised separately below with a deliberately crashing
-// component registered for it; pv-meter graduated to CarbonPVMeter and
-// pv-spinbox to CarbonPVSpinbox, and both render for real now.)
+// (pv-gauge is also exercised below with a deliberately crashing component
+// registered for it; pv-meter, pv-spinbox and pv-tank graduated to their
+// Carbon components and render for real now.)
 const PLACEHOLDER_TYPES = ['pv-gauge', 'pv-thermometer'];
 
 describe('per-widget-type rendering', () => {
@@ -192,11 +193,11 @@ describe('per-widget-type rendering', () => {
   });
 
   it('contains a crashing widget component to its own error box', () => {
-    // pv-tank identity-maps to the catalog type PVTank, unregistered by the
+    // pv-gauge identity-maps to the catalog type PVGauge, unregistered by the
     // builtins — register a bomb for it, scoped to this test's registry use.
     widgetRegistry.register({
-      type: 'PVTank',
-      label: 'Tank (bomb)',
+      type: 'PVGauge',
+      label: 'Gauge (bomb)',
       category: 'indicator',
       icon: 'x',
       defaultLayout: { x: 0, y: 0, width: 10, height: 10 },
@@ -207,7 +208,7 @@ describe('per-widget-type rendering', () => {
       propsSchema: [],
     });
 
-    const doc = screenWith({ type: 'pv-tank', props: { pv: 'DEV:LVL' } });
+    const doc = screenWith({ type: 'pv-gauge', props: { pv: 'DEV:LVL' } });
     (doc.root.children as WidgetNode[]).push({
       id: 'w-ok',
       type: 'text-label',
