@@ -15,6 +15,7 @@ import {
   CarbonPVByteIndicator,
   CarbonPVMeter,
   CarbonPVSpinbox,
+  CarbonPVScrollbar,
 } from '../pv-wrappers/CarbonWidgets.js';
 import { LineWidget } from '../drawing/LineWidget.js';
 import { PolygonWidget } from '../drawing/PolygonWidget.js';
@@ -387,6 +388,35 @@ export function registerBuiltinWidgets() {
       { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
       ...alarmSchemas,
       ...appearanceSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'PVScrollbar',
+    label: 'Scrollbar',
+    category: 'input',
+    icon: 'Slider',
+    defaultLayout: { x: 0, y: 0, width: 200, height: 20 },
+    defaultProps: { minValue: 0, maxValue: 100, increment: 1, barLength: 10 },
+    component: CarbonPVScrollbar,
+    propsSchema: [
+      pvSchema,
+      {
+        key: 'orientation',
+        label: 'Orientation',
+        type: 'select',
+        section: 'display',
+        options: [
+          { value: 'horizontal', label: 'Horizontal' },
+          { value: 'vertical', label: 'Vertical' },
+        ],
+      },
+      { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
+      { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
+      { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
+      { key: 'increment', label: 'Increment', type: 'number', section: 'behavior' },
+      { key: 'barLength', label: 'Bar Length', type: 'number', section: 'behavior' },
+      ...alarmSchemas,
     ],
   });
 

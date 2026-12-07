@@ -139,6 +139,7 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'pv-text-input': 'control',
   'pv-slider': 'control',
   'pv-spinbox': 'control',
+  'pv-scrollbar': 'control',
   'pv-button': 'control',
   'pv-checkbox': 'control',
   'pv-enum-combobox': 'control',

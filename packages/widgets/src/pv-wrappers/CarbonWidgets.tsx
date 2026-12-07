@@ -992,6 +992,195 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
   );
 }
 
+/**
+ * A scrollbar's range and steps: the channel's limits (`limitsFromPV` not
+ * false and the channel states a range), else `minValue`/`maxValue` (0 to 100);
+ * `increment` per arrow step and `barLength` per page and for the thumb. A
+ * range that is not one falls back to 0 to 100, with the steps a tenth and a
+ * hundredth of it when the limits came from the channel (Phoebus scrollbar).
+ */
+function scrollbarRange(
+  props: WidgetProps,
+  pv: { lowerLimit?: number; upperLimit?: number }
+): { min: number; max: number; step: number; page: number } {
+  const fromPV =
+    props.limitsFromPV !== false &&
+    typeof pv.lowerLimit === 'number' &&
+    typeof pv.upperLimit === 'number';
+  let min = fromPV ? pv.lowerLimit! : typeof props.minValue === 'number' ? props.minValue : 0;
+  let max = fromPV ? pv.upperLimit! : typeof props.maxValue === 'number' ? props.maxValue : 100;
+  let page = typeof props.barLength === 'number' && props.barLength > 0 ? props.barLength : 10;
+  let step = typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
+  if (!(min < max)) {
+    min = 0;
+    max = 100;
+    if (fromPV) {
+      page = 10;
+      step = 1;
+    }
+  }
+  return { min, max, step, page };
+}
+
+/**
+ * PVScrollbar — a scrollbar that writes its channel (Phoebus scrollbar): the
+ * thumb sits at the value within the range and is `barLength` long; the
+ * arrows and the arrow keys write the value plus or minus `increment`, a
+ * press on the track a `barLength` page towards the pointer, PageUp/PageDown
+ * the range's ends, and a drag the value where it is let go. Writes go through
+ * the gate; it is inert while disabled or while writes are not accepted.
+ */
+export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererProps) {
+  const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
+  const nostate = noState(props.pvName, pv, isEditing);
+  const gated = useGatedWrite(pv, setsValue(props));
+  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  const { min, max, step, page } = scrollbarRange(props, pv);
+  const vertical = props.orientation === 'vertical';
+  const current =
+    pv.connected && typeof pv.value === 'number' && Number.isFinite(pv.value)
+      ? pv.value
+      : undefined;
+  // The value under the pointer while the thumb is dragged; null otherwise.
+  const [dragged, setDragged] = useState<number | null>(null);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const grab = useRef<{ offset: number } | null>(null);
+
+  const clamp = (v: number) => Math.min(max, Math.max(min, v));
+  const write = (v: number) => {
+    if (isEditing || inert.inert) return;
+    void gated.write(clamp(v));
+  };
+  const stepBy = (delta: number) => {
+    if (current !== undefined) write(current + delta);
+  };
+
+  const cross = vertical ? layout.width : layout.height;
+  const length = vertical ? layout.height : layout.width;
+  const track = Math.max(0, length - 2 * cross);
+  const thumb = Math.min(track, Math.max(Math.min(cross, track), (track * page) / (max - min)));
+  const shown = dragged ?? (current === undefined ? undefined : clamp(current));
+  const at = shown === undefined ? 0 : ((shown - min) / (max - min)) * (track - thumb);
+
+  const along = (e: React.PointerEvent) => {
+    const box = trackRef.current!.getBoundingClientRect();
+    return vertical ? e.clientY - box.top : e.clientX - box.left;
+  };
+  const valueAt = (pos: number) =>
+    track > thumb ? clamp(min + (pos / (track - thumb)) * (max - min)) : min;
+
+  const onTrackDown = (e: React.PointerEvent) => {
+    if (isEditing || inert.inert || current === undefined) return;
+    const pos = along(e);
+    if (pos >= at && pos <= at + thumb) {
+      grab.current = { offset: pos - at };
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      setDragged(clamp(current));
+    } else {
+      stepBy(pos < at ? -page : page);
+    }
+  };
+  const onTrackMove = (e: React.PointerEvent) => {
+    if (grab.current) setDragged(valueAt(along(e) - grab.current.offset));
+  };
+  const onTrackUp = (e: React.PointerEvent) => {
+    if (!grab.current) return;
+    const v = valueAt(along(e) - grab.current.offset);
+    grab.current = null;
+    setDragged(null);
+    if (v !== current) write(v);
+  };
+
+  const arrow = (label: string, glyph: string, delta: number) => (
+    <button
+      type="button"
+      aria-label={label}
+      {...inert.attrs}
+      onClick={() => {
+        if (!nostate) stepBy(delta);
+      }}
+      style={{
+        width: cross,
+        height: cross,
+        flex: `0 0 ${cross}px`,
+        padding: 0,
+        border: 'none',
+        fontSize: Math.max(6, Math.round(cross * 0.45)),
+        lineHeight: 1,
+        cursor: inert.inert ? 'not-allowed' : 'pointer',
+        backgroundColor: 'var(--cds-layer-accent, #e0e0e0)',
+        color: 'var(--cds-text-primary, #161616)',
+      }}
+    >
+      {glyph}
+    </button>
+  );
+
+  return (
+    <div
+      className="carbon-pv-scrollbar"
+      role="scrollbar"
+      aria-orientation={vertical ? 'vertical' : 'horizontal'}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={shown}
+      tabIndex={0}
+      {...noStateAttr(nostate)}
+      {...inert.hover}
+      {...inert.attrs}
+      onKeyDown={(e) => {
+        const delta =
+          e.key === 'ArrowUp' || e.key === 'ArrowRight'
+            ? step
+            : e.key === 'ArrowDown' || e.key === 'ArrowLeft'
+              ? -step
+              : undefined;
+        if (delta !== undefined) stepBy(delta);
+        else if (e.key === 'PageUp') write(max);
+        else if (e.key === 'PageDown') write(min);
+        else return;
+        e.preventDefault();
+      }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        display: 'flex',
+        flexDirection: vertical ? 'column' : 'row',
+        boxSizing: 'border-box',
+        backgroundColor: 'var(--cds-layer, #f4f4f4)',
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
+    >
+      {arrow('Decrease', vertical ? '▲' : '◀', -step)}
+      <div
+        ref={trackRef}
+        className="carbon-pv-scrollbar__track"
+        onPointerDown={onTrackDown}
+        onPointerMove={onTrackMove}
+        onPointerUp={onTrackUp}
+        style={{ position: 'relative', flex: '1 1 auto', minWidth: 0, minHeight: 0 }}
+      >
+        {shown !== undefined && !nostate && (
+          <div
+            className="carbon-pv-scrollbar__thumb"
+            style={{
+              position: 'absolute',
+              backgroundColor: 'var(--cds-border-strong, #8d8d8d)',
+              borderRadius: 2,
+              ...(vertical
+                ? { left: 2, right: 2, top: at, height: thumb }
+                : { top: 2, bottom: 2, left: at, width: thumb }),
+            }}
+          />
+        )}
+      </div>
+      {arrow('Increase', vertical ? '▼' : '▶', step)}
+      {inert.note}
+    </div>
+  );
+}
+
 /** PVToggle — Carbon Toggle bound to PV */
 export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);

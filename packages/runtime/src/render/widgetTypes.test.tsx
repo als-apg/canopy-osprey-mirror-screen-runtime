@@ -57,6 +57,7 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
   ['pv-label', { pv: 'DEV:RB', precision: 2 }],
   ['pv-text-input', { pv: 'DEV:SP' }],
   ['pv-spinbox', { pv: 'DEV:SP', increment: 0.5 }],
+  ['pv-scrollbar', { pv: 'DEV:SP', orientation: 'vertical' }],
   ['pv-button', { pv: 'DEV:CMD', label: 'Fire', pressValue: 1 }],
   ['regular-button', { label: 'Plain' }],
   ['related-display-button', { file: 'other.screen.json', label: 'Open it' }],

@@ -343,6 +343,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
   'pv-toggle': { type: 'PVToggle', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-radio-group': { type: 'PVRadioGroup', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-spinbox': { type: 'PVSpinbox', map: copyPvFlavoredVerbatim, consumes: [] },
+  'pv-scrollbar': { type: 'PVScrollbar', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-tabs': { type: 'PVTabs', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-meter': { type: 'PVMeter', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-gauge': { type: 'PVGauge', map: copyPvFlavoredVerbatim, consumes: [] },
