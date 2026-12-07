@@ -1092,6 +1092,7 @@ function dropdownColorStyle(props: WidgetProps): CSSProperties {
 /** A dropdown over the items the screen states. */
 function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const items = props.customItems as string[];
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
@@ -1102,7 +1103,12 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   return (
     <div
       ref={boxRef}
-      style={{ width: layout.width, height: layout.height, ...dropdownColorStyle(props) }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        ...dropdownColorStyle(props),
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
       {...inert.hover}
     >
       <Dropdown
@@ -1127,6 +1133,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
 /** A dropdown over its channel's enum strings; it shows the live value, never a choice not yet written. */
 function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   // One list while the strings stay the same: every sample brings a new
   // array, and an open list must not be rebuilt under the operator.
   const strings = JSON.stringify(pv.enumChoices ?? []);
@@ -1157,7 +1164,12 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   return (
     <div
       ref={boxRef}
-      style={{ width: layout.width, height: layout.height, ...dropdownColorStyle(props) }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        ...dropdownColorStyle(props),
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
       {...inert.hover}
     >
       <Dropdown
