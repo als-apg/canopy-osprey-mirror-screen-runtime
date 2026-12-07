@@ -59,6 +59,7 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
   ['pv-spinbox', { pv: 'DEV:SP', increment: 0.5 }],
   ['pv-scrollbar', { pv: 'DEV:SP', orientation: 'vertical' }],
   ['pv-tank', { pv: 'DEV:LVL', minValue: 0, maxValue: 10 }],
+  ['strip-chart', { traces: [{ pv: 'DEV:RB', name: 'rb' }], timeRange: 60 }],
   ['pv-button', { pv: 'DEV:CMD', label: 'Fire', pressValue: 1 }],
   ['regular-button', { label: 'Plain' }],
   ['related-display-button', { file: 'other.screen.json', label: 'Open it' }],

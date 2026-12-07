@@ -136,6 +136,7 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'waveform-plot': 'plot',
   'xy-plot': 'plot',
   'pv-array-plot': 'plot',
+  'strip-chart': 'plot',
   'pv-text-input': 'control',
   'pv-slider': 'control',
   'pv-spinbox': 'control',

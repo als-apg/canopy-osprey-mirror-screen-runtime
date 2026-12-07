@@ -24,6 +24,7 @@ import { ScreenImageWidget } from '../drawing/ScreenImageWidget.js';
 import { WaveformPlot } from '../charts/WaveformPlot.js';
 import { XYPlot } from '../charts/XYPlot.js';
 import { PVArrayPlot } from '../charts/PVArrayPlot.js';
+import { StripChart } from '../charts/StripChart.js';
 import { useFitText } from '../shared/useFitText.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
@@ -870,6 +871,22 @@ export function registerBuiltinWidgets() {
     propsSchema: [
       { key: 'title', label: 'Title', type: 'string', section: 'display' },
       { key: 'showLegend', label: 'Show Legend', type: 'boolean', section: 'display' },
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'StripChart',
+    label: 'Strip Chart',
+    category: 'chart',
+    icon: 'ChartLine',
+    defaultLayout: { x: 0, y: 0, width: 400, height: 300 },
+    defaultProps: { title: '', timeRange: 60 },
+    component: StripChart,
+    propsSchema: [
+      { key: 'title', label: 'Title', type: 'string', section: 'display' },
+      { key: 'timeRange', label: 'Time Range (s)', type: 'number', section: 'display', min: 1 },
+      { key: 'showLegend', label: 'Show Legend', type: 'boolean', section: 'display' },
+      { key: 'showGrid', label: 'Show Grid', type: 'boolean', section: 'display' },
     ],
   });
 
