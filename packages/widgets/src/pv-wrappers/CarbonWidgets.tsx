@@ -683,6 +683,24 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   );
 }
 
+/**
+ * A slider's authored colours: `backgroundColor` fills its box, and
+ * `foregroundColor` its text and track (Phoebus scaled slider). Neither
+ * set: {} (Carbon's own look, unchanged).
+ */
+function sliderColorStyle(props: WidgetProps): CSSProperties {
+  const style: Record<string, string> = {};
+  const fg = styleProp(props.foregroundColor);
+  const bg = styleProp(props.backgroundColor);
+  if (bg !== undefined) style.backgroundColor = bg;
+  if (fg !== undefined) {
+    style.color = fg;
+    style['--cds-text-primary'] = fg;
+    style['--cds-border-strong'] = fg;
+  }
+  return style as CSSProperties;
+}
+
 /** PVSlider — Carbon Slider bound to PV */
 export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
@@ -738,7 +756,7 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
       // inert slider's box is the focus stop that carries the reason.
       {...inert.attrs}
       {...(inert.inert ? { tabIndex: 0 } : {})}
-      style={{ width: layout.width, height: layout.height }}
+      style={{ width: layout.width, height: layout.height, ...sliderColorStyle(props) }}
       onKeyUp={handleKeyUp}
     >
       {inert.note}
