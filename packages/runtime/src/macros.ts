@@ -224,3 +224,37 @@ export function childMacros(
   }
   return { ...parentMacros, ...own };
 }
+
+/** The display ID built-in macro (Phoebus `$(DID)`), one per top screen. */
+export const DISPLAY_ID_MACRO = 'DID';
+/** The display name built-in macro (Phoebus `$(DNAME)`): the top screen's title. */
+export const DISPLAY_NAME_MACRO = 'DNAME';
+
+let displayCount = 0;
+
+/**
+ * A new display ID for the `$(DID)` macro: unique among the screens opened
+ * in this page, in Phoebus's form (`WD` and hex digits).
+ */
+export function newDisplayId(): string {
+  displayCount += 1;
+  return `WD${displayCount.toString(16)}`;
+}
+
+/**
+ * The effective macros of a top screen: `resolveScreenMacros`, plus the
+ * built-in `DID` (the display ID) and `DNAME` (its title), over any macro of
+ * the same name the screen declares or the caller gives (Phoebus reads them
+ * first). Embedded screens inherit both: they name the top display.
+ */
+export function topScreenMacros(
+  screen: ScreenJSON,
+  provided: MacroValues,
+  displayId: string
+): MacroValues {
+  return {
+    ...resolveScreenMacros(screen, provided),
+    [DISPLAY_ID_MACRO]: displayId,
+    [DISPLAY_NAME_MACRO]: screen.metadata.title,
+  };
+}

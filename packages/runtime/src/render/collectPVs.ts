@@ -35,9 +35,11 @@ import type {
 import {
   childMacros,
   hasMacro,
+  newDisplayId,
   resolveScreenMacros,
   substituteMacros,
   substituteProps,
+  topScreenMacros,
 } from '../macros.js';
 import { isLocalChannel } from '../channels.js';
 import { formulaName, isFormulaRef } from '../formulaRef.js';
@@ -82,6 +84,8 @@ export interface ScreenPVGroup {
 export interface ExpandScreenOptions {
   /** Caller macro values, as given to ScreenRenderer. */
   macros?: Record<string, string>;
+  /** The `$(DID)` value, as given to ScreenRenderer (default: a new display ID). */
+  displayId?: string;
   /** Resolves embedded screens; without it they are skipped. */
   resolveScreen?: ResolveScreen;
   /** Embedding depth cap, as ScreenRenderer's (default 8). */
@@ -556,7 +560,7 @@ export async function expandScreen(
 
   await visit({
     screen,
-    macros: resolveScreenMacros(screen, options.macros),
+    macros: topScreenMacros(screen, options.macros ?? {}, options.displayId ?? newDisplayId()),
     depth: 0,
     key: '',
     detail: '',

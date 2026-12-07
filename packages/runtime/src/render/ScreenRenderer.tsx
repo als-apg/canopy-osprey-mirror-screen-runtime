@@ -75,7 +75,14 @@ import { isStagingAction, readNodeActions } from '../actions/staged.js';
 import { readPVValue } from '../actions/readValue.js';
 import type { RuntimeAction } from '../actions/staged.js';
 import { isGateBypass } from '../channels.js';
-import { childMacros, resolveScreenMacros, substituteMacros, substituteProps } from '../macros.js';
+import {
+  childMacros,
+  newDisplayId,
+  resolveScreenMacros,
+  substituteMacros,
+  substituteProps,
+  topScreenMacros,
+} from '../macros.js';
 import { applyRuleOutputs } from '../rules/applyRules.js';
 import { useWidgetRulesState } from '../rules/useWidgetRules.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
@@ -152,6 +159,11 @@ export interface ScreenRendererProps {
   screen: ScreenJSON;
   /** Caller macro values; merged over the screen's declared defaults. */
   macros?: Record<string, string>;
+  /**
+   * The value of the built-in `$(DID)` macro; give `collectScreenPVs` the
+   * same. Default: a new display ID for each mount (`newDisplayId`).
+   */
+  displayId?: string;
   /** Required for `embedded-display` nodes; without it they show an error box. */
   resolveScreen?: ResolveScreen;
   /**
@@ -1175,10 +1187,16 @@ export function ScreenRenderer({
   screenPath,
   colorScheme = canopyDefaultFlat,
   renderMode,
+  displayId,
 }: ScreenRendererProps) {
   const inheritedMode = useContext(RenderModeContext);
   const mode = renderMode ?? inheritedMode;
-  const effectiveMacros = useMemo(() => resolveScreenMacros(screen, macros), [screen, macros]);
+  const [ownDisplayId] = useState(newDisplayId);
+  const did = displayId ?? ownDisplayId;
+  const effectiveMacros = useMemo(
+    () => topScreenMacros(screen, macros ?? {}, did),
+    [screen, macros, did]
+  );
   const embed = useMemo<EmbedContextValue>(
     () => ({
       resolveScreen,

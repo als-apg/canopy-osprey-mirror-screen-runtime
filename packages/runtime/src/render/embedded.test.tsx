@@ -150,6 +150,20 @@ describe('embedded screens', () => {
     }
   );
 
+  it('gives DID and DNAME of the top screen to an embedded screen', async () => {
+    const resolveScreen = vi.fn().mockResolvedValue(leaf('leaf', '${DNAME}/${DID}'));
+    render(
+      wrap(
+        <ScreenRenderer
+          screen={host({ file: 'leaf.screen.json' })}
+          displayId="WD1f"
+          resolveScreen={resolveScreen}
+        />
+      )
+    );
+    expect(await screen.findByText('host/WD1f')).toBeTruthy();
+  });
+
   it('falls back to child declared defaults when nothing provides the macro', async () => {
     const child = leaf('leaf', '${M}', 'M');
     const resolveScreen = vi.fn().mockResolvedValue(child);

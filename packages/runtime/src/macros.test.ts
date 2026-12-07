@@ -10,6 +10,7 @@ import {
   substituteDeep,
   substituteMacros,
   substituteProps,
+  topScreenMacros,
 } from './macros.js';
 
 describe('substituteMacros', () => {
@@ -250,5 +251,22 @@ describe('childMacros', () => {
     const out = childMacros({}, { A: '${B}x', B: '${A}y' });
     expect(hasMacro(out.A ?? '')).toBe(true);
     expect(hasMacro(out.B ?? '')).toBe(true);
+  });
+});
+
+describe('topScreenMacros', () => {
+  it('adds DID and DNAME over the declared and given macros', () => {
+    const screen = {
+      ...screenWithMacros(),
+      macros: [
+        { name: 'P', default: 'DEV:1' },
+        { name: 'DID', default: '' },
+      ],
+    };
+    expect(topScreenMacros(screen, { DNAME: 'x' }, 'WD7')).toEqual({
+      P: 'DEV:1',
+      DID: 'WD7',
+      DNAME: 't',
+    });
   });
 });
