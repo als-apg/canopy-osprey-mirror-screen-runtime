@@ -123,6 +123,35 @@ describe('tab pages', () => {
 });
 
 describe('tab pages with fixed-size buttons (tabWidth)', () => {
+  it.each([
+    ['lib', ['lib/a.screen.json']],
+    ['https://host', []],
+    ['./https:', []],
+  ])('a page whose file starts with a macro (%s) loads only a plain path', async (root, refs) => {
+    const resolveScreen = vi.fn((ref: string) =>
+      Promise.resolve(doc(ref, [label('l', 'Display A', 0)]))
+    );
+    const page: WidgetNode = {
+      id: 'pa',
+      type: 'embedded-display',
+      props: { file: '${ROOT}/a.screen.json', resize: 'scroll' },
+      geometry: { x: 15, y: 50, width: 290, height: 165 },
+    };
+    const node: WidgetNode = { ...tabsNode({ tabs: ['One'], tabWidth: 120 }), children: [page] };
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc('s', [node])}
+          macros={{ ROOT: root }}
+          resolveScreen={resolveScreen}
+        />
+      </PVServiceProvider>
+    );
+    if (refs.length > 0) expect(await screen.findByText('Display A')).toBeTruthy();
+    else expect(screen.getByTestId('widget-error')).toBeTruthy();
+    expect(resolveScreen.mock.calls.map(([ref]) => ref)).toEqual(refs);
+  });
+
   const buttons = {
     tabs: ['One', 'Two'],
     tabWidth: 120,
