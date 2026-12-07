@@ -146,6 +146,7 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'pv-radio-group': 'control',
   'pv-tabs': 'control',
   'pv-led': 'status',
+  'pv-multi-state-led': 'status',
   'pv-byte-led': 'status',
 };
 

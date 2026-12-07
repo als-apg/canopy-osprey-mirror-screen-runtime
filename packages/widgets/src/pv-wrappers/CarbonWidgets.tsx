@@ -1184,6 +1184,116 @@ export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
   );
 }
 
+/** One state of a multi-state LED: the value it shows for, its label and colour. */
+interface LedState {
+  value: number;
+  label: string;
+  color: string | undefined;
+}
+
+/** The `states` prop's well-formed entries, in order. */
+function ledStates(v: unknown): LedState[] {
+  if (!Array.isArray(v)) return [];
+  const out: LedState[] = [];
+  for (const item of v) {
+    if (item === null || typeof item !== 'object') continue;
+    const { value, label, color } = item as Record<string, unknown>;
+    if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+    out.push({ value, label: typeof label === 'string' ? label : '', color: styleProp(color) });
+  }
+  return out;
+}
+
+/**
+ * A channel value as the whole number a multi-state LED compares with its
+ * states: a number's integer part, a boolean as 0/1, an enum string as its
+ * index (else the number it spells); anything else has none.
+ */
+function stateNumber(value: unknown, choices: readonly string[] | undefined): number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) ? Math.trunc(value) : undefined;
+  if (typeof value === 'boolean') return value ? 1 : 0;
+  if (typeof value === 'string') {
+    const index = choices?.indexOf(value) ?? -1;
+    if (index >= 0) return index;
+    const n = value.trim() === '' ? NaN : Number(value);
+    return Number.isFinite(n) ? Math.trunc(n) : undefined;
+  }
+  return undefined;
+}
+
+/** Phoebus's fallback colour (the INVALID alarm colour) and label. */
+const LED_FALLBACK_COLOR = '#ff00ff';
+const LED_FALLBACK_LABEL = 'Err';
+
+/**
+ * PVMultiStateLed — an LED with one colour and label per value: the state
+ * whose `value` equals the channel's whole value, else `fallbackColor` and
+ * `fallbackLabel`. It fills its box as an ellipse (`square`: a rectangle),
+ * outlined in `lineColor`, with the label centred in `foregroundColor`.
+ */
+export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRendererProps) {
+  const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
+  const nostate = noState(props.pvName, pv, isEditing);
+  const states = ledStates(props.states);
+  const number = stateNumber(pv.value, pv.enumChoices);
+  const state = isEditing
+    ? states[0]
+    : number === undefined
+      ? undefined
+      : states.find((s) => s.value === number);
+  const color = state
+    ? (state.color ?? LED_FALLBACK_COLOR)
+    : (styleProp(props.fallbackColor) ?? LED_FALLBACK_COLOR);
+  const label = state
+    ? state.label
+    : typeof props.fallbackLabel === 'string'
+      ? props.fallbackLabel
+      : LED_FALLBACK_LABEL;
+  const shape: CSSProperties = {
+    width: layout.width,
+    height: layout.height,
+    borderRadius: props.square === true ? 0 : '50%',
+    boxSizing: 'border-box',
+  };
+
+  if (nostate) {
+    // No state: an unfilled outline, never a state's colour.
+    return (
+      <div
+        className="carbon-pv-multi-state-led"
+        data-pv-nostate="true"
+        style={{
+          ...shape,
+          backgroundColor: 'transparent',
+          border: '1px solid var(--cds-border-subtle, #8d8d8d)',
+        }}
+      />
+    );
+  }
+
+  return (
+    <div
+      className="carbon-pv-multi-state-led"
+      style={{
+        ...shape,
+        backgroundColor: color,
+        border: `1px solid ${styleProp(props.lineColor) ?? 'rgba(50, 50, 50, 0.7)'}`,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden',
+        color: styleProp(props.foregroundColor) ?? '#000000',
+        fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
+        whiteSpace: 'nowrap',
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
+    >
+      {label}
+    </div>
+  );
+}
+
 /** One item of a dropdown whose list comes from the channel. */
 interface EnumItem {
   /** What the list shows. */

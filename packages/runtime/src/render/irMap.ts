@@ -347,6 +347,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
   'pv-meter': { type: 'PVMeter', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-gauge': { type: 'PVGauge', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-tank': { type: 'PVTank', map: copyPvFlavoredVerbatim, consumes: [] },
+  'pv-multi-state-led': { type: 'PVMultiStateLed', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-thermometer': { type: 'PVThermometer', map: copyPvFlavoredVerbatim, consumes: [] },
   // Curve/axis config passes through; WaveformPlot subscribes to each curve's channels.
   'waveform-plot': {
