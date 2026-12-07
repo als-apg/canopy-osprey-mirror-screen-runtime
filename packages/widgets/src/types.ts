@@ -81,6 +81,7 @@ export const WIDGET_CATALOG = {
     'PVRadioGroup',
     'PVSlider',
     'PVSpinbox',
+    'PVScrollbar',
     'PVToggle',
     'PVProgressBar',
     'PVTabs',

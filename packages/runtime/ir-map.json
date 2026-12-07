@@ -241,6 +241,14 @@
     "category": "input",
     "supportsChildren": false
   },
+  "pv-scrollbar": {
+    "consumes": [],
+    "verbatim": true,
+    "displayName": "Scrollbar",
+    "description": "Scrollbar that writes a numeric PV.",
+    "category": "input",
+    "supportsChildren": false
+  },
   "pv-slider": {
     "consumes": [
       "pv",
