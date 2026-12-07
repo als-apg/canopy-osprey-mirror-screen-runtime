@@ -34,6 +34,7 @@ const gate: WriteGateService = {
     for (const w of writes) runs.push({ value: w.value, confirm: options?.confirm });
     return writes.map(() => ({
       outcome: 'confirmed' as const,
+      row: 'confirmed' as const,
       code: null,
       status: null,
       detail: '',
