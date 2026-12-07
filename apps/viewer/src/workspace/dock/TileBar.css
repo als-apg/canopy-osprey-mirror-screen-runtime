@@ -12,8 +12,8 @@
    --canopy-tile-bar-cap (what the actions leave). Without them (before the first measure)
    both are uncapped.
 
-   The showing tab is marked by its shape and colour, with no accent; only a host's
-   underline (below) draws one, on the focused bar. */
+   There is no accent anywhere, in a host either: the showing tab is marked by its shape
+   and colour, and the focused tile by its bold title. */
 
 /* The row: 2rem high (--canopy-tab-row-h), the tabs 1.75rem (--canopy-tab-h) standing on its
    bottom edge with 0.25rem free above them. The bar and the actions are transparent and draw
@@ -227,11 +227,11 @@
   color: var(--canopy-text-primary);
 }
 
-/* Under a host stylesheet (the gate, data-canopy-host on <html>) the tab widths, the icon
-   size of the × and the focused bar's accent follow the host contract's tile-bar names. A
-   standalone page keeps the lengths above and has no accent: the contract's standalone
-   literals for bar-icon and tab-underline (14px, 2px) are not this bar's (12px, 1px). Each
-   fallback is the standalone length, for a hosted page whose contract sheet is missing. */
+/* Under a host stylesheet (the gate, data-canopy-host on <html>) the tab widths and the icon
+   size of the × follow the host contract's tile-bar names. A standalone page keeps the
+   lengths above: the contract's standalone literal for bar-icon (14px) is not this bar's
+   (12px). Each fallback is the standalone length, for a hosted page whose contract sheet is
+   missing. The contract's tab-underline is not read: the bar draws no accent. */
 html[data-canopy-host] .canopy-tile-bar__tab {
   min-width: var(--canopy-tab-min-w, 6rem);
   max-width: min(var(--canopy-tab-max-w, 13.75rem), 100%);
@@ -240,24 +240,6 @@ html[data-canopy-host] .canopy-tile-bar__tab {
 html[data-canopy-host] .canopy-tile-bar__close svg {
   width: var(--canopy-bar-icon, 12px);
   height: var(--canopy-bar-icon, 12px);
-}
-
-/* The focused bar's accent is tab-underline thick: the 1px bottom hairline and, above it, a
-   band of the rest. The band is drawn over the tabs and takes no room, so the bar's content
-   does not move when the focus moves to another tile. */
-html[data-canopy-host] .canopy-tile-bar--focused {
-  position: relative;
-}
-
-html[data-canopy-host] .canopy-tile-bar--focused::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: max(0px, calc(var(--canopy-tab-underline, 1px) - 1px));
-  background: var(--canopy-accent);
-  pointer-events: none;
 }
 
 /* The right header actions: the showing tool's Save view, then the window menu slot. They

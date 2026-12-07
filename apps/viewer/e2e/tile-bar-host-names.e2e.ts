@@ -1,9 +1,8 @@
 // The tile bar's lengths from the host contract: under a host stylesheet the
-// tabs are tab-min-w to tab-max-w wide, the × icons are bar-icon, and the
-// focused bar carries an accent band tab-underline - 1px thick on its bottom
-// edge, over the header row's 1px line, that takes no room. A standalone page
-// keeps the bar's own lengths: tabs 96 to 220 px, 12 px icons, no accent. The
-// bar itself draws no line in either case (the header row draws it).
+// tabs are tab-min-w to tab-max-w wide and the × icons are bar-icon. A
+// standalone page keeps the bar's own lengths: tabs 96 to 220 px, 12 px icons.
+// In neither case does the focused bar draw an accent (the host's
+// tab-underline is not read) or a line of its own (the header row draws it).
 //
 // Two tiles are seeded, as host-mechanics.e2e.ts seeds them for the dock
 // rows; the host is the shell's synthetic fixture (host.json), so the values
@@ -44,11 +43,9 @@ interface BarLengths {
   tabs: { minWidth: string; maxWidth: string; width: number }[];
   /** The rendered size of the × icons. */
   icons: { width: number; height: number }[];
-  /** The focused bar: its own bottom border (none) and the band on its bottom edge. */
+  /** The focused bar: its own bottom border, and the content of its ::after (a band). */
   hairline: number;
-  band: { content: string; height: number; background: string; bottom: string };
-  /** The host contract's accent colour, as a computed colour. */
-  accent: string;
+  band: { content: string };
 }
 
 async function open(page: Page, hosted: boolean): Promise<Locator> {
@@ -63,7 +60,7 @@ async function open(page: Page, hosted: boolean): Promise<Locator> {
   await page.goto(`${PREFIX}/embed/${PROBE_KEY}${query}`);
   const bars = page.locator('[data-testid="tile-bar"]');
   await expect(bars).toHaveCount(2);
-  // Focus the probe tile: its bar takes the accent.
+  // Focus the probe tile: its bar is the focused one.
   await page.locator(`.canopy-tile-bar__tab[data-tab-key="${PROBE_KEY}"]`).click();
   const focused = page.locator('.canopy-tile-bar--focused');
   await expect(focused).toHaveCount(1);
@@ -90,22 +87,11 @@ function lengths(focused: Locator): Promise<BarLengths> {
     );
     const style = getComputedStyle(bar);
     const after = getComputedStyle(bar, '::after');
-    const probe = doc.createElement('span');
-    probe.style.backgroundColor = 'var(--canopy-accent)';
-    bar.append(probe);
-    const accent = getComputedStyle(probe).backgroundColor;
-    probe.remove();
     return {
       tabs,
       icons,
       hairline: Number.parseFloat(style.borderBottomWidth),
-      band: {
-        content: after.content,
-        height: Number.parseFloat(after.height) || 0,
-        background: after.backgroundColor,
-        bottom: after.bottom,
-      },
-      accent,
+      band: { content: after.content },
     };
   });
 }
@@ -130,7 +116,7 @@ test.describe('tile bar lengths from the host contract', () => {
     expect(bar.band.content).toBe('none');
   });
 
-  test(`hosted (${THEME}): the tabs, icons and accent take the host's lengths`, async ({
+  test(`hosted (${THEME}): the tabs and icons take the host's lengths, and no accent`, async ({
     page,
   }) => {
     const minW = px(HOST['tab-min-w']);
@@ -155,11 +141,8 @@ test.describe('tile bar lengths from the host contract', () => {
     expect(bar.icons.length).toBeGreaterThanOrEqual(3);
     for (const size of bar.icons) expect(size).toEqual({ width: icon, height: icon });
 
-    // The band on the bar's bottom edge is tab-underline - 1px thick, in the
-    // accent colour; the bar draws no line of its own.
+    // No accent band, whatever the host's tab-underline; no line of the bar's own.
     expect(bar.hairline).toBe(0);
-    expect(bar.band.bottom).toBe('0px');
-    expect(bar.band.height).toBe(underline - 1);
-    expect(bar.band.background).toBe(bar.accent);
+    expect(bar.band.content).toBe('none');
   });
 });
