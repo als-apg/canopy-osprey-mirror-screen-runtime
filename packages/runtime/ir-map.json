@@ -28,7 +28,8 @@
   "embedded-display": {
     "consumes": [
       "file",
-      "macros"
+      "macros",
+      "resize"
     ],
     "verbatim": false,
     "displayName": "Embedded Display",

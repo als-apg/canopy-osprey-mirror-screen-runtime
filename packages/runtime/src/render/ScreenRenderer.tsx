@@ -114,6 +114,8 @@ import { SchemeContext } from '../theme/schemeContext.js';
 import { getMode, subscribe as subscribeMode } from '../theme/modeStore.js';
 import { useSchemeStyleSheet } from '../theme/schemeStyleSheet.js';
 import { rebaseThroughEmbed, resolveAgainstChain } from './resolveRef.js';
+import { embedFit, embedResize } from './embedFit.js';
+import type { EmbedResize } from './embedFit.js';
 import {
   DeviceMenu,
   DeviceStore,
@@ -921,12 +923,20 @@ function MountedNodeView({
   }
 
   if (node.type === 'embedded-display') {
+    const resize = embedResize(effective.props.resize);
+    // A widget sized to its content takes the size of the embedded screen.
+    if (resize === 'size-to-content') {
+      style.width = undefined;
+      style.height = undefined;
+    }
     const embedded = (
       <EmbeddedScreenNode
         node={node}
         authored={embedFile(node, effective.props, macros)}
         nodeMacros={embedNodeMacros(effective.props)}
         parentMacros={macros}
+        resize={resize}
+        box={effective.geometry}
       />
     );
     return (
@@ -1010,12 +1020,18 @@ function EmbeddedScreenNode({
   authored,
   nodeMacros,
   parentMacros,
+  resize,
+  box,
 }: {
   node: WidgetNode;
   /** The `file` prop as `embedFile` substitutes it (shared with `expandScreen`). */
   authored: string | undefined;
   nodeMacros: Record<string, string> | undefined;
   parentMacros: MacroValues;
+  /** How the embedded screen fits the widget; undefined draws it as `crop`. */
+  resize: EmbedResize | undefined;
+  /** The widget's box. */
+  box: { width: number; height: number };
 }) {
   const embed = useContext(EmbedContext);
   const { resolveScreen, depth, ancestors, maxDepth, topScreenPath, chain } = embed;
@@ -1088,6 +1104,8 @@ function EmbeddedScreenNode({
       nodeMacros={nodeMacros}
       parentMacros={parentMacros}
       embed={embed}
+      resize={resize}
+      box={box}
     />
   );
 }
@@ -1100,6 +1118,8 @@ function EmbeddedScreenView({
   nodeMacros,
   parentMacros,
   embed,
+  resize,
+  box,
 }: {
   screen: ScreenJSON;
   screenRef: string;
@@ -1108,6 +1128,8 @@ function EmbeddedScreenView({
   nodeMacros: Record<string, string> | undefined;
   parentMacros: MacroValues;
   embed: EmbedContextValue;
+  resize: EmbedResize | undefined;
+  box: { width: number; height: number };
 }) {
   // Parent macros ⊕ node overrides (values resolved against the parent),
   // with the child's own declared defaults as the weakest layer. Memoized on
@@ -1144,6 +1166,12 @@ function EmbeddedScreenView({
   // This instance's own staged values, answering to the embedding screen's.
   const stagingStore = useStagingInstance(screen, macros);
 
+  const fit = embedFit(resize, box, screen.metadata.size);
+  const content = (
+    <ScreenPVScope formulas={screen.formulas} macros={macros}>
+      <WidgetNodeView node={screen.root} macros={macros} formulas={screen.formulas} idChain={[]} />
+    </ScreenPVScope>
+  );
   return (
     <AssetResolverContext.Provider value={resolveAsset}>
       <EmbedContext.Provider value={childEmbed}>
@@ -1151,16 +1179,10 @@ function EmbeddedScreenView({
           <div
             data-testid="embedded-screen"
             data-screen-id={screen.id}
-            style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}
+            data-resize={resize}
+            style={fit.outer}
           >
-            <ScreenPVScope formulas={screen.formulas} macros={macros}>
-              <WidgetNodeView
-                node={screen.root}
-                macros={macros}
-                formulas={screen.formulas}
-                idChain={[]}
-              />
-            </ScreenPVScope>
+            {fit.inner === null ? content : <div style={fit.inner}>{content}</div>}
           </div>
         </Staging.Provider>
       </EmbedContext.Provider>

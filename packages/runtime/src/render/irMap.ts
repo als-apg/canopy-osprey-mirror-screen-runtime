@@ -446,7 +446,7 @@ export interface IrMapManifestEntry {
  */
 const RENDERER_NATIVE: Record<string, readonly string[]> = {
   'absolute-canvas': ['backgroundColor'],
-  'embedded-display': ['file', 'macros'],
+  'embedded-display': ['file', 'macros', 'resize'],
 };
 
 /**
