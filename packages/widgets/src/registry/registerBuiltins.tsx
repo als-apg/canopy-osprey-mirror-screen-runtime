@@ -429,6 +429,10 @@ export function registerBuiltinWidgets() {
       pvSchema,
       { key: 'onLabel', label: 'On Label', type: 'string', section: 'display' },
       { key: 'offLabel', label: 'Off Label', type: 'string', section: 'display' },
+      { key: 'label', label: 'Label', type: 'string', section: 'display' },
+      { key: 'onColor', label: 'On Color', type: 'color', section: 'appearance' },
+      { key: 'offColor', label: 'Off Color', type: 'color', section: 'appearance' },
+      { key: 'bit', label: 'Bit', type: 'number', section: 'behavior', min: 0, max: 31 },
       ...alarmSchemas,
     ],
   });

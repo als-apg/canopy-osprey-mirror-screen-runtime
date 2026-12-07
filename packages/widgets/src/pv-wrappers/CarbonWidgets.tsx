@@ -1181,19 +1181,53 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   );
 }
 
-/** PVToggle — Carbon Toggle bound to PV */
+/**
+ * A toggle's authored switch colours: `onColor` fills the switch while on,
+ * `offColor` while off (the Carbon variables the switch is painted with).
+ */
+function toggleColorStyle(props: WidgetProps): Record<string, string> {
+  const style: Record<string, string> = {};
+  const on = styleProp(props.onColor);
+  const off = styleProp(props.offColor);
+  if (on !== undefined) style['--cds-support-success'] = on;
+  if (off !== undefined) style['--cds-toggle-off'] = off;
+  return style;
+}
+
+/**
+ * PVToggle — Carbon Toggle bound to PV. On one bit (`bit`) it shows that bit
+ * and writes only it; a `label` is shown before the switch in
+ * `foregroundColor` and `fontSize`.
+ */
 export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
-  const isOn = pv.connected && (typeof pv.value === 'number' ? pv.value !== 0 : Boolean(pv.value));
+  const bit = widgetBit(props);
+  const isOn =
+    pv.connected &&
+    (bit !== undefined
+      ? bitIsSet(pv.value, bit)
+      : typeof pv.value === 'number'
+        ? pv.value !== 0
+        : Boolean(pv.value));
+  const current = pv.connected ? pv.value : undefined;
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  const inert = useInert(
+    disabledReason(props) ??
+      ownInertReason(gated, pv.address) ??
+      (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
+        ? BIT_VALUE_UNKNOWN
+        : null)
+  );
+  const label = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
 
   const handleToggle = useCallback(
     (checked: boolean) => {
-      if (!isEditing && !inert.inert) void gated.write(checked ? 1 : 0);
+      if (isEditing || inert.inert) return;
+      const value = bit === undefined ? (checked ? 1 : 0) : withBit(current, bit, checked);
+      if (value !== null) void gated.write(value);
     },
-    [isEditing, inert.inert, gated]
+    [isEditing, inert.inert, gated, bit, current]
   );
 
   return (
@@ -1204,10 +1238,24 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
         display: 'flex',
         alignItems: 'center',
         boxSizing: 'border-box',
+        ...toggleColorStyle(props),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
       {...inert.hover}
     >
+      {label !== undefined && (
+        <span
+          className="carbon-pv-toggle__label"
+          style={{
+            marginRight: 6,
+            whiteSpace: 'nowrap',
+            color: styleProp(props.foregroundColor),
+            fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
+          }}
+        >
+          {label}
+        </span>
+      )}
       <Toggle
         {...inert.attrs}
         id={`pv-toggle-${id}`}
