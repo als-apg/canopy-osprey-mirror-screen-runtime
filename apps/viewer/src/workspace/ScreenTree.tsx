@@ -41,8 +41,9 @@
 //                its instance has drifted from it) and Delete.
 //   Pinned,      collection members (useCollections.ts): a member renders
 //   Recent,      plain while the manifest is pending, disabled with its reason
-//   collections  when it does not resolve here. A collection row runs Open all;
-//                its menu offers Open all, Untick and, on a personal one,
+//   collections  when it does not resolve here. A collection row folds on a
+//                click like every other heading; its menu offers Open all,
+//                Untick and, on a personal one,
 //                Rename (an inline field, CollectionMenu.tsx) and Delete.
 //                Recent's heading menu offers Clear recent and each Recent
 //                row's menu Remove (Recent is history).
@@ -622,8 +623,9 @@ interface CollectionNodeHandlers {
 }
 
 /**
- * A shown collection's branch (Open all on activation, its members beneath)
- * and its menu items; the caller wires the menu.
+ * A shown collection's branch (its members beneath) and its menu items; the
+ * caller wires the menu. The row has no activation of its own, so a click
+ * folds it: opening every member is a deliberate act, and lives in the menu.
  */
 function collectionNode(
   collection: Collection,
@@ -660,7 +662,6 @@ function collectionNode(
         (collection.source === 'personal' ? ' screen-tree__collection--personal' : ''),
       rowClassName: BRANCH_ROW,
       data: { 'data-branch': 'collection', 'data-collection-ref': ref },
-      onActivate: () => on.openAll(collection),
     },
     items: () => [
       { label: 'Open all', run: () => on.openAll(collection) },

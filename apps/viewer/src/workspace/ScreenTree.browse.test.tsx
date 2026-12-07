@@ -482,11 +482,17 @@ describe('Browse tree member rows', () => {
 });
 
 describe('Browse tree collection rows', () => {
-  it('run Open all on click; the menu offers Open all, Untick, and Rename/Delete for personal', () => {
+  it('fold on click and open nothing; the menu offers Open all, Untick, and Rename/Delete for personal', () => {
     const c = api({ shown: [OPS, EDITABLE], ...editApi() });
     tree({ collections: c });
+    const heading = branch('Operations');
+    expect(heading.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(rowOf(heading));
+    expect(branch('Operations').getAttribute('aria-expanded')).toBe('false');
+    expect(c.openAll).not.toHaveBeenCalled();
     fireEvent.click(rowOf(branch('Operations')));
-    expect(c.openAll).toHaveBeenLastCalledWith(OPS);
+    expect(branch('Operations').getAttribute('aria-expanded')).toBe('true');
+    expect(c.openAll).not.toHaveBeenCalled();
     fireEvent.contextMenu(rowOf(branch('Operations')));
     expect(screen.queryByText('Delete')).toBeNull();
     expect(screen.queryByText('Rename')).toBeNull();
