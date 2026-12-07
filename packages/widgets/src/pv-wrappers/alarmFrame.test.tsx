@@ -82,3 +82,19 @@ describe('PVDropdown alarm border', () => {
     }
   });
 });
+
+describe('PVButton alarm border', () => {
+  it('without alarmSensitiveBorder it is drawn as before', () => {
+    severity = AlarmSeverity.MAJOR;
+    const el = draw(W.CarbonPVButton, { controlPV: 'X', readbackPV: 'X', label: 'B' }, 'button');
+    expect(el.style.borderWidth).toBe('');
+  });
+
+  it('asked for, it draws the border while its state channel is in alarm', () => {
+    severity = AlarmSeverity.MAJOR;
+    const props = { controlPV: 'X', readbackPV: 'X', label: 'B', alarmSensitiveBorder: true };
+    const el = draw(W.CarbonPVButton, props, 'button');
+    expect(el.style.borderWidth).toBe('2px');
+    expect(el.style.borderStyle).toBe('solid');
+  });
+});

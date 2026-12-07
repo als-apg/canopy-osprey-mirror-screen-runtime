@@ -503,6 +503,13 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const readbackPV = usePV(props.readbackPV as string | undefined);
   const colorPV = usePV(props.colorPV as string | undefined);
   const visibilityPV = usePV(props.visibilityPV as string | undefined);
+  const profile = useRenderProfile();
+  // The alarm frame a button asks for follows its state channel, else its control.
+  const alarmFrame = askedAlarmFrame(
+    props,
+    props.readbackPV ? readbackPV.severity : controlPV.severity,
+    profile
+  );
 
   const buttonType = (props.buttonType as 'push' | 'toggle') ?? 'push';
   const labelType = (props.labelType as 'literal' | 'pvState') ?? 'literal';
@@ -689,6 +696,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         fontFamily,
         fontSize,
         border: 'none',
+        ...alarmFrame,
         borderRadius: 2,
         cursor: isEditing ? 'default' : inert.inert ? 'not-allowed' : 'pointer',
         opacity: invisible ? 0.35 : 1,
