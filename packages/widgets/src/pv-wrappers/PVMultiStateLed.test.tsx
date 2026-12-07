@@ -6,16 +6,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 
-let pvState: { connected: boolean; value: unknown; severity: number; enumChoices?: string[] };
+type State = { connected: boolean; value: unknown; severity: number; enumChoices?: string[] };
+let pvState: State;
+// Channels with their own state (the severity channels); any other is pvState.
+let byAddress: Record<string, State> = {};
 
 vi.mock('@slaclab/canopy-react', () => ({
-  usePV: (address?: string) => ({
-    address: address ?? '',
-    connected: pvState.connected,
-    value: pvState.value,
-    severity: pvState.severity,
-    enumChoices: pvState.enumChoices,
-  }),
+  usePV: (address?: string) => {
+    const state = (address && byAddress[address]) || pvState;
+    return {
+      address: address ?? '',
+      connected: state.connected,
+      value: state.value,
+      severity: state.severity,
+      enumChoices: state.enumChoices,
+    };
+  },
 }));
 
 const { CarbonPVMultiStateLed } = await import('./CarbonWidgets.js');
@@ -24,6 +30,7 @@ const Led = CarbonPVMultiStateLed as React.FC<WidgetRendererProps>;
 afterEach(cleanup);
 beforeEach(() => {
   pvState = { connected: true, value: 1, severity: 0 };
+  byAddress = {};
 });
 
 const STATES = [
@@ -82,5 +89,38 @@ describe('PVMultiStateLed', () => {
     cleanup();
     const asked = show({ alarmSensitiveBorder: true }).style.border;
     expect(asked).not.toBe(plain);
+  });
+});
+
+describe('PVMultiStateLed on severity channels', () => {
+  const SEVERITY_STATES = [
+    { value: 0, label: 'OK', color: '#00ff00' },
+    { value: 1, label: 'Minor', color: '#ffff00' },
+    { value: 2, label: 'Major', color: '#ff0000' },
+    { value: 4, label: 'No value', color: '#888888' },
+  ];
+
+  it('shows the state of the highest severity of its channels', () => {
+    byAddress = {
+      A: { connected: true, value: 0, severity: 1 },
+      B: { connected: true, value: 0, severity: 2 },
+    };
+    const led = show({ pvName: undefined, severity_channels: ['A', 'B'], states: SEVERITY_STATES });
+    expect(led.textContent).toBe('Major');
+  });
+
+  it('counts a channel without a value as severity 4', () => {
+    byAddress = {
+      A: { connected: true, value: 0, severity: 0 },
+      B: { connected: false, value: 0, severity: 0 },
+    };
+    const led = show({ pvName: undefined, severity_channels: ['A', 'B'], states: SEVERITY_STATES });
+    expect(led.textContent).toBe('No value');
+  });
+
+  it('has no state while none of its channels has a value', () => {
+    byAddress = { A: { connected: false, value: 0, severity: 0 } };
+    const led = show({ pvName: undefined, severity_channels: ['A'], states: SEVERITY_STATES });
+    expect(led.getAttribute('data-pv-nostate')).toBe('true');
   });
 });
