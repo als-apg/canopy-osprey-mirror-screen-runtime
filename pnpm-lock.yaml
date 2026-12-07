@@ -48,17 +48,17 @@ importers:
         specifier: ^1.100.0
         version: 1.110.1(sass@1.101.0)
       '@slaclab/canopy-client':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8
       '@slaclab/canopy-dock-engine':
         specifier: workspace:^
         version: link:../../packages/dock-engine
       '@slaclab/canopy-react':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@slaclab/canopy-screen-ir':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8
       '@slaclab/canopy-screen-runtime':
         specifier: workspace:^
         version: link:../../packages/runtime
@@ -66,8 +66,8 @@ importers:
         specifier: workspace:^
         version: link:../../packages/widgets
       '@slaclab/canopy-shell':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7(@carbon/icons-react@11.83.0(react@19.2.7))(@carbon/react@1.111.1(react-dom@19.2.7(react@19.2.7))(react-is@18.2.0)(react@19.2.7)(sass@1.101.0))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8(@carbon/icons-react@11.83.0(react@19.2.7))(@carbon/react@1.111.1(react-dom@19.2.7(react@19.2.7))(react-is@18.2.0)(react@19.2.7)(sass@1.101.0))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       dockview-core:
         specifier: 7.0.2
         version: 7.0.2
@@ -133,8 +133,8 @@ importers:
   packages/codegen:
     dependencies:
       '@slaclab/canopy-screen-ir':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8
       '@slaclab/canopy-screen-widgets':
         specifier: workspace:^
         version: link:../widgets
@@ -167,8 +167,8 @@ importers:
   packages/runtime:
     dependencies:
       '@slaclab/canopy-screen-ir':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8
       '@slaclab/canopy-screen-widgets':
         specifier: workspace:^
         version: link:../widgets
@@ -177,11 +177,11 @@ importers:
         specifier: ^1.108.0
         version: 1.111.1(react-dom@19.2.7(react@19.2.7))(react-is@18.2.0)(react@19.2.7)(sass@1.101.0)
       '@slaclab/canopy-client':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8
       '@slaclab/canopy-react':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@testing-library/dom':
         specifier: ^10.4.1
         version: 10.4.1
@@ -213,14 +213,14 @@ importers:
   packages/widgets:
     dependencies:
       '@slaclab/canopy-client':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8
       '@slaclab/canopy-react':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@slaclab/canopy-shell':
-        specifier: ^0.3.1-als.7
-        version: 0.3.1-als.7(@carbon/icons-react@11.83.0(react@19.2.7))(@carbon/react@1.111.1(react-dom@19.2.7(react@19.2.7))(react-is@18.2.0)(react@19.2.7)(sass@1.101.0))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+        specifier: ^0.3.1-als.8
+        version: 0.3.1-als.8(@carbon/icons-react@11.83.0(react@19.2.7))(@carbon/react@1.111.1(react-dom@19.2.7(react@19.2.7))(react-is@18.2.0)(react@19.2.7)(sass@1.101.0))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
@@ -786,20 +786,20 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@slaclab/canopy-client@0.3.1-als.7':
-    resolution: {integrity: sha512-xUlB3pfmhpjK9n0WSEv/OpGZvRmOa+537Y86VVOWuws4gPj1gMcd/V8PBE6fiqSsFEcA6QisL+MImJIwH3EqAg==}
+  '@slaclab/canopy-client@0.3.1-als.8':
+    resolution: {integrity: sha512-JM66xfi8Ymww0z4uf8ll8Hjb7XM2gq30w4erRBuQ+W+c7RiSLh3gGktKSB79vdTs7Wlt0D//W4URilODHOgCQw==}
 
-  '@slaclab/canopy-react@0.3.1-als.7':
-    resolution: {integrity: sha512-0GYgCAlqpXhMcZN+11tsUJuerrxJediNSkYYiogHbeV4UyJMuICDXWXesw6V78/ZYyXq82hF4JaAs3ICVR5ldw==}
+  '@slaclab/canopy-react@0.3.1-als.8':
+    resolution: {integrity: sha512-1UdMIGtlQ3LAcxYZGQ+HImc8RsK/O7WqfTBzEaunlUFlINJ4bv01ro5msI2n3kUq49UtU4rKEImcXhPBAcUDZw==}
     peerDependencies:
       react: ^19.0.0
       react-dom: ^19.0.0
 
-  '@slaclab/canopy-screen-ir@0.3.1-als.7':
-    resolution: {integrity: sha512-YyHtngiAjnV3kXaVnS+dFwaFlu8gqOlk50eaVmadkE3Tqh2MzspLEHQB6SQot1RDhesk11Z+VYbWh7lzAjQA1Q==}
+  '@slaclab/canopy-screen-ir@0.3.1-als.8':
+    resolution: {integrity: sha512-8nqATjW4Y0kRJkU8z0gDeEdkWrK+pPyxJ1T/CsP3H01nwKARNIOrvkyVZX6JpXkb9/ce8RERi5SoZlDavVx/Rw==}
 
-  '@slaclab/canopy-shell@0.3.1-als.7':
-    resolution: {integrity: sha512-b35/DYYut9ttMlYNaBcA92mNK/jx3gqaJvRZ4lDM9khxMG1chlqE6KwDBKzHEOq1D5qQnMIKEMsEy2tOl1Onnw==}
+  '@slaclab/canopy-shell@0.3.1-als.8':
+    resolution: {integrity: sha512-8ulOIAsXWle29CaN8ks15FvGNxdrPir2f/Wle6t1IgvOwwORRq8Jc5DjGu+h3fFDV/lh3cmPllyLP2jOFCw82g==}
     peerDependencies:
       '@carbon/icons-react': ^11.50.0
       '@carbon/react': ^1.107.0
@@ -2487,19 +2487,19 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@slaclab/canopy-client@0.3.1-als.7': {}
+  '@slaclab/canopy-client@0.3.1-als.8': {}
 
-  '@slaclab/canopy-react@0.3.1-als.7(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@slaclab/canopy-react@0.3.1-als.8(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
-      '@slaclab/canopy-client': 0.3.1-als.7
+      '@slaclab/canopy-client': 0.3.1-als.8
       react: 19.2.7
       react-dom: 19.2.7(react@19.2.7)
 
-  '@slaclab/canopy-screen-ir@0.3.1-als.7':
+  '@slaclab/canopy-screen-ir@0.3.1-als.8':
     dependencies:
       ajv: 8.20.0
 
-  '@slaclab/canopy-shell@0.3.1-als.7(@carbon/icons-react@11.83.0(react@19.2.7))(@carbon/react@1.111.1(react-dom@19.2.7(react@19.2.7))(react-is@18.2.0)(react@19.2.7)(sass@1.101.0))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
+  '@slaclab/canopy-shell@0.3.1-als.8(@carbon/icons-react@11.83.0(react@19.2.7))(@carbon/react@1.111.1(react-dom@19.2.7(react@19.2.7))(react-is@18.2.0)(react@19.2.7)(sass@1.101.0))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)':
     dependencies:
       '@carbon/icons-react': 11.83.0(react@19.2.7)
       '@carbon/react': 1.111.1(react-dom@19.2.7(react@19.2.7))(react-is@18.2.0)(react@19.2.7)(sass@1.101.0)
