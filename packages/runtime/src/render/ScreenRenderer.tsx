@@ -912,7 +912,7 @@ function MountedNodeView({
     const embedded = (
       <EmbeddedScreenNode
         node={node}
-        authored={embedFile(effective.props, macros)}
+        authored={embedFile(node, effective.props, macros)}
         nodeMacros={embedNodeMacros(effective.props)}
         parentMacros={macros}
       />

@@ -106,6 +106,50 @@ describe('embedded screens', () => {
     expect(await screen.findByText('AB01:GC1')).toBeTruthy();
   });
 
+  it('embeds the file a leading macro names', async () => {
+    const resolveScreen = vi.fn().mockResolvedValue(leaf('leaf', 'in sub'));
+    render(
+      wrap(
+        <ScreenRenderer
+          screen={host({ file: '${DIR}leaf.screen.json' })}
+          macros={{ DIR: 'sub/' }}
+          resolveScreen={resolveScreen}
+        />
+      )
+    );
+    expect(await screen.findByText('in sub')).toBeTruthy();
+    expect(resolveScreen).toHaveBeenCalledWith('sub/leaf.screen.json');
+  });
+
+  it("embeds the file a macro of the node's own list names", async () => {
+    const parent: ScreenJSON = {
+      ...host({ file: '${TPL}', macros: { TPL: 'parts/leaf.screen.json' } }),
+      macros: [{ name: 'TPL', default: '' }],
+    };
+    const resolveScreen = vi.fn().mockResolvedValue(leaf('leaf', 'from the list'));
+    render(wrap(<ScreenRenderer screen={parent} resolveScreen={resolveScreen} />));
+    expect(await screen.findByText('from the list')).toBeTruthy();
+    expect(resolveScreen).toHaveBeenCalledWith('parts/leaf.screen.json');
+  });
+
+  it.each(['https://host.example/', '//host.example/', 'javascript:'])(
+    'refuses a file a macro turns into a URL or a host (%s)',
+    (dir) => {
+      const resolveScreen = vi.fn();
+      render(
+        wrap(
+          <ScreenRenderer
+            screen={host({ file: '${DIR}leaf.screen.json' })}
+            macros={{ DIR: dir }}
+            resolveScreen={resolveScreen}
+          />
+        )
+      );
+      expect(screen.getByTestId('widget-error').textContent).toContain("missing 'file'");
+      expect(resolveScreen).not.toHaveBeenCalled();
+    }
+  );
+
   it('falls back to child declared defaults when nothing provides the macro', async () => {
     const child = leaf('leaf', '${M}', 'M');
     const resolveScreen = vi.fn().mockResolvedValue(child);

@@ -521,7 +521,7 @@ describe('the channel helpers', () => {
       [a, 0, 'a.screen.json'],
       [b, 1, 'b.screen.json'],
     ]);
-    expect(embedFile({ file: 7 }, {})).toBeUndefined();
+    expect(embedFile(a, { file: 7 }, {})).toBeUndefined();
   });
 
   it('embedOrder reserves the index of a base-hidden embed and takes none under a hidden node', () => {

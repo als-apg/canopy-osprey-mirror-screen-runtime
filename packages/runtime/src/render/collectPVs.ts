@@ -282,17 +282,45 @@ export function ruleChannels(
 }
 
 /**
- * An embed's file as the renderer resolves it: the (already substituted)
- * `file` prop, substituted again with the declaring instance's macros;
- * `undefined` when the prop is missing, empty or not a string. The one
- * substitution ScreenRenderer and `expandScreen` share.
+ * An embed's file as the renderer resolves it: the node's `file` with the
+ * macros the node hands its screen (`childMacros` of the declaring
+ * instance's macros and the node's `macros` list), as Phoebus expands an
+ * embedded display's file with the widget's own macros; a `file` a rule
+ * gives is substituted the same way. `undefined` when the prop is missing,
+ * empty or not a string. A file the node writes with a macro
+ * (`${DIR}panel.screen.json`) must come out a plain path
+ * (`isPlainScreenPath`), so no macro value makes it a URL or another host;
+ * else it is `undefined` too. The one substitution ScreenRenderer and
+ * `expandScreen` share.
  */
 export function embedFile(
+  node: WidgetNode,
   substitutedProps: Readonly<Record<string, unknown>>,
   macros: MacroValues
 ): string | undefined {
   const file = substitutedProps.file;
-  return typeof file === 'string' && file !== '' ? substituteMacros(file, macros) : undefined;
+  if (typeof file !== 'string') return undefined;
+  const authored = node.props.file;
+  // The base `file` was substituted with `macros` alone; start again from the
+  // authored text unless a rule replaced it.
+  const template =
+    typeof authored === 'string' && substituteMacros(authored, macros) === file ? authored : file;
+  const handed = childMacros(macros, embedNodeMacros(substitutedProps));
+  // Twice, so a file macro whose value names another macro resolves too.
+  const ref = substituteMacros(substituteMacros(template, handed), handed);
+  if (ref === '' || (hasMacro(template) && !isPlainScreenPath(ref))) return undefined;
+  return ref;
+}
+
+/**
+ * Whether `ref` is a relative or root-relative path: no scheme (a `:` before
+ * the first `/`, `?` or `#`) and no host (two leading slashes, either way).
+ */
+export function isPlainScreenPath(ref: string): boolean {
+  const path = ref.trim().replace(/\\/g, '/');
+  if (path.startsWith('//')) return false;
+  const head = path.split(/[/?#]/, 1)[0] ?? '';
+  return !head.includes(':');
 }
 
 /**
@@ -356,7 +384,7 @@ export function embedOrder(doc: ScreenJSON, macros: MacroValues): EmbedSlot[] {
   const slots: EmbedSlot[] = [];
   let next = 0;
   const fileOf = (node: WidgetNode, props: Record<string, PropertyValue>): string | undefined =>
-    node.type === EMBED_TYPE ? embedFile(props, macros) : undefined;
+    node.type === EMBED_TYPE ? embedFile(node, props, macros) : undefined;
   walkMounted(
     doc.root,
     macros,
