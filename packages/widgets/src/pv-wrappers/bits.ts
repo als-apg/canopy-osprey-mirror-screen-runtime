@@ -5,9 +5,14 @@
 /** Why a control on one bit writes nothing: it has no current word to change one bit of. */
 export const BIT_VALUE_UNKNOWN = 'The current value is not known, so one bit of it cannot be set';
 
-/** The `bit` of `props`: a whole number from 0 to 31, else undefined (the whole value). */
+/**
+ * The `bit` of `props`: a whole number from 0 to 31, or the digits of one (a
+ * macro the screen substitutes, such as `${CH}`, arrives as text), else
+ * undefined (the whole value).
+ */
 export function widgetBit(props: Readonly<Record<string, unknown>>): number | undefined {
-  const bit = props.bit;
+  const raw = props.bit;
+  const bit = typeof raw === 'string' && /^\s*\d{1,2}\s*$/.test(raw) ? Number(raw) : raw;
   return typeof bit === 'number' && Number.isInteger(bit) && bit >= 0 && bit <= 31
     ? bit
     : undefined;
