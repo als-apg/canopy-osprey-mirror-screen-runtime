@@ -1172,9 +1172,17 @@ export function CarbonPVRadioGroup({ id, layout, props, isEditing }: WidgetRende
       ? ({ color: fg, '--cds-icon-primary': fg } as React.CSSProperties)
       : {};
 
+  // An authored background fills the group's box (Phoebus choice buttons).
+  const background = styleProp(props.backgroundColor);
   return (
     <div
-      style={{ width: layout.width, height: layout.height, overflow: 'hidden', ...fgStyle }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        overflow: 'hidden',
+        ...fgStyle,
+        ...(background !== undefined ? { backgroundColor: background } : {}),
+      }}
       {...inert.hover}
     >
       {inert.note}
