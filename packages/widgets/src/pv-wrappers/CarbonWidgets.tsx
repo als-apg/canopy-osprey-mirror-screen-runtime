@@ -1512,6 +1512,82 @@ export function CarbonPVTank({ layout, props, isEditing }: WidgetRendererProps) 
   );
 }
 
+/**
+ * PVThermometer — a tube over a bulb, filled in `fillColor` from the bulb up
+ * to the channel's value within its range (the channel's limits when it
+ * states them and `limitsFromPV` is not false, else `minValue`/`maxValue`).
+ * Without a state the tube is empty.
+ */
+export function CarbonPVThermometer({ layout, props, isEditing }: WidgetRendererProps) {
+  const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
+  const nostate = noState(props.pvName, pv, isEditing);
+  const { min, max } = levelRange(props, pv);
+  const value = pv.connected && typeof pv.value === 'number' ? pv.value : undefined;
+  const fraction =
+    value === undefined || nostate ? undefined : levelFraction(value, min, max, false);
+  const fill = styleProp(props.fillColor) ?? '#3cff3c';
+  const bulb = Math.min(layout.width, layout.height / 3);
+  const tube = bulb / 2;
+  const edge = '1px solid var(--cds-border-strong, #8d8d8d)';
+
+  return (
+    <div
+      className="carbon-pv-thermometer"
+      {...noStateAttr(nostate)}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        boxSizing: 'border-box',
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
+    >
+      <div
+        className="carbon-pv-thermometer__tube"
+        style={{
+          position: 'relative',
+          flex: '1 1 auto',
+          width: tube,
+          marginBottom: -tube / 2,
+          border: edge,
+          borderBottom: 'none',
+          borderRadius: `${tube / 2}px ${tube / 2}px 0 0`,
+          overflow: 'hidden',
+          boxSizing: 'border-box',
+          backgroundColor: 'var(--cds-layer, #f4f4f4)',
+        }}
+      >
+        {fraction !== undefined && (
+          <div
+            className="carbon-pv-thermometer__fill"
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: `${fraction * 100}%`,
+              backgroundColor: fill,
+            }}
+          />
+        )}
+      </div>
+      <div
+        style={{
+          flex: `0 0 ${bulb}px`,
+          width: bulb,
+          borderRadius: '50%',
+          border: edge,
+          boxSizing: 'border-box',
+          backgroundColor: fraction !== undefined ? fill : 'transparent',
+        }}
+      />
+    </div>
+  );
+}
+
 /** PVLed — Custom LED indicator (no Carbon equivalent) */
 export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);

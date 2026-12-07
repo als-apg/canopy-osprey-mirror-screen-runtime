@@ -59,6 +59,7 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
   ['pv-spinbox', { pv: 'DEV:SP', increment: 0.5 }],
   ['pv-scrollbar', { pv: 'DEV:SP', orientation: 'vertical' }],
   ['pv-tank', { pv: 'DEV:LVL', minValue: 0, maxValue: 10 }],
+  ['pv-thermometer', { pv: 'DEV:T', minValue: 0, maxValue: 10 }],
   ['strip-chart', { traces: [{ pv: 'DEV:RB', name: 'rb' }], timeRange: 60 }],
   ['pv-button', { pv: 'DEV:CMD', label: 'Fire', pressValue: 1 }],
   ['regular-button', { label: 'Plain' }],
@@ -104,9 +105,9 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
 // Identity-mapped IR types whose catalog widgets have no registered
 // component on this branch — they must degrade to labeled placeholders.
 // (pv-gauge is also exercised below with a deliberately crashing component
-// registered for it; pv-meter, pv-spinbox and pv-tank graduated to their
-// Carbon components and render for real now.)
-const PLACEHOLDER_TYPES = ['pv-gauge', 'pv-thermometer'];
+// registered for it; pv-meter, pv-spinbox, pv-tank and pv-thermometer
+// graduated to their Carbon components and render for real now.)
+const PLACEHOLDER_TYPES = ['pv-gauge'];
 
 describe('per-widget-type rendering', () => {
   it.each(RENDERABLE)('renders %s without error box', (type, props) => {

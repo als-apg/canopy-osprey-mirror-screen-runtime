@@ -12,8 +12,7 @@
 //  - IR types that share one runtime type (the buttons on `PVButton`, the
 //    containers on `Group`), so every IR type keeps a distinct name;
 //  - the renderer-native types (`absolute-canvas`, `embedded-display`);
-//  - runtime types the registry does not register (`PVTabs`, `PVGauge`,
-//    `PVThermometer`).
+//  - runtime types the registry does not register (`PVTabs`, `PVGauge`).
 //
 // `supportsChildren` is derived, never authored: a type holds children when
 // its category is `container` or it renders as `Group` / `EmbeddedScreen`.
@@ -63,6 +62,7 @@ export const REGISTRY_CATALOG: Partial<Record<WidgetType, CatalogEntry>> = {
   PVLed: { label: 'LED', category: 'indicator' },
   PVMultiStateLed: { label: 'Multi-State LED', category: 'indicator' },
   PVTank: { label: 'Tank', category: 'indicator' },
+  PVThermometer: { label: 'Thermometer', category: 'indicator' },
   PVProgressBar: { label: 'Progress Bar', category: 'indicator' },
   PVByteIndicator: { label: 'Byte Indicator', category: 'indicator' },
   PVMeter: { label: 'Meter', category: 'indicator' },
@@ -81,7 +81,7 @@ export const REGISTRY_CATALOG: Partial<Record<WidgetType, CatalogEntry>> = {
 };
 
 /** Runtime types the registry does not register; their IR types carry a full override. */
-export const UNREGISTERED_TYPES: readonly WidgetType[] = ['PVTabs', 'PVGauge', 'PVThermometer'];
+export const UNREGISTERED_TYPES: readonly WidgetType[] = ['PVTabs', 'PVGauge'];
 
 /** Runtime types that hold children whatever their category. */
 const CHILD_HOLDING_TYPES: readonly WidgetType[] = ['Group', 'EmbeddedScreen'];
@@ -112,7 +112,6 @@ export const IR_META_OVERRIDES: Record<string, Partial<CatalogEntry> & { renderA
     // Runtime types the registry does not register.
     'pv-tabs': { label: 'PV Tabs', category: 'input' },
     'pv-gauge': { label: 'Gauge', category: 'indicator' },
-    'pv-thermometer': { label: 'Thermometer', category: 'indicator' },
   };
 
 /** Authored one-line descriptions; an IR type without one gets an empty string. */
