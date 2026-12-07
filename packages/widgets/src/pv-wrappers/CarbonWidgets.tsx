@@ -1,4 +1,4 @@
-import { useState, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import {
   TextInput,
@@ -1694,6 +1694,31 @@ function stateNumber(value: unknown, choices: readonly string[] | undefined): nu
   return undefined;
 }
 
+/**
+ * Reports one channel's alarm severity up by index: 0 to 3 while it has a
+ * value, 4 (no value, Phoebus's UNDEFINED) without one. Renders nothing; a
+ * component per channel keeps the hook count constant.
+ */
+function SeverityReporter({
+  index,
+  channel,
+  onSeverity,
+}: {
+  index: number;
+  channel: string;
+  onSeverity: (index: number, severity: number) => void;
+}): null {
+  const pv = usePV(channel);
+  const severity = pv.connected ? Math.min(3, Math.max(0, pv.severity)) : 4;
+  useEffect(() => onSeverity(index, severity), [index, severity, onSeverity]);
+  return null;
+}
+
+/** The `severity_channels` prop: the non-empty channel names, in order. */
+function severityChannels(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && c !== '') : [];
+}
+
 /** Phoebus's fallback colour (the INVALID alarm colour) and label. */
 const LED_FALLBACK_COLOR = '#ff00ff';
 const LED_FALLBACK_LABEL = 'Err';
@@ -1707,9 +1732,25 @@ const LED_FALLBACK_LABEL = 'Err';
 export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
-  const nostate = noState(props.pvName, pv, isEditing);
+  // With `severity_channels` the LED's value is the highest alarm severity
+  // of those channels (Phoebus's highestSeverity formula), not a PV's value.
+  const channels = severityChannels(props.severity_channels);
+  const [severities, setSeverities] = useState<Record<number, number>>({});
+  const onSeverity = useCallback(
+    (index: number, severity: number) =>
+      setSeverities((prev) => (prev[index] === severity ? prev : { ...prev, [index]: severity })),
+    []
+  );
+  const reported = channels.map((_c, i) => severities[i]);
+  const highest = reported.every((v) => v !== undefined)
+    ? Math.max(...(reported as number[]))
+    : undefined;
+  const nostate =
+    channels.length > 0
+      ? !isEditing && (highest === undefined || reported.every((v) => v === 4))
+      : noState(props.pvName, pv, isEditing);
   const states = ledStates(props.states);
-  const number = stateNumber(pv.value, pv.enumChoices);
+  const number = channels.length > 0 ? highest : stateNumber(pv.value, pv.enumChoices);
   const state = isEditing
     ? states[0]
     : number === undefined
@@ -1730,6 +1771,13 @@ export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRender
     boxSizing: 'border-box',
   };
 
+  const reporters = channels.map((channel, i) => (
+    <SeverityReporter key={i} index={i} channel={channel} onSeverity={onSeverity} />
+  ));
+  // The frame follows the channels' highest severity, else the PV's.
+  const frameSeverity =
+    channels.length > 0 ? (Math.min(3, highest ?? 0) as AlarmSeverity) : pv.severity;
+
   if (nostate) {
     // No state: an unfilled outline, never a state's colour.
     return (
@@ -1741,7 +1789,9 @@ export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRender
           backgroundColor: 'transparent',
           border: '1px solid var(--cds-border-subtle, #8d8d8d)',
         }}
-      />
+      >
+        {reporters}
+      </div>
     );
   }
 
@@ -1759,10 +1809,11 @@ export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRender
         color: styleProp(props.foregroundColor) ?? '#000000',
         fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
         whiteSpace: 'nowrap',
-        ...askedAlarmFrame(props, pv.severity, profile),
+        ...askedAlarmFrame(props, frameSeverity, profile),
       }}
     >
       {label}
+      {reporters}
     </div>
   );
 }
