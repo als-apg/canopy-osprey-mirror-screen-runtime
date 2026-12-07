@@ -98,3 +98,19 @@ describe('PVButton alarm border', () => {
     expect(el.style.borderStyle).toBe('solid');
   });
 });
+
+describe('PVToggle alarm border', () => {
+  it('without alarmSensitiveBorder it is drawn as before', () => {
+    severity = AlarmSeverity.MAJOR;
+    const el = draw(W.CarbonPVToggle, { pvName: 'X' }, 'div');
+    expect(el.style.borderWidth).toBe('');
+    expect(el.style.borderStyle).toBe('');
+  });
+
+  it('asked for, it draws the border while in alarm', () => {
+    severity = AlarmSeverity.MAJOR;
+    const el = draw(W.CarbonPVToggle, { pvName: 'X', alarmSensitiveBorder: true }, 'div');
+    expect(el.style.borderWidth).toBe('2px');
+    expect(el.style.borderStyle).toBe('solid');
+  });
+});
