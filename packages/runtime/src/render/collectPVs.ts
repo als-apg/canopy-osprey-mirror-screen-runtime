@@ -319,12 +319,22 @@ export function embedFile(
 /**
  * Whether `ref` is a relative or root-relative path: no scheme (a `:` before
  * the first `/`, `?` or `#`) and no host (two leading slashes, either way).
+ * Dot segments fold away when the ref is resolved, and a leading `..` climbs
+ * out of the declaring screen's folder, so the first segment that is not a
+ * dot segment must not hold a `:` either (`./https:/x`, `a/../https:/x`).
  */
 export function isPlainScreenPath(ref: string): boolean {
   const path = ref.trim().replace(/\\/g, '/');
   if (path.startsWith('//')) return false;
   const head = path.split(/[/?#]/, 1)[0] ?? '';
-  return !head.includes(':');
+  if (head.includes(':')) return false;
+  const folded: string[] = [];
+  for (const segment of (path.split(/[?#]/, 1)[0] ?? '').split('/')) {
+    if (segment === '' || segment === '.') continue;
+    if (segment === '..' && folded.length > 0 && folded[folded.length - 1] !== '..') folded.pop();
+    else folded.push(segment);
+  }
+  return !(folded.find((segment) => segment !== '..') ?? '').includes(':');
 }
 
 /**

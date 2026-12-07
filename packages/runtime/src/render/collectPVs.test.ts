@@ -15,6 +15,7 @@ import {
   embedFile,
   embedOrder,
   expandScreen,
+  isPlainScreenPath,
   mappedTypes,
   nodeChannels,
   ruleChannels,
@@ -522,6 +523,19 @@ describe('the channel helpers', () => {
       [b, 1, 'b.screen.json'],
     ]);
     expect(embedFile(a, { file: 7 }, {})).toBeUndefined();
+  });
+
+  it('a file written with a macro loads only as a plain path, dot segments folded', () => {
+    const e = w('embedded-display', { file: '${ROOT}/panel.screen.json' });
+    const file = (root: string) =>
+      embedFile(e, { file: `${root}/panel.screen.json` }, { ROOT: root });
+    expect(file('./https:')).toBeUndefined();
+    expect(file('x/../https:')).toBeUndefined();
+    expect(file('../https:')).toBeUndefined();
+    expect(file('./x')).toBe('./x/panel.screen.json');
+    expect(file('../x')).toBe('../x/panel.screen.json');
+    expect(isPlainScreenPath('a/https:/x')).toBe(true);
+    expect(isPlainScreenPath('a\\..\\https:/x')).toBe(false);
   });
 
   it('embedOrder reserves the index of a base-hidden embed and takes none under a hidden node', () => {
