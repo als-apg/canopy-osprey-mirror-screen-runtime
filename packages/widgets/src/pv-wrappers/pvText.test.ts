@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayText, entryText, widgetPrecision } from './pvText.js';
+import { displayText, entryText, formatNumber, widgetPrecision } from './pvText.js';
 
 // A connected numeric PV as the SDK delivers it: displayValue already formatted
 // with the PV's own precision (here PREC 0, the case that showed 0.05 as "0").
@@ -69,5 +69,57 @@ describe('entryText', () => {
 
   it('shows an enum label', () => {
     expect(entryText(pv({ value: 1, enumChoices: ['Off', 'On'] }), own(2))).toBe('On');
+  });
+});
+
+describe('formatNumber (Phoebus FormatOptionHandler)', () => {
+  it('writes each format with its precision', () => {
+    expect(formatNumber(1234.5678, 'decimal', 2)).toBe('1234.57');
+    expect(formatNumber(1234.5678, 'exponential', 2)).toBe('1.23E3');
+    expect(formatNumber(0.000045, 'exponential', 1)).toBe('4.5E-5');
+    expect(formatNumber(12345.6, 'engineering', 2)).toBe('12.35E3');
+    expect(formatNumber(0.0123, 'engineering', 1)).toBe('12.3E-3');
+    expect(formatNumber(0, 'engineering', 2)).toBe('0.00E0');
+    expect(formatNumber(12.5, 'compact', 2)).toBe('12.50');
+    expect(formatNumber(123456, 'compact', 2)).toBe('1.23E5');
+    expect(formatNumber(0.00001, 'compact', 2)).toBe('1.00E-5');
+    expect(formatNumber(1234.5678, 'significant', 3)).toBe('1.23e+03');
+    expect(formatNumber(12.345, 'significant', 3)).toBe('12.3');
+    expect(formatNumber(0.00012345, 'significant', 2)).toBe('0.00012');
+    expect(formatNumber(255, 'hex', 4)).toBe('0x00FF');
+    expect(formatNumber(-1, 'hex', 0)).toBe('0xFFFFFFFFFFFFFFFF');
+    expect(formatNumber(5, 'binary', 8)).toBe('0b00000101');
+  });
+});
+
+describe('the format prop', () => {
+  it('is applied with the PV precision when the widget states none, with units', () => {
+    expect(displayText(pv({ value: 1234.5, precision: 1 }), { format: 'exponential' })).toBe(
+      '1.2E3 mrad'
+    );
+    expect(displayText(pv({ value: 255 }), { format: 'hex', showUnits: false })).toBe('0xFF');
+  });
+
+  it('uses the widget precision when it states one', () => {
+    expect(displayText(pv({ value: 1234.5 }), { format: 'decimal', ...own(3) })).toBe(
+      '1234.500 mrad'
+    );
+    expect(entryText(pv({ value: 12345.6 }), { format: 'engineering', ...own(1) })).toBe('12.3E3');
+  });
+
+  it('no format, default and string leave the text exactly as before', () => {
+    for (const props of [{}, { format: 'default' }, { format: 'string' }, { format: 'other' }]) {
+      expect(displayText(pv(), props)).toBe('0 mrad');
+      expect(displayText(pv(), { ...props, ...own(3) })).toBe('0.050 mrad');
+      expect(entryText(pv({ precision: 2 }), props)).toBe('0.05');
+    }
+  });
+
+  it('leaves an enum label and a string alone', () => {
+    const on = pv({ value: 1, displayValue: 'On', enumChoices: ['Off', 'On'] });
+    expect(displayText(on, { format: 'hex' })).toBe('On');
+    expect(displayText(pv({ value: 'idle', displayValue: 'idle' }), { format: 'hex' })).toBe(
+      'idle'
+    );
   });
 });
