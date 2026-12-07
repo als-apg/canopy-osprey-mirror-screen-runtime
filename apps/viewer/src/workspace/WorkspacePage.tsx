@@ -111,6 +111,7 @@ import type { ScreenAction, ScreenActionContext, ScreenTarget } from '../screenA
 import { ScreenVerbRegistry, useScreenVerbs } from '../screenActions/useScreenActions.js';
 import { getShowSubScreens, setShowSubScreens, useShowSubScreens } from '../screenList.js';
 import { getHoverDetails, setHoverDetails, useHoverDetailsShown } from '../hoverDetails.js';
+import { publishScreenStatus } from '../screenStatus.js';
 import { useBackendBadge } from '../services.js';
 import { createPushChannel } from '../pushChannel.js';
 import { PREFETCH_TTL_MS, prefetchScreenDocument } from '../screenDocuments.js';
@@ -310,6 +311,15 @@ export function dockAnnouncement(
   if (event.kind === 'open') return `${titleOf(key)} opened`;
   if (event.kind === 'close') return openKeys.includes(key) ? null : `${titleOf(key)} closed`;
   return undefined;
+}
+
+/**
+ * Rendered with the error panel of an active tab whose screen the manifest
+ * lacks: that panel is what the page shows for its screen (screenStatus.ts).
+ */
+function MissingScreenStatus() {
+  useEffect(() => publishScreenStatus('failed'), []);
+  return null;
 }
 
 function findEntry<S extends ListedScreen>(
@@ -1949,11 +1959,12 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       </div>
     ) : null;
 
-  const missingPanel = (key: string) => {
+  const missingPanel = (key: string, focused: boolean) => {
     const parsed = parseTabKey(key);
     const name = parsed?.kind === 'screen' ? `${parsed.category}/${parsed.id}` : key;
     return (
       <div className="workspace__missing" data-testid="tab-missing">
+        {focused && <MissingScreenStatus />}
         <ErrorPanel
           title={`Screen '${name}' is not in the manifest`}
           detail="It may have been removed or renamed."
@@ -2051,7 +2062,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
               />
             );
           } else if (placement.showing && isMissing(key)) {
-            child = missingPanel(key);
+            child = missingPanel(key, placement.focused);
           } else {
             return null;
           }
@@ -2089,6 +2100,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       )}
       {missing && (
         <div className="workspace__missing" data-testid="tab-missing">
+          <MissingScreenStatus />
           <ErrorPanel
             title={`Screen '${activeParsed.category}/${activeParsed.id}' is not in the manifest`}
             detail="It may have been removed or renamed."

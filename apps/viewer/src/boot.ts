@@ -7,6 +7,7 @@
 // shell that the page failed (workspace/host/pageReady.ts), which ends the
 // host's own indicator over the tile.
 
+import { publishScreenStatus } from './screenStatus.js';
 import { reportPageReady } from './workspace/host/pageReady.js';
 
 /** The first-paint markup's state attribute (index.html). */
@@ -24,6 +25,7 @@ export function showBootFailure(root: ParentNode = document): void {
     if (label !== null) label.textContent = BOOT_FAILED_TEXT;
   }
   reportPageReady('failed');
+  publishScreenStatus('failed');
 }
 
 /** A rejection handler for a start-up step: shows the failure, then rethrows. */

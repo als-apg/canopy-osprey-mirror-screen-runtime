@@ -14,7 +14,7 @@ export function ErrorPanel({ title, detail }: { title: string; detail?: string }
 
 /** Per-screen error boundary: a crashing screen becomes an ErrorPanel. */
 export class ScreenErrorBoundary extends Component<
-  { screenId: string; children: ReactNode },
+  { screenId: string; onError?: () => void; children: ReactNode },
   { error: Error | null }
 > {
   state: { error: Error | null } = { error: null };
@@ -25,6 +25,7 @@ export class ScreenErrorBoundary extends Component<
 
   componentDidCatch(error: Error) {
     console.error(`screen '${this.props.screenId}' crashed:`, error);
+    this.props.onError?.();
   }
 
   render() {
