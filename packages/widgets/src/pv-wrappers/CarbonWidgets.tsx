@@ -154,6 +154,20 @@ function readoutAlarm(
   return { frame, color: ownColor, pill, blank: false };
 }
 
+/**
+ * The alarm frame of a state or control widget that asks for one
+ * (`alarmSensitiveBorder: true`): the severity's colour from the profile's
+ * palette while the channel is in alarm. A widget that does not ask, or sets
+ * false, gets {}: it is drawn as before, whatever the profile's default.
+ */
+function askedAlarmFrame(
+  props: WidgetProps,
+  severity: AlarmSeverity,
+  profile: RenderProfile
+): CSSProperties {
+  return alarmBorderStyle(severity, props.alarmSensitiveBorder === true, profile.alarmPalette);
+}
+
 const NO_ALARM_PRESENTATION: ReadoutAlarm = {
   frame: {},
   color: undefined,
@@ -943,6 +957,7 @@ export function CarbonPVProgressBar({ layout, props, isSelected, isEditing }: Wi
 /** PVLed — Custom LED indicator (no Carbon equivalent) */
 export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
   // An LED on one bit (`bit`) shows that bit; without one, the whole value.
   const bit = widgetBit(props);
@@ -989,6 +1004,7 @@ export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
           : 'inset 0 2px 4px rgba(0,0,0,0.4)',
         transition: 'background-color 0.2s, box-shadow 0.2s',
         border: `1px solid rgba(255,255,255,0.1)`,
+        ...askedAlarmFrame(props, pv.severity, profile),
       }}
     >
       {/* Highlight reflection */}
