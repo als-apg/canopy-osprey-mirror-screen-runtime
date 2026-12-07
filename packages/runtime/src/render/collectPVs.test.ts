@@ -565,18 +565,10 @@ describe('the channel helpers', () => {
       (node, props) => visited.push([node, props]),
       (node) => skipped.push(node)
     );
-    expect(visited.map(([node]) => node)).toEqual([
-      top.root,
-      stringFalse,
-      macroFalse,
-      shown,
-      shown.children![0],
-    ]);
-    // Visited with substituted props; a substituted string is never the boolean.
-    expect(visited[1]![1]).toEqual({ pv: 'X:S', visible: 'false' });
-    expect(visited[2]![1]).toEqual({ pv: 'M', visible: 'false' });
-    // The hidden callback sees the hidden nodes themselves, not what is under them.
-    expect(skipped).toEqual([hidden, hiddenLeaf]);
+    expect(visited.map(([node]) => node)).toEqual([top.root, shown, shown.children![0]]);
+    // A visible text substituted to false hides as the boolean does. The hidden
+    // callback sees the hidden nodes themselves, not what is under them.
+    expect(skipped).toEqual([hidden, hiddenLeaf, stringFalse, macroFalse]);
     // The callback is optional.
     expect(() => walkMounted(top.root, {}, () => {})).not.toThrow();
   });

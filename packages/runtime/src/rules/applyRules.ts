@@ -53,6 +53,17 @@ function coerceToBase(value: RuleScalar, base: unknown): unknown {
 }
 
 /**
+ * A node's base visibility from its `visible` prop: absent or `true` shows it,
+ * `false` hides it. A string (a visibility written with a macro, substituted)
+ * is read as Phoebus reads a boolean property: `false`, `no` (either case) and
+ * `0` hide; any other text, the empty one included, shows.
+ */
+export function baseVisible(value: unknown): boolean {
+  if (typeof value === 'string') return !/^(false|no|0)$/i.test(value.trim());
+  return value !== false;
+}
+
+/**
  * Fold per-rule outputs (aligned by index with `rules`; `undefined` = no
  * result yet) into the widget's effective props / geometry / visibility.
  */
@@ -65,7 +76,7 @@ export function applyRuleOutputs(
   const props: Record<string, unknown> = { ...baseProps };
   const geometry = { ...baseGeometry };
   // The `visible` carrier prop (exporter-stashed) is the base; absent = true.
-  let visible = baseProps.visible !== false;
+  let visible = baseVisible(baseProps.visible);
 
   (rules ?? []).forEach((rule, index) => {
     const output = outputs[index];

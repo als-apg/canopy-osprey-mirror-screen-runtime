@@ -43,6 +43,7 @@ import {
 } from '../macros.js';
 import { isLocalChannel } from '../channels.js';
 import { formulaName, isFormulaRef } from '../formulaRef.js';
+import { baseVisible } from '../rules/applyRules.js';
 import { irMapManifest } from './irMap.js';
 import { resolveAgainstChain } from './resolveRef.js';
 import type { ResolveScreen } from './ScreenRenderer.js';
@@ -351,13 +352,14 @@ export function embedNodeMacros(
 }
 
 /**
- * Whether a node is base-hidden: its macro-substituted base props carry
- * `visible: false` (the boolean; substitution only rewrites strings, so the
- * string `'false'` is not hidden). The renderer mounts nothing for such a
- * node. A rule that hides a node at run time does not make it base-hidden.
+ * Whether a node is base-hidden: its macro-substituted base props carry a
+ * `visible` that hides it (`false`, or a substituted text `baseVisible` reads
+ * as false: `${SHOW=false}` with SHOW unset). The renderer mounts nothing for
+ * such a node. A rule that hides a node at run time does not make it
+ * base-hidden.
  */
 export function isBaseHidden(substitutedProps: Readonly<Record<string, unknown>>): boolean {
-  return substitutedProps.visible === false;
+  return !baseVisible(substitutedProps.visible);
 }
 
 /**
