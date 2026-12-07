@@ -86,6 +86,7 @@ import {
   DIMMED_OPACITY,
   HoverLayer,
   ShapeHoverLayer,
+  hoverLabel,
   hoverLabelContent,
   hoverLabelLines,
   hoverLabelPlacement,
@@ -680,6 +681,16 @@ function MountedNodeView({
   // A clickable node: pointer cursor, and a highlight layer while hovered.
   // The link cue outranks the hover outline, which outranks the resting one.
   const clickable = actions.length > 0 && inertReason === null;
+  // A node with a hover label and nothing to click shows the label alone
+  // while the pointer is on it (a tooltip), without the clickable highlight.
+  // Containers and shape-hit nodes keep passing the pointer through.
+  const tooltipOnly =
+    actions.length === 0 &&
+    !grouped &&
+    nodeHitShape(node.type, effective.props) === null &&
+    !(node.children && node.children.length > 0) &&
+    (hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0);
+  if (tooltipOnly) style.pointerEvents = 'auto';
   // A node with hover groups is highlighted with its group, wherever the
   // pointer is on it; the node the pointer is on alone shows the label.
   const isHovered = grouped ? hoverGroup.role === 'hovered' : clickable && hovered;
@@ -711,15 +722,15 @@ function MountedNodeView({
         onAuxClick?: (e: MouseEvent<HTMLDivElement>) => void;
       }
     | undefined;
-  if (clickable || deviceHover !== null || grouped) {
+  if (clickable || tooltipOnly || deviceHover !== null || grouped) {
     pointerHandlers = {
       onMouseEnter: () => {
-        if (clickable && !grouped) setHovered(true);
+        if ((clickable || tooltipOnly) && !grouped) setHovered(true);
         hoverGroup.pointer?.enter();
         deviceHover?.enter();
       },
       onMouseLeave: () => {
-        if (clickable && !grouped) setHovered(false);
+        if ((clickable || tooltipOnly) && !grouped) setHovered(false);
         hoverGroup.pointer?.leave();
         deviceHover?.leave();
       },
@@ -815,7 +826,8 @@ function MountedNodeView({
   }
   // Carrier props the wrapper applies (parity with the builder's preview).
   const rotation = typeof effective.props.rotation === 'number' ? effective.props.rotation : 0;
-  const label = isHovered ? hoverLabelContent(effective.props) : null;
+  const tipShown = tooltipOnly && hovered;
+  const label = isHovered || tipShown ? hoverLabelContent(effective.props) : null;
   // A label of a group or with live lines is lifted over the nodes drawn
   // after its own: it is larger than its part, and must stay readable.
   const raised = grouped || hoverLabelLines(effective.props).length > 0;
@@ -839,6 +851,15 @@ function MountedNodeView({
           level={hoverLevel}
           round={grouped && node.type === 'ellipse'}
           raised={raised}
+          flat={flat}
+        />
+      )}
+      {tipShown && hoverLevel === null && (
+        <HoverLayer
+          label={label}
+          placement={hoverLabelPlacement(effective.props)}
+          bare
+          raised
           flat={flat}
         />
       )}

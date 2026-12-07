@@ -600,11 +600,15 @@ describe('hoverLabelLines', () => {
     expect(label.style.top).toBe('10px');
   });
 
-  it('shows nothing on a node that is neither clickable nor in a group', () => {
+  it('shows the lines of a node that is neither clickable nor in a group only while hovered', () => {
     const { wrapper, container } = renderDoc([
       node('plain', 'rectangle', { hoverLabelLines: LINES }),
     ]);
+    expect(lines(container)).toEqual([]);
+    expect(service.subscribed()).toEqual([]);
     fireEvent.mouseEnter(wrapper('plain'));
+    expect(lines(container)).toHaveLength(LINES.length);
+    fireEvent.mouseLeave(wrapper('plain'));
     expect(lines(container)).toEqual([]);
     expect(service.subscribed()).toEqual([]);
   });
