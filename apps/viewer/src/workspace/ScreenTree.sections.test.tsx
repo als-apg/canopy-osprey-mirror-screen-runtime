@@ -170,9 +170,10 @@ afterEach(() => {
 });
 
 describe('compact sections', () => {
-  it('orders Pinned, Recent, the ticked collections, Browse and Tools', () => {
+  it('orders Drafts, Pinned, Recent, the ticked collections, Browse and Tools', () => {
     compact({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
     expect(topLabels()).toEqual([
+      'Drafts',
       PINNED_LABEL,
       RECENT_LABEL,
       'Operations',
@@ -183,19 +184,19 @@ describe('compact sections', () => {
 
   it('keeps an empty Pinned holding its inert placeholder row', () => {
     compact({ collections: api() });
-    expect(topLabels()).toEqual([PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
     expect(screen.getByText(PINNED_PLACEHOLDER)).toBeTruthy();
   });
 
   it('pin one: Pinned holds it in place of the placeholder', () => {
     compact({ collections: api({ pinned: [OVERVIEW] }) });
-    expect(topLabels()).toEqual([PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
     expect(screen.queryByText(PINNED_PLACEHOLDER)).toBeNull();
   });
 
   it('open two: Recent follows Pinned, expanded, with no count', () => {
     compact({ collections: api({ recent: [OVERVIEW, BTS] }) });
-    expect(topLabels()).toEqual([PINNED_LABEL, RECENT_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, RECENT_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
     const recent = branchItem(BRANCH_RECENT);
     expect(recent.getAttribute('aria-expanded')).toBe('true');
     expect(rowOf(recent).querySelector('.nav-tree__count')).toBeNull();
@@ -303,7 +304,7 @@ describe('compact sections', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Clear recent' }));
     expect(live.recentClear).toHaveBeenCalledTimes(1);
     view.update({ collections: { ...live, recent: [] } });
-    expect(topLabels()).toEqual([PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
   });
 
   it('collapsing Recent is remembered across mounts; opening it forgets', () => {
@@ -338,7 +339,7 @@ describe('compact sections', () => {
 
   it('without collections the compact tree shows Browse and Tools', () => {
     compact();
-    expect(topLabels()).toEqual([BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', BROWSE_LABEL, TOOLS_LABEL]);
   });
 });
 
@@ -368,6 +369,7 @@ describe('standard order without the capabilities', () => {
   it('keeps the same order, Recent expanded with no count, and plain folders', () => {
     standalone({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
     expect(topLabels()).toEqual([
+      'Drafts',
       PINNED_LABEL,
       RECENT_LABEL,
       'Operations',
@@ -382,7 +384,7 @@ describe('standard order without the capabilities', () => {
 
   it('keeps the empty Pinned placeholder', () => {
     standalone({ collections: api() });
-    expect(topLabels()).toEqual([PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
     expect(screen.getByText(PINNED_PLACEHOLDER)).toBeTruthy();
   });
 });

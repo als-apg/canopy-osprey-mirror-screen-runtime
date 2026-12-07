@@ -53,7 +53,7 @@ test.describe('host sidebar sections', () => {
     }));
 
     await page.goto(`${PREFIX}embed/`);
-    await expect(branches(page)).toHaveText(['Proposals', 'Browse', 'Tools']);
+    await expect(branches(page)).toHaveText(['Drafts', 'Proposals', 'Browse', 'Tools']);
     await expect(section(page)).toHaveAttribute('data-host-state', 'ready');
     await expect(tree(page).getByRole('treeitem', { name: '3 waiting for review' })).toBeVisible();
     await expect(rows(page).locator('.nav-tree__label')).toHaveText([

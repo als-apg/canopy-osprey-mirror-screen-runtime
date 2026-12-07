@@ -77,7 +77,7 @@ const collectionBranch = (page: Page, ref: string) =>
   page.locator(`li[data-branch="collection"][data-collection-ref="${ref}"]`);
 const allScreens = (page: Page) => branch(page, 'screens');
 const leaf = (page: Page, key: string) =>
-  page.locator(`li[data-group="screens"][data-screen-key="${key}"]`);
+  page.locator(`li:is([data-group="screens"], [data-group="drafts"])[data-screen-key="${key}"]`);
 const popover = (page: Page) => page.getByRole('group', { name: 'Collections' });
 const palette = (page: Page) => page.getByRole('dialog', { name: 'Quick open' });
 const paletteInput = (page: Page) => page.getByRole('combobox', { name: 'Quick open' });
@@ -215,7 +215,7 @@ test.describe('Browse collapse rule', () => {
   }) => {
     await openWorkspace(page);
     await expect(allScreens(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(leaf(page, 'drafts/e2e-panel')).toBeVisible();
+    await expect(tree(page).getByRole('treeitem', { name: 'lines', exact: true })).toBeVisible();
 
     await openPopover(page);
     await setTicked(page, 'Injector', true);
@@ -234,7 +234,7 @@ test.describe('Browse collapse rule', () => {
     await page.keyboard.press('Escape');
 
     // ...a search shows it while the query stands...
-    await treeSearch(page).fill('e2e');
+    await treeSearch(page).fill('alpha');
     await expect(allScreens(page)).toHaveAttribute('aria-expanded', 'true');
     await treeSearch(page).fill('');
     await expect(allScreens(page)).toHaveAttribute('aria-expanded', 'false');
@@ -261,13 +261,13 @@ test.describe('Browse collapse rule', () => {
 });
 
 test.describe('Pinned', () => {
-  test('Pinned is always first; pinning from the row menu replaces its placeholder', async ({
+  test('Pinned follows Drafts; pinning from the row menu replaces its placeholder', async ({
     page,
     collectionsApi,
   }) => {
     await openWorkspace(page);
-    // Pinned always renders, with an inert placeholder while empty; Tools follow Browse.
-    await expect.poll(() => topBranches(page)).toEqual(['Pinned', 'Browse', 'Tools']);
+    // Pinned always renders after Drafts, with an inert placeholder while empty; Tools follow Browse.
+    await expect.poll(() => topBranches(page)).toEqual(['Drafts', 'Pinned', 'Browse', 'Tools']);
     await expect(
       tree(page).getByText('The pin in the head of a screen keeps it here.')
     ).toBeVisible();
@@ -279,7 +279,7 @@ test.describe('Pinned', () => {
     await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
 
     await expect(branch(page, 'pinned')).toBeVisible();
-    await expect.poll(() => topBranches(page)).toEqual(['Pinned', 'Browse', 'Tools']);
+    await expect.poll(() => topBranches(page)).toEqual(['Drafts', 'Pinned', 'Browse', 'Tools']);
     await expect(
       page.locator('li[data-group="pinned"][data-member-key="screen:drafts/e2e-panel"]')
     ).toBeVisible();

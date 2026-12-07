@@ -89,7 +89,11 @@
 //                character), which the host serves and the tree fetches
 //                (workspace/hostSections.ts). An entry that breaks a rule or
 //                repeats an id is dropped; at most 8 are kept. Absent, not an
-//                array or left empty -> omitted.
+//                array or left empty -> omitted. An entry may carry
+//                `annotates: 'drafts'`: it draws no section, and its `url`
+//                answers what the host knows about the drafts instead
+//                (workspace/draftAnnotations.ts). Any other `annotates`
+//                breaks a rule; the first such entry is the one honoured.
 //
 // No Canopy base URL and no API key: the viewer talks to the origin it is
 // served from. When config.json is absent or unparseable (vite dev server,
@@ -132,6 +136,11 @@ export interface HostSectionConfig {
   label: string;
   /** An absolute path on the page's own origin that answers the section's list. */
   url: string;
+  /**
+   * Set when the entry is no section of its own: its `url` answers the host's
+   * notes on the rows of the Drafts section (workspace/draftAnnotations.ts).
+   */
+  annotates?: 'drafts';
 }
 
 /** How many host sections are kept, and how long a section's label may be. */
@@ -290,13 +299,14 @@ export function parseHostSections(raw: unknown): HostSectionConfig[] | undefined
   for (const entry of raw) {
     if (sections.length === HOST_SECTIONS_MAX) break;
     if (!isRecord(entry)) continue;
-    const { id, label, url } = entry;
+    const { id, label, url, annotates } = entry;
     if (typeof id !== 'string' || !HOST_SECTION_ID.test(id)) continue;
     if (sections.some((section) => section.id === id)) continue;
     if (typeof label !== 'string' || label.trim() === '') continue;
     if (label.length > HOST_SECTION_LABEL_MAX) continue;
     if (typeof url !== 'string' || !isHostPath(url)) continue;
-    sections.push({ id, label, url });
+    if (annotates !== undefined && annotates !== 'drafts') continue;
+    sections.push(annotates === undefined ? { id, label, url } : { id, label, url, annotates });
   }
   return sections.length > 0 ? sections : undefined;
 }

@@ -1,0 +1,43 @@
+/* The strip above an open draft (DraftStrip.tsx), under the screen's head: the
+   chip, one sentence that gives way on a narrow tile, and the host's link at
+   the end. */
+.workspace__draft-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: var(--canopy-control-h-sm);
+  padding: 0.25rem 0.75rem;
+  border-bottom: 1px solid var(--canopy-border);
+  background: var(--canopy-bg-panel);
+  color: var(--canopy-text-secondary);
+  font-family: var(--canopy-font-ui);
+  font-size: var(--canopy-text-sm);
+  line-height: 1.25;
+}
+
+.workspace__draft-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace__draft-link {
+  flex: none;
+  color: var(--canopy-accent);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.workspace__draft-link:hover {
+  text-decoration: underline;
+}
+
+.workspace__draft-link:focus-visible {
+  outline: 2px solid var(--canopy-focus);
+  outline-offset: 2px;
+}

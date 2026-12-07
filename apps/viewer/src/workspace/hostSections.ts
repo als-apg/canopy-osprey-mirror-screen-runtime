@@ -18,6 +18,10 @@
 // load. At most HOST_SECTION_MAX_ITEMS items are kept. Every value is text for
 // the tree to render as text: nothing here is ever parsed as markup.
 //
+// An entry of `hostSections` with `annotates` is not a section: this module's
+// hook is handed the others (sectionsToDraw), and draftAnnotations.ts reads
+// the one that annotates the drafts.
+//
 // The request is a GET with the page's credentials, `Accept:
 // application/json` and `cache: no-store`. It is sent when the tree mounts
 // and on refresh(id); the latest request of a section wins.
@@ -94,11 +98,15 @@ export function parseHostSectionBody(raw: unknown): HostSectionBody | null {
   return body;
 }
 
-/** One section's list from `url` (a path on this origin), or null when it cannot be had. */
-export async function loadHostSection(
+/**
+ * What `url` (a path on this origin) answers, parsed by `parse`; null when it
+ * cannot be had or `parse` refuses it.
+ */
+export async function loadHostJson<T>(
   url: string,
+  parse: (raw: unknown) => T | null,
   signal?: AbortSignal
-): Promise<HostSectionBody | null> {
+): Promise<T | null> {
   try {
     const target = new URL(url, window.location.origin);
     if (target.origin !== window.location.origin) return null;
@@ -110,11 +118,24 @@ export async function loadHostSection(
       signal,
     });
     if (!response.ok) return null;
-    return parseHostSectionBody(JSON.parse(await response.text()));
+    return parse(JSON.parse(await response.text()));
   } catch {
     // Network failure, an aborted request or a body that is not JSON.
     return null;
   }
+}
+
+/** One section's list from `url` (a path on this origin), or null when it cannot be had. */
+export function loadHostSection(
+  url: string,
+  signal?: AbortSignal
+): Promise<HostSectionBody | null> {
+  return loadHostJson(url, parseHostSectionBody, signal);
+}
+
+/** The entries of `hostSections` that are sections of their own, in order. */
+export function sectionsToDraw(sections: readonly HostSectionConfig[]): HostSectionConfig[] {
+  return sections.filter((section) => section.annotates === undefined);
 }
 
 /** Open a host item's link in a new browser tab, cut off from this page. */

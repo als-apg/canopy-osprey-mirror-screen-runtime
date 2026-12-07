@@ -353,3 +353,24 @@ export async function installPvWriteRoute(page: Page): Promise<PvWrites> {
   });
   return seen;
 }
+
+/** The shell setup that clicks the tree's first row and waits for a selected one. */
+const SELECT_NAV_ROW = 'select-first-nav-row';
+
+/**
+ * Runs the viewer's own form of the setups the shell's bodies no longer fit,
+ * and returns the row with those setups taken out, for the shell's runner.
+ *
+ * `select-first-nav-row` clicks the first row of the tree. Here that is the
+ * Drafts heading, and a click folds the branch that holds the probe screen's
+ * row, which leaves no row selected. The viewer clicks the first screen row.
+ */
+export async function runViewerSetups<Row extends { setup: readonly string[] }>(
+  page: Page,
+  row: Row
+): Promise<Row> {
+  if (!row.setup.includes(SELECT_NAV_ROW)) return row;
+  await page.locator('.screen-tree__leaf > .nav-tree__row').first().click();
+  await page.locator('.nav-tree__row--selected').first().waitFor();
+  return { ...row, setup: row.setup.filter((name) => name !== SELECT_NAV_ROW) };
+}

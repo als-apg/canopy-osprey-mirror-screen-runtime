@@ -134,8 +134,8 @@ body,
    on-screen zoom transform does not apply on paper.
 
    A split layout prints the focused screen only: the dock chrome
-   (the dock root with its tile bars and sashes, the strip, the watermark and
-   empty notices) is hidden, the focused overlay element drops its tile geometry
+   (the dock root with its tile bars and sashes, the strip, a draft's strip,
+   the watermark and empty notices) is hidden, the focused overlay element drops its tile geometry
    and flows at its own size, and every other overlay element is not displayed.
    The focused screen is the one usePrintFit computed the scale for.
 
@@ -155,6 +155,7 @@ body,
   .viewer-invalid-screen,
   .workspace-trace,
   .workspace__strip,
+  .workspace__draft-strip,
   .workspace__dock,
   .workspace__dock-notice,
   .canopy-dock-overlay__item:not([data-focused='true']) {

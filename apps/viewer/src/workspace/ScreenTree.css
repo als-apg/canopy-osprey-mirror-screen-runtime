@@ -301,3 +301,64 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The Drafts branch. A draft's link to the host's page about it shows on row
+   hover, on keyboard focus and on the selected row; its place is kept
+   otherwise, so the chip does not move. */
+.screen-tree .screen-tree__draft-link {
+  opacity: 0;
+  color: var(--canopy-text-secondary);
+}
+
+.screen-tree .nav-tree__row:hover .screen-tree__draft-link,
+.screen-tree .nav-tree__item:focus-visible > .nav-tree__row .screen-tree__draft-link,
+.screen-tree .nav-tree__row--selected .screen-tree__draft-link,
+.screen-tree .screen-tree__draft-link:focus-visible {
+  opacity: 1;
+}
+
+.screen-tree .screen-tree__draft-link:hover {
+  color: var(--canopy-accent);
+}
+
+.screen-tree .screen-tree__draft-link:focus-visible {
+  outline: 2px solid var(--canopy-focus);
+  outline-offset: -2px;
+}
+
+/* The one row of a branch without a draft: a sentence, which wraps on a
+   narrow pane instead of being cut. */
+.screen-tree__drafts-empty > .nav-tree__row {
+  block-size: auto;
+  min-block-size: var(--canopy-control-h-xs);
+  padding-block: 0.125rem;
+  cursor: default;
+}
+
+.screen-tree__drafts-empty > .nav-tree__row .nav-tree__label {
+  white-space: normal;
+}
+
+.screen-tree .screen-tree__draft-link svg {
+  fill: currentColor;
+}
+
+/* A draft row with the host's detail is two of the sidebar's 28 px rows tall,
+   as the window counts it (NavTree.tsx lineStarts). The draft rows are
+   top-level leaves with no icon, so the detail starts where their label
+   does. The empty Drafts sentence takes the height it needs. */
+.screen-tree .nav-tree__item > .nav-tree__row.nav-tree__row--two-line {
+  block-size: 56px;
+  --nav-tree-two-line-pad: calc(
+    (56px - 1.25 * var(--canopy-text-md) - 0.125rem - 1.25 * var(--canopy-text-sm)) / 2
+  );
+}
+
+.screen-tree .nav-tree__item[aria-level='2'] > .nav-tree__row .nav-tree__detail {
+  inset-inline-start: 8px;
+}
+
+.screen-tree .nav-tree__item.screen-tree__drafts-empty > .nav-tree__row {
+  block-size: auto;
+  min-block-size: 28px;
+}

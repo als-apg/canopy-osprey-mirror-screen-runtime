@@ -1,12 +1,29 @@
 // The workspace's sidebar tree: one NavTree whose top-level branches are
-// section captions, in order: Pinned, Recent, each shown collection (list
-// order, members in array order), each host section, Browse and Tools. Each
-// section but Pinned is omitted when empty; their rows carry the host
+// section captions, in order: Drafts, Pinned, Recent, each shown collection
+// (list order, members in array order), each host section, Browse and Tools.
+// Each section but Drafts and Pinned is omitted when empty; their rows carry the host
 // contract's `.canopy-section-heading` and are drawn as small capitals
 // (ScreenTree.css), still branches for the keyboard. Under the tree a footer
 // row, "All screens" with the count of the screens, opens Quick open on every
 // screen.
 //
+//   Drafts       every screen of the `drafts` category (canopy_mcp's draft
+//                store), one row per draft under its title, by title, first
+//                in the tree and nowhere else in it. A row opens the draft
+//                like a member row and carries a chip: "Draft", or the state
+//                the embedding host gives it (draftAnnotations.ts), with the
+//                host's detail as a second line after an arrow and, on hover,
+//                focus or when selected, a link to the host's page about it
+//                (also on the row's menu, before Pin). The row is drawn like
+//                every row of the sidebar: plain text, no icon. The caption
+//                has no count, like the others, and a refresh button, which
+//                reads the listing and the host's notes again (Refresh is on
+//                its menu too).
+//                Without a draft the branch holds DRAFTS_EMPTY. It is drawn
+//                once the listing has loaded; a search keeps the drafts whose
+//                title, id, state or detail match (all of them when "Drafts"
+//                matches) and omits the branch when none does. Sub-screens
+//                hide behind the same toggle as in the folder tree.
 //   Browse       with a navigation in the manifest (navigation.ts): that tree,
 //                its groups and leaves in the library's order, a leaf under
 //                the label the library gives it, a group that names a screen
@@ -26,8 +43,8 @@
 //                skipped and listed in one warning.
 //                The folder tree of every file (the manifest grouped by
 //                category and, within a category, nested by the id's `/`
-//                segments; the `drafts` category's folders sit directly under
-//                the group) is the last group "All screens" while the
+//                segments; the `drafts` category is in Drafts only) is the
+//                last group "All screens" while the
 //                remembered "Browse all files" choice (screenList.ts, in the
 //                sidebar's ⋯) is on,
 //                or a search is under way; it starts collapsed. Without a
@@ -49,8 +66,9 @@
 //                and Delete.
 //   Pinned,      collection members (useCollections.ts): a member renders
 //   Recent,      plain while the manifest is pending, disabled with its reason
-//   collections  when it does not resolve here. A collection row runs Open all;
-//                its menu offers Open all, Untick and, on a personal one,
+//   collections  when it does not resolve here. A collection row folds on a
+//                click like every other heading; its menu offers Open all,
+//                Untick and, on a personal one,
 //                Rename (an inline field, CollectionMenu.tsx) and Delete.
 //                Recent's heading menu offers Clear recent and each Recent
 //                row's menu Remove (Recent is history). Recent lists its
@@ -141,6 +159,7 @@ import {
   Close,
   Compass,
   HexagonOutline,
+  Launch,
   Link,
   ListTree,
   Pin,
@@ -161,7 +180,9 @@ import {
   useShowSubScreens,
 } from '../screenList.js';
 import { storageKey } from '../storageScope.js';
-import { openHostLink, useHostSections } from './hostSections.js';
+import { DRAFT_STATE, NO_DRAFT_ANNOTATIONS, draftLinkLabel } from './draftAnnotations.js';
+import type { DraftAnnotations } from './draftAnnotations.js';
+import { openHostLink, sectionsToDraw, useHostSections } from './hostSections.js';
 import type { HostSectionItem } from './hostSections.js';
 import {
   CODE_SCREEN,
@@ -204,6 +225,7 @@ import { formatShortcut } from '../screenActions/shortcuts.js';
 import { compactChains } from './treeCompaction.js';
 import type { Collection, CollectionsApi } from './useCollections.js';
 import type { ListingStatus } from './useWorkspaceManifest.js';
+import './draftChip.css';
 import './ScreenTree.css';
 
 /** What the Browse tree uses of the collections hook. */
@@ -280,6 +302,10 @@ export interface ScreenTreeProps {
   onNotice?: (text: string) => void;
   /** The embedding host's sections (config.json `hostSections`), in order. */
   hostSections?: readonly HostSectionConfig[];
+  /** What the host says about the drafts (draftAnnotations.ts); none by default. */
+  draftAnnotations?: DraftAnnotations;
+  /** Read the listing again now (the Drafts heading's refresh). */
+  onRefreshListing?: () => void;
 }
 
 /** A configured tool as the tree lists it. */
@@ -294,13 +320,19 @@ export interface ToolEntry {
   full?: boolean;
 }
 
-/** The category whose children are the All screens branch's top level. */
-export const FLATTENED_CATEGORY = 'drafts';
+/** The category of the Drafts branch: canopy_mcp's draft store. */
+export const DRAFTS_CATEGORY = 'drafts';
 
 /** The Tools branch's group of views no tool here can open. */
 export const OTHER_VIEWS_LABEL = 'Other views';
 
 /** Labels of the fixed top-level branches. */
+export const DRAFTS_LABEL = 'Drafts';
+/** The Drafts branch's one row when there is no draft. */
+export const DRAFTS_EMPTY = 'No drafts. A screen you build appears here.';
+export const DRAFTS_EMPTY_ID = 'drafts-empty';
+/** The Drafts heading's refresh button. */
+export const DRAFTS_REFRESH = 'Refresh Drafts';
 export const PINNED_LABEL = 'Pinned';
 /** The empty Pinned branch's one inert row (no member, no action). */
 export const PINNED_PLACEHOLDER = 'The pin in the head of a screen keeps it here.';
@@ -363,6 +395,7 @@ export function collapsedStorageKey(basename?: string): string {
 }
 
 /** Top-level branch ids. */
+export const BRANCH_DRAFTS = 'branch:drafts';
 export const BRANCH_PINNED = 'branch:pinned';
 export const BRANCH_RECENT = 'branch:recent';
 export const BRANCH_TOOLS = 'branch:tools';
@@ -433,6 +466,7 @@ function navigationPathTo(
 const COLLECTION_PREFIX = 'collection:';
 
 /** Member groups (the `<group>` of a member node id). */
+export const GROUP_DRAFTS = 'drafts';
 export const GROUP_PINNED = 'pinned';
 export const GROUP_RECENT = 'recent';
 export const GROUP_TOOLS = 'tools';
@@ -509,12 +543,12 @@ function memberKeywords(member: Member): string[] {
   return [slash < 0 ? member.screen : member.screen.slice(slash + 1)];
 }
 
-/** The root folder: categories (and the flattened category's content). */
+/** The root folder: one folder per category. The drafts have a branch of their own. */
 function buildTree(screens: readonly ListedScreen[]): Folder {
   const root = emptyFolder('');
   for (const entry of screens) {
-    let folder =
-      entry.category === FLATTENED_CATEGORY ? root : folderIn(root.folders, entry.category);
+    if (entry.category === DRAFTS_CATEGORY) continue;
+    let folder = folderIn(root.folders, entry.category);
     for (const segment of entry.id.split('/').slice(0, -1)) {
       folder = folderIn(folder.folders, segment);
     }
@@ -660,8 +694,9 @@ interface CollectionNodeHandlers {
 }
 
 /**
- * A shown collection's branch (Open all on activation, its members beneath)
- * and its menu items; the caller wires the menu.
+ * A shown collection's branch (its members beneath) and its menu items; the
+ * caller wires the menu. The row has no activation of its own, so a click
+ * folds it: opening every member is a deliberate act, and lives in the menu.
  */
 function collectionNode(
   collection: Collection,
@@ -698,7 +733,6 @@ function collectionNode(
         (collection.source === 'personal' ? ' screen-tree__collection--personal' : ''),
       rowClassName: BRANCH_ROW,
       data: { 'data-branch': 'collection', 'data-collection-ref': ref },
-      onActivate: () => on.openAll(collection),
     },
     items: () => [
       { label: 'Open all', run: () => on.openAll(collection) },
@@ -731,7 +765,9 @@ export function ScreenTree({
   collections,
   onRenderedKeys,
   onNotice,
-  hostSections = NO_HOST_SECTIONS,
+  hostSections: allHostSections = NO_HOST_SECTIONS,
+  draftAnnotations = NO_DRAFT_ANNOTATIONS,
+  onRefreshListing,
 }: ScreenTreeProps) {
   // Inside the sidebar, its header owns the search field (its query arrives
   // through context) and its ⋯ owns Show sub-screens; this tree then drops
@@ -764,6 +800,8 @@ export function ScreenTree({
   const places = usePlaces();
   const { anchorRef } = useContext(EmbedThemeContext);
 
+  // An entry that annotates the drafts is no section of its own.
+  const hostSections = useMemo(() => sectionsToDraw(allHostSections), [allHostSections]);
   const host = useHostSections(hostSections);
   const live = collections?.enabled ? collections : undefined;
   const edits = useCollectionEdits(live, onNotice);
@@ -1118,6 +1156,7 @@ export function ScreenTree({
   const {
     screenNodes,
     navigationNodes,
+    draftNodes,
     meta: screenMeta,
     byTabKey: screenByTabKey,
     keysId: screenKeysId,
@@ -1129,13 +1168,17 @@ export function ScreenTree({
     const keys = new Set<MemberKey>();
     /** The folder tree's own keys: rendered only while its rows are in the tree. */
     const fileKeys = new Set<MemberKey>();
-    // A screen's row, in the folder tree or (with `place`) in the library's
-    // navigation, where a top-level entry has the neutral icon.
-    const leafNode = (leaf: Leaf, place?: { id: string; label: string; top: boolean }): NavNode => {
-      const group = place ? GROUP_NAVIGATION : GROUP_SCREENS;
+    // A screen's row: in the folder tree, in the library's navigation (with
+    // `place.id`; a top-level entry has the neutral icon) or in Drafts
+    // (`place.group`, whose `menu` items come before Pin).
+    const leafNode = (
+      leaf: Leaf,
+      place?: { id?: string; label?: string; top?: boolean; group?: string; menu?: MenuItemSpec[] }
+    ): NavNode => {
+      const group = place?.group ?? (place?.id !== undefined ? GROUP_NAVIGATION : GROUP_SCREENS);
       const member: Member = { screen: leaf.screen };
       const key = memberKey(member);
-      const id = place?.id ?? memberNodeId(GROUP_SCREENS, key);
+      const id = place?.id ?? memberNodeId(group, key);
       if (!leaf.disabled) {
         meta.set(id, { group, member });
         (place ? keys : fileKeys).add(key);
@@ -1174,6 +1217,7 @@ export function ScreenTree({
           : (x, y) =>
               rows.current.openMenu(x, y, [
                 { label: 'Open in new tab', run: () => rows.current.openRow(group, member, true) },
+                ...(place?.menu ?? []),
                 ...pinItem(),
               ]),
         onDragStart:
@@ -1251,6 +1295,75 @@ export function ScreenTree({
     // eslint-disable-next-line react-hooks/refs -- never read during render
     const navigationNodes = resolved !== null ? walk(resolved.entries, true) : [];
 
+    // The drafts: one row each, by title. Sub-screens hide behind the toggle;
+    // a search keeps a draft whose title, id, state or detail matches, and
+    // every one when it matches the branch's own label.
+    const wholeDrafts = hit(q, DRAFTS_LABEL);
+    const drafts = listed
+      .filter((entry) => entry.category === DRAFTS_CATEGORY)
+      .filter((entry) => showSubScreens || !isSubScreen(entry.id))
+      .map((entry) => {
+        const screen = `${entry.category}/${entry.id}`;
+        return { entry, screen, note: draftAnnotations.of(screen) };
+      })
+      .filter(
+        ({ entry, note }) =>
+          wholeDrafts ||
+          hit(q, entry.title, [
+            entry.id,
+            note?.state ?? DRAFT_STATE,
+            ...(note?.detail ? [note.detail] : []),
+          ])
+      )
+      .sort((a, b) => byName(a.entry.title, b.entry.title));
+    // A row without a link keeps the link's place free, so the chips line up.
+    const anyLink = drafts.some(({ note }) => note?.href !== undefined);
+    // eslint-disable-next-line react-hooks/refs -- never read during render
+    const draftNodes = drafts.map(({ entry, screen, note }): NavNode => {
+      const disabled = entry.kind !== 'ir';
+      const href = note?.href;
+      const linkLabel = note && href !== undefined ? draftLinkLabel(note) : undefined;
+      const detail = note?.detail === undefined ? undefined : `\u2192 ${note.detail}`;
+      const key = tabKey(entry.category, entry.id);
+      const base = leafNode(
+        { key, screen, title: entry.title, disabled },
+        {
+          group: GROUP_DRAFTS,
+          menu:
+            href !== undefined && linkLabel !== undefined
+              ? [{ label: linkLabel, run: () => openHostLink(href) }]
+              : [],
+        }
+      );
+      return {
+        ...base,
+        title: disabled ? base.title : [entry.title, detail].filter(Boolean).join('\n'),
+        className: `${base.className} screen-tree__draft`,
+        data: {
+          ...base.data,
+          'data-draft-row': screen,
+          'data-draft-state': note ? 'annotated' : 'draft',
+        },
+        badge: {
+          text: note?.state ?? DRAFT_STATE,
+          className:
+            `draft-chip draft-chip--${note ? 'annotated' : 'draft'}` +
+            (anyLink && href === undefined ? ' draft-chip--inset' : ''),
+        },
+        detail,
+        link:
+          href !== undefined && linkLabel !== undefined
+            ? {
+                label: `${linkLabel} for ${entry.title}`,
+                icon: <Launch size={16} />,
+                href,
+                className: 'screen-tree__draft-link',
+                data: { 'data-draft-link': screen },
+              }
+            : undefined,
+      };
+    });
+
     const children = (folder: Folder, path: string): NavNode[] => [
       ...[...folder.folders.values()]
         .sort((a, b) => byName(a.name, b.name))
@@ -1271,12 +1384,25 @@ export function ScreenTree({
     return {
       screenNodes: compact ? compactChains(top) : top,
       navigationNodes,
+      draftNodes,
       meta,
       byTabKey,
       keysId: [...keys].sort().join('\n'),
       fileKeysId: [...fileKeys].sort().join('\n'),
     };
-  }, [root, resolved, compact, q, pinnedKeys, hasLive, canDrag, hasIntent]);
+  }, [
+    root,
+    resolved,
+    compact,
+    q,
+    pinnedKeys,
+    hasLive,
+    canDrag,
+    hasIntent,
+    listed,
+    showSubScreens,
+    draftAnnotations,
+  ]);
 
   // --- Tools ---
 
@@ -1516,6 +1642,46 @@ export function ScreenTree({
     }
   }
 
+  // --- Drafts ---
+
+  /** What Refresh does, per branch that has one: the heading's menu is built below. */
+  const branchRefresh = new Map<string, () => void>();
+  // Its rows are built with All screens' (the memo above). Like every branch,
+  // one a search leaves without rows is omitted; without a query it is always
+  // there once the listing has loaded, and says so when there is no draft.
+  let draftsNode: NavNode | undefined;
+  const draftCount = draftNodes.length;
+  if (listing === 'ready' && (draftCount > 0 || q === '')) {
+    const refresh = () => {
+      onRefreshListing?.();
+      draftAnnotations.refresh();
+    };
+    branchRefresh.set(BRANCH_DRAFTS, refresh);
+    draftsNode = {
+      id: BRANCH_DRAFTS,
+      label: DRAFTS_LABEL,
+      className: 'screen-tree__branch screen-tree__heading screen-tree__drafts',
+      rowClassName: BRANCH_ROW,
+      data: {
+        'data-branch': 'drafts',
+        'data-drafts-section': '',
+        'data-drafts-annotations': draftAnnotations.status,
+      },
+      action: { label: DRAFTS_REFRESH, icon: <Renew size={16} />, onClick: refresh },
+      children:
+        draftCount > 0
+          ? draftNodes
+          : [
+              {
+                id: DRAFTS_EMPTY_ID,
+                label: DRAFTS_EMPTY,
+                title: DRAFTS_EMPTY,
+                className: 'screen-tree__placeholder screen-tree__drafts-empty',
+              },
+            ],
+    };
+  }
+
   // --- host sections ---
 
   /** A host item's row: its screen opens like a member row, else its link, else nothing. */
@@ -1565,8 +1731,6 @@ export function ScreenTree({
   };
 
   const hostNodes: NavNode[] = [];
-  /** What Refresh does, per host branch: the heading's menu is built below. */
-  const hostRefresh = new Map<string, () => void>();
   for (const section of hostSections) {
     const state = host.stateOf(section.id);
     const branchId = hostBranchId(section.id);
@@ -1598,7 +1762,7 @@ export function ScreenTree({
               ),
             ];
     const refresh = () => host.refresh(section.id);
-    hostRefresh.set(branchId, refresh);
+    branchRefresh.set(branchId, refresh);
     hostNodes.push({
       id: branchId,
       label: section.label,
@@ -1618,8 +1782,8 @@ export function ScreenTree({
     });
   }
 
-  // Pinned, Recent, the collections, the host sections, Browse, Tools.
-  const nodes: NavNode[] = [...selectionNodes, ...hostNodes];
+  // Drafts, Pinned, Recent, the collections, the host sections, Browse, Tools.
+  const nodes: NavNode[] = [...(draftsNode ? [draftsNode] : []), ...selectionNodes, ...hostNodes];
 
   // With a navigation: its tree, then the folders in one last group while
   // "Browse all files" is on or a search is under way.
@@ -1682,12 +1846,12 @@ export function ScreenTree({
   walkExpanded(nodes);
 
   // Every section header answers a right-click: one with no menu of its own
-  // (Tools, Screens) offers the fold its chevron does, a host section its
-  // Refresh first.
+  // (Tools, Screens) offers the fold its chevron does, Drafts and a host
+  // section their Refresh first.
   const sections = nodes.map((node): NavNode => {
     if (node.onMenu || !node.children?.length) return node;
     const open = expandedIds.has(node.id);
-    const refresh = hostRefresh.get(node.id);
+    const refresh = branchRefresh.get(node.id);
     const fold = [
       ...(refresh ? [{ label: HOST_SECTION_REFRESH, run: refresh }] : []),
       { label: open ? 'Collapse' : 'Expand', run: () => setExpanded(node.id, !open) },
@@ -1770,8 +1934,8 @@ export function ScreenTree({
     setRecentHover(!!target?.closest?.(`[data-branch="recent"], [data-group="${GROUP_RECENT}"]`));
   };
 
-  // Without a query: an empty library. With one: no row left in any branch.
-  const empty = q === '' ? screenNodes.length === 0 : nodes.length === 0;
+  // Without a query: no screen at all, draft or not. With one: no row left in any branch.
+  const empty = q === '' ? screenNodes.length === 0 && draftCount === 0 : nodes.length === 0;
   // The footer's count: every screen Quick open lists.
   const allCount = useMemo(
     () => listed.filter((entry) => searchable(entry, { showSubScreens })).length,
