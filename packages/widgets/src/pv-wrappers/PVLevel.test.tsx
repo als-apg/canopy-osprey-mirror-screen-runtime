@@ -1,4 +1,4 @@
-// The tank: filled to the value within its range, the channel's limits when
+// The tank and the thermometer: filled to the value within their range, the channel's limits when
 // it states them; a scale of round values; no level without a state.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -79,5 +79,43 @@ describe('PVTank', () => {
   it('picks round ticks', () => {
     expect(scaleTicks(0, 100)).toEqual([0, 20, 40, 60, 80, 100]);
     expect(scaleTicks(-1, 1)).toEqual([-1, -0.5, 0, 0.5, 1]);
+  });
+});
+
+describe('PVThermometer', () => {
+  it('fills the tube to the value within the range', async () => {
+    const { CarbonPVThermometer } = await import('./CarbonWidgets.js');
+    const Thermo = CarbonPVThermometer as React.FC<WidgetRendererProps>;
+    pvState = { connected: true, value: 30, lowerLimit: 0, upperLimit: 0 };
+    const { container } = render(
+      <Thermo
+        id="th"
+        type="PVThermometer"
+        layout={{ x: 0, y: 0, width: 40, height: 160 }}
+        isSelected={false}
+        isEditing={false}
+        props={{ pvName: 'DEV:T', minValue: 0, maxValue: 60, fillColor: '#ff0000' }}
+      />
+    );
+    const fill = container.querySelector('.carbon-pv-thermometer__fill') as HTMLElement;
+    expect(fill.style.height).toBe('50%');
+    expect(fill.style.backgroundColor).toBe('rgb(255, 0, 0)');
+  });
+
+  it('is empty without a state', async () => {
+    const { CarbonPVThermometer } = await import('./CarbonWidgets.js');
+    const Thermo = CarbonPVThermometer as React.FC<WidgetRendererProps>;
+    pvState = { connected: false, value: 0 };
+    const { container } = render(
+      <Thermo
+        id="th"
+        type="PVThermometer"
+        layout={{ x: 0, y: 0, width: 40, height: 160 }}
+        isSelected={false}
+        isEditing={false}
+        props={{ pvName: 'DEV:T' }}
+      />
+    );
+    expect(container.querySelector('.carbon-pv-thermometer__fill')).toBeNull();
   });
 });

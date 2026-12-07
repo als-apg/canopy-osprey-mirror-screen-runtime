@@ -10,6 +10,7 @@ import {
   CarbonPVLed,
   CarbonPVMultiStateLed,
   CarbonPVTank,
+  CarbonPVThermometer,
   CarbonPVDropdown,
   CarbonPVRadioGroup,
   CarbonPVCheckbox,
@@ -542,6 +543,24 @@ export function registerBuiltinWidgets() {
       { key: 'emptyColor', label: 'Empty Color', type: 'color', section: 'appearance' },
       { key: 'scaleVisible', label: 'Show Scale', type: 'boolean', section: 'display' },
       ...appearanceSchemas,
+      ...alarmSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'PVThermometer',
+    label: 'Thermometer',
+    category: 'indicator',
+    icon: 'Temperature',
+    defaultLayout: { x: 0, y: 0, width: 40, height: 160 },
+    defaultProps: { minValue: 0, maxValue: 100 },
+    component: CarbonPVThermometer,
+    propsSchema: [
+      pvSchema,
+      { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
+      { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
+      { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
+      { key: 'fillColor', label: 'Fill Color', type: 'color', section: 'appearance' },
       ...alarmSchemas,
     ],
   });
