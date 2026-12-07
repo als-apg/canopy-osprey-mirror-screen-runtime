@@ -844,3 +844,64 @@ describe('inert while writes are not accepted', () => {
     expect(bare.container.querySelector('[aria-disabled="true"]')).toBeNull();
   });
 });
+
+describe('inert while the screen disables the widget (`enabled: false`)', () => {
+  const OFF = { enabled: false };
+  let DISABLED = '';
+  beforeEach(async () => {
+    DISABLED = (await import('../writeGate/inert.js')).DISABLED_REASON;
+  });
+
+  it('text input: read-only, and Enter runs nothing', async () => {
+    pvState['SIM:SP'] = { connected: true, value: 1 };
+    const { container } = renderStated(W.CarbonPVTextInput, { pvName: 'SIM:SP', ...OFF }, LIVE);
+    const input = container.querySelector('input') as HTMLInputElement;
+    expectInert(input, DISABLED);
+    expect(input.readOnly).toBe(true);
+    fireEvent.change(input, { target: { value: '7' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await flush();
+    expect(runs).toHaveLength(0);
+    expect(puts).toEqual({});
+  });
+
+  it('button, checkbox, dropdown, radio group and slider run nothing', async () => {
+    pvState['SIM:CB'] = { connected: true, value: 0 };
+    pvState['SIM:MODE'] = { connected: true, value: 'A' };
+    pvState['SIM:SEL'] = { connected: true, value: 0 };
+    pvState['SIM:SL'] = { connected: true, value: 10 };
+    const btn = renderStated(W.CarbonPVButton, { controlPV: 'SIM:CMD', label: 'Go', ...OFF }, LIVE);
+    expectInert(btn.container.querySelector('button') as HTMLButtonElement, DISABLED);
+    fireEvent.click(btn.container.querySelector('button') as HTMLButtonElement);
+    renderStated(W.CarbonPVCheckbox, { pvName: 'SIM:CB', label: 'cb', ...OFF }, LIVE);
+    fireEvent.click(screen.getByRole('checkbox'));
+    renderStated(W.CarbonPVDropdown, { pvName: 'SIM:MODE', customItems: ['A', 'B'], ...OFF }, LIVE);
+    expectInert(screen.getByRole('combobox'), DISABLED);
+    renderStated(W.CarbonPVRadioGroup, { pvName: 'SIM:SEL', items: ['Off', 'On'], ...OFF }, LIVE);
+    fireEvent.click(screen.getByLabelText('On'));
+    const slider = renderStated(
+      W.CarbonPVSlider,
+      { pvName: 'SIM:SL', minValue: 0, maxValue: 100, ...OFF },
+      LIVE
+    );
+    expectInert(slider.container.querySelector('.carbon-pv-slider') as HTMLElement, DISABLED);
+    await flush();
+    expect(runs).toHaveLength(0);
+    expect(puts).toEqual({});
+  });
+
+  it('a loc:// control writes nothing either', async () => {
+    renderStated(W.CarbonPVButton, { controlPV: 'loc://flag', label: 'Set', ...OFF }, LIVE);
+    fireEvent.click(screen.getByRole('button', { name: 'Set' }));
+    await flush();
+    expect(puts).toEqual({});
+  });
+
+  it('`enabled: true` and no `enabled` leave the widget live', () => {
+    pvState['SIM:SP'] = { connected: true, value: 1 };
+    const on = renderStated(W.CarbonPVTextInput, { pvName: 'SIM:SP', enabled: true }, LIVE);
+    expectLive(on.container.querySelector('input') as HTMLInputElement);
+    const bare = renderStated(W.CarbonPVTextInput, { pvName: 'SIM:SP' }, LIVE);
+    expectLive(bare.container.querySelector('input') as HTMLInputElement);
+  });
+});

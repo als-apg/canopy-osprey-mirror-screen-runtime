@@ -30,7 +30,13 @@ import {
   useStaged,
 } from '../staging/staging.js';
 import { parseNumericEntry } from './numericEntry.js';
-import { hostInertReason, ownInertReason, useInert, useInertOnInner } from '../writeGate/inert.js';
+import {
+  disabledReason,
+  hostInertReason,
+  ownInertReason,
+  useInert,
+  useInertOnInner,
+} from '../writeGate/inert.js';
 import { displayText, entryText, widgetPrecision } from './pvText.js';
 
 /**
@@ -293,7 +299,8 @@ export function CarbonPVTextInput({
   const scope = stages ? stageScope(props) : null;
   const { store: staging, staged, locked, conflict } = useStaged(scope, pv.address);
   const inert = useInert(
-    ownInertReason(gated, pv.address) ??
+    disabledReason(props) ??
+      ownInertReason(gated, pv.address) ??
       (stages && scope === null
         ? STAGE_UNUSABLE
         : stages && staging === null
@@ -526,7 +533,9 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     )
   );
   // Inert for its own control write, or for the actions its host runs on a click.
-  const inert = useInert(ownInertReason(gated, controlPV.address) ?? hostInertReason(props));
+  const inert = useInert(
+    disabledReason(props) ?? ownInertReason(gated, controlPV.address) ?? hostInertReason(props)
+  );
 
   // One run per click.
   const handlePress = useCallback(() => {
@@ -669,7 +678,7 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
   const max = (props.maxValue as number) ?? pv.upperLimit ?? 100;
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(ownInertReason(gated, pv.address));
+  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
 
   // The value under the user's hand while dragging or stepping; null when the
   // slider shows the PV. It is written only on drag stop or key-up, and only
@@ -758,7 +767,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   const pv = usePV(props.pvName as string | undefined);
   const isOn = pv.connected && (typeof pv.value === 'number' ? pv.value !== 0 : Boolean(pv.value));
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(ownInertReason(gated, pv.address));
+  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
 
   const handleToggle = useCallback(
     (checked: boolean) => {
@@ -984,7 +993,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const items = props.customItems as string[];
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(ownInertReason(gated, pv.address));
+  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   // Carbon's Dropdown keeps its own description and title on its field button.
   const boxRef = useRef<HTMLDivElement | null>(null);
   useInertOnInner(boxRef, 'button', inert);
@@ -1025,7 +1034,9 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
       ? NO_DATA
       : NO_CHOICES;
   const inert = useInert(
-    ownInertReason(gated, pv.address) ?? (items.length === 0 ? nothing : null)
+    disabledReason(props) ??
+      ownInertReason(gated, pv.address) ??
+      (items.length === 0 ? nothing : null)
   );
   const boxRef = useRef<HTMLDivElement | null>(null);
   useInertOnInner(boxRef, 'button', inert);
@@ -1101,7 +1112,7 @@ export function CarbonPVRadioGroup({ id, layout, props, isEditing }: WidgetRende
   }
 
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(ownInertReason(gated, pv.address));
+  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   const handleChange = useCallback(
     (selection: string | number | undefined) => {
       if (isEditing || inert.inert || typeof selection !== 'number') return;
@@ -1163,7 +1174,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   const isChecked =
     pv.connected && (typeof pv.value === 'number' ? pv.value !== 0 : Boolean(pv.value));
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(ownInertReason(gated, pv.address));
+  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
 
   const handleChange = useCallback(
     (_: unknown, { checked }: { checked: boolean }) => {

@@ -22,6 +22,27 @@ export function ownInertReason(gated: GatedWrite, address: string): string | nul
   return gated.disabled && address !== '' ? (gated.reason ?? '') : null;
 }
 
+/**
+ * The node prop a screen sets to `false` to disable a widget (Phoebus
+ * `enabled`, also the target of a rule): it writes nothing and runs no
+ * action, renders inert and is drawn faded. Absent or any other value leaves
+ * the widget as it is.
+ */
+export const ENABLED_PROP = 'enabled';
+
+/** The reason a disabled widget shows as its hover and description. */
+export const DISABLED_REASON = 'Disabled on this screen';
+
+/** Whether `props` disable the widget (`enabled: false`). */
+export function isDisabled(props: Readonly<Record<string, unknown>>): boolean {
+  return props[ENABLED_PROP] === false;
+}
+
+/** {@link DISABLED_REASON} when `props` disable the widget, else null. */
+export function disabledReason(props: Readonly<Record<string, unknown>>): string | null {
+  return isDisabled(props) ? DISABLED_REASON : null;
+}
+
 /** The host-set inert reason of `props`, or null. */
 export function hostInertReason(props: Readonly<Record<string, unknown>>): string | null {
   const reason = props[WRITES_INERT_PROP];
