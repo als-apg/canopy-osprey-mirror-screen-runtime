@@ -23,7 +23,7 @@ import {
   tileContentRect,
   type Layout,
 } from './dockHelpers';
-import { installHost } from './hostFixture';
+import { installHost, runViewerSetups } from './hostFixture';
 import {
   hostFixture,
   hostProbes,
@@ -115,7 +115,7 @@ for (const [i, tableRow] of viewerRows.entries()) {
     }
     const goto = (path: string) => page.goto(`${PREFIX}${path}`);
     await goto(pageFor(hostProbes, row, THEME));
-    await runSetups(page, row, { theme: THEME, goto });
+    await runSetups(page, await runViewerSetups(page, row), { theme: THEME, goto });
     if (isDockRow(tableRow)) await expect(page.getByTestId('tile-bar')).toHaveCount(2);
     if (held) await holdDockDrag(page);
 

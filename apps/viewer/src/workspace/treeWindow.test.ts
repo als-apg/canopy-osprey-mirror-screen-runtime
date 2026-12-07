@@ -5,7 +5,9 @@ import {
   OVERSCAN_ROWS,
   WHOLE_UP_TO_ROWS,
   renderPlan,
+  rowOffsets,
   rowWindow,
+  rowsOfUnits,
   visibleRows,
 } from './treeWindow.js';
 import type { PlanStep, TreeNodeLike } from './treeWindow.js';
@@ -179,5 +181,34 @@ describe('renderPlan', () => {
   it('is one gap for a list with nothing in view', () => {
     expect(text(renderPlan(5, { start: 0, end: 0 }))).toBe('(5)');
     expect(renderPlan(0, { start: 0, end: 0 })).toEqual([]);
+  });
+});
+
+describe('rows of more than one unit', () => {
+  // Rows 1 and 3 are two units tall: starts 0, 1, 3, 4, 6, end 7.
+  const offsets = rowOffsets([1, 2, 1, 2, 1]);
+
+  it('says where each row starts and how tall the list is', () => {
+    expect(offsets).toEqual([0, 1, 3, 4, 6, 7]);
+    expect(rowOffsets([])).toEqual([0]);
+  });
+
+  it('is the identity for rows of one unit', () => {
+    const plain = rowOffsets([1, 1, 1, 1]);
+    expect(rowsOfUnits(plain, { start: 1, end: 3 })).toEqual({ start: 1, end: 3 });
+    expect(rowsOfUnits(plain, { start: 0, end: 4 })).toEqual({ start: 0, end: 4 });
+  });
+
+  it('covers every row a window of units touches', () => {
+    expect(rowsOfUnits(offsets, { start: 0, end: 7 })).toEqual({ start: 0, end: 5 });
+    expect(rowsOfUnits(offsets, { start: 1, end: 3 })).toEqual({ start: 1, end: 2 });
+    // Unit 2 is the second half of row 1, unit 4 the first half of row 3.
+    expect(rowsOfUnits(offsets, { start: 2, end: 5 })).toEqual({ start: 1, end: 4 });
+    expect(rowsOfUnits(offsets, { start: 6, end: 7 })).toEqual({ start: 4, end: 5 });
+  });
+
+  it('is empty for an empty window or list', () => {
+    expect(rowsOfUnits(offsets, { start: 3, end: 3 })).toEqual({ start: 0, end: 0 });
+    expect(rowsOfUnits([0], { start: 0, end: 4 })).toEqual({ start: 0, end: 0 });
   });
 });

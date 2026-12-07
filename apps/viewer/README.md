@@ -68,25 +68,25 @@ under any mount path. Nothing is baked in at build time. In a deployment
 `canopy_mcp` serves this file; there is no Canopy base URL and no API key in
 it — the viewer talks to the origin that serves it.
 
-| Key             | Default | Meaning                                                                                                  |
-| --------------- | ------- | -------------------------------------------------------------------------------------------------------- |
-| `pvMode`        | `hare`  | `mock` = simulated PVs, rules inert · `hare` = live Canopy. A missing or unknown value means `hare`      |
-| `renderMode`    | `edm`   | `edm` (alarms and text as the legacy EDM display drew them) · `carbon` (severity pills, Carbon paddings) |
-| `screensPath`   | `.`     | Where the canopy-screens content (`manifest.json` + `screens/**`) lives, relative to the app             |
-| `themes`        | `{}`    | Theme id → `light` \| `dark`; other values are ignored                                                   |
-| `trace`         | absent  | `{ "path", "query" }` of the Trace data browser page; absent disables the Trace tab                      |
-| `correlation`   | absent  | `{ "path", "query" }` of the correlation plot page; absent disables its tabs                             |
-| `waveform`      | absent  | `{ "path", "query" }` of the waveform plot page; absent disables its tabs                                |
-| `pvDetails`     | absent  | `{ "url" }` of the page about one PV, `{pv}` standing for its name; absent leaves it out of a PV's menu  |
-| `views`         | absent  | `{ "path": "views" }` where the server keeps saved data browser views; absent hides them                 |
-| `collections`   | absent  | `{ "path": "collections" }` where the server keeps collections; absent hides them                        |
-| `colorScheme`   | bundled | Flattened color scheme (screen-ir `FlatScheme`); an invalid value falls back to the bundled default      |
-| `backend`       | absent  | Hare mode: the data backend's identity `{ name, label, notice }`, or `null` when it was unreachable      |
-| `binding`       | absent  | Hare mode: the data backend's binding id, or `null`. Seeds the backend badge with `backend`              |
-| `confirmWrites` | `true`  | Hare mode: ask before each machine write; only a literal `false` turns it off; `asked` asks anyway       |
-| `workspace`     | absent  | `{ "path", "protocol" }` of the server's shared workspace routes; absent makes no workspace request      |
-| `home`          | absent  | `{ "screen" }`: the library screen an embedded workspace opens on its first visit                        |
-| `hostSections`  | absent  | `[{ "id", "label", "url" }]`: the host's sections of the screen browser (`docs/host-embedding.md`)       |
+| Key             | Default | Meaning                                                                                                                                      |
+| --------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pvMode`        | `hare`  | `mock` = simulated PVs, rules inert · `hare` = live Canopy. A missing or unknown value means `hare`                                          |
+| `renderMode`    | `edm`   | `edm` (alarms and text as the legacy EDM display drew them) · `carbon` (severity pills, Carbon paddings)                                     |
+| `screensPath`   | `.`     | Where the canopy-screens content (`manifest.json` + `screens/**`) lives, relative to the app                                                 |
+| `themes`        | `{}`    | Theme id → `light` \| `dark`; other values are ignored                                                                                       |
+| `trace`         | absent  | `{ "path", "query" }` of the Trace data browser page; absent disables the Trace tab                                                          |
+| `correlation`   | absent  | `{ "path", "query" }` of the correlation plot page; absent disables its tabs                                                                 |
+| `waveform`      | absent  | `{ "path", "query" }` of the waveform plot page; absent disables its tabs                                                                    |
+| `pvDetails`     | absent  | `{ "url" }` of the page about one PV, `{pv}` standing for its name; absent leaves it out of a PV's menu                                      |
+| `views`         | absent  | `{ "path": "views" }` where the server keeps saved data browser views; absent hides them                                                     |
+| `collections`   | absent  | `{ "path": "collections" }` where the server keeps collections; absent hides them                                                            |
+| `colorScheme`   | bundled | Flattened color scheme (screen-ir `FlatScheme`); an invalid value falls back to the bundled default                                          |
+| `backend`       | absent  | Hare mode: the data backend's identity `{ name, label, notice }`, or `null` when it was unreachable                                          |
+| `binding`       | absent  | Hare mode: the data backend's binding id, or `null`. Seeds the backend badge with `backend`                                                  |
+| `confirmWrites` | `true`  | Hare mode: ask before each machine write; only a literal `false` turns it off; `asked` asks anyway                                           |
+| `workspace`     | absent  | `{ "path", "protocol" }` of the server's shared workspace routes; absent makes no workspace request                                          |
+| `home`          | absent  | `{ "screen" }`: the library screen an embedded workspace opens on its first visit                                                            |
+| `hostSections`  | absent  | `[{ "id", "label", "url", "annotates"? }]`: the host's sections of the screen browser and its notes on the drafts (`docs/host-embedding.md`) |
 
 The parse rules for each key are in the header of `src/config.ts`.
 

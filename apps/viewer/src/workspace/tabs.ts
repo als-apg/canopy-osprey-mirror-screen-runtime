@@ -1607,8 +1607,8 @@ interface OrderFolder {
  * What a homeOnFirstOpen first visit opens: the configured `home` library
  * screen when the manifest lists it as a viewable screen, else the first
  * viewable, non-sub-screen leaf of the screens tree in its render order
- * (folders by name before leaves by title, depth first, the `drafts`
- * category flattened into the root, internal `@` categories dropped), else
+ * (folders by name before leaves by title, depth first, internal `@`
+ * categories dropped), else the first such draft by title, else
  * null (nothing opens).
  */
 export function firstOpenKey(screens: readonly ListedScreen[], home?: string): string | null {
@@ -1629,7 +1629,8 @@ export function firstOpenKey(screens: readonly ListedScreen[], home?: string): s
   };
   for (const entry of screens) {
     if (entry.category.startsWith('@') || entry.kind !== 'ir' || isSubScreen(entry.id)) continue;
-    // 'drafts' is ScreenTree's FLATTENED_CATEGORY (not imported: ScreenTree imports this module).
+    // 'drafts' is ScreenTree's DRAFTS_CATEGORY (not imported: ScreenTree imports this
+    // module). The drafts come after every library folder, so a library screen opens first.
     let folder = entry.category === 'drafts' ? root : folderIn(root, entry.category);
     for (const segment of entry.id.split('/').slice(0, -1)) folder = folderIn(folder, segment);
     folder.leaves.push(entry);

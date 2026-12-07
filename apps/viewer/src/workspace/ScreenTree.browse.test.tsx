@@ -230,6 +230,7 @@ describe('Browse tree branches', () => {
       collections: withPinned([OVERVIEW], { recent: [BTS], shown: [OPS, MINE] }),
     });
     expect(topLabels()).toEqual([
+      'Drafts',
       'Pinned',
       'Recent',
       'Operations',
@@ -258,14 +259,14 @@ describe('Browse tree branches', () => {
 
   it('omits each empty branch but Pinned; without the feature only Tools and All screens', () => {
     tree({ collections: api() });
-    expect(topLabels()).toEqual(['Pinned', 'Tools', 'All screens']);
+    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Tools', 'All screens']);
     cleanup();
     tree({ collections: api({ enabled: false, shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual(['Tools', 'All screens']);
+    expect(topLabels()).toEqual(['Drafts', 'Tools', 'All screens']);
     expect(screen.queryByRole('button', { name: 'Pin' })).toBeNull();
     cleanup();
     tree({ tools: [], screens: [] });
-    expect(topLabels()).toEqual([]);
+    expect(topLabels()).toEqual(['Drafts']);
     expect(screen.getByText('No screens to show.')).toBeTruthy();
   });
 
@@ -482,11 +483,17 @@ describe('Browse tree member rows', () => {
 });
 
 describe('Browse tree collection rows', () => {
-  it('run Open all on click; the menu offers Open all, Untick, and Rename/Delete for personal', () => {
+  it('fold on click and open nothing; the menu offers Open all, Untick, and Rename/Delete for personal', () => {
     const c = api({ shown: [OPS, EDITABLE], ...editApi() });
     tree({ collections: c });
+    const heading = branch('Operations');
+    expect(heading.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(rowOf(heading));
+    expect(branch('Operations').getAttribute('aria-expanded')).toBe('false');
+    expect(c.openAll).not.toHaveBeenCalled();
     fireEvent.click(rowOf(branch('Operations')));
-    expect(c.openAll).toHaveBeenLastCalledWith(OPS);
+    expect(branch('Operations').getAttribute('aria-expanded')).toBe('true');
+    expect(c.openAll).not.toHaveBeenCalled();
     fireEvent.contextMenu(rowOf(branch('Operations')));
     expect(screen.queryByText('Delete')).toBeNull();
     expect(screen.queryByText('Rename')).toBeNull();
