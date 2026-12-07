@@ -5,7 +5,14 @@ describe('bits', () => {
   it('reads a whole bit from 0 to 31 only', () => {
     expect(widgetBit({ bit: 0 })).toBe(0);
     expect(widgetBit({ bit: 31 })).toBe(31);
-    for (const bit of [undefined, -1, 32, 2.5, '3']) expect(widgetBit({ bit })).toBeUndefined();
+    for (const bit of [undefined, -1, 32, 2.5]) expect(widgetBit({ bit })).toBeUndefined();
+  });
+
+  it('reads the digits a substituted macro leaves', () => {
+    expect(widgetBit({ bit: '3' })).toBe(3);
+    expect(widgetBit({ bit: ' 12 ' })).toBe(12);
+    for (const bit of ['${CH}', '32', '-1', '2.5', 'x', ''])
+      expect(widgetBit({ bit })).toBeUndefined();
   });
 
   it('reads one bit of a word', () => {
