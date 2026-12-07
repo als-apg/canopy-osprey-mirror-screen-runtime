@@ -86,6 +86,7 @@ it — the viewer talks to the origin that serves it.
 | `confirmWrites` | `true`  | Hare mode: ask before each machine write; only a literal `false` turns it off; `asked` asks anyway       |
 | `workspace`     | absent  | `{ "path", "protocol" }` of the server's shared workspace routes; absent makes no workspace request      |
 | `home`          | absent  | `{ "screen" }`: the library screen an embedded workspace opens on its first visit                        |
+| `hostSections`  | absent  | `[{ "id", "label", "url" }]`: the host's sections of the screen browser (`docs/host-embedding.md`)       |
 
 The parse rules for each key are in the header of `src/config.ts`.
 

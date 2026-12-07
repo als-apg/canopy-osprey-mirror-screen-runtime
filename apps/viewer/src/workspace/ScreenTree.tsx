@@ -1,6 +1,6 @@
 // The workspace's Browse tree: one NavTree whose top-level branches are, in
 // order, Pinned, Recent, each shown collection (list order, members in array
-// order), Tools and All screens. Each branch is omitted when empty; their rows
+// order), each host section, Tools and All screens. Each branch is omitted when empty; their rows
 // carry the host contract's `.canopy-section-heading`.
 //
 //   All screens  the manifest grouped by category and, within a category,
@@ -69,6 +69,22 @@
 // one-row sidebar header its search field and ⋯ replace the controls row
 // (SidebarQueryContext).
 //
+// Host sections (`hostSections`, config.json): one branch per section the
+// embedding host names, after the collections and before Tools, in the given
+// order. Its rows are what the section's URL answers (hostSections.ts): the
+// note first, when one is given, then the items. An item with a screen opens
+// it like a member row (disabled, with the reason, when the library does not
+// list it and the item has no link); one with only a link opens it in a new
+// browser tab; one with neither is an inert row. An item's detail is the
+// muted text after its label and the second line of its tooltip. While the
+// answer is on its way the branch holds "Loading", an empty list its note or
+// "Nothing here", a failed load "Could not load". The heading's trailing
+// button fetches the list again, as does Refresh on its menu. The branch
+// folds and is remembered like the others; a search keeps the items whose
+// label or detail match (all of them when the section's label matches) and
+// omits a section left without one. Host items are not collection members:
+// they have no Pin, are no drag source and are never `aria-selected`.
+//
 // Node ids are `<group>:<key>`: the group is `pinned`, `recent`, a collection
 // ref, `tools` or `screens`, the key a member key (folders and views keep
 // `folder:` / `view:` ids). `aria-selected` marks the active tab's occurrence
@@ -117,12 +133,15 @@ import {
   Document,
   Folder as FolderIcon,
   FolderOpen,
+  Link,
+  Renew,
   Star,
   StarFilled,
   Time,
 } from '@carbon/icons-react';
 import { Checkbox, Menu, MenuItem, Modal, Search } from '@carbon/react';
 import type { ListedScreen } from '../api.js';
+import type { HostSectionConfig } from '../config.js';
 import { LoadingBar } from '../LoadingBar.js';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import {
@@ -132,6 +151,8 @@ import {
   useShowSubScreens,
 } from '../screenList.js';
 import { storageKey } from '../storageScope.js';
+import { openHostLink, useHostSections } from './hostSections.js';
+import type { HostSectionItem } from './hostSections.js';
 import {
   CODE_SCREEN,
   NOT_IN_LIBRARY,
@@ -244,6 +265,8 @@ export interface ScreenTreeProps {
   onRenderedKeys?: (keys: ReadonlySet<MemberKey>) => void;
   /** Shows the workspace's inline notice (an edit's outcome outside a toast region). */
   onNotice?: (text: string) => void;
+  /** The embedding host's sections (config.json `hostSections`), in order. */
+  hostSections?: readonly HostSectionConfig[];
 }
 
 /** A configured tool as the tree lists it. */
@@ -307,6 +330,21 @@ export const BRANCH_PINNED = 'branch:pinned';
 export const BRANCH_RECENT = 'branch:recent';
 export const BRANCH_TOOLS = 'branch:tools';
 export const BRANCH_SCREENS = 'branch:screens';
+const BRANCH_HOST_PREFIX = 'branch:host:';
+
+/** A host section's branch id. */
+export function hostBranchId(sectionId: string): string {
+  return BRANCH_HOST_PREFIX + sectionId;
+}
+
+/** The one row of a host section whose list is on its way, is empty, or could not be had. */
+export const HOST_SECTION_LOADING = 'Loading';
+export const HOST_SECTION_EMPTY = 'Nothing here';
+export const HOST_SECTION_FAILED = 'Could not load';
+/** A host section heading's menu entry (and, with its label, its button's name). */
+export const HOST_SECTION_REFRESH = 'Refresh';
+/** A host item's menu entry for its link. */
+export const HOST_LINK_LABEL = 'Open link in new tab';
 /** The folder tree's group under a library navigation, and its node id prefix for groups. */
 export const NAV_ALL_SCREENS = 'navigation-all';
 const NAV_GROUP_PREFIX = 'navigation-group:';
@@ -569,6 +607,7 @@ const VIEW_PREFIX = 'view:';
 const OTHER_NODE = 'tools:other';
 
 const NO_TOOLS: readonly ToolEntry[] = [];
+const NO_HOST_SECTIONS: readonly HostSectionConfig[] = [];
 const NO_REVERTS: ReadonlySet<string> = new Set();
 const NO_KEYS: ReadonlySet<MemberKey> = new Set();
 const BRANCH_ROW = 'canopy-section-heading screen-tree__branch-row';
@@ -654,6 +693,7 @@ export function ScreenTree({
   collections,
   onRenderedKeys,
   onNotice,
+  hostSections = NO_HOST_SECTIONS,
 }: ScreenTreeProps) {
   // Under a one-row sidebar header, the header owns the search field (its
   // query arrives through context) and its ⋯ owns Show sub-screens; this tree
@@ -682,6 +722,7 @@ export function ScreenTree({
   const inRecent = useRef(false);
   const { anchorRef } = useContext(EmbedThemeContext);
 
+  const host = useHostSections(hostSections);
   const live = collections?.enabled ? collections : undefined;
   const edits = useCollectionEdits(live, onNotice);
   const canEdit = (collection: Collection) =>
@@ -1410,10 +1451,110 @@ export function ScreenTree({
     }
   }
 
-  // Standard: Pinned, Recent, collections, Tools, All screens. Compact:
-  // Pinned, collections, Tools, Screens, then Recent last.
+  // --- host sections ---
+
+  /** A host item's row: its screen opens like a member row, else its link, else nothing. */
+  const hostItemNode = (group: string, id: string, item: HostSectionItem): NavNode => {
+    const member: Member | undefined =
+      item.screen === undefined ? undefined : { screen: item.screen };
+    const status = member && memberStatus(member, manifest, toolIds);
+    const unresolved = status?.status === 'unresolved' ? status.reason : undefined;
+    const screen = member !== undefined && unresolved === undefined ? member : undefined;
+    const { href } = item;
+    const intentKey = screen && 'screen' in screen ? screenMemberTabKey(screen) : null;
+    const menuItems: MenuItemSpec[] = [
+      ...(screen
+        ? [
+            { label: 'Open', run: () => openRow(group, screen, false) },
+            { label: 'Open in new tab', run: () => openRow(group, screen, true) },
+          ]
+        : []),
+      ...(href !== undefined ? [{ label: HOST_LINK_LABEL, run: () => openHostLink(href) }] : []),
+    ];
+    const disabled = unresolved !== undefined && href === undefined;
+    const name = disabled ? `${item.label}: ${unresolved}` : item.label;
+    return {
+      id,
+      label: item.label,
+      icon: member ? <Document size={16} /> : href !== undefined ? <Link size={16} /> : undefined,
+      disabled,
+      title: item.detail === undefined ? name : `${name}\n${item.detail}`,
+      className:
+        'screen-tree__leaf screen-tree__host-item' +
+        (disabled ? ' screen-tree__leaf--disabled' : ''),
+      data: { 'data-group': group },
+      marker:
+        item.detail === undefined ? undefined : (
+          <span className="screen-tree__host-detail">{item.detail}</span>
+        ),
+      onIntent: intentKey === null || !onIntent ? undefined : () => onIntent(intentKey),
+      onActivate: screen
+        ? ({ newTab }) => openRow(group, screen, newTab)
+        : href !== undefined
+          ? () => openHostLink(href)
+          : undefined,
+      onMenu: menuItems.length > 0 ? (x, y) => openMenu(x, y, menuItems) : undefined,
+    };
+  };
+
+  const hostNodes: NavNode[] = [];
+  /** What Refresh does, per host branch: the heading's menu is built below. */
+  const hostRefresh = new Map<string, () => void>();
+  for (const section of hostSections) {
+    const state = host.stateOf(section.id);
+    const branchId = hostBranchId(section.id);
+    const all = state.status === 'ready' ? state.items : [];
+    const whole = hit(q, section.label);
+    const items = all
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => whole || hit(q, item.label, item.detail ? [item.detail] : undefined));
+    // Like every branch: one a search leaves without rows is omitted.
+    if (!whole && items.length === 0) continue;
+    const quiet = (key: string, label: string): NavNode => ({
+      id: `${branchId}:${key}`,
+      label,
+      className: 'screen-tree__placeholder screen-tree__host-status',
+    });
+    const children: NavNode[] =
+      state.status === 'loading'
+        ? [quiet('status', HOST_SECTION_LOADING)]
+        : state.status === 'failed'
+          ? [quiet('status', HOST_SECTION_FAILED)]
+          : [
+              ...(state.note !== undefined
+                ? [quiet('note', state.note)]
+                : all.length === 0
+                  ? [quiet('status', HOST_SECTION_EMPTY)]
+                  : []),
+              ...items.map(({ item, index }) =>
+                hostItemNode(branchId, `${branchId}:item:${index}`, item)
+              ),
+            ];
+    const refresh = () => host.refresh(section.id);
+    hostRefresh.set(branchId, refresh);
+    hostNodes.push({
+      id: branchId,
+      label: section.label,
+      className: 'screen-tree__branch screen-tree__heading screen-tree__host',
+      rowClassName: BRANCH_ROW,
+      data: {
+        'data-branch': 'host',
+        'data-host-section': section.id,
+        'data-host-state': state.status,
+      },
+      action: {
+        label: `${HOST_SECTION_REFRESH} ${section.label}`,
+        icon: <Renew size={16} />,
+        onClick: refresh,
+      },
+      children,
+    });
+  }
+
+  // Standard: Pinned, Recent, collections, host sections, Tools, All screens.
+  // Compact: Pinned, collections, host sections, Tools, Screens, then Recent last.
   const recentNode = compact ? selectionNodes.find((n) => n.id === BRANCH_RECENT) : undefined;
-  const nodes: NavNode[] = selectionNodes.filter((n) => n !== recentNode);
+  const nodes: NavNode[] = [...selectionNodes.filter((n) => n !== recentNode), ...hostNodes];
 
   if (toolNodes.length > 0) {
     nodes.push({
@@ -1491,11 +1632,16 @@ export function ScreenTree({
   walkExpanded(nodes);
 
   // Every section header answers a right-click: one with no menu of its own
-  // (Tools, Screens) offers the fold its chevron does.
+  // (Tools, Screens) offers the fold its chevron does, a host section its
+  // Refresh first.
   const sections = nodes.map((node): NavNode => {
     if (node.onMenu || !node.children?.length) return node;
     const open = expandedIds.has(node.id);
-    const fold = [{ label: open ? 'Collapse' : 'Expand', run: () => setExpanded(node.id, !open) }];
+    const refresh = hostRefresh.get(node.id);
+    const fold = [
+      ...(refresh ? [{ label: HOST_SECTION_REFRESH, run: refresh }] : []),
+      { label: open ? 'Collapse' : 'Expand', run: () => setExpanded(node.id, !open) },
+    ];
     // openMenu reads the embed anchor only from the context-menu event.
     // eslint-disable-next-line react-hooks/refs -- never called during render
     return { ...node, onMenu: (x, y) => openMenu(x, y, fold) };

@@ -2169,6 +2169,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                         collections={collections}
                         onRenderedKeys={onRenderedKeys}
                         onNotice={setNotice}
+                        hostSections={config?.hostSections}
                       />
                     </WorkspaceSidebar>
                     <section className="workspace__main" aria-label="Workspace">
