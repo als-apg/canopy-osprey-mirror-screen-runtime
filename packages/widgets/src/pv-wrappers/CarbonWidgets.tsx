@@ -37,7 +37,7 @@ import {
   useInert,
   useInertOnInner,
 } from '../writeGate/inert.js';
-import { displayText, entryText, widgetPrecision } from './pvText.js';
+import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } from './pvText.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -384,6 +384,19 @@ export function CarbonPVTextInput({
         if (next === null) return;
         const text = exactNumberText(next, precision ?? 0);
         setEdit((prev) => ({ text, typed: prev?.typed ?? false }));
+        return;
+      }
+      // A value in a format with a prefix or an exponent: hex and binary step
+      // by one, kept in their format; an exponent has no last shown digit to
+      // step, so it takes no nudge.
+      if (!/^\s*[+-]?\d*\.?\d*\s*$/.test(shown)) {
+        const format = numberFormat(props);
+        if (format !== 'hex' && format !== 'binary') return;
+        const next = parsed.value + direction * (coarse ? 10 : 1);
+        setEdit((prev) => ({
+          text: formatNumber(next, format, precision ?? 0),
+          typed: prev?.typed ?? false,
+        }));
         return;
       }
       const dot = shown.indexOf('.');

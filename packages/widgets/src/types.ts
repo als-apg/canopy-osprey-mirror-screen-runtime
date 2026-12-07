@@ -8,6 +8,8 @@ export const DisplayFormat = {
   Binary: 'binary',
   String: 'string',
   Engineering: 'engineering',
+  Compact: 'compact',
+  Significant: 'significant',
 } as const;
 export type DisplayFormat = (typeof DisplayFormat)[keyof typeof DisplayFormat];
 
