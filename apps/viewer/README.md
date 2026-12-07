@@ -119,9 +119,9 @@ An id resolves to light or dark through `config.themes`, then through its own
 name (`light` or `*-light` is light, anything else dark).
 
 Browser storage (open tabs, dock layout, zoom, hover details, screen-tree
-state, sidebar width) is keyed by the mount path, so two mounts on one origin never share a
-record. A host that serves several users under one mount stamps a per-user
-scope on the framed page's root element,
+state, sidebar width) is keyed by the mount path, so two mounts on one origin
+never share a record. A host that serves several users under one mount stamps
+a per-user scope on the framed page's root element,
 `<html data-canopy-storage-scope="<scope>">`, and every key gains `--<scope>`;
 a scoped page never reads the unscoped keys. `data-osprey-storage-scope` is
 read as a deprecated alias when `data-canopy-storage-scope` is absent, for one
@@ -138,8 +138,8 @@ screen marks `hoverLabelAlways: true` shows its label either way.
 
 - the right-click menu of a screen: the last entry of a channel's, a computed
   value's or a device's menu, and the one entry of the menu any other part of
-  the screen opens. This is the way in a frame without chrome
-  (`?_canopyChrome=0`).
+  the screen opens. With Shift, or in a text field, the browser's own menu
+  opens. This is the way in a frame without chrome (`?_canopyChrome=0`).
 - the host header's ⋯ menu on a screen tab.
 
 One value for the viewer, remembered in browser storage under

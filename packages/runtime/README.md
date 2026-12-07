@@ -146,10 +146,10 @@ What the renderer does:
   </HoverDetailsContext.Provider>
   ```
 
-  | `HoverDetails` | Value                                                                                                                                                                                                                                                                                  |
-  | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shown`        | `false`: a hovered node shows no label. Its highlight, the highlight and dimming of its hover groups and its outline are the same either way, and a label that does not show subscribes none of its channels.                                                                          |
-  | `setShown`     | Optional. With it, every right-click menu of the screen (a channel's, a computed value's, a device's) ends with a checked **Show hover details** entry, and a right click on any other part of the screen opens a menu with that entry alone. With Shift the browser's own menu opens. |
+  | `HoverDetails` | Value                                                                                                                                                                                                                                                                                                       |
+  | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `shown`        | `false`: a hovered node shows no label. Its highlight, the highlight and dimming of its hover groups and its outline are the same either way, and a label that does not show subscribes none of its channels.                                                                                               |
+  | `setShown`     | Optional. With it, every right-click menu of the screen (a channel's, a computed value's, a device's) ends with a checked **Show hover details** entry, and a right click on any other part of the screen opens a menu with that entry alone. With Shift, or in a text field, the browser's own menu opens. |
 
   Without a provider labels show and no menu offers the switch. The runtime
   stores nothing: where the setting is kept is the host's.

@@ -12,7 +12,7 @@
 // - Where the host passes `setShown`, every right-click menu of a screen ends
 //   with one entry that switches the setting, and a right click on a part of
 //   the screen with no menu of its own opens a menu with that entry alone.
-//   With Shift the browser's own menu opens, as on every node.
+//   With Shift, or in a text field, the browser's own menu opens.
 
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import { PopupMenu } from './popupMenu.js';

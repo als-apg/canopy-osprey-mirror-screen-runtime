@@ -151,7 +151,7 @@ describe('hoverLabelShows', () => {
 });
 
 describe('a host that says nothing', () => {
-  it('shows labels, as a renderer always did', () => {
+  it('shows labels', () => {
     renderDoc([node('area', 'rectangle', { actions: OPEN, hoverLabel: 'Open next' })]);
     fireEvent.mouseEnter(wrapper('area'));
     expect(chip('area')!.textContent).toBe('Open next');
@@ -328,6 +328,14 @@ describe('the switch in the right-click menus', () => {
     expect(items[items.length - 1]).toBe(switchEntry());
     fireEvent.click(switchEntry()!);
     expect(setShown).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('leaves an open channel menu alone on a right click inside it', () => {
+    switched([node('readback', 'pv-label', { pv: 'DEV:1:Current' })]);
+    fireEvent.contextMenu(wrapper('readback'));
+    const menu = screen.getByTestId('canopy-pv-menu');
+    fireEvent.contextMenu(menu);
+    expect(screen.getAllByRole('menu')).toEqual([menu]);
   });
 
   it('is in a device’s menu beside its plot', () => {
