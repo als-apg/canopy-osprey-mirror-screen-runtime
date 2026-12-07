@@ -45,6 +45,7 @@ import { ScreenPage } from './pages/ScreenPage.js';
 import { WorkspacePage } from './workspace/WorkspacePage.js';
 import { ErrorPanel } from './ErrorPanel.js';
 import { useViewerActionHost } from './actionHost.js';
+import { HoverDetailsProvider } from './hoverDetails.js';
 import { ZoomProvider } from './ZoomContext.js';
 import type { ThemeName, ViewerConfig } from './config.js';
 import { useThemeInput } from './useThemeInput.js';
@@ -110,6 +111,7 @@ export function App({
 }) {
   const { host, error, clearError } = useViewerActionHost(screensBaseUrl, undefined, {
     detailsUrl: config?.pvDetails?.url,
+    valueSetsPath: config?.valueSets?.path,
   });
   // One element for every workspace route: the child routes render no key,
   // so React reconciles it in place when the matched child changes.
@@ -127,33 +129,36 @@ export function App({
             </div>
           </ErrorZone>
         )}
-        <Routes>
-          <Route path="/" element={<ToWorkspace />} />
-          {/* splat, not :id, so slashed ids like "CBXFEL/Landing" match */}
-          <Route
-            path="/s/:category/*"
-            element={
-              <ScreenTheme themes={themes}>
-                <ScreenPage screensBaseUrl={screensBaseUrl} chrome config={config} />
-              </ScreenTheme>
-            }
-          />
-          {/* The workspace, for an iframe host: one themed layout, so the
-            host's theme survives navigation. WorkspacePage redirects the
-            URLs that name no tab. */}
-          <Route path="/embed" element={<EmbedPage themes={themes} />}>
-            <Route index element={workspace} />
-            <Route path="*" element={workspace} />
-          </Route>
-          <Route
-            path="*"
-            element={
-              <ErrorZone>
-                <ErrorPanel title="Page not found" />
-              </ErrorZone>
-            }
-          />
-        </Routes>
+        {/* One hover details setting for every screen: /s/ and each workspace tile. */}
+        <HoverDetailsProvider>
+          <Routes>
+            <Route path="/" element={<ToWorkspace />} />
+            {/* splat, not :id, so slashed ids like "CBXFEL/Landing" match */}
+            <Route
+              path="/s/:category/*"
+              element={
+                <ScreenTheme themes={themes}>
+                  <ScreenPage screensBaseUrl={screensBaseUrl} chrome config={config} />
+                </ScreenTheme>
+              }
+            />
+            {/* The workspace, for an iframe host: one themed layout, so the
+              host's theme survives navigation. WorkspacePage redirects the
+              URLs that name no tab. */}
+            <Route path="/embed" element={<EmbedPage themes={themes} />}>
+              <Route index element={workspace} />
+              <Route path="*" element={workspace} />
+            </Route>
+            <Route
+              path="*"
+              element={
+                <ErrorZone>
+                  <ErrorPanel title="Page not found" />
+                </ErrorZone>
+              }
+            />
+          </Routes>
+        </HoverDetailsProvider>
       </ZoomProvider>
     </ActionHostContext.Provider>
   );

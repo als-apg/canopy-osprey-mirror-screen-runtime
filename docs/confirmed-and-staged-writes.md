@@ -7,7 +7,10 @@ icon: lucide/pencil-line
 A screen can ask the operator to confirm a write, and it can collect several
 typed values and write them together. Four things in a screen document do
 this: the node props `confirmWrites` and `stage`, and the actions
-`apply_staged` and `clear_staged`. Four more node props word the dialog:
+`apply_staged` and `clear_staged`. Four more actions shape a press:
+`wait` states a pause between two writes, `save_values` and
+`restore_values` keep a set of values and write it back, and `queue_plan`
+asks the plan queue to take a plan. Four more node props word the dialog:
 `confirmTitle`, `confirmText`, `confirmVerb` and `confirmKind`.
 
 None of them changes how a value reaches the control system. Every write is
@@ -270,6 +273,211 @@ declined dialog, holds back everything after it.
 
 A list with no `apply_staged` is unchanged: all its `write_pv` actions are
 one run.
+
+## A pause between writes: `wait`
+
+A press that writes several channels can state a pause between two of them,
+as an operator's script does between its steps:
+
+```json
+[
+  { "type": "write_pv", "pvName": "DEMO:DRIVE:GRANT", "value": 0 },
+  { "type": "wait", "seconds": 0.2 },
+  { "type": "write_pv", "pvName": "DEMO:DRIVE:SET", "value": 25 }
+]
+```
+
+- `seconds` is a number above 0 and at most 60. A list with a `wait` that
+  says anything else is not read at all: the node runs none of its actions,
+  so a press never writes without its pause.
+- The writes are still one run: one dialog when one opens, one summary. The
+  dialog marks the write that waits ("25 (after 0.2 s)").
+- The pause counts from when the write before it resolved. A run that has
+  stopped does not wait and sends nothing more.
+- Waits between the same two writes add up. A `wait` before the first write
+  of a run or after its last, and every `wait` on a screen with no write
+  gate, is waited where it stands in the list.
+- The screen's other multi-write runs wait their turn until the run is done,
+  as behind any run.
+
+## Saving and restoring a set of values: `save_values`, `restore_values`
+
+A press can keep the present values of a set of channels, and another press
+can write them back later:
+
+```json
+[
+  {
+    "id": "save-user",
+    "type": "regular-button",
+    "geometry": { "x": 20, "y": 20, "width": 120, "height": 32 },
+    "props": {
+      "label": "Save",
+      "actions": [
+        {
+          "type": "save_values",
+          "set": "${DEV}-user",
+          "pvs": ["${DEV}:GAP:SET", "${DEV}:MODE:SET"]
+        }
+      ]
+    }
+  },
+  {
+    "id": "restore-user",
+    "type": "regular-button",
+    "geometry": { "x": 160, "y": 20, "width": 120, "height": 32 },
+    "props": {
+      "label": "Restore",
+      "confirmTitle": "Restore the saved values of ${DEV}?",
+      "actions": [
+        {
+          "type": "restore_values",
+          "set": "${DEV}-user",
+          "pvs": ["${DEV}:GAP:SET", "${DEV}:MODE:SET"]
+        }
+      ]
+    }
+  }
+]
+```
+
+- `set` is the name the values are kept under, `pvs` the channels. Macros
+  are substituted in both, so the instances of an embedded screen keep their
+  sets apart by a macro in the name.
+- **Where the set lives.** With the viewer's host, not with the screen and
+  not in the browser: it is still there when the screen is closed, and a set
+  saved on one console is what a restore on another writes. A save replaces
+  what the name held.
+- **Save** reads each channel's present value (it need not be shown on the
+  screen) and writes nothing to the machine. If one channel has no value,
+  nothing is saved and the summary names the channel.
+- **Restore** writes the saved values to the channels of its own `pvs` list,
+  in that order, as one run. It always opens the dialog, which shows each
+  channel's present value beside the saved one, and it stops at the first
+  write that is not confirmed, as an Apply does. If nothing is saved under
+  the name, or a listed channel has no saved value, nothing is written.
+- The store only holds values. A restore writes the channels the screen
+  lists and no other, whatever the stored set names.
+- In an action list a `restore_values` is a run of its own, like an
+  `apply_staged`: `write_pv` actions before it are sent first, those after it
+  afterwards, and a restore that stops or is declined holds them back.
+- A node with a `restore_values` is disabled, like every writing node, while
+  writes are not accepted.
+
+### What the host provides
+
+The viewer keeps value sets only where its `config.json` names the route:
+
+```json
+{ "valueSets": { "path": "value-sets" } }
+```
+
+Without it both actions answer "Saved values are not available here". The
+route, relative to the viewer:
+
+| Request           | Body               | Answer                                                          |
+| ----------------- | ------------------ | --------------------------------------------------------------- |
+| `GET <path>/<id>` |                    | `200` `{ "id", "name", "values", "updated"? }`; `404` when none |
+| `PUT <path>/<id>` | `{ name, values }` | the stored set: `201` when created, `200` when replaced         |
+
+- `values` maps a channel name to the number or string saved for it.
+- `<id>` matches `^[a-z0-9-]{1,64}$`; the viewer derives it from the name.
+- The stored `name` is returned unchanged: the viewer refuses a set whose
+  name is not the one it asked for.
+- A `PUT` replaces the whole set.
+- An error answers with a JSON body `{ "detail": "<one sentence>" }`, which
+  the viewer shows.
+- The host keeps one store per control target: values saved against one
+  target are never served for another.
+
+## Queueing a plan: `queue_plan`
+
+A sequence too long for an action list (many ordered writes, waits, reads
+that feed writes) is a plan. A press can ask the plan queue to take one:
+
+```json
+{
+  "id": "user-mode",
+  "type": "regular-button",
+  "geometry": { "x": 20, "y": 70, "width": 160, "height": 32 },
+  "props": {
+    "label": "Load user mode",
+    "confirmText": "The plan sets every supply of ${DEV} to its user value.",
+    "actions": [
+      {
+        "type": "queue_plan",
+        "plan": "load_mode",
+        "args": { "device": "${DEV}", "mode": "user", "steps": 12 }
+      }
+    ]
+  }
+}
+```
+
+- `plan` is the plan's name in the queue's catalogue; `args` its arguments by
+  name (any JSON values; absent: none). Macros are substituted in the name
+  and in every string argument.
+- **It goes the way of a write.** The node is disabled while writes are not
+  accepted. The confirmation dialog opens under the rule for writes
+  (`confirmWrites` on the node, the deployment's setting, the control
+  session) and is worded by the same four props; it shows the plan and each
+  argument. A dialog that is open when the control target or the write state
+  changes closes and queues nothing.
+- **The press only queues.** Whether and when the queue runs the plan is the
+  queue's business, as for a plan queued from anywhere else. The summary
+  says "queued: <plan>", or the queue's reason for not taking it. When the
+  queue does not answer, the summary says that it is not known whether the
+  plan was queued.
+- In an action list a `queue_plan` keeps its place: `write_pv` actions before
+  it are sent first, those after it afterwards, and a plan that was not
+  queued holds them back.
+- The viewer checks neither the plan's name nor its arguments: the queue
+  does, and its refusal is what the operator reads.
+
+### What the host provides
+
+The viewer queues plans only where its `config.json` names the route:
+
+```json
+{ "plans": { "path": "plans/queue" } }
+```
+
+Without it the action answers "Plans cannot be queued from here". The route,
+relative to the viewer, takes one request:
+
+```
+POST <path>
+{
+  "plan": "load_mode",
+  "args": { "device": "DEV:4", "mode": "user", "steps": 12 },
+  "origin": { "screen": "sr/overview", "rev": "r7" },
+  "binding": "<the control target's binding>",
+  "confirmed": true
+}
+```
+
+| Field       | Meaning                                                                                          |
+| ----------- | ------------------------------------------------------------------------------------------------ |
+| `plan`      | The plan's name.                                                                                 |
+| `args`      | Its arguments by name.                                                                           |
+| `origin`    | The screen the press came from, as sent with every PV write.                                     |
+| `binding`   | The control target the operator saw when the press was accepted (the PV connection's heartbeat). |
+| `confirmed` | Present and `true` after the operator confirmed the dialog; absent when no dialog was asked for. |
+
+- **Any 2xx**: the plan is in the queue. The body may carry
+  `{ "detail": "<what was queued>" }`.
+- **Any other status**: nothing was queued. The body says why, as
+  `{ "detail": "<one sentence>" }` or `{ "detail": { "code", "detail" } }`;
+  the viewer shows the sentence.
+- The host enforces, whatever the viewer checked first: it refuses the
+  request when `binding` is not its current control target, and when its
+  write state does not accept a write from this page, exactly as it refuses
+  a PV write (under a state that asks first, a request without
+  `confirmed: true` is refused).
+- The host validates the plan's name and its arguments, and queues the plan
+  as given in the request: it does not read or change a draft that someone
+  is editing elsewhere.
+- One request queues one plan or nothing. It does not start the queue.
 
 ## Dropping a scope: `clear_staged`
 

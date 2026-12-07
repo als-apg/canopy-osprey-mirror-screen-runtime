@@ -638,6 +638,8 @@ describe('WorkspacePage tabs', () => {
     renderAt('/embed/bts/gone');
     await screen.findByTestId('tab-missing');
     expect(screen.queryByTestId('screen-probe')).toBeNull();
+    // The error panel is what the page shows for its screen.
+    expect(window.__canopy?.screenStatus).toBe('failed');
     expect(fetchMock).toHaveBeenCalledWith(`${BASE}/manifest.json`, { cache: 'no-cache' });
     fireEvent.click(screen.getByRole('button', { name: 'Close tab' }));
     expect(screen.getByTestId('workspace-empty')).toBeTruthy();

@@ -25,6 +25,11 @@
 // bar is a component of its own (ScreenLoading), so its coming and going
 // re-renders nothing of the screen.
 //
+// The same signal feeds window.__canopy.screenStatus (screenStatus.ts), which
+// the active screen publishes for headless consumers: `loading` until the
+// signal, `drawn` once every channel the screen subscribed to has answered
+// after it, `failed` when the page shows an error panel instead.
+//
 // Every screen has its head (PageHead.tsx) on the pane's top edge, above the
 // loading bar: the history, the path and title, the identifier and the
 // Notes button, the zoom and the screen actions, and the tabs of its page
@@ -94,6 +99,7 @@ import { usePrintFit } from '../screenActions/print.js';
 import type { ScreenTarget } from '../screenActions/types.js';
 import { useServices } from '../services.js';
 import { fetchManifestShared, loadScreenDocument } from '../screenDocuments.js';
+import { createScreenStatusReporter, trackChannels } from '../screenStatus.js';
 import { SharedManifestContext, useManifestPoll } from '../useManifestPoll.js';
 import { useScreenWriteGate, ScreenWriteGateProvider } from '../writeGate/WriteGateView.js';
 import { createGateRegistry } from '../writeGate/machineToasts.js';
@@ -470,6 +476,23 @@ export function ScreenPage({
   useEffect(() => {
     return () => scope.locals.clear();
   }, [scope]);
+  // The scope's PV service as the widgets get it: the channels that have not
+  // answered yet are counted, for the screen status below.
+  const channels = useMemo(() => trackChannels(scope.pv), [scope]);
+  // This screen's status; the active screen's is the page's (screenStatus.ts).
+  const [status] = useState(createScreenStatusReporter);
+  useLayoutEffect(() => {
+    status.setActive(active);
+    return () => status.setActive(false);
+  }, [status, active]);
+  useEffect(() => () => status.dispose(), [status]);
+  // Set when the renderer threw: the error boundary's panel stays up until
+  // the page loads another screen.
+  const crashed = useRef(false);
+  const onCrash = useCallback(() => {
+    crashed.current = true;
+    status.failed();
+  }, [status]);
 
   // Machine writes go through this screen's write gate (hare mode only; none
   // in mock or fixture mode). Like the scope, a new screen gets a new gate,
@@ -532,7 +555,14 @@ export function ScreenPage({
   // Tells the loading bar, which alone re-renders for it.
   const [settleSignal] = useState(createSettleSignal);
   useEffect(() => {
-    if (state.status === 'loading' || settledFor.current === state) return;
+    if (state.status === 'loading') {
+      crashed.current = false;
+      status.loading();
+      return;
+    }
+    if (settledFor.current === state) return;
+    if (state.status === 'error') status.failed();
+    else if (!crashed.current) status.loading();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       clearTimeout(timer);
@@ -541,6 +571,7 @@ export function ScreenPage({
         settledFor.current = state;
         if (answered !== null) settleSignal.set(answered);
         onReadyRef.current?.();
+        if (state.status === 'ready' && !crashed.current) status.mounted(channels);
       }, EMBED_QUIET_MS);
     };
     const counter = embeds.current;
@@ -551,7 +582,7 @@ export function ScreenPage({
       if (counter.onSettle === check) counter.onSettle = null;
     };
     // `answered` changes only together with `state`.
-  }, [state, answered, settleSignal]);
+  }, [state, answered, settleSignal, status, channels]);
   const resolveAsset = useMemo(
     () =>
       state.status === 'ready' ? makeResolveAsset(screensBaseUrl, state.entry.path) : undefined,
@@ -776,8 +807,8 @@ export function ScreenPage({
       >
         {state.status === 'error' && <ErrorPanel title={state.title} detail={state.detail} />}
         {state.status === 'ready' && (
-          <ScreenErrorBoundary screenId={state.screen.id}>
-            <PVServiceProvider service={scope.pv}>
+          <ScreenErrorBoundary screenId={state.screen.id} onError={onCrash}>
+            <PVServiceProvider service={channels.pv}>
               <ScreenWriteGateProvider gate={writeGate}>
                 <FormulaSubscriberContext.Provider value={scope.formulas}>
                   <div className="viewer-canvas">

@@ -52,6 +52,14 @@ describe('storageKey', () => {
 });
 
 describe('storageScope', () => {
+  it('reads the scope attribute; an empty one is no scope', () => {
+    expect(storageScope()).toBeNull();
+    root().setAttribute(STORAGE_SCOPE_ATTRIBUTE, 'bob');
+    expect(storageScope()).toBe('bob');
+    root().setAttribute(STORAGE_SCOPE_ATTRIBUTE, '');
+    expect(storageScope()).toBeNull();
+  });
+
   it('reads the deprecated attribute only when the new one is absent', () => {
     root().setAttribute(DEPRECATED_STORAGE_SCOPE_ATTRIBUTE, 'alice');
     expect(storageScope()).toBe('alice');

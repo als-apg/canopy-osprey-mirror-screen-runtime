@@ -5,10 +5,18 @@
 //
 // The screen IR's `readActions` drops a list holding a type it does not know,
 // so the renderer reads a node's actions with `readNodeActions`, which also
-// takes these two.
+// takes these two and the runtime's other own actions: `wait` (wait.ts),
+// `save_values` and `restore_values` (valueSets.ts), and `queue_plan`
+// (plan.ts).
 
 import { isAction } from '@slaclab/canopy-screen-ir';
 import type { Action } from '@slaclab/canopy-screen-ir';
+import { isWaitAction } from './wait.js';
+import type { WaitAction } from './wait.js';
+import { isValueSetAction } from './valueSets.js';
+import type { ValueSetAction } from './valueSets.js';
+import { isQueuePlanAction } from './plan.js';
+import type { QueuePlanAction } from './plan.js';
 
 export interface ApplyStagedAction {
   type: 'apply_staged';
@@ -27,7 +35,7 @@ export interface ClearStagedAction {
 export type StagingAction = ApplyStagedAction | ClearStagedAction;
 
 /** Every action the runtime runs: the screen IR's and its own. */
-export type RuntimeAction = Action | StagingAction;
+export type RuntimeAction = Action | StagingAction | WaitAction | ValueSetAction | QueuePlanAction;
 
 export function isStagingAction(value: unknown): value is StagingAction {
   if (typeof value !== 'object' || value === null) return false;
@@ -42,12 +50,18 @@ export function isStagingAction(value: unknown): value is StagingAction {
 
 /**
  * A node's click actions (`props.actions`): the list when every entry is a
- * screen IR action or a staging action, else none, as the screen IR's
- * `readActions` reads a list of its own types.
+ * screen IR action or one of the runtime's own, else none, as the screen
+ * IR's `readActions` reads a list of its own types.
  */
 export function readNodeActions(props: Readonly<Record<string, unknown>>): RuntimeAction[] {
   const actions = props.actions;
   if (!Array.isArray(actions)) return [];
-  if (!actions.every((a) => isStagingAction(a) || isAction(a))) return [];
+  const known = (a: unknown) =>
+    isStagingAction(a) ||
+    isWaitAction(a) ||
+    isValueSetAction(a) ||
+    isQueuePlanAction(a) ||
+    isAction(a);
+  if (!actions.every(known)) return [];
   return [...(actions as RuntimeAction[])];
 }

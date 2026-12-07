@@ -13,6 +13,9 @@ export {
   parseRenderMode,
 } from '@slaclab/canopy-screen-widgets';
 export type { RenderMode } from '@slaclab/canopy-screen-widgets';
+// The host's hover details setting: whether a hovered node shows its label.
+export { HoverDetailsContext } from './render/hoverDetails.js';
+export type { HoverDetails } from './render/hoverDetails.js';
 export { mapIRWidget } from './render/irMap.js';
 export {
   collectScreenPVs,
@@ -97,3 +100,15 @@ export type {
   RuntimeAction,
   StagingAction,
 } from './actions/staged.js';
+export { MAX_WAIT_SECONDS, isWaitAction } from './actions/wait.js';
+export type { WaitAction } from './actions/wait.js';
+export { isQueuePlanAction } from './actions/plan.js';
+export type { PlanArgument, QueuePlanAction } from './actions/plan.js';
+export { isValueSetAction } from './actions/valueSets.js';
+export type {
+  RestoreValuesAction,
+  SavedValue,
+  SaveValuesAction,
+  ValueSetAction,
+  ValueSetStore,
+} from './actions/valueSets.js';

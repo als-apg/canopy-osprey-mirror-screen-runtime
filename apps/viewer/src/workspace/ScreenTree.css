@@ -285,3 +285,19 @@
   color: var(--canopy-text-muted);
   font-size: var(--canopy-text-sm);
 }
+
+/* A host section (hostSections.ts): an item's detail is secondary text after
+   its label, in the text colour of the row, not the accent of a marker; on a
+   narrow pane it gives way before the label does. */
+.screen-tree .nav-tree__marker:has(> .screen-tree__host-detail) {
+  flex: 0 4 auto;
+  min-width: 0;
+  color: var(--canopy-text-secondary);
+}
+
+.screen-tree__host-detail {
+  overflow: hidden;
+  padding-inline-start: 0.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -249,7 +249,10 @@ export function parsePage(raw: unknown): ParsedPage | null {
  * or null when it states nothing that shows.
  */
 export function readPage(screen: ScreenJSON, screenPath: string): StatedPage | null {
-  const props: unknown = screen.root.props;
+  // A document whose root is no widget node states nothing: the renderer's
+  // error boundary reports it, not this read.
+  const root: unknown = screen.root;
+  const props: unknown = isRecord(root) ? root.props : undefined;
   const parsed = parsePage(isRecord(props) ? props[PAGE_PROP] : undefined);
   if (parsed === null) return null;
   for (const problem of parsed.problems) {

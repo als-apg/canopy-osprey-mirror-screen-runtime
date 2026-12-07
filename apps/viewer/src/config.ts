@@ -31,6 +31,14 @@
 //   views        optional { path } where the server keeps saved data browser
 //                views (canopy_mcp: 'views'), relative to the app. Kept only
 //                when `path` is a non-empty string; absent -> no saved views.
+//   valueSets    optional { path } where the server keeps saved value sets
+//                (valueSets.ts), relative to the app. Parsed exactly like
+//                `views`; absent -> a screen's save_values and restore_values
+//                actions say that saved values are not available.
+//   plans        optional { path } of the host's route that queues a plan
+//                for a screen (planQueue.ts), relative to the app. Parsed
+//                exactly like `views`; absent -> a screen's queue_plan
+//                action says that plans cannot be queued.
 //   collections  optional { path } where the server keeps collections
 //                (canopy_mcp: 'collections'); the selection/Pinned/Recent
 //                state lives at '<path>-state'. Parsed exactly like `views`;
@@ -72,6 +80,16 @@
 //                resolved against the manifest (category 'library') at first
 //                open, and an unknown id falls back like an absent key.
 //                Absent or malformed -> omitted.
+//   hostSections optional [{ id, label, url }]: sections the embedding host
+//                adds to the Browse tree, between the collections and Tools
+//                (canopy_mcp: CANOPY_HOST_SECTIONS_FILE). `id` matches
+//                [a-z0-9][a-z0-9-]{0,31}, `label` has 1 to 40 characters and
+//                `url` is an absolute path on the page's own origin (one
+//                leading '/', no '//', backslash, whitespace or control
+//                character), which the host serves and the tree fetches
+//                (workspace/hostSections.ts). An entry that breaks a rule or
+//                repeats an id is dropped; at most 8 are kept. Absent, not an
+//                array or left empty -> omitted.
 //
 // No Canopy base URL and no API key: the viewer talks to the origin it is
 // served from. When config.json is absent or unparseable (vite dev server,
@@ -93,6 +111,8 @@ export interface ViewerConfig {
   correlation?: ToolConfig;
   waveform?: ToolConfig;
   views?: ViewsConfig;
+  valueSets?: ValueSetsConfig;
+  plans?: PlansConfig;
   collections?: CollectionsConfig;
   colorScheme?: FlatScheme;
   backend?: ConfigBackend | null;
@@ -102,7 +122,21 @@ export interface ViewerConfig {
   workspace?: WorkspaceConfig;
   home?: HomeConfig;
   pvDetails?: PVDetailsConfig;
+  hostSections?: HostSectionConfig[];
 }
+
+/** A section the embedding host adds to the Browse tree. */
+export interface HostSectionConfig {
+  id: string;
+  /** The section's heading. */
+  label: string;
+  /** An absolute path on the page's own origin that answers the section's list. */
+  url: string;
+}
+
+/** How many host sections are kept, and how long a section's label may be. */
+export const HOST_SECTIONS_MAX = 8;
+export const HOST_SECTION_LABEL_MAX = 40;
 
 /** The page about one PV, opened from a PV's right-click menu. */
 export interface PVDetailsConfig {
@@ -135,6 +169,16 @@ export interface ConfigBackend {
 
 export interface ViewsConfig {
   /** The saved-views collection, relative to the viewer (e.g. 'views'). */
+  path: string;
+}
+
+export interface ValueSetsConfig {
+  /** The saved value sets, relative to the viewer (e.g. 'value-sets'). */
+  path: string;
+}
+
+export interface PlansConfig {
+  /** The route that queues a plan, relative to the viewer (e.g. 'plans/queue'). */
   path: string;
 }
 
@@ -230,6 +274,33 @@ export function parseHome(raw: unknown): HomeConfig | undefined {
   return { screen: raw.screen };
 }
 
+const HOST_SECTION_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
+
+/** True for an absolute path on the page's own origin that a browser reads as nothing else. */
+function isHostPath(url: string): boolean {
+  // A browser drops tabs and newlines from a URL before reading it.
+  // eslint-disable-next-line no-control-regex -- control characters are what is refused
+  return url.startsWith('/') && !url.includes('//') && !/[\\\s\u0000-\u001f\u007f]/.test(url);
+}
+
+/** `hostSections` of a served config: the entries that keep every rule, first id wins. */
+export function parseHostSections(raw: unknown): HostSectionConfig[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const sections: HostSectionConfig[] = [];
+  for (const entry of raw) {
+    if (sections.length === HOST_SECTIONS_MAX) break;
+    if (!isRecord(entry)) continue;
+    const { id, label, url } = entry;
+    if (typeof id !== 'string' || !HOST_SECTION_ID.test(id)) continue;
+    if (sections.some((section) => section.id === id)) continue;
+    if (typeof label !== 'string' || label.trim() === '') continue;
+    if (label.length > HOST_SECTION_LABEL_MAX) continue;
+    if (typeof url !== 'string' || !isHostPath(url)) continue;
+    sections.push({ id, label, url });
+  }
+  return sections.length > 0 ? sections : undefined;
+}
+
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
@@ -316,6 +387,10 @@ export async function loadConfig(baseURI: string = document.baseURI): Promise<Vi
   if (waveform) config.waveform = waveform;
   const views = parseViews(raw.views);
   if (views) config.views = views;
+  const valueSets = parseViews(raw.valueSets);
+  if (valueSets) config.valueSets = valueSets;
+  const plans = parseViews(raw.plans);
+  if (plans) config.plans = plans;
   const collections = parseCollections(raw.collections);
   if (collections) config.collections = collections;
   if (raw.colorScheme !== undefined) config.colorScheme = parseColorScheme(raw.colorScheme);
@@ -327,6 +402,8 @@ export async function loadConfig(baseURI: string = document.baseURI): Promise<Vi
   if (pvDetails) config.pvDetails = pvDetails;
   const home = parseHome(raw.home);
   if (home) config.home = home;
+  const hostSections = parseHostSections(raw.hostSections);
+  if (hostSections) config.hostSections = hostSections;
   return config;
 }
 

@@ -23,8 +23,20 @@ import { GUARD_MS, GUARD_NOTICE, createWriteGuard } from './guard.js';
 const TARGET_CHANGED = 'the control target or its write state changed; nothing written';
 const WRITES_CHANGED_SIM = 'the write state of Simulator changed; nothing written';
 
+/** A row a test outcome of this kind can carry: its own row, or a generic one. */
+function rowOf(kind: WriteOutcome['outcome'], detail: string): WriteOutcome['row'] {
+  if (kind === 'confirmed' || kind === 'mismatch' || kind === 'unconfirmed') return kind;
+  if (kind === 'refused') return 'connector-refused';
+  // The write-state row names the target in its text; the target row has fixed text.
+  if (kind === 'target_changed') {
+    return detail === TARGET_CHANGED ? 'target-changed' : 'write-state-changed';
+  }
+  if (kind === 'switch_in_progress') return 'connector-switch-in-progress';
+  return 'client-unknown';
+}
+
 function outcome(kind: WriteOutcomeKind, detail: string = kind, coalesced = false): WriteOutcome {
-  return { outcome: kind, code: null, status: null, detail, coalesced };
+  return { outcome: kind, row: rowOf(kind, detail), code: null, status: null, detail, coalesced };
 }
 
 interface Sent {
@@ -886,6 +898,254 @@ describe('summarize', () => {
   });
 });
 
+describe('gate.queuePlan', () => {
+  const REQUEST = { plan: 'set_mode', args: { mode: 'user', steps: 12 } };
+
+  interface PlanCall {
+    request: unknown;
+    options: unknown;
+  }
+
+  /** A backend with a plan queue that records each call and answers `answer`. */
+  function withQueue(
+    init: Parameters<typeof fakeBackend>[0],
+    answer: { queued: boolean; detail: string } | Error = { queued: true, detail: 'item 7' }
+  ) {
+    const f = fakeBackend(init);
+    const plans: PlanCall[] = [];
+    f.backend.queuePlan = async (request, options) => {
+      plans.push({ request, options });
+      if (answer instanceof Error) throw answer;
+      return answer;
+    };
+    return { ...f, plans };
+  }
+
+  const toasts = (gate: ReturnType<typeof createWriteGate>) =>
+    gate.getSnapshot().toasts.map((t) => [t.outcome, t.text]);
+
+  it('a gate over a backend with no plan queue has none', () => {
+    const gate = createWriteGate(fakeBackend().backend, ORIGIN);
+    expect(gate.queuePlan).toBeUndefined();
+  });
+
+  it('asks first under the rule for writes, then hands the queue the plan, the origin and the binding', async () => {
+    const f = withQueue({ confirm: true, binding: 'va@1' });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const done = gate.queuePlan!(REQUEST, { dialog: { label: 'User mode' } });
+    await tick();
+    const dialog = gate.getSnapshot().dialog!;
+    expect(dialog.plan).toEqual(REQUEST);
+    expect(dialog.writes).toEqual([]);
+    expect(dialog.say).toEqual({ label: 'User mode' });
+    expect(f.plans).toEqual([]);
+    gate.confirm(dialog.id);
+    expect(await done).toBe('queued');
+    expect(f.plans).toEqual([
+      { request: REQUEST, options: { origin: ORIGIN, binding: 'va@1', confirmed: true } },
+    ]);
+    expect(toasts(gate)).toEqual([['confirmed', 'queued: set_mode']]);
+    expect(f.sent).toEqual([]);
+  });
+
+  it('queues nothing when the dialog is declined', async () => {
+    const f = withQueue({ confirm: true });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const done = gate.queuePlan!(REQUEST);
+    await tick();
+    gate.decline(gate.getSnapshot().dialog!.id);
+    expect(await done).toBe('declined');
+    expect(f.plans).toEqual([]);
+    expect(toasts(gate)).toEqual([]);
+  });
+
+  it('opens no dialog where writes open none, unless the press asks for it', async () => {
+    const f = withQueue({ confirm: false, binding: 'va@1' });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    expect(await gate.queuePlan!(REQUEST)).toBe('queued');
+    expect(f.plans[0]!.options).toEqual({ origin: ORIGIN, binding: 'va@1' });
+
+    const asked = gate.queuePlan!(REQUEST, { confirm: true });
+    await tick();
+    expect(gate.getSnapshot().dialog!.plan).toEqual(REQUEST);
+    gate.confirm(gate.getSnapshot().dialog!.id);
+    expect(await asked).toBe('queued');
+  });
+
+  it('always asks while the write state is `asked`', async () => {
+    const f = withQueue({ confirm: false });
+    f.state({ state: 'asked', reason: null, cause: null });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const done = gate.queuePlan!(REQUEST);
+    await tick();
+    expect(gate.getSnapshot().dialog).not.toBeNull();
+    gate.decline(gate.getSnapshot().dialog!.id);
+    expect(await done).toBe('declined');
+  });
+
+  it('is refused while writes are not accepted: nothing queued, no dialog, one toast', async () => {
+    const f = withQueue({ confirm: true });
+    f.state({ state: 'off', reason: null, cause: null });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    expect(await gate.queuePlan!(REQUEST)).toBe('refused');
+    expect(gate.getSnapshot().dialog).toBeNull();
+    expect(f.plans).toEqual([]);
+    expect(gate.getSnapshot().toasts).toHaveLength(1);
+  });
+
+  it('is refused with no heartbeat seen: the target is not known', async () => {
+    const f = withQueue({ confirm: false, seen: false });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    expect(await gate.queuePlan!(REQUEST)).toBe('refused');
+    expect(f.plans).toEqual([]);
+    expect(gate.getSnapshot().toasts).toHaveLength(1);
+  });
+
+  it('queues nothing when the target changes under the open dialog', async () => {
+    const f = withQueue({ confirm: true, binding: 'va@1' });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const done = gate.queuePlan!(REQUEST);
+    await tick();
+    f.beat({ seen: true, binding: 'machine@1' });
+    expect(await done).toBe('refused');
+    expect(f.plans).toEqual([]);
+    expect(gate.getSnapshot().dialog).toBeNull();
+  });
+
+  it("shows the queue's reason when it does not take the plan", async () => {
+    const f = withQueue({ confirm: false }, { queued: false, detail: 'unknown plan' });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    expect(await gate.queuePlan!(REQUEST)).toBe('refused');
+    expect(toasts(gate)).toEqual([['refused', 'set_mode: not queued; unknown plan']]);
+  });
+
+  it('says that it is not known whether the plan was queued when the queue does not answer', async () => {
+    const f = withQueue({ confirm: false }, new Error('network'));
+    const gate = createWriteGate(f.backend, ORIGIN);
+    expect(await gate.queuePlan!(REQUEST)).toBe('refused');
+    expect(toasts(gate)).toEqual([
+      ['unknown', 'set_mode: the plan queue did not answer; it is not known whether it was queued'],
+    ]);
+  });
+
+  it('is busy from the request to its answer, and waits its turn behind an open dialog', async () => {
+    const f = withQueue({ confirm: true });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const write = gate.run([w('A', 1)]);
+    const plan = gate.queuePlan!(REQUEST);
+    await tick();
+    expect(gate.isBusy()).toBe(true);
+    expect(gate.getSnapshot().dialog!.plan).toBeNull();
+    gate.decline(gate.getSnapshot().dialog!.id);
+    await write;
+    await tick();
+    expect(gate.getSnapshot().dialog!.plan).toEqual(REQUEST);
+    gate.decline(gate.getSnapshot().dialog!.id);
+    expect(await plan).toBe('declined');
+    expect(gate.isBusy()).toBe(false);
+  });
+
+  it('sends nothing while the input guard is armed', async () => {
+    const guard = createWriteGuard({ nextPaint: (cb) => cb() });
+    const f = withQueue({ confirm: false });
+    const gate = createWriteGate(f.backend, ORIGIN, guard);
+    guard.arm();
+    expect(await gate.queuePlan!(REQUEST)).toBe('declined');
+    expect(f.plans).toEqual([]);
+    expect(toasts(gate)).toEqual([['guarded', GUARD_NOTICE]]);
+  });
+});
+
+describe('gate.said', () => {
+  it('shows a notice as done, where write results show, and sends nothing', () => {
+    const f = fakeBackend({ confirm: false });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    gate.said?.('dev-4-user: 2 values saved');
+    expect(gate.getSnapshot().toasts.map((t) => [t.outcome, t.text])).toEqual([
+      ['confirmed', 'dev-4-user: 2 values saved'],
+    ]);
+    expect(f.sent).toEqual([]);
+  });
+});
+
+describe('gate.run — a wait before a write', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const later = (pv: string, value: number, waitBefore: number): WriteRequest => ({
+    pv,
+    value,
+    waitBefore,
+  });
+
+  it('sends the write its seconds after the one before it resolved', async () => {
+    const f = fakeBackend({ confirm: false });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const done = gate.run([w('A', 0), later('B', 1, 0.2), w('C', 2)]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.sent.map((s) => s.pv)).toEqual(['A']);
+    // The clock starts when A resolves, not when the run starts.
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.sent.map((s) => s.pv)).toEqual(['A']);
+    f.sent[0].resolve(outcome('confirmed'));
+    await vi.advanceTimersByTimeAsync(199);
+    expect(f.sent.map((s) => s.pv)).toEqual(['A']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.sent.map((s) => s.pv)).toEqual(['A', 'B']);
+    f.sent[1].resolve(outcome('confirmed'));
+    // C has no wait: it follows B at once.
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.sent.map((s) => s.pv)).toEqual(['A', 'B', 'C']);
+    f.sent[2].resolve(outcome('confirmed'));
+    expect(await done).toHaveLength(3);
+    expect(gate.getSnapshot().toasts.map((t) => t.text)).toEqual(['written']);
+  });
+
+  it('does not wait for a write that is not sent: the run ends when it stops', async () => {
+    const f = fakeBackend({ confirm: false });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    f.st.answers.push(outcome('refused', 'no'));
+    const result = await gate.run([w('A', 0), later('B', 1, 30)]);
+    expect(result).toHaveLength(1);
+    expect(f.sent.map((s) => s.pv)).toEqual(['A']);
+  });
+
+  it('asks the check of a write after its wait, just before it is sent', async () => {
+    const f = fakeBackend({ confirm: false });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const asked: string[] = [];
+    f.st.answers.push(outcome('confirmed'));
+    const done = gate.run([w('A', 0), later('B', 1, 0.5)], {
+      check: (write) => {
+        asked.push(write.pv);
+        return write.pv === 'B' ? 'no longer on screen' : null;
+      },
+    });
+    await vi.advanceTimersByTimeAsync(499);
+    expect(asked).toEqual(['A']);
+    await vi.advanceTimersByTimeAsync(1);
+    const result = await done;
+    expect(asked).toEqual(['A', 'B']);
+    expect(f.sent.map((s) => s.pv)).toEqual(['A']);
+    expect(result).toHaveLength(2);
+  });
+
+  it('holds the next multi-write run of the screen until the waiting one is done', async () => {
+    const f = fakeBackend({ confirm: false });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    f.st.answers.push(outcome('confirmed'), outcome('confirmed'));
+    const first = gate.run([w('A', 0), later('B', 1, 0.2)]);
+    const second = gate.run([w('X', 0), w('Y', 1)]);
+    await vi.advanceTimersByTimeAsync(199);
+    expect(f.sent.map((s) => s.pv)).toEqual(['A']);
+    f.st.answers.push(outcome('confirmed'), outcome('confirmed'));
+    await vi.advanceTimersByTimeAsync(1);
+    await first;
+    await second;
+    expect(f.sent.map((s) => s.pv)).toEqual(['A', 'B', 'X', 'Y']);
+  });
+});
+
 describe('gate toasts — leaving, holding, stacking', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
@@ -1738,6 +1998,7 @@ describe('gate.run — an open dialog and the write statement', () => {
     f.st.answers = [
       {
         outcome: 'refused',
+        row: 'connector-refused',
         code: 'pv_write_refused',
         status: 403,
         detail: row3a,
