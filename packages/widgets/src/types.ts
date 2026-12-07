@@ -97,7 +97,7 @@ export const WIDGET_CATALOG = {
   ],
   drawings: ['Rectangle', 'Ellipse', 'Line', 'Arc', 'Polygon', 'StaticLabel', 'ScreenImage'],
   containers: ['Group', 'EmbeddedScreen'],
-  charts: ['WaveformPlot', 'XYPlot', 'PVArrayPlot'],
+  charts: ['WaveformPlot', 'XYPlot', 'PVArrayPlot', 'StripChart'],
 } as const;
 
 export type WidgetType = (typeof WIDGET_CATALOG)[keyof typeof WIDGET_CATALOG][number];

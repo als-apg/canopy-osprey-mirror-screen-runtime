@@ -387,6 +387,14 @@
     "category": "input",
     "supportsChildren": false
   },
+  "strip-chart": {
+    "consumes": [],
+    "verbatim": true,
+    "displayName": "Strip Chart",
+    "description": "Values of one or more PVs over the last span of time.",
+    "category": "chart",
+    "supportsChildren": false
+  },
   "tabs": {
     "consumes": [],
     "verbatim": false,

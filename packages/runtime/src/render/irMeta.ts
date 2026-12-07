@@ -77,6 +77,7 @@ export const REGISTRY_CATALOG: Partial<Record<WidgetType, CatalogEntry>> = {
   WaveformPlot: { label: 'Waveform Plot', category: 'chart' },
   XYPlot: { label: 'XY Plot', category: 'chart' },
   PVArrayPlot: { label: 'PV Array Plot', category: 'chart' },
+  StripChart: { label: 'Strip Chart', category: 'chart' },
 };
 
 /** Runtime types the registry does not register; their IR types carry a full override. */
@@ -152,6 +153,7 @@ export const IR_DESCRIPTIONS: Record<string, string> = {
   'related-display-button': 'Button that opens a related display.',
   'scroll-area': 'Scrollable area holding child widgets.',
   'shell-command-button': 'Button that runs a shell command.',
+  'strip-chart': 'Values of one or more PVs over the last span of time.',
   tabs: 'Tabbed container holding child widgets.',
   'text-label': 'Static text label.',
   'waveform-plot': 'Time or waveform plot of one or more PVs.',
