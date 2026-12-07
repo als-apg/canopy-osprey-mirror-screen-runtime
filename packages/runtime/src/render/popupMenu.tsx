@@ -114,17 +114,7 @@ function MenuBody({
   const left = Math.min(anchor.x, window.innerWidth - MENU_WIDTH);
   const top = Math.min(anchor.y, window.innerHeight - (12 + ITEM_HEIGHT * items.length));
   return (
-    <div
-      ref={ref}
-      role="menu"
-      aria-label={label}
-      style={{ ...MENU_STYLE, left, top }}
-      // The menu's own right click is not the screen's.
-      onContextMenu={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-    >
+    <div ref={ref} role="menu" aria-label={label} style={{ ...MENU_STYLE, left, top }}>
       {items.map((item, i) => (
         <button
           key={i}
