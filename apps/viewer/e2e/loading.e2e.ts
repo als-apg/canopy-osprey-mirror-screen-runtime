@@ -220,9 +220,13 @@ test('an opening screen shows the bar on its pane until it has settled @embed', 
   const pane = page.locator(`.workspace__screen[data-tab-key="${PANEL_KEY}"]`);
   await expect(bar(pane)).toBeVisible();
   const shape = await barShape(bar(pane));
-  const paneTop = await pane.evaluate((el) => el.getBoundingClientRect().top);
+  // The panel is a draft: its pane starts with the draft strip, and the bar
+  // lies on the screen's own area, right below it.
+  const screenTop = await pane
+    .locator('[data-draft-strip]')
+    .evaluate((el) => el.getBoundingClientRect().bottom);
   expect(shape.height).toBe(2);
-  expect(Math.abs(shape.top - paneTop)).toBeLessThanOrEqual(1);
+  expect(Math.abs(shape.top - screenTop)).toBeLessThanOrEqual(1);
   // The text is there for a screen reader at once, and drawn once the load lasts.
   const label = pane.getByText('Loading screen…');
   await expect(pane.getByRole('status')).toHaveText('Loading screen…');

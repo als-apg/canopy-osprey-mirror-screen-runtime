@@ -145,7 +145,8 @@ import {
 import { SaveViewButton, SaveViewDialog } from './SaveView.js';
 import { useSavedViews } from './savedViews.js';
 import type { SavedView } from './savedViews.js';
-import { ScreenTree } from './ScreenTree.js';
+import { useDraftAnnotations } from './draftAnnotations.js';
+import { DRAFTS_CATEGORY, ScreenTree } from './ScreenTree.js';
 import type { ToolEntry } from './ScreenTree.js';
 import { TabStrip, isReopenClosedShortcut } from './TabStrip.js';
 import type { StripRects, TabStripTab } from './TabStrip.js';
@@ -320,6 +321,12 @@ export function dockAnnouncement(
 function MissingScreenStatus() {
   useEffect(() => publishScreenStatus('failed'), []);
   return null;
+}
+
+/** The screen a tab key shows, 'category/id' without its macros. */
+function tabScreen(key: string): string {
+  const q = key.indexOf('?');
+  return q < 0 ? key : key.slice(0, q);
 }
 
 function findEntry<S extends ListedScreen>(
@@ -859,6 +866,29 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const activeIsScreen = activeParsed?.kind === 'screen';
   const missing =
     activeIsScreen && manifest !== null && active !== null && !findEntry(manifest, active);
+  // What the embedding host says about the drafts: asked again when the set
+  // of drafts changes. Read by the Drafts branch and by the strip above each
+  // open draft.
+  const draftIds = useMemo(
+    () =>
+      (manifest?.screens ?? [])
+        .filter((entry) => entry.category === DRAFTS_CATEGORY)
+        .map((entry) => entry.id)
+        .sort()
+        .join('\n'),
+    [manifest]
+  );
+  const draftAnnotations = useDraftAnnotations(config?.hostSections, draftIds);
+  const onRefreshListing = useCallback(() => void refetchManifest(), [refetchManifest]);
+  /** A tab that shows a draft the listing has: the draft strip lies above it. */
+  const isDraft = (key: string): boolean => {
+    const parsed = parseTabKey(key);
+    return (
+      parsed?.kind === 'screen' &&
+      parsed.category === DRAFTS_CATEGORY &&
+      findEntry(manifest, key) !== undefined
+    );
+  };
   const activeTool = toolOf(active);
 
   // The keys some tile shows, in strip order: shown, reporting and mounted.
@@ -2059,6 +2089,9 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                 zoomStore={zoomStore}
                 hostFor={hostForTab}
                 readiness={readiness}
+                draft={isDraft(key)}
+                draftAnnotation={draftAnnotations.of(tabScreen(key))}
+                draftSummary={draftAnnotations.draftSummary}
               />
             );
           } else if (placement.showing && isMissing(key)) {
@@ -2188,6 +2221,8 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                         onRenderedKeys={onRenderedKeys}
                         onNotice={setNotice}
                         hostSections={config?.hostSections}
+                        draftAnnotations={draftAnnotations}
+                        onRefreshListing={onRefreshListing}
                       />
                     </WorkspaceSidebar>
                     <section className="workspace__main" aria-label="Workspace">

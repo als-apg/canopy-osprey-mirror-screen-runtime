@@ -25,6 +25,8 @@ import { WriteToastHostContext } from '../writeGate/toastHost.js';
 import type { WriteToastHost } from '../writeGate/toastHost.js';
 import { isTile } from '@slaclab/canopy-dock-engine';
 import type { Layout, Tile } from '@slaclab/canopy-dock-engine';
+import { DraftStrip } from './DraftStrip.js';
+import type { DraftAnnotation } from './draftAnnotations.js';
 import { parseTabKey } from './tabs.js';
 import type { ScreenReadiness } from './workspaceApply.js';
 
@@ -160,6 +162,10 @@ export function useScreenReports(): {
  *
  * Its widgets act through `hostFor(tab)`, made once per mounted key, so an
  * action runs on this tab whether or not its tile is the focused one.
+ *
+ * With `draft` (a listed draft, in the workspace's chrome mode) the strip that
+ * says what the draft is (DraftStrip.tsx) lies above the screen, inside its
+ * tile, with what the host says about it (`draftAnnotation`, `draftSummary`).
  */
 export const MountedScreen = memo(function MountedScreen({
   screensBaseUrl,
@@ -176,6 +182,9 @@ export const MountedScreen = memo(function MountedScreen({
   zoomStore,
   hostFor,
   readiness,
+  draft = false,
+  draftAnnotation,
+  draftSummary,
 }: {
   screensBaseUrl: string;
   tab: string;
@@ -192,6 +201,11 @@ export const MountedScreen = memo(function MountedScreen({
   hostFor: (key: string) => ActionHost;
   /** Takes the screen-ready signal (the apply loop's guard waits on it). */
   readiness?: ScreenReadiness;
+  /** The tab is a listed draft: the draft strip lies above it. */
+  draft?: boolean;
+  /** What the host says about the draft, and about one it says nothing about. */
+  draftAnnotation?: DraftAnnotation;
+  draftSummary?: string;
 }) {
   const parsed = useMemo(() => parseTabKey(tab), [tab]);
   const onReady = useMemo(
@@ -245,6 +259,14 @@ export const MountedScreen = memo(function MountedScreen({
       aria-hidden={showing ? undefined : true}
       inert={!showing}
     >
+      {draft && (
+        <DraftStrip
+          screen={`${parsed.category}/${parsed.id}`}
+          annotation={draftAnnotation}
+          draftSummary={draftSummary}
+          showing={showing}
+        />
+      )}
       <ActionHostContext.Provider value={host}>
         <WriteToastHostContext.Provider value={toastHost}>
           {zoomStore ? (

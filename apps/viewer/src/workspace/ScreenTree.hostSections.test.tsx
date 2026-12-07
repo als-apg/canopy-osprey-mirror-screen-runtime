@@ -174,13 +174,14 @@ afterEach(() => {
 describe('host sections: placement', () => {
   it('without sections the tree is as it was and nothing is fetched', () => {
     render(element({}, null));
-    expect(topLabels()).toEqual(['Tools', ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Tools', ALL_SCREENS_LABEL]);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('standard order: after the collections, before Tools, in the given order', () => {
     render(element({ collections: collectionsApi(), hostSections: [PROPOSALS, REVIEWS] }, null));
     expect(topLabels()).toEqual([
+      'Drafts',
       'Pinned',
       RECENT_LABEL,
       'Operations',
@@ -194,6 +195,7 @@ describe('host sections: placement', () => {
   it('compact order: after the collections, before Tools; Recent stays last', () => {
     render(element({ collections: collectionsApi(), hostSections: [REVIEWS, PROPOSALS] }, ''));
     expect(topLabels()).toEqual([
+      'Drafts',
       'Operations',
       'Reviews',
       'Proposals',
@@ -257,7 +259,7 @@ describe('host sections: states', () => {
     await waitFor(() => expect(rows('proposals')).toEqual([HOST_SECTION_FAILED]));
     expect(HOST_SECTION_FAILED).toBe('Could not load');
     await waitFor(() => expect(rows('reviews')).toEqual(['R']));
-    expect(topLabels()).toEqual(['Proposals', 'Reviews', 'Tools', ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Proposals', 'Reviews', 'Tools', ALL_SCREENS_LABEL]);
     expect(screen.getByRole('treeitem', { name: 'SR Overview' })).toBeTruthy();
     expect(
       rowOf(branch('proposals')).querySelector(`[aria-label="${HOST_SECTION_REFRESH} Proposals"]`)
