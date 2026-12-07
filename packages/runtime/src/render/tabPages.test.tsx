@@ -121,3 +121,80 @@ describe('tab pages', () => {
     expect(screen.getAllByText('Second page')).toHaveLength(1);
   });
 });
+
+describe('tab pages with fixed-size buttons (tabWidth)', () => {
+  const buttons = {
+    tabs: ['One', 'Two'],
+    tabWidth: 120,
+    tabHeight: 25,
+    tabSpacing: 4,
+    selectedColor: '#ececec',
+    deselectedColor: '#c8c8c8',
+  };
+
+  it('draws each button at its size and spacing, the selected one in the selected colour', () => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc('s', [tabsNode({ ...buttons, tabDirection: 'horizontal' })])} />
+      </PVServiceProvider>
+    );
+    const one = screen.getByRole('tab', { name: 'One' });
+    const two = screen.getByRole('tab', { name: 'Two' });
+    expect([one.style.width, one.style.height]).toEqual(['120px', '25px']);
+    expect(one.style.transform).toBe('');
+    expect(one.style.backgroundColor).toBe('rgb(236, 236, 236)');
+    expect(two.style.backgroundColor).toBe('rgb(200, 200, 200)');
+    expect(screen.getByRole('tablist').style.gap).toBe('4px');
+    expect(screen.getByRole('tablist').style.height).toBe('25px');
+  });
+
+  it('a vertical column of buttons is as wide as a button, its text not turned', () => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc('s', [tabsNode({ ...buttons, tabDirection: 'vertical' })])} />
+      </PVServiceProvider>
+    );
+    expect(screen.getByRole('tablist').style.width).toBe('120px');
+    const one = screen.getByRole('tab', { name: 'One' });
+    expect([one.style.width, one.style.height]).toEqual(['120px', '25px']);
+    expect(one.style.writingMode).toBe('');
+  });
+
+  it('keeps the place of a button with no title and does not draw it', () => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc('s', [tabsNode({ ...buttons, tabs: ['', 'Two'] })])} />
+      </PVServiceProvider>
+    );
+    const [blank] = screen.getAllByRole('tab', { hidden: true });
+    expect(blank!.style.visibility).toBe('hidden');
+    expect(screen.getByRole('tab', { name: 'Two' }).style.visibility).toBe('');
+  });
+
+  it('loads only the embedded screen of the tab shown, and the next one on a click', async () => {
+    const leaf = (id: string, text: string): ScreenJSON => doc(id, [label(`${id}-l`, text, 0)]);
+    const embed = (id: string, file: string): WidgetNode => ({
+      id,
+      type: 'embedded-display',
+      props: { file, resize: 'scroll' },
+      geometry: { x: 15, y: 50, width: 290, height: 165 },
+    });
+    const resolveScreen = vi.fn((ref: string) =>
+      Promise.resolve(leaf(ref, ref === 'a.screen.json' ? 'Display A' : 'Display B'))
+    );
+    const node: WidgetNode = {
+      ...tabsNode({ ...buttons, activeTab: 0 }),
+      children: [embed('pa', 'a.screen.json'), embed('pb', 'b.screen.json')],
+    };
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc('s', [node])} resolveScreen={resolveScreen} />
+      </PVServiceProvider>
+    );
+    expect(await screen.findByText('Display A')).toBeTruthy();
+    expect(resolveScreen.mock.calls.map(([ref]) => ref)).toEqual(['a.screen.json']);
+    fireEvent.click(screen.getByRole('tab', { name: 'Two' }));
+    expect(await screen.findByText('Display B')).toBeTruthy();
+    expect(screen.queryByText('Display A')).toBeNull();
+  });
+});
