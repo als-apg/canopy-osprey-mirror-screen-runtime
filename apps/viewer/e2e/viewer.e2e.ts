@@ -330,8 +330,9 @@ test.describe('embed toolbar and zoom', () => {
     await (await zoomControl(pageHead(page, SCREEN), 'Zoom out')).click();
     await expectPercent(pageHead(page, SCREEN), '90%');
     expect(await width(page, WIDE_KEY)).toBe(2400);
-    expect(await storedZoom(page, SCREEN)).toEqual({ mode: 'manual', scale: 0.9 });
-    expect(await storedZoom(page, WIDE_KEY)).toEqual({ mode: 'manual', scale: 1 });
+    // A run of zooms is written at most every ZOOM_WRITE_INTERVAL_MS, the last one included.
+    await expect.poll(() => storedZoom(page, SCREEN)).toEqual({ mode: 'manual', scale: 0.9 });
+    await expect.poll(() => storedZoom(page, WIDE_KEY)).toEqual({ mode: 'manual', scale: 1 });
 
     // Focus back: the wide tile still shows its own 100%.
     await focusTile(page, WIDE_KEY);

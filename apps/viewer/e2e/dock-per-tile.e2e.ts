@@ -484,6 +484,9 @@ test.describe('per-tile instances', () => {
     // Zoom the unfocused tile from its own head: the press reaches that tile's
     // zoom, and the wide tile, focused until then, keeps its 100%.
     await expectFocused(page, WIDE);
+    // The record of a run of zooms is written at most every
+    // ZOOM_WRITE_INTERVAL_MS: wait for the last one before reading it.
+    await expect.poll(() => storedZoom(page, WIDE)).toEqual({ mode: 'manual', scale: 1 });
     const wideBefore = await scaleOf(page, WIDE);
     expect(wideBefore.percent).toBe('100%');
     await stepTo100(page, PANEL);
@@ -494,6 +497,7 @@ test.describe('per-tile instances', () => {
       .poll(async () => Math.round((await tileRoot(page, PANEL).boundingBox())!.width))
       .toBe(360);
     await expectFocused(page, PANEL);
+    await expect.poll(() => storedZoom(page, PANEL)).toEqual({ mode: 'manual', scale: 0.9 });
     await frames(page);
     expect(await scaleOf(page, WIDE), 'the wide tile after a zoom of the other one').toEqual(
       wideBefore
