@@ -26,7 +26,7 @@ vi.mock('@slaclab/canopy-react', () => ({
 
 const W = await import('./CarbonWidgets.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
-const { BIT_VALUE_UNKNOWN } = await import('./bits.js');
+const { BIT_NOT_VALID, BIT_VALUE_UNKNOWN } = await import('./bits.js');
 
 let runs: WriteRequest[][] = [];
 const gate: WriteGateService = {
@@ -155,6 +155,39 @@ describe('a control on a signed word', () => {
     fireEvent.click(btn);
     show(W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' });
     fireEvent.click(screen.getByRole('checkbox'));
+    await flush();
+    expect(runs).toEqual([]);
+  });
+});
+
+describe('a control whose bit is set but not valid', () => {
+  it.each(['${CH}', '32', 'x'])('writes nothing and says why (bit %j)', async (bit) => {
+    pvState['W'] = { connected: true, value: 0b1001 };
+    show(W.CarbonPVButton, {
+      controlPV: 'W',
+      readbackPV: 'W',
+      bit,
+      buttonType: 'toggle',
+      label: 'B',
+    });
+    const btn = screen.getByRole('button');
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.getAttribute('title')).toBe(BIT_NOT_VALID);
+    fireEvent.click(btn);
+    show(W.CarbonPVButton, {
+      controlPV: 'W',
+      bit,
+      buttonType: 'push',
+      pressValue: 1,
+      releaseValue: 0,
+      label: 'P',
+    });
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'P' }), { pointerId: 1 });
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    show(W.CarbonPVCheckbox, { pvName: 'W', bit, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    show(W.CarbonPVToggle, { pvName: 'W', bit, label: 'tg' });
+    fireEvent.click(screen.getByRole('switch'));
     await flush();
     expect(runs).toEqual([]);
   });

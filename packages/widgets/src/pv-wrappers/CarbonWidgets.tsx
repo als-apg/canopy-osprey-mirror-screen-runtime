@@ -38,7 +38,15 @@ import {
   useInertOnInner,
 } from '../writeGate/inert.js';
 import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } from './pvText.js';
-import { BIT_VALUE_UNKNOWN, bitIsSet, flippedBit, widgetBit, withBit } from './bits.js';
+import {
+  BIT_NOT_VALID,
+  BIT_VALUE_UNKNOWN,
+  bitIsSet,
+  bitNotValid,
+  flippedBit,
+  widgetBit,
+  withBit,
+} from './bits.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -605,6 +613,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     disabledReason(props) ??
       ownInertReason(gated, controlPV.address) ??
       hostInertReason(props) ??
+      (controlPV.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
       (bitUnknown ? BIT_VALUE_UNKNOWN : null)
   );
 
@@ -1232,6 +1241,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
+      (pv.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
       (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
         ? BIT_VALUE_UNKNOWN
         : null)
@@ -2303,6 +2313,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
+      (pv.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
       (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
         ? BIT_VALUE_UNKNOWN
         : null)

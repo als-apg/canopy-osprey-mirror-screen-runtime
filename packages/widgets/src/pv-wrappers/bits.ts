@@ -5,6 +5,22 @@
 /** Why a control on one bit writes nothing: it has no current word to change one bit of. */
 export const BIT_VALUE_UNKNOWN = 'The current value is not known, so one bit of it cannot be set';
 
+/** Why a control on one bit writes nothing: its `bit` is set but is not a bit. */
+export const BIT_NOT_VALID = 'The bit this control sets is not a whole number from 0 to 31';
+
+/**
+ * Whether `props` set a `bit` that {@link widgetBit} cannot read: anything but
+ * absent, `-1` (the whole value, as Phoebus writes it) or a bit from 0 to 31,
+ * such as a macro left unset (`${CH}`). A control writes nothing then; a
+ * display may show the whole value.
+ */
+export function bitNotValid(props: Readonly<Record<string, unknown>>): boolean {
+  const raw = props.bit;
+  if (raw === undefined || raw === -1) return false;
+  if (typeof raw === 'string' && raw.trim() === '-1') return false;
+  return widgetBit(props) === undefined;
+}
+
 /**
  * The `bit` of `props`: a whole number from 0 to 31, or the digits of one (a
  * macro the screen substitutes, such as `${CH}`, arrives as text), else

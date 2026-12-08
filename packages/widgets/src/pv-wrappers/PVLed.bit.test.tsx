@@ -53,4 +53,11 @@ describe('PVLed bit', () => {
     expect(color({ bit: 2 })).toBe('rgb(0, 255, 0)');
     expect(color({ bit: 1 })).toBe('rgb(0, 0, 0)');
   });
+
+  it('on a bit that is not valid, shows the whole value', () => {
+    word = 2;
+    expect(color({ bit: '${CH}' })).toBe('rgb(0, 255, 0)');
+    word = 0;
+    expect(color({ bit: '${CH}' })).toBe('rgb(0, 0, 0)');
+  });
 });

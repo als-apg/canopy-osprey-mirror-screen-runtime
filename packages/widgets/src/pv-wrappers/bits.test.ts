@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bitIsSet, flippedBit, widgetBit, withBit } from './bits.js';
+import { bitIsSet, bitNotValid, flippedBit, widgetBit, withBit } from './bits.js';
 
 describe('bits', () => {
   it('reads a whole bit from 0 to 31 only', () => {
@@ -47,5 +47,12 @@ describe('bits', () => {
       expect(withBit(value, 0, true)).toBeNull();
     expect(flippedBit(2 ** 32, 0)).toBeNull();
     expect(bitIsSet(2 ** 32 + 1, 0)).toBe(false);
+  });
+
+  it('tells a bit that is set but not valid from one that is not set', () => {
+    for (const bit of [undefined, -1, '-1', ' -1 ', 0, 31, '7'])
+      expect(bitNotValid({ bit })).toBe(false);
+    for (const bit of ['${CH}', '$(CH)', '', 'x', '2.5', 32, '32', -2, 2.5, null, true])
+      expect(bitNotValid({ bit })).toBe(true);
   });
 });
