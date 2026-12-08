@@ -503,6 +503,14 @@ export function irRuntimeType(irType: string): WidgetType | undefined {
   return TYPE_MAP[irType]?.type;
 }
 
+/**
+ * Whether the widget of an IR type draws the node's `rotation` itself (its
+ * mapper reads it), so the renderer must not turn the node's box as well.
+ */
+export function irDrawsOwnRotation(irType: string): boolean {
+  return TYPE_MAP[irType]?.consumes.includes('rotation') ?? false;
+}
+
 /** One `ir-map.json` entry: the manifest fields plus the type's editor metadata. */
 export type IrMapFileEntry = IrMapManifestEntry & IrMeta;
 
