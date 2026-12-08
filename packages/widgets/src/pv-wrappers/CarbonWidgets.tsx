@@ -23,6 +23,7 @@ import { useResolveAsset } from '../assets.js';
 import { textWidth } from '../shared/textWidth.js';
 import { faceFamily, textFaceFont, textFaceStyle } from '../shared/textFace.js';
 import { FLEX_VERTICAL, phoebusTextBlock, verticalAlign } from '../shared/phoebusText.js';
+import { javafxButtonFace } from '../shared/javafxColor.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import {
   exactNumberText,
@@ -932,6 +933,10 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       ? { onPointerDown: handlePointerDown }
       : { onClick: handlePress };
 
+  // A Phoebus button is a JavaFX button shaded from its background colour: a
+  // darker 1 px edge, corners rounded 3 px and a light vertical gradient.
+  const face = phoebus && !transparent ? javafxButtonFace(backgroundColor) : undefined;
+
   const button = (
     <button
       {...pressHandlers}
@@ -946,9 +951,10 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         fontFamily,
         ...textFaceStyle(props, profile.phoebusLook),
         fontSize,
-        border: 'none',
+        border: face ? `1px solid ${face.edge}` : 'none',
+        ...(face ? { backgroundImage: face.body } : {}),
         ...alarmFrame,
-        borderRadius: 2,
+        borderRadius: face ? face.radius : 2,
         cursor: isEditing ? 'default' : inert.inert ? 'not-allowed' : 'pointer',
         opacity: invisible ? 0.35 : 1,
         // Phoebus's action_button style: 0.1 em left and right of the label.
