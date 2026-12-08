@@ -708,7 +708,7 @@ export function ScreenPage({
   useEffect(() => {
     if (!ready) return;
     let live = true;
-    countNotes(ready.screen, { macros, resolveScreen }).then(
+    countNotes(ready.screen, { macros, resolveScreen, displayId }).then(
       (count) => {
         if (live) setNotes({ of: ready, count });
       },
@@ -717,7 +717,7 @@ export function ScreenPage({
     return () => {
       live = false;
     };
-  }, [ready, macros, resolveScreen]);
+  }, [ready, macros, resolveScreen, displayId]);
   const noteCount = notes !== null && notes.of === ready ? notes.count : 0;
   const notesShown = useNotesShown();
   const target = useMemo<ScreenTarget | null>(
