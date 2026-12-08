@@ -307,7 +307,8 @@ export function ruleChannels(
  * none climbs out of the screens: the screens' base is the host's and is not
  * known here. Any other file a rule gives (a formula's output, from live
  * data) is read as such a value: plain, with no dot segment and nothing to
- * expand. Else it is `undefined` too. The one substitution ScreenRenderer and
+ * expand. No file holds a value mark (`VALUE_START`, `VALUE_END`). Else it
+ * is `undefined` too. The one substitution ScreenRenderer and
  * `expandScreen` share.
  */
 export function embedFile(
@@ -322,10 +323,13 @@ export function embedFile(
   // authored text unless a rule replaced it.
   const written = typeof authored === 'string' && substituteMacros(authored, macros) === file;
   const template = written ? authored : file;
+  // The marks tell values from the template's text below; a file holds none.
+  if (template.includes(VALUE_START) || template.includes(VALUE_END)) return undefined;
   if (!written && !ruleWrites(node, file)) {
-    // Not text the screen writes: data. Nothing expanded, and plain as a value.
+    // Not text the screen writes: data. Nothing expanded, and plain as a
+    // value is: no dot segment at all.
     if (hasMacro(file) || !isPlainScreenPath(file)) return undefined;
-    return plainMacroValues(`${VALUE_START}${file}${VALUE_END}`) ? file : undefined;
+    return plainValue(file) && dotSegments(file) === '' ? file : undefined;
   }
   const handed = childMacros(macros, embedNodeMacros(substitutedProps));
   // Twice, so a file macro whose value names another macro resolves too.
@@ -391,8 +395,7 @@ function plainMacroValues(marked: string): boolean {
       if (depth < 0) return false;
       if (depth === 0) {
         const value = marked.slice(valueStart + 1, i).replace(/[\uE000\uE001]/g, '');
-        // eslint-disable-next-line no-control-regex
-        if (/[\x00-\x20\x7f\\]|%2f|%5c/i.test(value)) return false;
+        if (!plainValue(value)) return false;
         if (value === '' && marked[i + 1] === '/') return false;
       }
     } else if (c === '/') {
@@ -405,6 +408,12 @@ function plainMacroValues(marked: string): boolean {
     }
   }
   return depth === 0 && segmentOk();
+}
+
+/** A value with no control character, space, DEL, backslash or encoded separator (`%2f`, `%5c`). */
+function plainValue(value: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return !/[\x00-\x20\x7f\\]|%2f|%5c/i.test(value);
 }
 
 /** The base `isPlainScreenPath` resolves a ref against; only its origin matters. */
