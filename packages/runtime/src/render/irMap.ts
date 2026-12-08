@@ -445,7 +445,7 @@ export interface IrMapManifestEntry {
  * ScreenRenderer): the keys are the props it reads for each.
  */
 const RENDERER_NATIVE: Record<string, readonly string[]> = {
-  'absolute-canvas': ['backgroundColor'],
+  'absolute-canvas': ['backgroundColor', 'phoebusAlarms'],
   'embedded-display': ['file', 'macros', 'resize'],
 };
 

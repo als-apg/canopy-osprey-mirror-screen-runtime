@@ -23,7 +23,10 @@ describe('irMapManifest', () => {
 
   it('includes the renderer-native types, not verbatim', () => {
     const m = irMapManifest();
-    expect(m['absolute-canvas']).toEqual({ consumes: ['backgroundColor'], verbatim: false });
+    expect(m['absolute-canvas']).toEqual({
+      consumes: ['backgroundColor', 'phoebusAlarms'],
+      verbatim: false,
+    });
     expect(m['embedded-display']).toEqual({
       consumes: ['file', 'macros', 'resize'],
       verbatim: false,

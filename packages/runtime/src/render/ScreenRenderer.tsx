@@ -109,6 +109,7 @@ import { HoverGroupStore, HoverGroupStoreContext, useHoverGroup } from './hoverG
 import { reportOf, useFormulaChannelReport, vectorInputsText } from './vectorInputs.js';
 import { mapIRWidget } from './irMap.js';
 import { ScreenPVScope } from './ScreenPVScope.js';
+import { PhoebusAlarmScope } from './phoebusAlarms.js';
 import { resolveRole, resolveRoles } from '../theme/resolveRoles.js';
 import { TEXT_ROLE, withDefaultRoles } from '../theme/defaultRoles.js';
 import { SchemeContext } from '../theme/schemeContext.js';
@@ -1228,7 +1229,14 @@ function EmbeddedScreenView({
   const fit = embedFit(resize, box, screen.metadata.size);
   const content = (
     <ScreenPVScope formulas={screen.formulas} macros={macros}>
-      <WidgetNodeView node={screen.root} macros={macros} formulas={screen.formulas} idChain={[]} />
+      <PhoebusAlarmScope screen={screen}>
+        <WidgetNodeView
+          node={screen.root}
+          macros={macros}
+          formulas={screen.formulas}
+          idChain={[]}
+        />
+      </PhoebusAlarmScope>
     </ScreenPVScope>
   );
   return (
@@ -1377,12 +1385,14 @@ export function ScreenRenderer({
                   >
                     <ScreenPVScope formulas={screen.formulas} macros={effectiveMacros}>
                       <HoverLabelLayerContext.Provider value={labelLayer}>
-                        <WidgetNodeView
-                          node={screen.root}
-                          macros={effectiveMacros}
-                          formulas={screen.formulas}
-                          idChain={[]}
-                        />
+                        <PhoebusAlarmScope screen={screen}>
+                          <WidgetNodeView
+                            node={screen.root}
+                            macros={effectiveMacros}
+                            formulas={screen.formulas}
+                            idChain={[]}
+                          />
+                        </PhoebusAlarmScope>
                       </HoverLabelLayerContext.Provider>
                       <div
                         ref={setLabelLayer}

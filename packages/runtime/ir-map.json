@@ -1,7 +1,8 @@
 {
   "absolute-canvas": {
     "consumes": [
-      "backgroundColor"
+      "backgroundColor",
+      "phoebusAlarms"
     ],
     "verbatim": false,
     "displayName": "Canvas",
