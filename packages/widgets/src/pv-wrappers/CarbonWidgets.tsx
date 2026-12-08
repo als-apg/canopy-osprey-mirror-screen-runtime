@@ -702,6 +702,25 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const colorPV = usePV(props.colorPV as string | undefined);
   const visibilityPV = usePV(props.visibilityPV as string | undefined);
   const profile = useRenderProfile();
+  // A Phoebus action button whose one action writes a PV is drawn not enabled
+  // while it cannot write (ActionButtonRepresentation: enabled &= pv_writable).
+  // The viewer knows the channel's connection, not its write access, and takes
+  // the action's channel for the widget's pv_name, which the IR does not carry.
+  const writeAction =
+    profile.phoebusLook && Array.isArray(props.actions) && props.actions.length === 1
+      ? (props.actions[0] as { type?: unknown; pvName?: unknown } | null)
+      : null;
+  const writeTargetName =
+    writeAction?.type === 'write_pv' && typeof writeAction.pvName === 'string'
+      ? writeAction.pvName
+      : undefined;
+  const writeTarget = usePV(writeTargetName);
+  // A button the screen disables has the same face, but the renderer fades
+  // its node, or the group that disables it, once: it is not faded again here.
+  const screenDisabled = disabledReason(props) !== null;
+  const notEnabled =
+    profile.phoebusLook &&
+    (screenDisabled || (writeTargetName !== undefined && !writeTarget.connected));
   // The alarm frame a button asks for follows its state channel, else its control.
   const alarmFrame = askedAlarmFrame(
     props,
@@ -970,7 +989,9 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // A Phoebus button is a JavaFX button shaded from its background colour: a
   // darker 1 px edge, corners rounded 3 px and a light vertical gradient. The
   // edge is a background layer in JavaFX and takes no room from the label: it
-  // is drawn as an inset shadow, not a border.
+  // is drawn as an inset shadow, not a border. A button not enabled has
+  // csstudio.css's not_enabled look: 40 % opaque, every background layer at
+  // inset 0, so the body covers the edge.
   const face = phoebus && !transparent ? javafxButtonFace(backgroundColor) : undefined;
   // JavaFX snaps the 0.1 em padding to whole pixels (Region's snapped insets),
   // so a 14 px label gets the button's width less 2 px: the label may reach into
@@ -992,12 +1013,12 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         ...textFaceStyle(props, profile.phoebusLook),
         fontSize,
         border: 'none',
-        ...(face ? { boxShadow: `inset 0 0 0 1px ${face.edge}` } : {}),
+        ...(face && !notEnabled ? { boxShadow: `inset 0 0 0 1px ${face.edge}` } : {}),
         ...(face ? { backgroundImage: face.body } : {}),
         ...alarmFrame,
         borderRadius: face ? face.radius : 2,
         cursor: isEditing ? 'default' : inert.inert ? 'not-allowed' : 'pointer',
-        opacity: invisible ? 0.35 : 1,
+        opacity: invisible ? 0.35 : notEnabled && !screenDisabled ? 0.4 : 1,
         // Phoebus's action_button style: 0.1 em left and right of the label.
         padding: phoebus ? `0 ${fontSize / 10}px` : 0,
         display: 'flex',

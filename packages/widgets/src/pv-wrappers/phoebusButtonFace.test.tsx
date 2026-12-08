@@ -1,6 +1,7 @@
 // A button of a converted Phoebus display is drawn as a JavaFX button shaded
 // from its background colour (modena.css with -fx-base set to it): a darker
-// 1 px edge, corners rounded 3 px and a light vertical gradient. A transparent
+// 1 px edge, corners rounded 3 px and a light vertical gradient; a button whose
+// one write cannot reach its channel is drawn not enabled. A transparent
 // button and buttons of other screens keep their face.
 import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -12,10 +13,12 @@ import type { AlarmPalette } from '../alarm.js';
 import { javafxButtonFace } from '../shared/javafxColor.js';
 import { CarbonPVButton } from './CarbonWidgets.js';
 
+// Only the channels listed here are connected.
+const connected = vi.hoisted(() => new Set<string>());
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: false,
+    connected: address !== undefined && connected.has(address),
     value: undefined,
     displayValue: '',
     severity: AlarmSeverity.NO_ALARM,
@@ -26,7 +29,10 @@ vi.mock('@slaclab/canopy-react', () => ({
 
 const Button = CarbonPVButton as React.FC<WidgetRendererProps>;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  connected.clear();
+});
 
 const PALETTE: AlarmPalette = {
   [AlarmSeverity.NO_ALARM]: null,
@@ -103,5 +109,46 @@ describe('Phoebus button face', () => {
     expect(other.style.border).not.toContain('solid');
     expect(other.style.borderRadius).toBe('2px');
     expect(other.style.backgroundImage).toBe('');
+  });
+});
+
+describe('a Phoebus button not enabled', () => {
+  const WRITE = [{ type: 'write_pv', pvName: 'DEV:TWEAK', value: '1' }];
+
+  it('is drawn 40 % opaque without its edge while its one write cannot reach its channel', () => {
+    const button = draw({ label: '<', backgroundColor: '#f0f0f0', actions: WRITE });
+    expect(button.style.opacity).toBe('0.4');
+    expect(button.style.boxShadow).toBe('');
+    expect(button.style.backgroundImage).toContain('linear-gradient');
+  });
+
+  it('is drawn enabled once the channel is connected, or with other actions', () => {
+    connected.add('DEV:TWEAK');
+    const live = draw({ label: '<', backgroundColor: '#f0f0f0', actions: WRITE });
+    expect(live.style.opacity).toBe('1');
+    expect(live.style.boxShadow).toContain('inset');
+    cleanup();
+    connected.clear();
+    const open = draw({
+      label: 'More',
+      backgroundColor: '#f0f0f0',
+      actions: [{ type: 'open_display', file: 'demo.bob' }],
+    });
+    expect(open.style.opacity).toBe('1');
+  });
+
+  it('keeps the look of a button of another screen', () => {
+    const other = draw({ label: '<', backgroundColor: '#f0f0f0', actions: WRITE }, null);
+    expect(other.style.opacity).toBe('1');
+  });
+
+  it('has the same face when the screen disables it, but no second fade: the renderer fades the node', () => {
+    connected.add('DEV:TWEAK');
+    for (const actions of [WRITE, [{ type: 'open_display', file: 'demo.bob' }]]) {
+      const button = draw({ label: '<', backgroundColor: '#f0f0f0', actions, enabled: false });
+      expect(button.style.opacity).toBe('1');
+      expect(button.style.boxShadow).toBe('');
+      cleanup();
+    }
   });
 });
