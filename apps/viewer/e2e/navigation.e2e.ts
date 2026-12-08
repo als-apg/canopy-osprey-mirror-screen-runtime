@@ -227,6 +227,43 @@ test.describe('library navigation', () => {
     await expect(page.locator('[role="tab"][data-tab-key="drafts/e2e-panel"]')).toHaveCount(1);
   });
 
+  test('every level of a deep navigation is indented past its parent @embed', async ({ page }) => {
+    await withNavigation(page, [
+      {
+        label: 'Depth 2',
+        children: [
+          {
+            label: 'Depth 3',
+            children: [
+              {
+                label: 'Depth 4',
+                children: [
+                  {
+                    label: 'Depth 5',
+                    children: [{ screen: 'drafts/e2e-panel', label: 'Depth 6' }],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    await openWorkspace(page);
+    const lefts: number[] = [];
+    for (let level = 2; level <= 6; level += 1) {
+      const label = row(page, `Depth ${level}`).locator('.nav-tree__label');
+      await expect(label).toBeVisible();
+      await expect(item(page, `Depth ${level}`)).toHaveAttribute('aria-level', String(level));
+      lefts.push((await label.boundingBox())!.x);
+    }
+    // From the third level on, each level's text starts right of its parent's
+    // (a top-level row's text sits behind its icon, its children's under it).
+    for (let i = 2; i < lefts.length; i += 1) {
+      expect(lefts[i] - lefts[i - 1], `level ${i + 2} past level ${i + 1}`).toBeGreaterThan(4);
+    }
+  });
+
   test('an invalid navigation leaves the folder tree, with one warning @embed', async ({
     page,
   }) => {

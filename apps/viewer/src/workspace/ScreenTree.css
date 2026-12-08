@@ -32,8 +32,9 @@
    caption at 14 px; a top-level row's content at 14 px, its text at 34 px
    behind an icon and at 52 px behind a chevron and an icon; a child's text
    at 30 px and a grandchild's at 44 px, a chevron of theirs hanging in the
-   indent before the text; a group caption and its chip grid at 30 px. A
-   leaf keeps no room for a chevron. */
+   indent before the text, and each level below that 14 px further in (from
+   the treeitem's --nav-tree-depth: 3 at level 4); a group caption and its
+   chip grid at 30 px. A leaf keeps no room for a chevron. */
 .screen-tree .nav-tree {
   padding: 0;
 }
@@ -63,7 +64,7 @@
 .screen-tree
   .nav-tree__item:not([aria-level='1'], [aria-level='2'], [aria-level='3'], .nav-tree__item--chip)
   > .nav-tree__row {
-  padding-inline-start: 38px;
+  padding-inline-start: calc(38px + (var(--nav-tree-depth, 3) - 3) * 14px);
 }
 
 .screen-tree .nav-tree__item--branch[aria-level='3']:not(.screen-tree__caption) > .nav-tree__row {
@@ -78,7 +79,7 @@
     .screen-tree__caption
   )
   > .nav-tree__row {
-  padding-inline-start: 20px;
+  padding-inline-start: calc(20px + (var(--nav-tree-depth, 3) - 3) * 14px);
 }
 
 .screen-tree
