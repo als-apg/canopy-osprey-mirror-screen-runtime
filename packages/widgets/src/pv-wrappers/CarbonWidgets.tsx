@@ -22,7 +22,12 @@ import { useFitText } from '../shared/useFitText.js';
 import { useResolveAsset } from '../assets.js';
 import { textWidth } from '../shared/textWidth.js';
 import { faceFamily, textFaceFont, textFaceStyle } from '../shared/textFace.js';
-import { FLEX_VERTICAL, phoebusTextBlock, verticalAlign } from '../shared/phoebusText.js';
+import {
+  FLEX_VERTICAL,
+  phoebusLineHeight,
+  phoebusTextBlock,
+  verticalAlign,
+} from '../shared/phoebusText.js';
 import { javafxButtonFace } from '../shared/javafxColor.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import {
@@ -357,6 +362,29 @@ const STAGED_BEING_WRITTEN = 'its staged value is being written';
 /** Why an entry with a `stage` scope and no staging store is inert. */
 const STAGING_UNAVAILABLE = 'this entry stages its value, and staging is not available here';
 
+/**
+ * The field of a Phoebus text entry (TextEntryRepresentation): it fills the
+ * widget's box, with no padding (opibuilder.css `.text_entry`), no border and
+ * square corners (its background replaces Modena's bordered one); its value
+ * sits by `valign`, MIDDLE unless stated (TextEntryWidget), as the input's
+ * own centring places it, pushed to the top or the bottom by the room left
+ * under or over one line.
+ */
+function phoebusEntryStyle(height: number, fontSize: number, valign: unknown): CSSProperties {
+  const vertical = verticalAlign(valign, 'middle');
+  const room = Math.max(0, height - phoebusLineHeight(fontSize));
+  return {
+    height,
+    boxSizing: 'border-box',
+    paddingLeft: 0,
+    paddingRight: 0,
+    paddingTop: vertical === 'bottom' ? room : 0,
+    paddingBottom: vertical === 'top' ? room : 0,
+    borderWidth: 0,
+    borderRadius: 0,
+  };
+}
+
 export function CarbonPVTextInput({
   id,
   layout,
@@ -419,9 +447,11 @@ export function CarbonPVTextInput({
     backgroundColor: alarm.blank ? 'transparent' : styleProp(props.backgroundColor),
     ...textFaceStyle(props, profile.phoebusLook),
     fontSize,
-    ...(profile.fieldInset !== null
-      ? { paddingLeft: profile.fieldInset, paddingRight: profile.fieldInset }
-      : {}),
+    ...(profile.phoebusLook
+      ? phoebusEntryStyle(layout.height, fontSize ?? PHOEBUS_FONT_SIZE, props.valign)
+      : profile.fieldInset !== null
+        ? { paddingLeft: profile.fieldInset, paddingRight: profile.fieldInset }
+        : {}),
   };
 
   // A numeric PV (a number that is not an enum state) takes only a number: the

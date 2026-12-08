@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import type { WriteGateService, WriteRequest } from '../writeGate/types.js';
+import { PhoebusAlarmContext } from '../renderMode.js';
+import { EDM_ALARM_PALETTE } from '../alarm.js';
 
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
@@ -114,6 +116,56 @@ describe('pv-text-input revertOnBlur', () => {
     const el = input({});
     fireEvent.change(el, { target: { value: '7' } });
     fireEvent.blur(el);
+    await flush();
+    expect(written()).toEqual([[7]]);
+  });
+});
+
+describe('pv-text-input under the Phoebus look', () => {
+  function phoebusInput(props: Record<string, unknown>): HTMLInputElement {
+    const { container } = render(
+      <PhoebusAlarmContext.Provider value={EDM_ALARM_PALETTE}>
+        <WriteGate.Provider value={gate}>
+          <Input
+            id="e"
+            type="PVTextInput"
+            layout={{ x: 0, y: 0, width: 70, height: 20 }}
+            isSelected={false}
+            isEditing={false}
+            props={{ pvName: 'DEV:PV1', fontSize: 14, ...props }}
+          />
+        </WriteGate.Provider>
+      </PhoebusAlarmContext.Provider>
+    );
+    return container.querySelector('input') as HTMLInputElement;
+  }
+
+  it('fills the box with no padding or border, its value placed by align and in the middle', () => {
+    const el = phoebusInput({ align: 'center', valign: 'middle', backgroundColor: '#80ffff' });
+    expect(el.style.height).toBe('20px');
+    expect(el.style.textAlign).toBe('center');
+    expect([el.style.paddingLeft, el.style.paddingTop, el.style.paddingBottom]).toEqual([
+      '0px',
+      '0px',
+      '0px',
+    ]);
+    expect(el.style.borderWidth).toBe('0px');
+    expect(el.style.backgroundColor).toBe('rgb(128, 255, 255)');
+  });
+
+  it('sits in the middle without valign, and at the top or the bottom with it', () => {
+    // A line of 14 px Liberation Sans is 16.1 px: 3.9 px left in a 20 px box.
+    expect(phoebusInput({}).style.paddingBottom).toBe('0px');
+    cleanup();
+    expect(parseFloat(phoebusInput({ valign: 'top' }).style.paddingBottom)).toBeCloseTo(3.9, 5);
+    cleanup();
+    expect(parseFloat(phoebusInput({ valign: 'bottom' }).style.paddingTop)).toBeCloseTo(3.9, 5);
+  });
+
+  it('still writes on Enter', async () => {
+    const el = phoebusInput({ align: 'center' });
+    fireEvent.change(el, { target: { value: '7' } });
+    fireEvent.keyDown(el, { key: 'Enter' });
     await flush();
     expect(written()).toEqual([[7]]);
   });
