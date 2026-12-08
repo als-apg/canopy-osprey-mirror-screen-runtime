@@ -279,7 +279,129 @@ describe('a control on one bit behind a confirmation dialog', () => {
     update();
     act(() => confirm());
     await flush();
-    expect(checked).toEqual([BIT_WORD_CHANGED, BIT_WORD_CHANGED]);
+    // The press is refused; a release is never checked, and with the press
+    // not sent it is not sent either.
+    expect(checked).toEqual([BIT_WORD_CHANGED, null]);
     expect(runs).toEqual([]);
+  });
+});
+
+describe('the release of a momentary button on one bit', () => {
+  // A gate that sends each write as the real one does: the check before each
+  // listed write, the value a write
+  // computes when it is sent, and the release only after a press that went.
+  // Sending changes the channel; `between` runs after the press is sent.
+  let between: () => Promise<void> = async () => {};
+  let refusePress = false;
+  let sent: { value: unknown; release?: boolean }[] = [];
+  const sending = (confirm: boolean): WriteGateService => ({
+    confirmWrites: () => confirm,
+    run: async (writes, options) => {
+      const all = [...writes];
+      for (const [i, w] of all.entries()) {
+        if (refusePress && w.release !== true) return [];
+        if (options?.check?.(w, i)) return [];
+        const value = w.valueAtSend?.() ?? w.value;
+        sent.push({ value, ...(w.release ? { release: true } : {}) });
+        pvState['W'] = { connected: true, value: value as number };
+        if (i === 0) await between();
+      }
+      for (const w of options?.tail ? await options.tail : []) {
+        const value = w.valueAtSend?.() ?? w.value;
+        sent.push({ value, ...(w.release ? { release: true } : {}) });
+        pvState['W'] = { connected: true, value: value as number };
+      }
+      return [];
+    },
+  });
+  beforeEach(() => {
+    between = async () => {};
+    refusePress = false;
+    sent = [];
+  });
+
+  const props = {
+    controlPV: 'W',
+    bit: 0,
+    buttonType: 'push',
+    pressValue: 1,
+    releaseValue: 0,
+    label: 'P',
+  };
+  function showWith(gate: WriteGateService) {
+    const el = () => (
+      <WriteGate.Provider value={gate}>
+        <W.CarbonPVButton {...base} props={props} />
+      </WriteGate.Provider>
+    );
+    const r = render(el());
+    return () => r.rerender(el());
+  }
+
+  it('is sent after the press changed the word, in one run with the press', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const update = showWith(sending(true));
+    between = async () => {
+      update();
+    };
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    await flush();
+    expect(sent).toEqual([{ value: 0b0101 }, { value: 0b0100, release: true }]);
+  });
+
+  it('is sent after the press changed the word, held until the pointer comes up', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const update = showWith(sending(false));
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    await flush();
+    update();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await flush();
+    expect(sent).toEqual([{ value: 0b0101 }, { value: 0b0100, release: true }]);
+  });
+
+  it('keeps another bit that changed between press and release, in one run', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const update = showWith(sending(true));
+    between = async () => {
+      pvState['W'] = { connected: true, value: 0b1101 };
+      update();
+    };
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    await flush();
+    expect(sent).toEqual([{ value: 0b0101 }, { value: 0b1100, release: true }]);
+  });
+
+  it('keeps another bit that changed between press and release, held', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const update = showWith(sending(false));
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    await flush();
+    pvState['W'] = { connected: true, value: 0b1101 };
+    update();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await flush();
+    expect(sent).toEqual([{ value: 0b0101 }, { value: 0b1100, release: true }]);
+  });
+
+  it('restores its bit in the word after the press when the word is not known at release', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const update = showWith(sending(false));
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    await flush();
+    pvState['W'] = { connected: false, value: undefined };
+    update();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await flush();
+    expect(sent).toEqual([{ value: 0b0101 }, { value: 0b0100, release: true }]);
+  });
+
+  it('sends no release when the press was refused', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    refusePress = true;
+    showWith(sending(true));
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    await flush();
+    expect(sent).toEqual([]);
   });
 });
