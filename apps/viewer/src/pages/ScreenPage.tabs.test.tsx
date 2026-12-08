@@ -113,10 +113,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function page(id: Id) {
+function page(id: Id, manifest: Manifest = MANIFEST) {
   return (
     <ServicesContext.Provider value={services}>
-      <SharedManifestContext.Provider value={{ base: BASE, manifest: MANIFEST }}>
+      <SharedManifestContext.Provider value={{ base: BASE, manifest }}>
         <MemoryRouter>
           {/* Keyed as the workspace mounts a tab: another screen is another page. */}
           <ScreenPage key={id} screensBaseUrl={BASE} chrome={false} category="drafts" id={id} />
@@ -231,6 +231,50 @@ describe('ScreenPage head', () => {
     expect(screen.queryByText('controls')).toBeNull();
     expect(up()).not.toBeNull();
     expect(chip()?.textContent).toBe('QF1');
+    expect(current()).toBe('Channels');
+  });
+
+  it('keeps the tabs, the way up and the identifier when the opened tab’s document is missing', async () => {
+    const view = render(page('card/qf1'));
+    await answer('card/qf1', doc('card/qf1', 'controls', 'Operate', { id: 'QF1', up: UP }));
+    expect(await screen.findByText('controls')).toBeTruthy();
+
+    view.rerender(page('channels/qf1'));
+    await vi.waitFor(() => expect(requests.has('channels/qf1')).toBe(true));
+    await act(async () => requests.get('channels/qf1')!(new Response('{}', { status: 404 })));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    // The operator can still pick another tab of the page.
+    expect(current()).toBe('Channels');
+    expect(up()).not.toBeNull();
+    expect(chip()?.textContent).toBe('QF1');
+  });
+
+  it('finds the page held for a tab under the path the manifest lists for it', async () => {
+    // Channels lives outside the folder its id names.
+    const moved = 'moved/qf1-channels.screen.json';
+    const manifest: Manifest = {
+      screens: MANIFEST.screens.map((entry) =>
+        entry.id === 'channels/qf1' ? { ...entry, path: moved } : entry
+      ),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input).split('?')[0]!;
+        const id: Id | undefined = url.endsWith(`/${moved}`)
+          ? 'channels/qf1'
+          : IDS.find((candidate) => url.endsWith(`/screens/${candidate}.screen.json`));
+        if (id === undefined) return Promise.resolve(new Response('{}', { status: 404 }));
+        return new Promise<Response>((release) => requests.set(id, release));
+      })
+    );
+    const tabsHere = [TABS[0], { label: 'Channels', file: `../../${moved}` }];
+    const view = render(page('card/qf1', manifest));
+    await answer('card/qf1', doc('card/qf1', 'controls', 'Operate', { tabs: tabsHere }));
+    expect(await screen.findByText('controls')).toBeTruthy();
+
+    view.rerender(page('channels/qf1', manifest));
+    expect(screen.queryByText('controls')).toBeNull();
     expect(current()).toBe('Channels');
   });
 });

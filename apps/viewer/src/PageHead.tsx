@@ -702,9 +702,10 @@ export function PageHead({
                     content="…"
                   >
                     {(close) =>
-                      above.map((step) => (
+                      // By place: two steps may name the same file.
+                      above.map((step, index) => (
                         <MenuItem
-                          key={step.path}
+                          key={index}
                           label={step.label}
                           onClick={(event?: { ctrlKey?: boolean; metaKey?: boolean }) => {
                             close();
@@ -717,8 +718,8 @@ export function PageHead({
                   <ChevronRight className="page-head__sep" size={12} aria-hidden="true" />
                 </>
               )}
-              {steps.map((step) => (
-                <span key={step.path} className="page-head__crumb">
+              {steps.map((step, index) => (
+                <span key={index} className="page-head__crumb">
                   <button
                     type="button"
                     className="page-head__step"

@@ -189,6 +189,25 @@ describe('the path and the title', () => {
     expect(path().lastElementChild).toBe(title);
   });
 
+  it('shows two steps that name the same file, each once, and follows a changed path', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const same = [
+      { label: 'Ring', path: 'screens/ring/ar.screen.json' },
+      { label: 'Ring again', path: 'screens/ring/ar.screen.json' },
+    ];
+    const view = head(host(), { page: { ...PAGE, path: same } });
+    const steps = () => [...path().querySelectorAll('button')].map((b) => b.textContent);
+    expect(steps()).toEqual(['Ring', 'Ring again']);
+    view.rerender(
+      <ActionHostContext.Provider value={host()}>
+        <PageHead page={{ ...PAGE, path: [same[1]!, PATH[0]!] }} title="Quadrupole QF1" />
+      </ActionHostContext.Provider>
+    );
+    expect(steps()).toEqual(['Ring again', 'Facility overview']);
+    expect(errors.mock.calls.filter((call) => String(call[0]).includes('same key'))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it('shows the way up as the path when no path is stated, and nothing with neither', () => {
     head(host(), { page: { ...PAGE, up: UP } });
     expect([...path().querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Sector 1']);

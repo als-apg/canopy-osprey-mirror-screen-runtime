@@ -659,8 +659,8 @@ export function ScreenPage({
   });
 
   const ready = state.status === 'ready' ? state : undefined;
-  // The page: the open screen's, and while a document loads, the page a
-  // screen stated for it before (none when no such screen was open).
+  // The page: the open screen's, and while a document loads or when it fails,
+  // the page a screen stated for it before (none when no such screen was open).
   const statedPage = useMemo(
     () => (ready ? readPage(ready.screen, ready.entry.path) : null),
     [ready]
@@ -674,10 +674,19 @@ export function ScreenPage({
   useEffect(() => {
     if (readyScreen !== undefined) learnPage(readyScreen, statedPage ?? EMPTY_PAGE);
   }, [readyScreen, statedPage]);
+  // The manifest's entry for the screen, for the head while its document
+  // loads or fails.
+  const shared = useContext(SharedManifestContext);
+  const listed =
+    shared !== null && shared.base === screensBaseUrl
+      ? shared.manifest?.screens.find((s) => s.category === category && s.id === id)
+      : undefined;
+  // A document that failed keeps the held page too, so the operator can still
+  // pick another tab. The page is held under the document's manifest path.
   const headPage =
-    ready || state.status !== 'loading' || category === undefined || id === undefined
+    ready || category === undefined || id === undefined
       ? statedPage
-      : heldPage(screensBaseUrl, listedDocumentPath({ category, id }));
+      : heldPage(screensBaseUrl, listed?.path ?? listedDocumentPath({ category, id }));
   // The PVs as rendered: same document, macros and embed resolver (whose
   // fetches the renderer already made, so collecting costs no requests).
   const collectPVs = useMemo(
@@ -752,12 +761,7 @@ export function ScreenPage({
       }
     : undefined;
   // The title: the open screen's, and while it loads or fails, the manifest's.
-  const shared = useContext(SharedManifestContext);
-  const listedTitle =
-    shared !== null && shared.base === screensBaseUrl
-      ? shared.manifest?.screens.find((s) => s.category === category && s.id === id)?.title
-      : undefined;
-  const headTitle = ready ? title : (listedTitle ?? id ?? '');
+  const headTitle = ready ? title : (listed?.title ?? id ?? '');
 
   const renderer =
     state.status === 'ready' ? (
