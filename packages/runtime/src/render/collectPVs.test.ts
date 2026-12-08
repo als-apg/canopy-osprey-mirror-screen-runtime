@@ -22,7 +22,7 @@ import {
   walkMounted,
 } from './collectPVs.js';
 import type { ScreenPVGroup } from './collectPVs.js';
-import { substituteMacros, substituteProps } from '../macros.js';
+import { substituteMacros, substituteProps, VALUE_END, VALUE_START } from '../macros.js';
 
 let ids = 0;
 
@@ -751,6 +751,31 @@ describe('the channel helpers', () => {
       expect(
         given('${D}/x.screen.json', ladder(['${D}/x.screen.json']), { D: '..' })
       ).toBeUndefined();
+    });
+
+    it.each([
+      ['a climb between two marks', `x${VALUE_END}/../../../${VALUE_START}y`],
+      ['a climb into a folder between two marks', `x${VALUE_END}/../../a/${VALUE_START}y.json`],
+      ['a value end alone', `x${VALUE_END}.json`],
+      ['a value start alone', `${VALUE_START}x.json`],
+      ['marks around the whole file', `${VALUE_START}x.json${VALUE_END}`],
+    ])('refuses %s from data', (_name, file) => {
+      expect(given(file)).toBeUndefined();
+    });
+
+    it('refuses a mark in a file the screen writes, with macros or without', () => {
+      const authored = (file: string, macros: Record<string, string> = {}) =>
+        embedFile(
+          w('embedded-display', { file }),
+          { file: substituteMacros(file, macros) },
+          macros
+        );
+      expect(authored(`x${VALUE_END}/../\${D}/${VALUE_START}y.json`, { D: 'lib' })).toBeUndefined();
+      expect(authored(`x${VALUE_END}/../$(D)/${VALUE_START}y.json`, { D: 'lib' })).toBeUndefined();
+      expect(authored(`$(${VALUE_END}D)/y.json`, { D: 'lib' })).toBeUndefined();
+      expect(authored(`\${D=${VALUE_START}}/y.json`, { D: 'lib' })).toBeUndefined();
+      expect(authored(`x${VALUE_END}/../${VALUE_START}y.json`)).toBeUndefined();
+      expect(given(`x${VALUE_END}/y.json`, ladder([`x${VALUE_END}/y.json`]))).toBeUndefined();
     });
 
     it('refuses a host, a scheme or a backslash the screen writes itself', () => {

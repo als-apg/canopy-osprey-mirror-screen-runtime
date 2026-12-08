@@ -14,8 +14,7 @@ import type { PropertyValue, Props } from '@slaclab/canopy-screen-ir';
 // a default: `${NAME=text}` / `$(NAME=text)` stands for `text` when NAME has
 // no value (Phoebus MacroHandler). Macro names are MACRO_NAME_PATTERN
 // (^[A-Z][A-Z0-9_]*$); the scan is deliberately broader (\w+) so near-miss
-// names still round-trip visibly instead of vanishing.
-const NAME_RE = /^\w+$/;
+// names still round-trip visibly instead of vanishing (`referenceAt`).
 const CLOSER: Readonly<Record<string, string>> = { '(': ')', '{': '}' };
 
 /**
@@ -80,43 +79,111 @@ function lookupIn(macros: MacroValues): Lookup {
   return (name) => (Object.hasOwn(macros, name) ? macros[name] : undefined);
 }
 
+/** A reference's name and where its default starts (-1: it has none). */
+interface Reference {
+  name: string;
+  fallback: number;
+}
+
+// A name's characters, read where a reference's body starts: `\w` (ASCII,
+// one or more), and in a marked pass the value marks too.
+const NAME_RUN = /\w*/y;
+const MARKED_NAME_RUN = /[\w\uE000\uE001]*/y;
+
+/**
+ * The reference whose body runs from `start` to the closing brace at `end`:
+ * the whole body when it is a name, else a name and `=` and the default; else
+ * `undefined`. Only the name is read, so a body holding the rest of the text
+ * costs no more than its name. With `markedNames`, the name is read without
+ * the value marks in it.
+ */
+function referenceAt(
+  text: string,
+  start: number,
+  end: number,
+  markedNames: boolean
+): Reference | undefined {
+  const run = markedNames ? MARKED_NAME_RUN : NAME_RUN;
+  run.lastIndex = start;
+  const written = run.exec(text)?.[0] ?? '';
+  const name = markedNames ? written.replace(VALUE_MARKS, '') : written;
+  if (name === '') return undefined;
+  const after = start + written.length;
+  if (after === end) return { name, fallback: -1 };
+  return text[after] === '=' ? { name, fallback: after + 1 } : undefined;
+}
+
+/**
+ * `text.indexOf('$', from)` for `from` that do not go back: a search that a
+ * later one starts inside is not done again.
+ */
+function dollarSearch(text: string): (from: number) => number {
+  let searched = -1;
+  let found = -1;
+  return (from) => {
+    if (searched < 0 || from < searched || (found >= 0 && from > found)) {
+      searched = from;
+      found = text.indexOf('$', from);
+    }
+    return found;
+  };
+}
+
 /**
  * `template` with each reference replaced by its value, else by its default
  * (itself substituted), else left verbatim, in one pass with no escapes: the
  * expansion of an embedded screen's file (`substituteOnce`) and of the
- * helpers that check it. Values are not re-scanned. With `markedNames`, a
- * name is read without the value marks in it (`substituteMarked`), so a name
- * built of a value (`$(P$(I))`, second pass) is the one `substituteOnce` reads.
+ * helpers that check it. Values are not re-scanned. A default is the
+ * template's own text and is substituted where it stands, so nested defaults
+ * take no call stack. With `markedNames`, a name is read without the value
+ * marks in it (`substituteMarked`), so a name built of a value (`$(P$(I))`,
+ * second pass) is the one `substituteOnce` reads.
  */
 function substituteWith(template: string, lookup: Lookup, markedNames = false): string {
   if (!template.includes('$')) return template;
   const closingBrace = braceFinder(template);
+  const nextDollar = dollarSearch(template);
   let out = '';
   let from = 0;
-  let i = template.indexOf('$');
-  while (i >= 0 && i + 1 < template.length) {
+  // The closing braces of the defaults being substituted, innermost last.
+  const defaults: number[] = [];
+  let limit = template.length;
+  let i = nextDollar(0);
+  for (;;) {
+    if (i < 0 || i + 1 >= limit) {
+      if (defaults.length === 0) break;
+      // The default ends: its text so far, then on past its closing brace.
+      out += template.slice(from, limit);
+      from = limit + 1;
+      i = nextDollar(limit + 1);
+      defaults.pop();
+      limit = defaults[defaults.length - 1] ?? template.length;
+      continue;
+    }
     const end = closingBrace(i + 1);
     if (end < 0) {
-      i = template.indexOf('$', i + 1);
+      i = nextDollar(i + 1);
       continue;
     }
-    const body = template.slice(i + 2, end);
-    const eq = body.indexOf('=');
-    const written = eq > 0 ? body.slice(0, eq) : body;
-    const name = markedNames ? written.replace(VALUE_MARKS, '') : written;
-    if (!NAME_RE.test(name)) {
+    const reference = referenceAt(template, i + 2, end, markedNames);
+    if (reference === undefined) {
       // Not a reference; one may still sit inside it (Phoebus scans on).
-      i = template.indexOf('$', i + 2);
+      i = nextDollar(i + 2);
       continue;
     }
-    const value = lookup(name);
-    if (value !== undefined || eq > 0) {
-      out +=
-        template.slice(from, i) +
-        (value ?? substituteWith(body.slice(eq + 1), lookup, markedNames));
+    const value = lookup(reference.name);
+    if (value !== undefined) {
+      out += template.slice(from, i) + value;
       from = end + 1;
+    } else if (reference.fallback >= 0) {
+      out += template.slice(from, i);
+      from = reference.fallback;
+      defaults.push(end);
+      limit = end;
+      i = nextDollar(reference.fallback);
+      continue;
     }
-    i = template.indexOf('$', end + 1);
+    i = nextDollar(end + 1);
   }
   return from === 0 ? template : out + template.slice(from);
 }
@@ -158,18 +225,16 @@ function expandWith(template: string, lookup: Lookup): string {
       i = text.indexOf('$', i + 1);
       continue;
     }
-    const body = text.slice(i + 2, end);
-    const eq = body.indexOf('=');
-    const name = eq > 0 ? body.slice(0, eq) : body;
-    const value = NAME_RE.test(name) ? lookup(name) : undefined;
-    if (value === undefined && !(eq > 0 && NAME_RE.test(name))) {
+    const reference = referenceAt(text, i + 2, end, false);
+    const value = reference && lookup(reference.name);
+    if (reference === undefined || (value === undefined && reference.fallback < 0)) {
       // Not a reference, or one with no value: scan on inside it.
       i = text.indexOf('$', i + 2);
       continue;
     }
     replaced += 1;
     if (replaced > MAX_REPLACEMENTS) return template;
-    text = text.slice(0, i) + (value ?? body.slice(eq + 1)) + text.slice(end + 1);
+    text = text.slice(0, i) + (value ?? text.slice(reference.fallback, end)) + text.slice(end + 1);
     closingBrace = braceFinder(text);
     i = text.indexOf('$');
   }
