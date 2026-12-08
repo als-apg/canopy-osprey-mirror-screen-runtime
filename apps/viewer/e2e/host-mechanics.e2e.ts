@@ -374,13 +374,22 @@ test.describe('host stylesheet mechanics', () => {
     const sized: [string, ProbeRow['expect']][] = [
       ['.screen-tree [data-screen-key] > .nav-tree__row', { height: { contract: 'control-h-xs' } }],
       [
-        '.workspace__sidebar-search',
+        '[data-testid=screen-tree-search]',
         {
           height: { contract: 'control-h-sm' },
-          'border-top-left-radius': { contract: 'radius-md' },
+          'border-top-left-radius': { contract: 'radius-sm' },
+          'border-bottom-color': { contract: 'border-strong' },
         },
       ],
+      [
+        '.screen-tree__heading > .nav-tree__row',
+        { height: { mix: 'calc(0.75 * var(--canopy-control-h-xs))' } },
+      ],
       ['.canopy-tile-bar', { height: { contract: 'bar-h' } }],
+      [
+        '.dv-tabs-and-actions-container:has(.canopy-tile-bar)',
+        { height: { contract: 'bar-h' }, 'border-bottom-color': { contract: 'border' } },
+      ],
       ['.canopy-tile-bar__actions', { height: { contract: 'bar-h' } }],
       [
         '.canopy-tile-bar__tab',
@@ -392,6 +401,7 @@ test.describe('host stylesheet mechanics', () => {
       ['.canopy-window-menu', { 'border-top-left-radius': { contract: 'radius-sm' } }],
       ['.page-head__icon', { height: { contract: 'control-h-sm' } }],
       ['.page-head__zoom-chip', { height: { contract: 'control-h-xs' } }],
+      ['.page-head__row', { height: { mix: 'calc(var(--canopy-control-h-sm) + 0.75rem)' } }],
     ];
     for (const [selector, expected] of sized) {
       await checkRow(

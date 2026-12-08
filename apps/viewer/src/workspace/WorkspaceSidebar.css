@@ -1,7 +1,8 @@
 /* The screen browser's header (WorkspaceSidebar.tsx): one row, 10 px in
-   from either side. The search field fills the width: control-h-sm high,
-   bordered, with the radius the host's tokens give, a search glyph, the input and the shortcut as a small
-   key cap at its end. The ⋯ and the collapse chevron sit after it as a
+   from either side. The search field fills the width: the input is the
+   field's box, control-h-sm high, radius-sm, bordered with a border-strong
+   bottom edge, and the search glyph and the shortcut as a small key cap (or
+   the clear button) lie over it at its ends. The ⋯ and the collapse chevron sit after it as a
    borderless group of their own. The row continues the tree's panel below
    it. */
 
@@ -17,6 +18,7 @@
 }
 
 .workspace__sidebar-search {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   align-items: center;
@@ -24,42 +26,50 @@
   min-width: 0;
   box-sizing: border-box;
   block-size: var(--canopy-control-h-sm);
-  padding: 0 6px 0 8px;
-  border: 1px solid var(--canopy-border);
-  border-radius: var(--canopy-radius-md);
-  background: var(--canopy-bg-field);
+  padding: 0 7px 0 9px;
   color: var(--canopy-text-muted);
   font-family: var(--canopy-font-ui);
   font-size: var(--canopy-text-md);
 }
 
-.workspace__sidebar-search:hover {
-  border-color: var(--canopy-border-strong);
-}
-
-.workspace__sidebar-search:focus-within {
-  border-color: var(--canopy-focus);
-  box-shadow: 0 0 0 1px var(--canopy-focus);
+/* The glyph, the key cap and the clear button lie over the input's box. */
+.workspace__sidebar-search > :not(.workspace__sidebar-search-input) {
+  position: relative;
 }
 
 .workspace__sidebar-search-icon {
   flex: none;
+  margin-inline-end: auto;
   fill: currentColor;
+  pointer-events: none;
 }
 
 .workspace__sidebar-search-input {
-  flex: 1 1 auto;
-  min-width: 0;
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  inline-size: 100%;
   block-size: 100%;
   margin: 0;
-  padding: 0;
-  border: 0;
+  padding: 0 2.25rem 0 calc(9px + 16px + 6px);
+  border: 1px solid var(--canopy-border);
+  border-bottom-color: var(--canopy-border-strong);
+  border-radius: var(--canopy-radius-sm);
   outline: none;
-  background: transparent;
+  background: var(--canopy-bg-field);
   color: var(--canopy-text-primary);
   font-family: var(--canopy-font-ui);
   font-size: var(--canopy-text-md);
   appearance: none;
+}
+
+.workspace__sidebar-search:hover > .workspace__sidebar-search-input {
+  border-color: var(--canopy-border-strong);
+}
+
+.workspace__sidebar-search-input:focus {
+  border-color: var(--canopy-focus);
+  box-shadow: 0 0 0 1px var(--canopy-focus);
 }
 
 .workspace__sidebar-search-input::placeholder {
@@ -90,8 +100,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 20px;
-  block-size: 20px;
+  inline-size: calc(var(--canopy-control-h-sm) - 0.75rem);
+  block-size: calc(var(--canopy-control-h-sm) - 0.75rem);
   padding: 0;
   border: 0;
   border-radius: var(--canopy-radius-sm);
