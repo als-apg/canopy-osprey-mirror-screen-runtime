@@ -10,6 +10,7 @@ import { usePV } from '@slaclab/canopy-react';
 import { useChartFont } from '@slaclab/canopy-shell';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { PLOT_COLORS, emphasisFor, themedAxisParts } from './plotTheme.js';
+import { useRenderProfile } from '../renderMode.js';
 
 interface EChartsProps {
   option: unknown;
@@ -85,7 +86,8 @@ export function buildStripOption(
   props: Record<string, unknown>,
   samples: Readonly<Record<number, readonly Sample[]>>,
   now: number,
-  fontFamily?: string
+  fontFamily?: string,
+  phoebus = false
 ): Record<string, unknown> {
   const traces = asList<StripTrace>(props.traces);
   const axes = asList<StripAxis>(props.yAxes);
@@ -96,6 +98,13 @@ export function buildStripOption(
   const title = typeof props.title === 'string' ? props.title : '';
   const fg = typeof props.foregroundColor === 'string' ? props.foregroundColor : undefined;
   const text = fg ?? PLOT_COLORS.text;
+  // A converted Phoebus strip chart (`phoebus`) shows each value axis on its configured
+  // range until a trace on it has a value, its axis names beside the axes and its
+  // legend from the left.
+  const axisHasSamples = (axis: number): boolean =>
+    traces.some(
+      (t, i) => Math.trunc(t.axis ?? 0) === axis && (samples[i] ?? []).some(([, v]) => v !== null)
+    );
 
   const series = traces.flatMap((trace, i) => {
     if (trace.visible === false) return [];
@@ -148,18 +157,21 @@ export function buildStripOption(
       show: a.visible !== false,
       position: i % 2 === 0 ? 'left' : 'right',
       scale: true,
-      ...(a.autoscale === false || a.autoscale === undefined
+      ...(a.autoscale === false || a.autoscale === undefined || (phoebus && !axisHasSamples(i))
         ? {
             ...(typeof a.minimum === 'number' ? { min: a.minimum } : {}),
             ...(typeof a.maximum === 'number' ? { max: a.maximum } : {}),
           }
         : {}),
       ...themedAxisParts(),
+      ...(phoebus ? { nameLocation: 'middle' as const } : {}),
       axisLabel: { fontSize: 9, color: a.color ?? text },
       nameTextStyle: { color: a.color ?? text },
       splitLine: { show: grid || a.grid === true, lineStyle: { color: PLOT_COLORS.splitLine } },
     })),
-    legend: props.showLegend ? { bottom: 0, textStyle: { fontSize: 9, color: text } } : undefined,
+    legend: props.showLegend
+      ? { ...(phoebus ? { left: 0 } : {}), bottom: 0, textStyle: { fontSize: 9, color: text } }
+      : undefined,
     series,
   };
 }
@@ -222,7 +234,14 @@ export function StripChart({ layout, props }: WidgetRendererProps) {
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { fontFamily, ready } = useChartFont(wrapperRef);
-  const option = buildStripOption(props, view.samples, view.now, ready ? fontFamily : undefined);
+  const { phoebusLook } = useRenderProfile();
+  const option = buildStripOption(
+    props,
+    view.samples,
+    view.now,
+    ready ? fontFamily : undefined,
+    phoebusLook
+  );
   const bg = typeof props.backgroundColor === 'string' ? props.backgroundColor : undefined;
 
   return (

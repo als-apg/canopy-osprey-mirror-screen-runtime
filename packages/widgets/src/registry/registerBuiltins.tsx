@@ -20,6 +20,7 @@ import {
   CarbonPVScrollbar,
 } from '../pv-wrappers/CarbonWidgets.js';
 import { LineWidget } from '../drawing/LineWidget.js';
+import { InsideStrokedRectangle } from '../drawing/InsideStrokedRectangle.js';
 import { PolygonWidget } from '../drawing/PolygonWidget.js';
 import { ScreenImageWidget } from '../drawing/ScreenImageWidget.js';
 import { WaveformPlot } from '../charts/WaveformPlot.js';
@@ -28,6 +29,9 @@ import { PVArrayPlot } from '../charts/PVArrayPlot.js';
 import { StripChart } from '../charts/StripChart.js';
 import { useFitText } from '../shared/useFitText.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
+import { textFaceStyle } from '../shared/textFace.js';
+import { PhoebusLabel } from './phoebusLabel.js';
+import { PhoebusGroup, phoebusFrameStyle } from './phoebusGroup.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -73,6 +77,14 @@ const fitTextSchema: PropSchema = {
 // `centralwidget` arrives as a 0×0 Rectangle wrapper, and clipping would make
 // every nested widget invisible again (the bug this whole change fixes).
 function RectangleWidget({ layout, props, isSelected, children }: WidgetRendererProps) {
+  // A rectangle converted from Phoebus is stroked inside its bounds, with rounded corners.
+  if (props.strokeInside === true) {
+    return (
+      <InsideStrokedRectangle layout={layout} props={props} isSelected={isSelected}>
+        {children}
+      </InsideStrokedRectangle>
+    );
+  }
   return (
     <div
       style={{
@@ -110,12 +122,10 @@ const FLEX_ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' } a
 
 function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
   const text = (props.text as string) ?? 'Label';
-  const { textInset } = useRenderProfile();
+  const { textInset, phoebusLook } = useRenderProfile();
   // IR `align` (EDM/Qt label alignment; absent = left) positions the text
-  // block and aligns its lines; `fontFamily` when the IR carries one.
+  // block and aligns its lines; the face (`fontFamily`, `fontBold`, `fontItalic`) when the IR carries one.
   const align = props.align === 'center' || props.align === 'right' ? props.align : 'left';
-  const fontFamily =
-    typeof props.fontFamily === 'string' && props.fontFamily !== '' ? props.fontFamily : undefined;
   const maxFontSize = (props.fontSize as number) ?? 14;
   const fit = (props.fitText as boolean) ?? false;
   const { ref, fontSize } = useFitText<HTMLSpanElement>(
@@ -124,6 +134,19 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
     undefined,
     fit
   );
+  // A converted Phoebus label lays its text out as Phoebus does (phoebusLabel.tsx).
+  if (phoebusLook) {
+    return (
+      <PhoebusLabel
+        layout={layout}
+        props={props}
+        isSelected={isSelected}
+        text={text}
+        fontSize={fontSize}
+        textRef={ref}
+      />
+    );
+  }
 
   return (
     <div
@@ -141,13 +164,17 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
         userSelect: 'none',
         overflow: 'hidden',
         boxSizing: 'border-box',
+        // The renderer leaves a label's rotation to it: any other label turns its whole box.
+        ...(typeof props.rotation === 'number' && props.rotation !== 0
+          ? { transform: `rotate(${props.rotation}deg)` }
+          : {}),
       }}
     >
       <span
         ref={ref}
         style={{
           fontSize,
-          fontFamily,
+          ...textFaceStyle(props, phoebusLook),
           textAlign: align,
           // Authored line breaks are content (EDM draws one line per '\n',
           // the block vertically centred); lines themselves never wrap.
@@ -179,6 +206,22 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
       <TabPages titles={titles} width={layout.width} height={layout.height} props={props}>
         {children}
       </TabPages>
+    );
+  }
+  // A group converted from Phoebus states its frame style: it draws its fill,
+  // frame and title as Phoebus does (phoebusGroup.tsx).
+  const frameStyle = phoebusFrameStyle(props);
+  if (frameStyle !== undefined) {
+    return (
+      <PhoebusGroup
+        layout={layout}
+        props={props}
+        isSelected={isSelected}
+        isEditing={isEditing}
+        style={frameStyle}
+      >
+        {children}
+      </PhoebusGroup>
     );
   }
   // The dashed outline is an EDITOR affordance. At runtime groups are

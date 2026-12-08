@@ -54,12 +54,42 @@ export function alarmBorderColor(
   return palette[severity] ?? 'transparent';
 }
 
+/**
+ * How an alarm frame is drawn. `solid`: a 2 px border in the severity's
+ * colour. `phoebus`: Phoebus's alarm border (RegionBaseRepresentation), an
+ * outline outside the widget's box, so it takes no room from the content:
+ * MINOR 2 px solid, MAJOR a double line 3 px wide, INVALID 2 px dashed
+ * (Phoebus interrupts it dash-dot), DISCONNECTED 4 px dotted.
+ */
+export type AlarmFrame = 'solid' | 'phoebus';
+
+const PHOEBUS_FRAMES: Readonly<
+  Record<AlarmSeverity, readonly [width: number, style: CSSProperties['outlineStyle']] | null>
+> = {
+  [AlarmSeverity.NO_ALARM]: null,
+  [AlarmSeverity.MINOR]: [2, 'solid'],
+  [AlarmSeverity.MAJOR]: [3, 'double'],
+  [AlarmSeverity.INVALID]: [2, 'dashed'],
+  [AlarmSeverity.DISCONNECTED]: [4, 'dotted'],
+};
+
 export function alarmBorderStyle(
   severity: AlarmSeverity,
   sensitive: boolean,
-  palette: AlarmPalette = CARBON_ALARM_PALETTE
+  palette: AlarmPalette = CARBON_ALARM_PALETTE,
+  frame: AlarmFrame = 'solid'
 ): CSSProperties {
   if (!sensitive || severity === AlarmSeverity.NO_ALARM) return {};
+  if (frame === 'phoebus') {
+    const drawn = PHOEBUS_FRAMES[severity];
+    if (!drawn) return {};
+    return {
+      outlineColor: alarmBorderColor(severity, palette),
+      outlineWidth: drawn[0],
+      outlineStyle: drawn[1],
+      outlineOffset: 0,
+    };
+  }
   return {
     borderColor: alarmBorderColor(severity, palette),
     borderWidth: 2,
@@ -80,4 +110,26 @@ export function alarmContentColor(
 ): string | undefined {
   if (!sensitive) return own;
   return palette[severity] ?? own;
+}
+
+/**
+ * The own border of a converted Phoebus label or readout, `borderWidth` px in
+ * `borderColor` (which only the .bob converter states, for a width above 0),
+ * drawn as RegionBaseRepresentation draws it: solid and outside the box
+ * (StrokeType.OUTSIDE), so it takes no room from the text, with square
+ * corners. Spread before the alarm frame, which replaces it while it shows.
+ */
+export function phoebusOwnBorder(props: {
+  borderWidth?: unknown;
+  borderColor?: unknown;
+}): CSSProperties {
+  if (typeof props.borderWidth !== 'number' || props.borderWidth <= 0) return {};
+  return {
+    outlineWidth: props.borderWidth,
+    outlineStyle: 'solid',
+    // BorderSupport's default colour, the named colour Text.
+    outlineColor: typeof props.borderColor === 'string' ? props.borderColor : '#000000',
+    outlineOffset: 0,
+    borderRadius: 0,
+  };
 }

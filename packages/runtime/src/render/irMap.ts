@@ -69,7 +69,15 @@ function put(props: WidgetProps, key: string, value: unknown): void {
   if (value !== undefined) props[key] = value;
 }
 
-const FOREGROUND = ['foregroundColor', 'backgroundColor', 'borderColor', 'fontSize', 'fontFamily'];
+const FOREGROUND = [
+  'foregroundColor',
+  'backgroundColor',
+  'borderColor',
+  'fontSize',
+  'fontFamily',
+  'fontBold',
+  'fontItalic',
+];
 function copyAppearance(ir: IRProps, props: WidgetProps): void {
   for (const k of FOREGROUND) put(props, k, ir[k]);
 }
@@ -100,8 +108,10 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       put(p, 'text', str(ir.text) ?? str(ir.label));
       if (ir.text !== undefined && ir.label !== undefined) put(p, 'label', ir.label);
       copyAppearance(ir, p);
+      // The label turns itself (a converted Phoebus label lays its text out in the turned box).
+      put(p, 'rotation', num(ir.rotation));
     },
-    consumes: ['text', 'label', ...FOREGROUND],
+    consumes: ['text', 'label', 'rotation', ...FOREGROUND],
   },
   'pv-label': {
     type: 'PVTextDisplay',
@@ -289,11 +299,13 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     map: (ir, p) => {
       put(p, 'filename', str(ir.src));
       put(p, 'stretchMode', ir.stretchMode);
+      put(p, 'rotation', num(ir.rotation));
     },
-    consumes: ['src', 'stretchMode'],
+    consumes: ['src', 'stretchMode', 'rotation'],
   },
   // Containers degrade to Group: children + z-order survive, chrome does not,
-  // except a group-box's title and frame.
+  // except a group-box's title and frame, and a converted Phoebus group's
+  // fill, frame and title (frameStyle).
   frame: {
     type: 'Group',
     map: (_ir, p) => {
@@ -316,8 +328,27 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       p.layoutMode = 'absolute';
       put(p, 'label', str(ir.title));
       put(p, 'foregroundColor', str(ir.foregroundColor));
+      put(p, 'frameStyle', str(ir.frameStyle));
+      put(p, 'frameInset', num(ir.frameInset));
+      put(p, 'backgroundColor', str(ir.backgroundColor));
+      put(p, 'lineColor', str(ir.lineColor));
+      put(p, 'fontSize', num(ir.fontSize));
+      put(p, 'fontFamily', str(ir.fontFamily));
+      put(p, 'fontBold', bool(ir.fontBold));
+      put(p, 'fontItalic', bool(ir.fontItalic));
     },
-    consumes: ['title', 'foregroundColor'],
+    consumes: [
+      'title',
+      'foregroundColor',
+      'frameStyle',
+      'frameInset',
+      'backgroundColor',
+      'lineColor',
+      'fontSize',
+      'fontFamily',
+      'fontBold',
+      'fontItalic',
+    ],
   },
   'scroll-area': {
     type: 'Group',
@@ -445,7 +476,7 @@ export interface IrMapManifestEntry {
  * ScreenRenderer): the keys are the props it reads for each.
  */
 const RENDERER_NATIVE: Record<string, readonly string[]> = {
-  'absolute-canvas': ['backgroundColor'],
+  'absolute-canvas': ['backgroundColor', 'phoebusAlarms'],
   'embedded-display': ['file', 'macros', 'resize'],
 };
 
@@ -472,6 +503,14 @@ export function irMapManifest(): Record<string, IrMapManifestEntry> {
 /** The runtime widget type an IR type renders as; undefined for renderer-native and unmapped types. */
 export function irRuntimeType(irType: string): WidgetType | undefined {
   return TYPE_MAP[irType]?.type;
+}
+
+/**
+ * Whether the widget of an IR type draws the node's `rotation` itself (its
+ * mapper reads it), so the renderer must not turn the node's box as well.
+ */
+export function irDrawsOwnRotation(irType: string): boolean {
+  return TYPE_MAP[irType]?.consumes.includes('rotation') ?? false;
 }
 
 /** One `ir-map.json` entry: the manifest fields plus the type's editor metadata. */

@@ -14,6 +14,11 @@ import { ScreenRenderer } from './ScreenRenderer.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
 import type { ActionHost } from '../actions/ActionHostContext.js';
 
+// jsdom has no text layout: the widget set's measurer gives every character 7 px.
+vi.mock('../../../widgets/src/shared/textWidth.js', () => ({
+  textWidth: (text: string) => text.length * 7,
+}));
+
 let service: MockPVService;
 
 beforeAll(() => {
@@ -117,6 +122,18 @@ describe('widget actions', () => {
       await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
       expect(put.mock.calls[0]).toEqual(['X:HV_ON:SP', '0']);
       expect(screen.queryByRole('menu')).toBeNull();
+    });
+
+    it('draws a small down arrow on the button; a button whose actions run in order has none', () => {
+      const node = button('b1', 'HV ON/OFF', onOff);
+      const menu = { ...node, props: { ...node.props, actionsAsMenu: true } };
+      const plain = { ...button('b2', 'Reset', onOff), geometry: { ...node.geometry, y: 50 } };
+      render(wrap(<ScreenRenderer screen={doc('top', [menu, plain])} />));
+
+      const arrow = (name: string) =>
+        screen.getByRole('button', { name }).querySelector('[data-menu-arrow]');
+      expect(arrow('HV ON/OFF')).not.toBeNull();
+      expect(arrow('Reset')).toBeNull();
     });
 
     it('without it, writes to one channel still run in order (a pulse)', async () => {

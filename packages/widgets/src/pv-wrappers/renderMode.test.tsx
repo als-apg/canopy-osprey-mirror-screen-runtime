@@ -8,7 +8,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
 import { AlarmSeverity } from '@slaclab/canopy-client';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
-import { RENDER_PROFILES, RenderModeContext, parseRenderMode } from '../renderMode.js';
+import {
+  RENDER_PROFILES,
+  RenderModeContext,
+  parseRenderMode,
+  phoebusProfile,
+} from '../renderMode.js';
 import type { RenderMode } from '../renderMode.js';
 import { EDM_ALARM_PALETTE } from '../alarm.js';
 
@@ -81,6 +86,12 @@ describe('render mode API', () => {
     expect(parseRenderMode('carbon')).toBe('carbon');
     expect(parseRenderMode('legacy')).toBeUndefined();
     expect(parseRenderMode(null)).toBeUndefined();
+  });
+
+  it('asks for the Phoebus look only with the Phoebus presentation', () => {
+    expect(RENDER_PROFILES.edm.phoebusLook).toBe(false);
+    expect(RENDER_PROFILES.carbon.phoebusLook).toBe(false);
+    expect(phoebusProfile(EDM_ALARM_PALETTE).phoebusLook).toBe(true);
   });
 
   it("edm's palette is colors.list's alarm block (noalarm '*' = own colour)", () => {

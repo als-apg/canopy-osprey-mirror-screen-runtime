@@ -12,7 +12,7 @@ import {
   RadioButton,
 } from '@carbon/react';
 import { usePV } from '@slaclab/canopy-react';
-import { alarmBorderStyle, alarmContentColor } from '../alarm.js';
+import { alarmBorderStyle, alarmContentColor, phoebusOwnBorder } from '../alarm.js';
 import { AlarmSeverity, AlarmSeverityName } from '@slaclab/canopy-client';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { useRenderProfile } from '../renderMode.js';
@@ -20,6 +20,15 @@ import type { RenderProfile } from '../renderMode.js';
 import type { WidgetProps } from '../types.js';
 import { useFitText } from '../shared/useFitText.js';
 import { useResolveAsset } from '../assets.js';
+import { textWidth } from '../shared/textWidth.js';
+import { faceFamily, textFaceFont, textFaceStyle } from '../shared/textFace.js';
+import {
+  FLEX_VERTICAL,
+  phoebusLineHeight,
+  phoebusTextBlock,
+  verticalAlign,
+} from '../shared/phoebusText.js';
+import { javafxButtonFace } from '../shared/javafxColor.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import {
   exactNumberText,
@@ -50,6 +59,18 @@ import {
   widgetBit,
   withBit,
 } from './bits.js';
+import {
+  LED_TEXT_COLOR,
+  LedLabel,
+  PhoebusByteLeds,
+  ledNoStateStyle,
+  ledShapeStyle,
+  ledTextColor,
+  rgbOf,
+  stateLabels,
+} from './phoebusLed.js';
+import { PHOEBUS_NOT_ENABLED_OPACITY, PhoebusSwitch } from './phoebusSwitch.js';
+import { PhoebusSliderFace, phoebusSliderMetrics } from './phoebusSlider.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -115,6 +136,8 @@ interface ReadoutAlarm {
   pill: boolean;
   /** Draw no value text (EDM's disconnected box is empty). */
   blank: boolean;
+  /** The text a disconnected readout shows. */
+  placeholder: string;
 }
 
 /**
@@ -122,9 +145,11 @@ interface ReadoutAlarm {
  * profile. `edm`: alarm-sensitive content (alarmSensitiveContent, the IR's
  * `alarmSensitive`) is recoloured with the palette — the authored colour at
  * NO_ALARM, EDM colors.list semantics — and a disconnected PV is an empty box
- * outlined in the disconnected colour (x_text_dsp_obj.cc). `carbon`: severity
- * pills on any alarming value. Either way an alarm border is drawn only when
- * the widget is border-sensitive (prop, else the profile's default).
+ * outlined in the disconnected colour (x_text_dsp_obj.cc); with the Phoebus
+ * presentation (`disconnected: 'name'`) it shows `<NAME>` in the disconnected
+ * alarm frame (TextUpdateRepresentation). `carbon`: severity pills on any
+ * alarming value. Either way an alarm border is drawn only when the widget is
+ * border-sensitive (prop, else the profile's default).
  */
 function readoutAlarm(
   pv: { connected: boolean; severity: AlarmSeverity },
@@ -132,6 +157,21 @@ function readoutAlarm(
   profile: RenderProfile,
   ownColor: string | undefined
 ): ReadoutAlarm {
+  if (profile.disconnected === 'name' && !pv.connected) {
+    const name = typeof props.pvName === 'string' ? props.pvName : '';
+    return {
+      frame: alarmBorderStyle(
+        AlarmSeverity.DISCONNECTED,
+        true,
+        profile.alarmPalette,
+        profile.alarmFrame
+      ),
+      color: ownColor,
+      pill: false,
+      blank: false,
+      placeholder: `<${name}>`,
+    };
+  }
   if (profile.disconnected === 'outline' && !pv.connected) {
     return {
       frame: {
@@ -143,13 +183,19 @@ function readoutAlarm(
       color: ownColor,
       pill: false,
       blank: true,
+      placeholder: '',
     };
   }
   const borderSensitive =
     typeof props.alarmSensitiveBorder === 'boolean'
       ? props.alarmSensitiveBorder
       : profile.alarmBorderDefault;
-  const frame = alarmBorderStyle(pv.severity, borderSensitive, profile.alarmPalette);
+  const frame = alarmBorderStyle(
+    pv.severity,
+    borderSensitive,
+    profile.alarmPalette,
+    profile.alarmFrame
+  );
   if (profile.alarmContent === 'colour') {
     const color = pv.connected
       ? alarmContentColor(
@@ -159,24 +205,30 @@ function readoutAlarm(
           profile.alarmPalette
         )
       : ownColor;
-    return { frame, color, pill: false, blank: false };
+    return { frame, color, pill: false, blank: false, placeholder: '---' };
   }
   const pill = pv.connected && pv.severity !== AlarmSeverity.NO_ALARM;
-  return { frame, color: ownColor, pill, blank: false };
+  return { frame, color: ownColor, pill, blank: false, placeholder: '---' };
 }
 
 /**
  * The alarm frame of a state or control widget that asks for one
  * (`alarmSensitiveBorder: true`): the severity's colour from the profile's
- * palette while the channel is in alarm. A widget that does not ask, or sets
- * false, gets {}: it is drawn as before, whatever the profile's default.
+ * palette, drawn as the profile's alarm frame, while the channel is in alarm.
+ * A widget that does not ask, or sets false, gets {}: it is drawn as before,
+ * whatever the profile's default.
  */
 function askedAlarmFrame(
   props: WidgetProps,
   severity: AlarmSeverity,
   profile: RenderProfile
 ): CSSProperties {
-  return alarmBorderStyle(severity, props.alarmSensitiveBorder === true, profile.alarmPalette);
+  return alarmBorderStyle(
+    severity,
+    props.alarmSensitiveBorder === true,
+    profile.alarmPalette,
+    profile.alarmFrame
+  );
 }
 
 const NO_ALARM_PRESENTATION: ReadoutAlarm = {
@@ -184,6 +236,7 @@ const NO_ALARM_PRESENTATION: ReadoutAlarm = {
   color: undefined,
   pill: false,
   blank: false,
+  placeholder: '---',
 };
 
 /** PVTextDisplay — Carbon Tag/Text showing live PV value */
@@ -198,7 +251,6 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
   const staticText = props.text as string | undefined;
   const foregroundColor = styleProp(props.foregroundColor);
   const backgroundColor = styleProp(props.backgroundColor);
-  const fontFamily = styleProp(props.fontFamily);
   const hasPv = pvName !== undefined && pvName !== '';
   // A channel-less PyDMLabel is a static caption: show `text`, and skip the
   // alarm border (no PV, no alarm state) so it isn't drawn as a bordered field.
@@ -209,14 +261,14 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
   // Text on an authored/display background uses the profile's text metrics;
   // text in the Carbon field keeps a field inset.
   const onCarbonField = !isStatic && foregroundColor === undefined && backgroundColor === undefined;
-  const inset = onCarbonField ? profile.fieldInset : profile.textInset;
+  // A converted Phoebus readout has no inset and no field border: its text starts at the box's edge.
+  const phoebus = profile.phoebusLook;
+  const inset = phoebus ? 0 : onCarbonField ? profile.fieldInset : profile.textInset;
   const value = pv.connected
-    ? displayText(pv, props)
+    ? displayText(pv, props, phoebus)
     : isStatic
       ? staticText
-      : alarm.blank
-        ? ''
-        : '---';
+      : alarm.placeholder;
   // Default ~13px matches the .carbon-pv-display__value rule (0.8125rem).
   const maxFontSize = (props.fontSize as number) ?? 13;
   const fit = (props.fitText as boolean) ?? false;
@@ -250,6 +302,15 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
         height: layout.height,
         ...authoredFieldStyle(foregroundColor, backgroundColor),
         ...(inset !== null ? { paddingLeft: inset, paddingRight: inset } : {}),
+        // Phoebus sets the lines at the top unless valign says otherwise, and
+        // draws the widget's own border, which an alarm frame replaces.
+        ...(phoebus
+          ? {
+              borderWidth: 0,
+              alignItems: FLEX_VERTICAL[verticalAlign(props.valign, 'top')],
+              ...phoebusOwnBorder(props),
+            }
+          : {}),
         ...alarm.frame,
       }}
     >
@@ -264,7 +325,10 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
           style={{
             textAlign: align,
             color: alarm.color,
-            fontFamily,
+            ...textFaceStyle(props, profile.phoebusLook),
+            // Phoebus clips the value at the box, wraps its words with wrapWords and
+            // shows only the lines that fit.
+            ...(phoebus ? phoebusTextBlock(layout.height, fontSize, props.wrapWords === true) : {}),
           }}
         >
           {value}
@@ -297,6 +361,40 @@ const STAGED_CONFLICT = 'another entry stages a different value for this channel
 const STAGED_BEING_WRITTEN = 'its staged value is being written';
 /** Why an entry with a `stage` scope and no staging store is inert. */
 const STAGING_UNAVAILABLE = 'this entry stages its value, and staging is not available here';
+
+/**
+ * The field of a Phoebus text entry (TextEntryRepresentation): it fills the
+ * widget's box with no padding (opibuilder.css `.text_entry`), and keeps
+ * Modena's text-input frame around its background: a light 1 px ring and
+ * slightly rounded corners, the background inside the ring, so entries
+ * stacked edge to edge stay separate fields (Phoebus: a 2 px seam between
+ * two 30 px entries). Its value sits by `valign`, MIDDLE unless stated
+ * (TextEntryWidget), as the input's own centring places it, pushed to the
+ * top or the bottom by the room left under or over one line. Its characters
+ * have no added spacing (JavaFX adds none; Carbon's field type style adds
+ * 0.16 px), so as many fit as in Phoebus.
+ */
+function phoebusEntryStyle(height: number, fontSize: number, valign: unknown): CSSProperties {
+  const vertical = verticalAlign(valign, 'middle');
+  const room = Math.max(0, height - 2 * PHOEBUS_ENTRY_RING - phoebusLineHeight(fontSize));
+  return {
+    height,
+    boxSizing: 'border-box',
+    paddingLeft: 0,
+    paddingRight: 0,
+    paddingTop: vertical === 'bottom' ? room : 0,
+    paddingBottom: vertical === 'top' ? room : 0,
+    borderWidth: PHOEBUS_ENTRY_RING,
+    borderStyle: 'solid',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundClip: 'padding-box',
+    borderRadius: 3,
+    letterSpacing: 0,
+  };
+}
+
+/** The width of the light ring around a Phoebus entry's field (Modena's text-input insets 0, 1). */
+const PHOEBUS_ENTRY_RING = 1;
 
 export function CarbonPVTextInput({
   id,
@@ -358,11 +456,13 @@ export function CarbonPVTextInput({
     color: alarm.color,
     textAlign: align,
     backgroundColor: alarm.blank ? 'transparent' : styleProp(props.backgroundColor),
-    fontFamily: styleProp(props.fontFamily),
+    ...textFaceStyle(props, profile.phoebusLook),
     fontSize,
-    ...(profile.fieldInset !== null
-      ? { paddingLeft: profile.fieldInset, paddingRight: profile.fieldInset }
-      : {}),
+    ...(profile.phoebusLook
+      ? phoebusEntryStyle(layout.height, fontSize ?? PHOEBUS_FONT_SIZE, props.valign)
+      : profile.fieldInset !== null
+        ? { paddingLeft: profile.fieldInset, paddingRight: profile.fieldInset }
+        : {}),
   };
 
   // A numeric PV (a number that is not an enum state) takes only a number: the
@@ -574,6 +674,36 @@ function useBitWord(current: unknown): BitWord {
   );
 }
 
+/**
+ * The small down arrow of a button whose click offers a menu (a JavaFX
+ * MenuButton, as Phoebus draws an action button with several actions): 2/3 em
+ * wide, 1/3 em tall, 2/3 em from the right edge; white on a dark face, else the
+ * face darkened (Modena's mark colour).
+ */
+function MenuArrow({ size, face }: { size: number; face: string }) {
+  const third = size / 3;
+  const rgb = rgbOf(face);
+  const dark = rgb !== undefined && 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2] < 0.3;
+  return (
+    <span
+      data-menu-arrow="true"
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        right: 2 * third,
+        top: '50%',
+        marginTop: -third / 2,
+        width: 0,
+        height: 0,
+        borderLeft: `${third}px solid transparent`,
+        borderRight: `${third}px solid transparent`,
+        borderTop: `${third}px solid ${dark ? '#ffffff' : `color-mix(in srgb, ${face} 37%, black)`}`,
+        pointerEvents: 'none',
+      }}
+    />
+  );
+}
+
 /** PVButton — push or toggle button writing to a Control PV */
 export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps) {
   const controlPV = usePV(props.controlPV as string | undefined);
@@ -581,6 +711,25 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const colorPV = usePV(props.colorPV as string | undefined);
   const visibilityPV = usePV(props.visibilityPV as string | undefined);
   const profile = useRenderProfile();
+  // A Phoebus action button whose one action writes a PV is drawn not enabled
+  // while it cannot write (ActionButtonRepresentation: enabled &= pv_writable).
+  // The viewer knows the channel's connection, not its write access, and takes
+  // the action's channel for the widget's pv_name, which the IR does not carry.
+  const writeAction =
+    profile.phoebusLook && Array.isArray(props.actions) && props.actions.length === 1
+      ? (props.actions[0] as { type?: unknown; pvName?: unknown } | null)
+      : null;
+  const writeTargetName =
+    writeAction?.type === 'write_pv' && typeof writeAction.pvName === 'string'
+      ? writeAction.pvName
+      : undefined;
+  const writeTarget = usePV(writeTargetName);
+  // A button the screen disables has the same face, but the renderer fades
+  // its node, or the group that disables it, once: it is not faded again here.
+  const screenDisabled = disabledReason(props) !== null;
+  const notEnabled =
+    profile.phoebusLook &&
+    (screenDisabled || (writeTargetName !== undefined && !writeTarget.connected));
   // The alarm frame a button asks for follows its state channel, else its control.
   const alarmFrame = askedAlarmFrame(
     props,
@@ -592,15 +741,22 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const labelType = (props.labelType as 'literal' | 'pvState') ?? 'literal';
   // undefined (not "On"/"Off") when unauthored, so a text-less button doesn't
   // fabricate captions the source screen never had.
-  const onLabel = props.onLabel as string | undefined;
-  const offLabel = props.offLabel as string | undefined;
+  // With `labelsFromPV` the state channel's two enum labels are the off and on
+  // labels, as a Phoebus bool_button takes them.
+  const fromPV =
+    props.labelsFromPV === true && readbackPV.enumChoices?.length === 2
+      ? readbackPV.enumChoices
+      : undefined;
+  const onLabel = fromPV ? fromPV[1] : (props.onLabel as string | undefined);
+  const offLabel = fromPV ? fromPV[0] : (props.offLabel as string | undefined);
   const authoredLabel = props.label as string | undefined;
   const hasAuthoredLabel =
     (authoredLabel !== undefined && authoredLabel !== '') ||
     (onLabel !== undefined && onLabel !== '') ||
     (offLabel !== undefined && offLabel !== '');
   const invisible = props.invisible === true;
-  const fontFamily = (props.fontFamily as string) || 'IBM Plex Sans, sans-serif';
+  const phoebus = profile.phoebusLook;
+  const fontFamily = faceFamily(props, phoebus) ?? 'IBM Plex Sans, sans-serif';
   const fontSize = (props.fontSize as number) ?? 13;
   const foregroundColor = (props.foregroundColor as string) ?? '#ffffff';
   const baseBg = (props.backgroundColor as string) ?? '#0f62fe';
@@ -762,9 +918,11 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
 
   // Background precedence: a live color PV wins; then EDM state colors
   // (onColor/offColor track the readback, the EDM toggle look); then the
-  // authored static background.
+  // authored static background. With `showLed` (a Phoebus bool_button) the
+  // state colours fill a small LED beside the label and the face keeps its own.
+  const showLed = props.showLed === true;
   const stateBg =
-    !nostate && (props.onColor || props.offColor)
+    !showLed && !nostate && (props.onColor || props.offColor)
       ? ((isOn ? props.onColor : props.offColor) as string | undefined)
       : undefined;
   const backgroundColor = transparent
@@ -793,6 +951,39 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     );
   }
 
+  // The LED's diameter is about half the button's smaller side (Phoebus: a
+  // radius of a 3.7th of it); it sits 4 px left of the label.
+  const ledSize = (2 * Math.min(layout.width, layout.height)) / 3.7;
+  const ledColor =
+    styleProp(isOn ? props.onColor : props.offColor) ?? (isOn ? '#3cff3c' : '#3c643c');
+  const led =
+    showLed && !showImage ? (
+      <span
+        data-button-led="true"
+        style={{
+          flex: 'none',
+          ...(nostate
+            ? ledNoStateStyle(ledSize, ledSize, false)
+            : ledShapeStyle(ledSize, ledSize, false, ledColor, undefined)),
+        }}
+      />
+    ) : null;
+
+  // A click that offers a menu of the actions (`actionsAsMenu`, two or more)
+  // shows a small down arrow at the right, as a Phoebus action button with
+  // several actions does. Phoebus hides it where the label and the arrow do not
+  // fit: where the label followed by "__VV_" (standing for the gap and the
+  // arrow), at the button's font, is at least as wide as the button. The arrow
+  // lies over the button: the label keeps its place either way.
+  const arrowText = `${typeof label === 'string' ? label : ''}__VV_`;
+  const arrowFont = textFaceFont(props, fontSize, fontFamily);
+  const menuArrow =
+    !transparent &&
+    props.actionsAsMenu === true &&
+    Array.isArray(props.actions) &&
+    props.actions.length >= 2 &&
+    (textWidth(arrowText, arrowFont) ?? Infinity) < layout.width;
+
   // With a release value the press/release pair must straddle the hold
   // (EDM message-button semantics), so the press rides pointerdown and the
   // release follows the pointer coming up; otherwise a plain click writes the
@@ -803,6 +994,18 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     : releaseValue !== undefined && buttonType !== 'toggle'
       ? { onPointerDown: handlePointerDown }
       : { onClick: handlePress };
+
+  // A Phoebus button is a JavaFX button shaded from its background colour: a
+  // darker 1 px edge, corners rounded 3 px and a light vertical gradient. The
+  // edge is a background layer in JavaFX and takes no room from the label: it
+  // is drawn as an inset shadow, not a border. A button not enabled has
+  // csstudio.css's not_enabled look: 40 % opaque, every background layer at
+  // inset 0, so the body covers the edge.
+  const face = phoebus && !transparent ? javafxButtonFace(backgroundColor) : undefined;
+  // JavaFX snaps the 0.1 em padding to whole pixels (Region's snapped insets),
+  // so a 14 px label gets the button's width less 2 px: the label may reach into
+  // the CSS padding by that rounding.
+  const labelWidth = layout.width - 2 * Math.round(fontSize / 10);
 
   const button = (
     <button
@@ -816,16 +1019,22 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         ...(transparent ? { boxShadow: 'none' } : {}),
         color: foregroundColor,
         fontFamily,
+        ...textFaceStyle(props, profile.phoebusLook),
         fontSize,
         border: 'none',
+        ...(face && !notEnabled ? { boxShadow: `inset 0 0 0 1px ${face.edge}` } : {}),
+        ...(face ? { backgroundImage: face.body } : {}),
         ...alarmFrame,
-        borderRadius: 2,
+        borderRadius: face ? face.radius : 2,
         cursor: isEditing ? 'default' : inert.inert ? 'not-allowed' : 'pointer',
-        opacity: invisible ? 0.35 : 1,
-        padding: 0,
+        opacity: invisible ? 0.35 : notEnabled && !screenDisabled ? 0.4 : 1,
+        // Phoebus's action_button style: 0.1 em left and right of the label.
+        padding: phoebus ? `0 ${fontSize / 10}px` : 0,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        ...(led ? { gap: 4 } : {}),
+        ...(menuArrow ? { position: 'relative' } : {}),
       }}
     >
       {showImage ? (
@@ -836,8 +1045,25 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
           style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
         />
       ) : (
-        label
+        <>
+          {led}
+          {phoebus && typeof label === 'string' && label !== '' ? (
+            // A Phoebus button wraps its label at the button and keeps the lines that fit, centred.
+            <span
+              style={{
+                ...phoebusTextBlock(layout.height, fontSize, true),
+                textAlign: 'center',
+                ...(led ? {} : { flexShrink: 0, maxWidth: labelWidth }),
+              }}
+            >
+              {label}
+            </span>
+          ) : (
+            label
+          )}
+        </>
       )}
+      {menuArrow && <MenuArrow size={fontSize} face={backgroundColor} />}
     </button>
   );
   // The description sits beside the button: inside it, it would join the name.
@@ -869,15 +1095,180 @@ function sliderColorStyle(props: WidgetProps): CSSProperties {
   return style as CSSProperties;
 }
 
-/** PVSlider — Carbon Slider bound to PV */
+/** The major tick spacing a Phoebus scaled slider aims at, in px (`major_tick_step_hint`). */
+const SLIDER_TICK_HINT_PX = 40;
+
+/** The length of a Phoebus slider's major tick mark and of its minor ones, in px. */
+const SLIDER_MAJOR_TICK_PX = 5;
+const SLIDER_MINOR_TICK_PX = 3;
+
+/** Why a converted Phoebus slider whose limits are no range cannot be moved. */
+const UNRANGED_REASON =
+  "the channel's limits are not a range, so the slider shows 0 to 100 and cannot be moved";
+
+/**
+ * ScaledSliderRepresentation.selectNiceStep: 10, 5, 2 or 1 times a power of ten,
+ * favouring the larger (a step of 6.1 turns into 10).
+ */
+function sliderNiceStep(distance: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(distance));
+  const step = distance / magnitude;
+  const nice = step >= 6 ? 10 : step >= 3 ? 5 : step >= 1.2 ? 2 : 1;
+  return nice * magnitude;
+}
+
+/** A scale value as the Phoebus scale format `#.##` writes it. */
+function scaleText(value: number): string {
+  return String(Number(value.toFixed(2)));
+}
+
+/**
+ * The scale of a horizontal Phoebus slider over `min` to `max` along `width` px,
+ * at `fontSize` (ScaledSliderRepresentation and the JavaFX slider it draws): the
+ * major tick unit is the nice step nearest `major_tick_step_hint` (40 px) of the
+ * range over `span` px (the widget's width; the axis may be shorter); labels sit
+ * at the lower limit and every unit after it, and at the upper limit, a label
+ * that would overlap the one before it left out (the upper limit's always kept);
+ * nine minor ticks at most between two major ones, one per unit of the default
+ * increment of 1. Positions are px from the left edge, as the JavaFX axis
+ * places them (the value times the axis's scale, width / range); a major tick
+ * past the axis's end, rounded up, is not drawn (Axis.updateTickMark), so a
+ * limit whose position comes out a hair past the end loses its tick and label.
+ */
+export function sliderScaleMarks(
+  min: number,
+  max: number,
+  width: number,
+  fontSize = 14,
+  span = width
+): { major: { pos: number; label: string }[]; minor: number[] } {
+  if (!(max > min) || !(width > 0)) return { major: [], minor: [] };
+  const scale = width / (max - min);
+  const pos = (v: number) => (v - min) * scale;
+  const unit = sliderNiceStep((SLIDER_TICK_HINT_PX / span) * (max - min));
+  const values: number[] = [];
+  for (let k = 0; min + k * unit < max - unit * 1e-9; k++)
+    values.push(Number((min + k * unit).toPrecision(12)));
+  values.push(max);
+  const half = (text: string) => (text.length * 0.556 * fontSize) / 2;
+  const major: { pos: number; label: string }[] = [];
+  for (const v of values) {
+    const tick = { pos: pos(v), label: scaleText(v) };
+    const last = major[major.length - 1];
+    if (last !== undefined && last.pos + half(last.label) > tick.pos - half(tick.label)) {
+      if (v !== max) continue;
+      major.pop();
+    }
+    major.push(tick);
+  }
+  const count = Math.min(Math.round(unit) - 1, 9);
+  const minor: number[] = [];
+  if (count > 0) {
+    for (const v of values.slice(0, -1)) {
+      for (let i = 1; i <= count; i++) {
+        const m = v + (unit * i) / (count + 1);
+        if (m < max) minor.push(pos(m));
+      }
+    }
+  }
+  return { major: major.filter((tick) => tick.pos <= Math.ceil(width)), minor };
+}
+
+/** The scale under a Phoebus slider: tick marks and their labels, in the slider's foreground. */
+function SliderScale({
+  min,
+  max,
+  width,
+  fontSize,
+  color,
+}: {
+  min: number;
+  max: number;
+  width: number;
+  fontSize: number;
+  color: string | undefined;
+}) {
+  const { major, minor } = sliderScaleMarks(min, max, width, fontSize);
+  const ink = color ?? 'currentColor';
+  const mark = (x: number, length: number, key: string) => (
+    <span
+      key={key}
+      style={{
+        position: 'absolute',
+        left: x,
+        top: 0,
+        width: 1,
+        height: length,
+        backgroundColor: ink,
+      }}
+    />
+  );
+  return (
+    <div
+      aria-hidden
+      data-slider-scale="true"
+      style={{
+        position: 'relative',
+        width,
+        height: sliderScaleHeight(fontSize),
+        color: ink,
+        fontSize,
+        lineHeight: 1,
+      }}
+    >
+      {minor.map((x, i) => mark(x, SLIDER_MINOR_TICK_PX, `minor-${i}`))}
+      {major.map(({ pos, label }, i) => (
+        <span key={`major-${i}`}>
+          {mark(pos, SLIDER_MAJOR_TICK_PX, `mark-${i}`)}
+          <span
+            style={{
+              position: 'absolute',
+              left: pos,
+              top: SLIDER_MAJOR_TICK_PX + 1,
+              transform: 'translateX(-50%)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {label}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The px a slider's scale takes under its track: the major tick, a gap and one line of labels. */
+function sliderScaleHeight(fontSize: number): number {
+  return SLIDER_MAJOR_TICK_PX + 1 + Math.ceil(fontSize * 1.15);
+}
+
+/**
+ * PVSlider — Carbon Slider bound to PV. A converted Phoebus slider with `showScale`
+ * draws its scale of round values under the track (horizontal only), and with the
+ * Phoebus look limits that are no range show 0 to 100, as Phoebus does, and the
+ * slider cannot be moved, as it could not move over them before. Under the
+ * Phoebus look a horizontal slider is drawn as Phoebus draws it (PhoebusSliderFace);
+ * the Carbon slider lies unseen over its track and takes the pointer and the keys.
+ */
 export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
-  const min = (props.minValue as number) ?? pv.lowerLimit ?? 0;
-  const max = (props.maxValue as number) ?? pv.upperLimit ?? 100;
+  const rawMin = (props.minValue as number) ?? pv.lowerLimit ?? 0;
+  const rawMax = (props.maxValue as number) ?? pv.upperLimit ?? 100;
+  const unranged = profile.phoebusLook && !(rawMax > rawMin);
+  const min = unranged ? 0 : rawMin;
+  const max = unranged ? 100 : rawMax;
+  const fontSize = typeof props.fontSize === 'number' ? props.fontSize : 14;
+  const scale = props.showScale === true && props.orientation !== 'vertical';
+  const trackHeight = scale ? Math.max(0, layout.height - sliderScaleHeight(fontSize)) : undefined;
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  const inert = useInert(
+    disabledReason(props) ??
+      ownInertReason(gated, pv.address) ??
+      (unranged ? UNRANGED_REASON : null)
+  );
 
   // The value under the user's hand while dragging or stepping; null when the
   // slider shows the PV. It is written only on drag stop or key-up, and only
@@ -916,6 +1307,97 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
     if (e.key.startsWith('Arrow')) commit();
   };
 
+  const slider = (
+    <Slider
+      key={gated.resetKey}
+      id={`pv-slider-${id}`}
+      labelText=""
+      hideTextInput
+      min={min}
+      max={max}
+      value={local ?? value}
+      onChange={handleChange}
+      onRelease={commit}
+      disabled={!pv.connected && !!props.pvName}
+      readOnly={inert.inert}
+      // The scale below carries the limits, so Carbon's own end labels are left out.
+      {...(scale ? { formatLabel: () => '' } : {})}
+    />
+  );
+  const [focused, setFocused] = useState(false);
+
+  if (profile.phoebusLook && props.orientation !== 'vertical') {
+    const metrics = phoebusSliderMetrics(layout.height);
+    const length = Math.max(0, layout.width - metrics.thumb);
+    const fraction = Math.min(Math.max(((local ?? value) - min) / (max - min), 0), 1);
+    const ink = styleProp(props.foregroundColor) ?? '#000000';
+    // Phoebus dims a slider that cannot write (`.not_enabled`): no channel. A
+    // slider the screen disables is not dimmed here: the renderer fades its
+    // node, or the group that disables it, once.
+    const dimmed = !pv.connected && !!props.pvName && disabledReason(props) === null;
+    return (
+      <div
+        className={`carbon-pv-slider ${isSelected ? 'carbon-pv-slider--selected' : ''}`}
+        {...noStateAttr(nostate)}
+        {...inert.attrs}
+        {...(inert.inert ? { tabIndex: 0 } : {})}
+        style={{
+          position: 'relative',
+          display: 'block',
+          padding: 0,
+          width: layout.width,
+          height: layout.height,
+          color: ink,
+          // A transparent slider (a scaled slider's default) is not filled.
+          backgroundColor:
+            props.transparent === true ? undefined : styleProp(props.backgroundColor),
+          ...askedAlarmFrame(props, pv.severity, profile),
+        }}
+        onKeyUp={handleKeyUp}
+      >
+        {inert.note}
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            ...(dimmed ? { opacity: PHOEBUS_NOT_ENABLED_OPACITY } : {}),
+          }}
+        >
+          <PhoebusSliderFace
+            width={layout.width}
+            metrics={metrics}
+            fraction={nostate ? null : Number.isNaN(fraction) ? 0 : fraction}
+            ink={ink}
+            focused={focused}
+            marks={
+              scale && !nostate ? sliderScaleMarks(min, max, length, fontSize, layout.width) : null
+            }
+            fontSize={fontSize}
+            fontFamily={faceFamily(props, true)}
+          >
+            {!nostate && (
+              <div
+                className="carbon-pv-slider__input"
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                style={{
+                  position: 'absolute',
+                  left: metrics.thumb / 2,
+                  top: 0,
+                  width: length,
+                  height: metrics.lane,
+                  opacity: 0,
+                }}
+              >
+                {slider}
+              </div>
+            )}
+          </PhoebusSliderFace>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`carbon-pv-slider ${isSelected ? 'carbon-pv-slider--selected' : ''}`}
@@ -924,7 +1406,12 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
       // inert slider's box is the focus stop that carries the reason.
       {...inert.attrs}
       {...(inert.inert ? { tabIndex: 0 } : {})}
-      style={{ width: layout.width, height: layout.height, ...sliderColorStyle(props) }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        ...sliderColorStyle(props),
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
       onKeyUp={handleKeyUp}
     >
       {inert.note}
@@ -942,19 +1429,19 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
             }}
           />
         </div>
+      ) : trackHeight === undefined ? (
+        slider
       ) : (
-        <Slider
-          key={gated.resetKey}
-          id={`pv-slider-${id}`}
-          labelText=""
-          hideTextInput
+        // With a scale the track takes the height above it.
+        <div style={{ height: trackHeight }}>{slider}</div>
+      )}
+      {scale && !nostate && (
+        <SliderScale
           min={min}
           max={max}
-          value={local ?? value}
-          onChange={handleChange}
-          onRelease={commit}
-          disabled={!pv.connected && !!props.pvName}
-          readOnly={inert.inert}
+          width={layout.width}
+          fontSize={fontSize}
+          color={styleProp(props.foregroundColor)}
         />
       )}
     </div>
@@ -1340,7 +1827,8 @@ function toggleColorStyle(props: WidgetProps): Record<string, string> {
 /**
  * PVToggle — Carbon Toggle bound to PV. On one bit (`bit`) it shows that bit
  * and writes only it; a `label` is shown before the switch in
- * `foregroundColor` and `fontSize`.
+ * `foregroundColor` and `fontSize`. Under the Phoebus look it is drawn as a
+ * Phoebus slide button: the switch in its off and on colours, the label after it.
  */
 export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
@@ -1367,6 +1855,12 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
         : null)
   );
   const label = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
+  const phoebus = profile.phoebusLook;
+  const disconnected = !pv.connected && !held && !!props.pvName;
+  // Phoebus dims a slide button that cannot write (`.not_enabled`): no channel.
+  // A switch the screen disables is not dimmed here: the renderer fades its
+  // node, or the group that disables it, once.
+  const dimmed = phoebus && disconnected && disabledReason(props) === null;
 
   const handleToggle = useCallback(
     (checked: boolean) => {
@@ -1377,6 +1871,23 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
     [isEditing, inert.inert, gated, bit, current, word]
   );
 
+  const labelNode = label !== undefined && (
+    <span
+      className="carbon-pv-toggle__label"
+      style={{
+        // Phoebus: HBox(6, switch, label).
+        ...(phoebus ? { marginLeft: 6 } : { marginRight: 6 }),
+        whiteSpace: 'nowrap',
+        color: styleProp(props.foregroundColor),
+        fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
+        ...(phoebus ? textFaceStyle(props, true) : {}),
+        ...(dimmed ? { opacity: PHOEBUS_NOT_ENABLED_OPACITY } : {}),
+      }}
+    >
+      {label}
+    </span>
+  );
+
   return (
     <div
       style={{
@@ -1385,37 +1896,40 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
         display: 'flex',
         alignItems: 'center',
         boxSizing: 'border-box',
-        ...toggleColorStyle(props),
+        ...(phoebus ? {} : toggleColorStyle(props)),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
       {...inert.hover}
     >
-      {label !== undefined && (
-        <span
-          className="carbon-pv-toggle__label"
-          style={{
-            marginRight: 6,
-            whiteSpace: 'nowrap',
-            color: styleProp(props.foregroundColor),
-            fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
-          }}
-        >
-          {label}
-        </span>
+      {!phoebus && labelNode}
+      {phoebus ? (
+        <PhoebusSwitch
+          id={`pv-toggle-${id}`}
+          on={isOn}
+          onColor={styleProp(props.onColor)}
+          offColor={styleProp(props.offColor)}
+          disabled={disconnected}
+          readOnly={inert.inert}
+          attrs={inert.attrs}
+          dimmed={dimmed}
+          onToggle={handleToggle}
+        />
+      ) : (
+        <Toggle
+          {...inert.attrs}
+          id={`pv-toggle-${id}`}
+          labelText=""
+          hideLabel
+          size="sm"
+          toggled={isOn}
+          onToggle={handleToggle}
+          labelA={(props.offLabel as string) ?? 'Off'}
+          labelB={(props.onLabel as string) ?? 'On'}
+          disabled={disconnected}
+          readOnly={inert.inert}
+        />
       )}
-      <Toggle
-        {...inert.attrs}
-        id={`pv-toggle-${id}`}
-        labelText=""
-        hideLabel
-        size="sm"
-        toggled={isOn}
-        onToggle={handleToggle}
-        labelA={(props.offLabel as string) ?? 'Off'}
-        labelB={(props.onLabel as string) ?? 'On'}
-        disabled={!pv.connected && !held && !!props.pvName}
-        readOnly={inert.inert}
-      />
+      {phoebus && labelNode}
       {inert.note}
     </div>
   );
@@ -1424,6 +1938,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
 /** PVProgressBar — Carbon ProgressBar bound to PV */
 export function CarbonPVProgressBar({ layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   // Disconnected: no value, so no fill at all (never a bar at `0`).
   const nostate = noState(props.pvName, pv, isEditing);
   const min = (props.minValue as number) ?? 0;
@@ -1478,7 +1993,11 @@ export function CarbonPVProgressBar({ layout, props, isSelected, isEditing }: Wi
     <div
       className={`carbon-pv-progress ${isSelected ? 'carbon-pv-progress--selected' : ''}`}
       {...noStateAttr(nostate)}
-      style={{ width: layout.width, height: layout.height }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
     >
       {nostate ? (
         // An empty track: Carbon's error status would paint a full red bar.
@@ -1754,6 +2273,42 @@ export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
   const color = isOn ? onColor : offColor;
   const size = Math.min(layout.width, layout.height);
 
+  // An LED with `square` (true or false, as a converted Phoebus LED has) fills
+  // its box as Phoebus draws it: an ellipse or a rectangle, flat, outlined in
+  // `lineColor`, with its state's label inside.
+  if (typeof props.square === 'boolean') {
+    const square = props.square;
+    if (nostate) {
+      return (
+        <div
+          className="carbon-pv-led"
+          data-pv-nostate="true"
+          style={ledNoStateStyle(layout.width, layout.height, square)}
+        />
+      );
+    }
+    const [offLabel, onLabel] = stateLabels(props, pv.enumChoices);
+    const label = (isOn ? onLabel : offLabel) ?? '';
+    return (
+      <div
+        className="carbon-pv-led"
+        data-led-shape={square ? 'square' : 'round'}
+        style={{
+          ...ledShapeStyle(layout.width, layout.height, square, color, styleProp(props.lineColor)),
+          ...askedAlarmFrame(props, pv.severity, profile),
+        }}
+      >
+        {label !== '' && (
+          <LedLabel
+            text={label}
+            color={ledTextColor(styleProp(props.foregroundColor) ?? LED_TEXT_COLOR, color)}
+            fontSize={typeof props.fontSize === 'number' ? props.fontSize : undefined}
+          />
+        )}
+      </div>
+    );
+  }
+
   if (nostate) {
     // No state: an unfilled ring, never the off colour.
     return (
@@ -1937,6 +2492,37 @@ export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRender
           border: '1px solid var(--cds-border-subtle, #8d8d8d)',
         }}
       >
+        {reporters}
+      </div>
+    );
+  }
+
+  // With `square` set (true or false, as a converted Phoebus LED has) the face
+  // is drawn as Phoebus draws it: outlined inside its edge, the label wrapped at
+  // words and turned black or white where it is about as bright as the fill.
+  if (typeof props.square === 'boolean') {
+    return (
+      <div
+        className="carbon-pv-multi-state-led"
+        data-led-shape={props.square ? 'square' : 'round'}
+        style={{
+          ...ledShapeStyle(
+            layout.width,
+            layout.height,
+            props.square,
+            color,
+            styleProp(props.lineColor)
+          ),
+          ...askedAlarmFrame(props, frameSeverity, profile),
+        }}
+      >
+        {label !== '' && (
+          <LedLabel
+            text={label}
+            color={ledTextColor(styleProp(props.foregroundColor) ?? LED_TEXT_COLOR, color)}
+            fontSize={typeof props.fontSize === 'number' ? props.fontSize : undefined}
+          />
+        )}
         {reporters}
       </div>
     );
@@ -2294,6 +2880,7 @@ function phoebusItems(
  */
 function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const items = phoebusItems(props, pv.enumChoices);
   const vertical = props.orientation === 'vertical';
   const buttons = props.variant === 'buttons';
@@ -2325,6 +2912,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
     fontSize,
     fontFamily,
     color: fg,
+    ...askedAlarmFrame(props, pv.severity, profile),
   };
 
   if (buttons) {
@@ -2418,6 +3006,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
 /** PVCheckbox — Carbon Checkbox bound to PV (writes 1/0) */
 export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
   // A checkbox on one bit (`bit`) shows that bit and writes only it.
   const bit = widgetBit(props);
@@ -2455,7 +3044,13 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     <div
       {...noStateAttr(nostate)}
       {...inert.hover}
-      style={{ width: layout.width, height: layout.height, display: 'flex', alignItems: 'center' }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        display: 'flex',
+        alignItems: 'center',
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
     >
       {nostate ? (
         // No state: an empty box (neither checked nor unchecked) and the label.
@@ -2491,6 +3086,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
 /** PVByteIndicator — a row of LED dots, one per bit of the PV value */
 export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
   const value = pv.connected && typeof pv.value === 'number' ? pv.value : 0;
   const numBits = Math.max(1, (props.numBits as number) ?? 8);
@@ -2508,6 +3104,34 @@ export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRender
     return (value >> (startBit + bitIndex)) & 1;
   });
 
+  // With `square` set (true or false, as a converted Phoebus byte monitor has)
+  // the LEDs are laid out as Phoebus lays them out, in a row or, with
+  // `orientation: 'vertical'`, a column, each with its label (`labels[k]`
+  // names bit startBit + k).
+  if (typeof props.square === 'boolean') {
+    const labels = Array.isArray(props.labels) ? (props.labels as unknown[]) : [];
+    const shown = bits.map((_, i) => labels[bigEndian ? numBits - 1 - i : i]);
+    return (
+      <div
+        className="carbon-pv-byte"
+        {...noStateAttr(nostate)}
+        style={{ position: 'relative', width: layout.width, height: layout.height }}
+      >
+        <PhoebusByteLeds
+          width={layout.width}
+          height={layout.height}
+          count={numBits}
+          colors={nostate ? undefined : bits.map((on) => (on ? onColor : offColor))}
+          square={props.square}
+          horizontal={props.orientation !== 'vertical'}
+          labels={shown.map((l) => (typeof l === 'string' ? l : ''))}
+          foreground={styleProp(props.foregroundColor) ?? LED_TEXT_COLOR}
+          fontSize={typeof props.fontSize === 'number' ? props.fontSize : undefined}
+        />
+      </div>
+    );
+  }
+
   return (
     <div
       className="carbon-pv-byte"
@@ -2518,6 +3142,7 @@ export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRender
         display: 'flex',
         gap: 2,
         alignItems: 'center',
+        ...askedAlarmFrame(props, pv.severity, profile),
       }}
     >
       {bits.map((on, i) => {
@@ -2585,7 +3210,8 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
   const alarmBorder = alarmBorderStyle(
     pv.severity,
     (props.alarmSensitiveBorder as boolean) ?? profile.alarmBorderDefault,
-    profile.alarmPalette
+    profile.alarmPalette,
+    profile.alarmFrame
   );
   return (
     <div

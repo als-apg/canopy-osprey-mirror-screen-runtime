@@ -118,14 +118,82 @@ function formatPrecision(pv: PVText, props: Record<string, unknown>): number {
   return widgetPrecision(props) ?? (pv.precision > 0 ? pv.precision : 0);
 }
 
+/** The most elements of an array Phoebus writes before `...` (`max_array_formatting`). */
+const PHOEBUS_ARRAY_LIMIT = 256;
+
+/**
+ * A number of an array as a Phoebus display writes it: in the widget's format
+ * or precision, else the PV's precision when it states one, else as it is.
+ */
+function arrayElementText(value: number, pv: PVText, props: Record<string, unknown>): string {
+  const format = numberFormat(props);
+  if (format !== undefined) return formatNumber(value, format, formatPrecision(pv, props));
+  const decimals = widgetPrecision(props) ?? (pv.precision > 0 ? pv.precision : undefined);
+  return decimals === undefined ? String(value) : value.toFixed(decimals);
+}
+
+/** The low byte of a number, as Java's `Number.byteValue` keeps it (0 to 255). */
+function lowByte(value: number): number {
+  const whole = Number.isFinite(value) ? Math.trunc(value) : 0;
+  return ((whole % 256) + 256) % 256;
+}
+
+/**
+ * Phoebus's STRING format (FormatOptionHandler): a number is the character of
+ * its low byte (none for 0, the replacement character for a byte that is no
+ * character alone); an array of numbers is the UTF-8 text of its bytes up to
+ * the first 0.
+ */
+function phoebusStringText(value: number | number[]): string {
+  if (typeof value === 'number') {
+    const byte = lowByte(value);
+    return byte === 0 ? '' : byte < 128 ? String.fromCharCode(byte) : '\uFFFD';
+  }
+  const bytes: number[] = [];
+  for (const v of value) {
+    const byte = lowByte(v);
+    if (byte === 0) break;
+    bytes.push(byte);
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+/**
+ * The text of a number or number array as a Phoebus display writes it, or
+ * undefined to leave the value to {@link displayText}'s own rules: the STRING
+ * format's characters (with the units after a number), and an array's
+ * elements in brackets (at most 256, then `...`) with the units after them.
+ */
+function phoebusText(pv: PVText, props: Record<string, unknown>): string | undefined {
+  const units = pv.units && props.showUnits !== false ? ` ${pv.units}` : '';
+  const value = pv.value;
+  const numbers = Array.isArray(value) && value.every((v) => typeof v === 'number');
+  if (props.format === 'string') {
+    if (typeof value === 'number' && enumLabel(pv) === undefined) {
+      return `${phoebusStringText(value)}${units}`;
+    }
+    return numbers ? phoebusStringText(value as number[]) : undefined;
+  }
+  if (!numbers) return undefined;
+  const all = value as number[];
+  const shown = all.slice(0, PHOEBUS_ARRAY_LIMIT).map((v) => arrayElementText(v, pv, props));
+  if (all.length > PHOEBUS_ARRAY_LIMIT) shown.push('...');
+  return `[${shown.join(', ')}]${units}`;
+}
+
 /**
  * A connected PV's text as a display shows it: a number in the widget's
  * format (see {@link numberFormat}) or with the widget's precision, and the
  * PV's units (left out when `showUnits` is false), else the PV's own
  * `displayValue` (enum labels, strings, and every number the widget leaves
- * to the PV).
+ * to the PV). With `phoebus` (a converted Phoebus display) an array of
+ * numbers and the STRING format are written as Phoebus writes them.
  */
-export function displayText(pv: PVText, props: Record<string, unknown>): string {
+export function displayText(pv: PVText, props: Record<string, unknown>, phoebus = false): string {
+  if (phoebus) {
+    const text = phoebusText(pv, props);
+    if (text !== undefined) return text;
+  }
   const format = numberFormat(props);
   const decimals = widgetPrecision(props);
   if (

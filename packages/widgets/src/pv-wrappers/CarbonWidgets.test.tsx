@@ -205,6 +205,17 @@ describe('IR colours on text readouts', () => {
     expect(valueEl(container).style.fontFamily).toBe('Helvetica');
   });
 
+  it('draws an authored bold italic readout in its weight and posture', () => {
+    const { container } = renderWith(CarbonPVTextDisplay, {
+      text: 'caption',
+      fontFamily: 'Liberation Sans',
+      fontBold: true,
+      fontItalic: true,
+    });
+    expect(valueEl(container).style.fontWeight).toBe('700');
+    expect(valueEl(container).style.fontStyle).toBe('italic');
+  });
+
   it('paints text-input colours and font on the Carbon input itself', () => {
     livePV.current = { connected: true, value: 1, displayValue: '1' };
     const { container } = renderWith(CarbonPVTextInput, {

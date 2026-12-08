@@ -123,3 +123,63 @@ describe('the format prop', () => {
     );
   });
 });
+
+describe('displayText of a numeric array', () => {
+  const array = pv({ value: [0, 0, 1], displayValue: 'waveform[3]', units: '', precision: 0 });
+
+  it('is its elements in brackets on a converted Phoebus display', () => {
+    expect(displayText(array, {}, true)).toBe('[0, 0, 1]');
+  });
+
+  it('keeps the PV displayValue on any other display', () => {
+    expect(displayText(array, {})).toBe('waveform[3]');
+  });
+
+  it('formats each element in the widget precision and appends the units', () => {
+    const text = displayText(
+      pv({ value: [0.5, 1.25], displayValue: 'x', units: 'A', precision: 1 }),
+      own(2),
+      true
+    );
+    expect(text).toBe('[0.50, 1.25] A');
+  });
+
+  it('writes at most 256 elements, then ...', () => {
+    const text = displayText(
+      pv({ value: new Array(300).fill(7), displayValue: 'x', units: '' }),
+      {},
+      true
+    );
+    expect(text.endsWith('7, 7, ...]')).toBe(true);
+    expect(text.split(', ')).toHaveLength(257);
+  });
+});
+
+describe('displayText of the Phoebus string format', () => {
+  it('writes the character of a number, none for 0, and the units after it', () => {
+    const at = (value: number, units = '') =>
+      displayText(pv({ value, displayValue: '0.0000', units }), { format: 'string' }, true);
+    expect(at(0)).toBe('');
+    expect(at(65)).toBe('A');
+    expect(at(321)).toBe('A');
+    expect(at(0, 'mA')).toBe(' mA');
+  });
+
+  it('writes an array of numbers as the text of its bytes up to the first 0', () => {
+    const text = displayText(
+      pv({ value: [79, 75, 0, 88], displayValue: 'x', units: 'u' }),
+      { format: 'string' },
+      true
+    );
+    expect(text).toBe('OK');
+  });
+
+  it('leaves a string, and any other display, to the PV displayValue', () => {
+    expect(
+      displayText(pv({ value: 'ready', displayValue: 'ready' }), { format: 'string' }, true)
+    ).toBe('ready');
+    expect(displayText(pv({ value: 0, displayValue: '0.0000' }), { format: 'string' })).toBe(
+      '0.0000'
+    );
+  });
+});

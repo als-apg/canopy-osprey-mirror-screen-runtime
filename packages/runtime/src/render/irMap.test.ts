@@ -23,7 +23,10 @@ describe('irMapManifest', () => {
 
   it('includes the renderer-native types, not verbatim', () => {
     const m = irMapManifest();
-    expect(m['absolute-canvas']).toEqual({ consumes: ['backgroundColor'], verbatim: false });
+    expect(m['absolute-canvas']).toEqual({
+      consumes: ['backgroundColor', 'phoebusAlarms'],
+      verbatim: false,
+    });
     expect(m['embedded-display']).toEqual({
       consumes: ['file', 'macros', 'resize'],
       verbatim: false,
@@ -162,6 +165,33 @@ describe('mapIRWidget contract', () => {
     const m = mapIRWidget('group-box', { title: 'LLRF 1', foregroundColor: '#123456' });
     expect(m?.type).toBe('Group');
     expect(m?.props).toMatchObject({ label: 'LLRF 1', foregroundColor: '#123456' });
+  });
+
+  it('carries the frame, fill and title face of a converted Phoebus group-box into Group', () => {
+    const m = mapIRWidget('group-box', {
+      title: 'Box',
+      frameStyle: 'box',
+      frameInset: 18,
+      backgroundColor: '#bcbcbc',
+      lineColor: '#000000',
+      foregroundColor: '#000000',
+      fontSize: 14,
+      fontFamily: 'Liberation Sans',
+      fontBold: true,
+    });
+    expect(m?.props).toMatchObject({
+      label: 'Box',
+      frameStyle: 'box',
+      frameInset: 18,
+      backgroundColor: '#bcbcbc',
+      lineColor: '#000000',
+      fontSize: 14,
+      fontFamily: 'Liberation Sans',
+      fontBold: true,
+    });
+    expect(irMapManifest()['group-box'].consumes).toEqual(
+      expect.arrayContaining(['frameStyle', 'frameInset', 'backgroundColor', 'lineColor'])
+    );
   });
 
   it('carries precision and precisionFromPV from pv-text-input into PVTextInput', () => {

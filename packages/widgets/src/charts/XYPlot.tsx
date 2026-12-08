@@ -18,7 +18,15 @@ const _mod = EChartsReactModule as unknown as { default?: unknown };
 const ReactECharts = (_mod.default ?? EChartsReactModule) as ComponentType<EChartsProps>;
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { CurveSubscriber, dashFromLineStyle, toSamples, type CurveData } from './curveData.js';
-import { PLOT_COLORS, emphasisFor, themedAxisParts } from './plotTheme.js';
+import {
+  LEGEND_ROW_HEIGHT,
+  PLOT_COLORS,
+  emphasisFor,
+  phoebusAxisParts,
+  phoebusTicks,
+  themedAxisParts,
+} from './plotTheme.js';
+import { useRenderProfile } from '../renderMode.js';
 
 interface XYCurve {
   x_channel?: string | null;
@@ -60,6 +68,19 @@ const SYMBOLS: Record<string, string> = {
   x: X_SYMBOL_PATH,
 };
 
+/**
+ * The range of a Phoebus plot's autoscaled axis before it has data: the
+ * Phoebus plot starts from 0 to 10 (YAxisImpl's initial range).
+ */
+const PHOEBUS_EMPTY_RANGE: [number, number] = [0, 10];
+
+/**
+ * The px a Phoebus plot's axes take from its box, for the length of the other
+ * axis: the y axis's labels and title beside the plot, the x axis's below it.
+ * An estimate: rtplot sizes them from their text.
+ */
+const PHOEBUS_AXIS_PX = 50;
+
 /** Curve symbol name (Phoebus or PyDM) to an ECharts symbol; unknown names draw circles. */
 function symbolFor(symbol: string | null | undefined): string {
   if (symbol === undefined || symbol === null || symbol === 'none') return 'none';
@@ -94,19 +115,41 @@ function pair(a: number | null | undefined, b: number | null | undefined): [numb
   return isFiniteNumber(a) && isFiniteNumber(b) ? [a, b] : null;
 }
 
-/** One ECharts axis; `undefined` gives the autoscaling default axis. */
-function axisOption(axis: XYAxis | undefined): Record<string, unknown> {
-  const parts = themedAxisParts();
+/**
+ * One ECharts axis; `undefined` gives the autoscaling default axis. In a Phoebus
+ * plot (`phoebus`, with the axis's length in px) the axis is drawn in the plot's
+ * foreground with dashed grid lines and its name beside it, an autoscaled axis
+ * with no data yet spans `PHOEBUS_EMPTY_RANGE`, and an axis whose range is known
+ * gets rtplot's major tick step and five minor ticks to a step.
+ */
+function axisOption(
+  axis: XYAxis | undefined,
+  phoebus: { foreground: string; length: number } | undefined,
+  hasData: boolean
+): Record<string, unknown> {
+  const parts = phoebus ? phoebusAxisParts(phoebus.foreground) : themedAxisParts();
   const out: Record<string, unknown> = {
     type: axis?.logMode ? 'log' : 'value',
     ...parts,
     axisLabel: { ...parts.axisLabel, showMinLabel: true, showMaxLabel: true },
   };
+  if (phoebus) out.nameLocation = 'middle';
   if (!axis) return out;
   if (!axis.autoRange && isFiniteNumber(axis.minRange) && isFiniteNumber(axis.maxRange)) {
     out.min = Math.min(axis.minRange, axis.maxRange);
     out.max = Math.max(axis.minRange, axis.maxRange);
     out.inverse = axis.minRange > axis.maxRange;
+  } else if (phoebus && axis.autoRange && !hasData && !axis.logMode) {
+    [out.min, out.max] = PHOEBUS_EMPTY_RANGE;
+  }
+  if (phoebus && !axis.logMode && isFiniteNumber(out.min) && isFiniteNumber(out.max)) {
+    const ticks = phoebusTicks(out.min, out.max, phoebus.length);
+    out.interval = ticks.step;
+    out.minorTick = { show: true, splitNumber: 5 };
+    out.axisLabel = {
+      ...(out.axisLabel as Record<string, unknown>),
+      formatter: (value: number) => value.toFixed(ticks.decimals),
+    };
   }
   if (axis.visible === false) out.show = false;
   if (axis.label) out.name = axis.label;
@@ -123,15 +166,22 @@ function seriesData(curve: XYCurve, live: CurveData | undefined): ([number, numb
   return y.map((v, i) => pair(i, v));
 }
 
-/** Pure ECharts option for an `xy-plot` from its props and the sampled live data per curve. */
+/**
+ * Pure ECharts option for an `xy-plot` from its props and the sampled live data per
+ * curve. `phoebus` (the plot's size) draws it as Phoebus draws a converted plot.
+ */
 export function buildXYOption(
   props: Record<string, unknown>,
-  live: Record<number, CurveData>
+  live: Record<number, CurveData>,
+  phoebusSize?: { width: number; height: number }
 ): EChartsOption {
   const curves = asCurves(props.curves);
   const yAxes = asAxes(props.yAxes);
   const xAxis = isObject(props.xAxis) ? (props.xAxis as XYAxis) : undefined;
   const title = typeof props.title === 'string' ? stripHtml(props.title) : '';
+  const phoebus = phoebusSize !== undefined;
+  const foreground =
+    typeof props.foregroundColor === 'string' ? props.foregroundColor : PLOT_COLORS.text;
 
   const series = curves.map((c, i) => {
     const axisIndex = yAxes.findIndex((a) => a.name === c.yAxisName);
@@ -156,12 +206,38 @@ export function buildXYOption(
     return s;
   });
 
+  // Whether any curve plotted on the axis (`undefined`: on either axis) has a value yet.
+  const hasData = (axis?: number): boolean =>
+    series.some(
+      (s) =>
+        (axis === undefined || s.yAxisIndex === axis) &&
+        (s.data as unknown[]).some((point) => point !== null)
+    );
+  const showLegend = props.showLegend === true;
+  const along = (length: number) =>
+    phoebusSize === undefined
+      ? undefined
+      : { foreground, length: Math.max(1, length - PHOEBUS_AXIS_PX) };
+  const xLook = along(phoebusSize?.width ?? 0);
+  const yLook = along((phoebusSize?.height ?? 0) - (showLegend ? LEGEND_ROW_HEIGHT : 0));
+
   const option: Record<string, unknown> = {
     backgroundColor: 'transparent',
     animation: false,
-    grid: { left: 4, right: 8, top: title ? 28 : 8, bottom: 4, containLabel: true },
-    xAxis: axisOption(xAxis),
-    yAxis: yAxes.length > 0 ? yAxes.map((a) => axisOption(a)) : [axisOption(undefined)],
+    grid: phoebus
+      ? {
+          left: 20,
+          right: 8,
+          top: title ? 28 : 8,
+          bottom: showLegend ? LEGEND_ROW_HEIGHT + 4 : 4,
+          containLabel: true,
+        }
+      : { left: 4, right: 8, top: title ? 28 : 8, bottom: 4, containLabel: true },
+    xAxis: axisOption(xAxis, xLook, hasData()),
+    yAxis:
+      yAxes.length > 0
+        ? yAxes.map((a, i) => axisOption(a, yLook, hasData(i)))
+        : [axisOption(undefined, yLook, hasData(0))],
     series,
   };
   if (title) {
@@ -171,11 +247,24 @@ export function buildXYOption(
       textStyle: { fontSize: 11, color: PLOT_COLORS.title },
     };
   }
-  if (props.showLegend === true) {
-    option.legend = {
-      data: series.map((s) => s.name as string),
-      textStyle: { color: PLOT_COLORS.text },
-    };
+  if (showLegend) {
+    option.legend = phoebus
+      ? {
+          // Phoebus puts the legend under the plot, from its left edge, each name in its trace's colour.
+          left: 0,
+          bottom: 0,
+          itemWidth: 14,
+          itemHeight: 8,
+          data: series.map((s) => ({
+            name: s.name as string,
+            textStyle: { color: s.color as string },
+          })),
+          textStyle: { color: foreground, fontSize: 10 },
+        }
+      : {
+          data: series.map((s) => s.name as string),
+          textStyle: { color: PLOT_COLORS.text },
+        };
   }
   return option as EChartsOption;
 }
@@ -199,15 +288,31 @@ export function XYPlot({ layout, props }: WidgetRendererProps) {
   const { fontFamily, ready } = useChartFont(wrapperRef);
   const chartFont = ready ? fontFamily : undefined;
 
+  // A converted Phoebus plot is drawn as Phoebus draws it, on its own background colour.
+  const { phoebusLook } = useRenderProfile();
   const option = useMemo(
-    () => ({ ...buildXYOption(props, live), textStyle: { fontFamily: chartFont } }),
-    [props, live, chartFont]
+    () => ({
+      ...buildXYOption(
+        props,
+        live,
+        phoebusLook ? { width: layout.width, height: layout.height } : undefined
+      ),
+      textStyle: { fontFamily: chartFont },
+    }),
+    [props, live, chartFont, phoebusLook, layout.width, layout.height]
   );
+  const background =
+    phoebusLook && typeof props.backgroundColor === 'string' ? props.backgroundColor : undefined;
 
   return (
     <div
       ref={wrapperRef}
-      style={{ width: layout.width, height: layout.height, overflow: 'hidden' }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        overflow: 'hidden',
+        backgroundColor: background,
+      }}
     >
       {curves.map((c, i) => (
         <CurveSubscriber

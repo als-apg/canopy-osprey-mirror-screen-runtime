@@ -107,8 +107,9 @@ import {
 import type { HoverLevel } from './hover.js';
 import { HoverGroupStore, HoverGroupStoreContext, useHoverGroup } from './hoverGroups.js';
 import { reportOf, useFormulaChannelReport, vectorInputsText } from './vectorInputs.js';
-import { mapIRWidget } from './irMap.js';
+import { irDrawsOwnRotation, mapIRWidget } from './irMap.js';
 import { ScreenPVScope } from './ScreenPVScope.js';
+import { PhoebusAlarmScope } from './phoebusAlarms.js';
 import { resolveRole, resolveRoles } from '../theme/resolveRoles.js';
 import { TEXT_ROLE, withDefaultRoles } from '../theme/defaultRoles.js';
 import { SchemeContext } from '../theme/schemeContext.js';
@@ -875,8 +876,13 @@ function MountedNodeView({
       run(actions, undefined, true);
     };
   }
-  // Carrier props the wrapper applies (parity with the builder's preview).
-  const rotation = typeof effective.props.rotation === 'number' ? effective.props.rotation : 0;
+  // Carrier props the wrapper applies (parity with the builder's preview). A
+  // widget that draws its rotation itself (a label, a picture) is not turned
+  // again here: the two turns would add up.
+  const rotation =
+    typeof effective.props.rotation === 'number' && !irDrawsOwnRotation(node.type)
+      ? effective.props.rotation
+      : 0;
   // The highlight is the node's in every case; the label is the host's
   // hover details setting, or the node's own `hoverLabelAlways`. A tooltip
   // (tooltipOnly) exists only while its label shows.
@@ -1228,7 +1234,14 @@ function EmbeddedScreenView({
   const fit = embedFit(resize, box, screen.metadata.size);
   const content = (
     <ScreenPVScope formulas={screen.formulas} macros={macros}>
-      <WidgetNodeView node={screen.root} macros={macros} formulas={screen.formulas} idChain={[]} />
+      <PhoebusAlarmScope screen={screen}>
+        <WidgetNodeView
+          node={screen.root}
+          macros={macros}
+          formulas={screen.formulas}
+          idChain={[]}
+        />
+      </PhoebusAlarmScope>
     </ScreenPVScope>
   );
   return (
@@ -1377,12 +1390,14 @@ export function ScreenRenderer({
                   >
                     <ScreenPVScope formulas={screen.formulas} macros={effectiveMacros}>
                       <HoverLabelLayerContext.Provider value={labelLayer}>
-                        <WidgetNodeView
-                          node={screen.root}
-                          macros={effectiveMacros}
-                          formulas={screen.formulas}
-                          idChain={[]}
-                        />
+                        <PhoebusAlarmScope screen={screen}>
+                          <WidgetNodeView
+                            node={screen.root}
+                            macros={effectiveMacros}
+                            formulas={screen.formulas}
+                            idChain={[]}
+                          />
+                        </PhoebusAlarmScope>
                       </HoverLabelLayerContext.Provider>
                       <div
                         ref={setLabelLayer}
