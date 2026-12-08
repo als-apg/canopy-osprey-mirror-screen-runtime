@@ -44,7 +44,9 @@ import {
   BIT_WORD_CHANGED,
   bitIsSet,
   bitNotValid,
+  bitWord,
   flippedBit,
+  unwrittenLocal,
   widgetBit,
   withBit,
 } from './bits.js';
@@ -590,7 +592,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // A button on one bit (`bit`, Phoebus bool_button) shows that bit and writes
   // only it: the control channel's current word with the bit changed.
   const bit = widgetBit(props);
-  const current = controlPV.connected ? controlPV.value : undefined;
+  const current = bitWord(controlPV.address, controlPV.connected, controlPV.value);
   // EDM/PyDM treat the state value as an INTEGER: 0.5 is OFF (trunc -> 0).
   const isOn =
     readbackPV.connected &&
@@ -1331,7 +1333,9 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
       : typeof pv.value === 'number'
         ? pv.value !== 0
         : Boolean(pv.value));
-  const current = pv.connected ? pv.value : undefined;
+  const current = bitWord(pv.address, pv.connected, pv.value);
+  // On one bit, a local never written reads as 0: the control is live.
+  const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
   const word = useBitWord(current);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(
@@ -1389,7 +1393,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
         onToggle={handleToggle}
         labelA={(props.offLabel as string) ?? 'Off'}
         labelB={(props.onLabel as string) ?? 'On'}
-        disabled={!pv.connected && !!props.pvName}
+        disabled={!pv.connected && !held && !!props.pvName}
         readOnly={inert.inert}
       />
       {inert.note}
@@ -2404,7 +2408,9 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
       : typeof pv.value === 'number'
         ? pv.value !== 0
         : Boolean(pv.value));
-  const current = pv.connected ? pv.value : undefined;
+  const current = bitWord(pv.address, pv.connected, pv.value);
+  // On one bit, a local never written reads as 0: the control is live.
+  const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
   const word = useBitWord(current);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(
@@ -2453,7 +2459,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
           labelText={(props.label as string) ?? ''}
           checked={isChecked}
           onChange={handleChange}
-          disabled={!pv.connected && !!props.pvName}
+          disabled={!pv.connected && !held && !!props.pvName}
           readOnly={isEditing || inert.inert}
         />
       )}

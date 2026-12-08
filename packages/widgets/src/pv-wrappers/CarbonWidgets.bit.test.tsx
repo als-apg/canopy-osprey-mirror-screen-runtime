@@ -9,6 +9,7 @@ import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import type { WriteGateService, WriteRequest } from '../writeGate/types.js';
 
 let pvState: Record<string, { connected: boolean; value: number | string | undefined }> = {};
+let puts: [string, unknown][] = [];
 
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
@@ -18,8 +19,10 @@ vi.mock('@slaclab/canopy-react', () => ({
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
     precision: 0,
-    put: () => {
-      throw new Error('a write must go through the gate');
+    // A local channel never reaches the gate: it is written through the handle.
+    put: (value: unknown) => {
+      if (!address?.startsWith('loc://')) throw new Error('a write must go through the gate');
+      puts.push([address, value]);
     },
   }),
 }));
@@ -50,6 +53,7 @@ afterEach(cleanup);
 beforeEach(() => {
   pvState = {};
   runs = [];
+  puts = [];
 });
 
 const base = {
@@ -403,5 +407,65 @@ describe('the release of a momentary button on one bit', () => {
     fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
     await flush();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('a control on one bit of a local channel never written', () => {
+  // An undeclared loc:// reads as disconnected until something writes it;
+  // Phoebus reads it as 0, so a control on one of its bits starts from 0.
+  function showLocal(C: unknown, props: Record<string, unknown>) {
+    const Comp = C as React.FC<WidgetRendererProps>;
+    const el = () => (
+      <WriteGate.Provider value={gate}>
+        <Comp {...base} props={props} />
+      </WriteGate.Provider>
+    );
+    const r = render(el());
+    return () => r.rerender(el());
+  }
+
+  it('a button on bit 0 writes 1 on the first click and 0 on the next', async () => {
+    const update = showLocal(W.CarbonPVButton, {
+      controlPV: 'loc://flag',
+      readbackPV: 'loc://flag',
+      bit: 0,
+      buttonType: 'toggle',
+      label: 'B',
+    });
+    const btn = screen.getByRole('button');
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(btn);
+    await flush();
+    expect(puts).toEqual([['loc://flag', 1]]);
+    pvState['loc://flag'] = { connected: true, value: 1 };
+    update();
+    fireEvent.click(screen.getByRole('button'));
+    await flush();
+    expect(puts).toEqual([
+      ['loc://flag', 1],
+      ['loc://flag', 0],
+    ]);
+  });
+
+  it('a checkbox and a toggle on bit 0 write 1', async () => {
+    showLocal(W.CarbonPVCheckbox, { pvName: 'loc://a', bit: 0, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    showLocal(W.CarbonPVToggle, { pvName: 'loc://b', bit: 0, label: 'tg' });
+    fireEvent.click(screen.getByRole('switch'));
+    await flush();
+    expect(puts).toEqual([
+      ['loc://a', 1],
+      ['loc://b', 1],
+    ]);
+  });
+
+  it('a disconnected machine channel still writes nothing', async () => {
+    pvState['W'] = { connected: false, value: 0 };
+    show(W.CarbonPVButton, { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'B' });
+    const btn = screen.getByRole('button');
+    expect(btn.getAttribute('title')).toBe(BIT_VALUE_UNKNOWN);
+    fireEvent.click(btn);
+    await flush();
+    expect(runs).toEqual([]);
   });
 });

@@ -41,6 +41,25 @@ export function widgetBit(props: Readonly<Record<string, unknown>>): number | un
 }
 
 /**
+ * Whether a control on one bit of the channel at `address` reads a local
+ * channel never written (disconnected `loc://`): Phoebus reads such a local
+ * as 0, so its word is 0, not unknown.
+ */
+export function unwrittenLocal(address: string, connected: boolean): boolean {
+  return !connected && address.startsWith('loc://');
+}
+
+/**
+ * The word a control on one bit changes: the channel's value while it is
+ * connected, 0 for a local channel never written (`unwrittenLocal`), else
+ * undefined (not known: the control writes nothing).
+ */
+export function bitWord(address: string, connected: boolean, value: unknown): unknown {
+  if (connected) return value;
+  return unwrittenLocal(address, connected) ? 0 : undefined;
+}
+
+/**
  * `value` as a 32-bit word: a whole number from -2^31 (a signed word) to
  * 2^32 - 1 (an unsigned one), else null. `signed` says how to write a changed
  * word back: as the channel holds it.
