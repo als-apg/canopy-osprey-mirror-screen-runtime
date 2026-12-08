@@ -19,23 +19,58 @@ const NAME_RE = /^\w+$/;
 const CLOSER: Readonly<Record<string, string>> = { '(': ')', '{': '}' };
 
 /**
- * The index of the brace that closes the one opened at `open` (`(` or `{`),
- * nested braces of either kind skipped as Phoebus `findClosingBrace` does;
- * -1 when it does not close.
+ * A finder for `text`: the index of the brace that closes the one opened at
+ * `open` (`(` or `{`), nested braces of either kind skipped and a backslash
+ * skipping the character after it, as Phoebus `findClosingBrace` does; -1
+ * when it does not close. Each opener's answer is kept, and a nested opener
+ * is entered once with an explicit stack, so the finder reads `text` a
+ * bounded number of times however many openers it is asked about, and
+ * deep nesting takes no call stack.
  */
-function closingBrace(text: string, open: number): number {
-  const closer = CLOSER[text[open] ?? ''];
-  if (closer === undefined) return -1;
-  for (let i = open + 1; i < text.length; i++) {
-    const c = text[i];
-    if (c === '\\') i++;
-    else if (c === closer) return i;
-    else if (c === '(' || c === '{') {
-      i = closingBrace(text, i);
-      if (i < 0) return -1;
+export function braceFinder(text: string): (open: number) => number {
+  const known = new Map<number, number>();
+  return (open) => {
+    const answer = known.get(open);
+    if (answer !== undefined) return answer;
+    if (CLOSER[text[open] ?? ''] === undefined) return -1;
+    // The openers being read, innermost last, and where the innermost reads on.
+    const frames = [open];
+    let i = open + 1;
+    for (;;) {
+      const frame = frames[frames.length - 1]!;
+      const closer = CLOSER[text[frame]!];
+      let found = -1;
+      let entered = false;
+      for (; i < text.length; i++) {
+        const c = text[i];
+        if (c === '\\') i++;
+        else if (c === closer) {
+          found = i;
+          break;
+        } else if (c === '(' || c === '{') {
+          const inner = known.get(i);
+          if (inner === undefined) {
+            frames.push(i);
+            i += 1;
+            entered = true;
+            break;
+          }
+          if (inner < 0) break;
+          i = inner;
+        }
+      }
+      if (entered) continue;
+      frames.pop();
+      known.set(frame, found);
+      if (found < 0) {
+        // An opener that does not close leaves every one around it open too.
+        for (const outer of frames) known.set(outer, -1);
+        return -1;
+      }
+      if (frames.length === 0) return found;
+      i = found + 1;
     }
-  }
-  return -1;
+  };
 }
 
 /** A macro's value by name, `undefined` when it has none. */
@@ -55,11 +90,12 @@ function lookupIn(macros: MacroValues): Lookup {
  */
 function substituteWith(template: string, lookup: Lookup, markedNames = false): string {
   if (!template.includes('$')) return template;
+  const closingBrace = braceFinder(template);
   let out = '';
   let from = 0;
   let i = template.indexOf('$');
   while (i >= 0 && i + 1 < template.length) {
-    const end = closingBrace(template, i + 1);
+    const end = closingBrace(i + 1);
     if (end < 0) {
       i = template.indexOf('$', i + 1);
       continue;
@@ -108,6 +144,8 @@ const MAX_REPLACEMENTS = 100;
 function expandWith(template: string, lookup: Lookup): string {
   if (!template.includes('$')) return template;
   let text = template;
+  // The text changes with each replacement; its closers are found anew.
+  let closingBrace = braceFinder(text);
   let replaced = 0;
   let i = text.indexOf('$');
   while (i >= 0 && i + 1 < text.length) {
@@ -115,7 +153,7 @@ function expandWith(template: string, lookup: Lookup): string {
       i = text.indexOf('$', i + 1);
       continue;
     }
-    const end = closingBrace(text, i + 1);
+    const end = closingBrace(i + 1);
     if (end < 0) {
       i = text.indexOf('$', i + 1);
       continue;
@@ -132,6 +170,7 @@ function expandWith(template: string, lookup: Lookup): string {
     replaced += 1;
     if (replaced > MAX_REPLACEMENTS) return template;
     text = text.slice(0, i) + (value ?? body.slice(eq + 1)) + text.slice(end + 1);
+    closingBrace = braceFinder(text);
     i = text.indexOf('$');
   }
   return text.replaceAll('\\$', '$');
