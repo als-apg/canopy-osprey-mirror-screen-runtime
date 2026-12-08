@@ -22,6 +22,7 @@ import {
   walkMounted,
 } from './collectPVs.js';
 import type { ScreenPVGroup } from './collectPVs.js';
+import { substituteMacros } from '../macros.js';
 
 let ids = 0;
 
@@ -621,6 +622,65 @@ describe('the channel helpers', () => {
     expect(
       embedFile(e, { file: '${B}/panel.screen.json' }, { A: '${B}', B: '..' })
     ).toBeUndefined();
+  });
+
+  describe('a file expanded twice', () => {
+    // The file is expanded with the screen's macros, then again; the second
+    // pass must not expand a reference the first one assembled or handed in.
+    const embed = (template: string, macros: Record<string, string>) =>
+      embedFile(
+        w('embedded-display', { file: template }),
+        { file: substituteMacros(template, macros) },
+        macros
+      );
+
+    it.each([
+      ['a $ before {B}', '${A}{B}/panel.screen.json', { A: '$', B: '..' }],
+      ['a ${ before B}', '${A}B}/panel.screen.json', { A: '${', B: '..' }],
+      ['a $( before B)', '${A}B)/panel.screen.json', { A: '$(', B: '..' }],
+      ['a $ before (B)', '${A}(B)/panel.screen.json', { A: '$', B: '..' }],
+      ['an encoded parent from pieces', '${A}{B}/panel.screen.json', { A: '$', B: '%2E%2e' }],
+      ['a backslash from pieces', '${A}{B}/panel.screen.json', { A: '$', B: 'a\\b' }],
+      ['a host from pieces', '/${A}{B}/panel.screen.json', { A: '$', B: '/evil.example' }],
+      ['a scheme from pieces', '${A}{B}/panel.screen.json', { A: '$', B: 'https://evil.example' }],
+      ['a default in a value', '${A}/panel.screen.json', { A: '${B=..}' }],
+      ['a default in a value, round brackets', '${A}/panel.screen.json', { A: '$(B=../x)' }],
+      ['a reference in round brackets', '${A}/panel.screen.json', { A: '$(B)', B: '..' }],
+      ['a value with brackets', '${A}.screen.json', { A: 'Sector(3)' }],
+      ['a value with braces', '${A}.screen.json', { A: 'x{y}' }],
+    ])('refuses %s', (_name, template, macros) => {
+      expect(embed(template, macros)).toBeUndefined();
+    });
+
+    it('refuses a name whose value names another macro in turn', () => {
+      expect(embed('${A}/panel.screen.json', { A: '${B}', B: '${C}', C: 'x' })).toBeUndefined();
+    });
+
+    it('takes a value that names other macros whole, in both spellings', () => {
+      expect(embed('${A}', { A: '${L}/$(M).screen.json', L: 'lib', M: 'leaf' })).toBe(
+        'lib/leaf.screen.json'
+      );
+    });
+
+    it('ignores brackets in a macro the file does not use', () => {
+      expect(embed('${A}.screen.json', { A: 'magnet', DESC: 'Sector (3) ${X}' })).toBe(
+        'magnet.screen.json'
+      );
+    });
+
+    it('takes a default the template writes, under the same rule', () => {
+      expect(embed('${F=shared/x}/panel.screen.json', {})).toBe('shared/x/panel.screen.json');
+      expect(embed('../${F=shared}/panel.screen.json', {})).toBe('../shared/panel.screen.json');
+      expect(embed('${F=../x}/panel.screen.json', {})).toBeUndefined();
+      expect(embed('${F=%2e%2E}/panel.screen.json', {})).toBeUndefined();
+      expect(embed('${F=x/./y}/panel.screen.json', {})).toBeUndefined();
+    });
+
+    it("keeps the template's own dot segments", () => {
+      expect(embed('../../${N}/./panel.screen.json', { N: 'a/b' })).toBe(
+        '../../a/b/./panel.screen.json'
+      );
+    });
   });
 
   it('embedOrder reserves the index of a base-hidden embed and takes none under a hidden node', () => {

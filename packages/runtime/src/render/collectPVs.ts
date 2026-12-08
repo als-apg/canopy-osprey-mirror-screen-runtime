@@ -39,6 +39,9 @@ import {
   resolveScreenMacros,
   substituteMacros,
   substituteMarked,
+  substitutePlaceholder,
+  substitutedValues,
+  withoutReferences,
   VALUE_END,
   VALUE_START,
   substituteProps,
@@ -317,10 +320,22 @@ export function embedFile(
     typeof authored === 'string' && substituteMacros(authored, macros) === file ? authored : file;
   const handed = childMacros(macros, embedNodeMacros(substitutedProps));
   // Twice, so a file macro whose value names another macro resolves too.
-  const ref = substituteMacros(substituteMacros(template, handed), handed);
+  const once = substituteMacros(template, handed);
+  const ref = substituteMacros(once, handed);
   if (ref === '') return undefined;
   if (hasMacro(template)) {
+    // A value may name other macros, whole (`${B}`, `$(B)`), and holds no
+    // other `$`, bracket or brace; the values those names give hold none at
+    // all. So the second pass expands only what a value names, never a
+    // reference assembled from pieces or a default inside a value.
+    const named = /[$(){}]/;
+    if (substitutedValues(template, handed).some((v) => named.test(withoutReferences(v))))
+      return undefined;
+    if (substitutedValues(once, handed).some((v) => named.test(v))) return undefined;
     if (!isPlainScreenPath(ref)) return undefined;
+    // The file as expanded holds exactly the template's own dot segments: a
+    // default the template writes is checked here too.
+    if (dotSegments(ref) !== dotSegments(substitutePlaceholder(template, 'm'))) return undefined;
     if (Object.values(handed).some((v) => v.includes(VALUE_START) || v.includes(VALUE_END)))
       return undefined;
     if (!plainMacroValues(substituteMarked(substituteMarked(template, handed), handed)))
@@ -372,6 +387,15 @@ function plainMacroValues(marked: string): boolean {
 
 /** The base `isPlainScreenPath` resolves a ref against; only its origin matters. */
 const PLAIN_PATH_BASE = 'https://x.invalid/a/b/';
+
+/** The `.` and `..` segments of `ref`'s path, in order, as one string. */
+function dotSegments(ref: string): string {
+  return (ref.split(/[?#]/, 1)[0] ?? '')
+    .split('/')
+    .map(dotSegment)
+    .filter((dot) => dot !== undefined)
+    .join('/');
+}
 
 /** A `.` or `..` segment, `%2e` decoded once in either case. */
 function dotSegment(segment: string): '.' | '..' | undefined {
