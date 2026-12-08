@@ -2,7 +2,7 @@
 // declaration order, with no viewer in the loop.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Action } from '@slaclab/canopy-screen-ir';
+import type { Action, MacroDeclaration, ScreenJSON } from '@slaclab/canopy-screen-ir';
 import type {
   WriteGateService,
   WriteOutcome,
@@ -17,6 +17,24 @@ import {
   resetActionWarnings,
   type ActionContext,
 } from './dispatch.js';
+import { topScreenMacros } from '../macros.js';
+
+/** A screen that declares `macros` and shows nothing. */
+function screenWith(macros: MacroDeclaration[]): ScreenJSON {
+  return {
+    schemaVersion: '1.0',
+    kind: 'screen',
+    id: 's',
+    metadata: { title: 's', source: { type: 'hand-authored' }, size: { width: 10, height: 10 } },
+    macros,
+    root: {
+      id: 'r',
+      type: 'absolute-canvas',
+      props: {},
+      geometry: { x: 0, y: 0, width: 10, height: 10 },
+    },
+  } as ScreenJSON;
+}
 
 const EXECUTE_NOT_AVAILABLE = "'execute' actions are not available here";
 
@@ -196,6 +214,29 @@ describe('dispatchActions', () => {
     const top = openDisplayTarget({ file: 'b.bob', macros: { B: '1' } }, { REPOS: '/r' });
     const next = openDisplayTarget({ file: 'c.bob' }, top.macros);
     expect(next.macros).toEqual({ REPOS: '/r', B: '1' });
+  });
+
+  it("hands on the caller's own declared defaults, as Phoebus does", () => {
+    const caller = screenWith([
+      { name: 'P', default: 'X' },
+      { name: 'S', default: '${P}:1' },
+    ]);
+    const macros = topScreenMacros(caller, {}, 'WD1');
+    expect(openDisplayTarget({ file: 'b.bob' }, macros).macros).toEqual({ P: 'X', S: 'X:1' });
+  });
+
+  it('keeps the names of a chain of opens to their union: a cycle adds none', () => {
+    const a = screenWith([{ name: 'P', default: 'X' }]);
+    const b = screenWith([{ name: 'Q', default: 'Y' }]);
+    let handed: Record<string, string> = {};
+    const names = new Set<string>();
+    for (let hop = 0; hop < 6; hop++) {
+      const effective = topScreenMacros(hop % 2 === 0 ? a : b, handed, `WD${hop}`);
+      handed = openDisplayTarget({ file: 'next.bob', macros: { N: `${hop}` } }, effective).macros;
+      Object.keys(handed).forEach((name) => names.add(name));
+    }
+    expect([...names].sort()).toEqual(['N', 'P', 'Q']);
+    expect(handed).toEqual({ P: 'X', Q: 'Y', N: '5' });
   });
 
   it("never hands on the caller's display ID and name: the opened display has its own", async () => {
