@@ -1,6 +1,6 @@
 // LEDs, byte monitors and state buttons drawn as Phoebus draws them: a node
 // with `square` (an LED, a multi-state LED, a byte monitor) or `showLed` (a
-// state button).
+// state button), and the menu arrow of a button whose click offers a menu.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
@@ -240,5 +240,32 @@ describe('a state button with showLed', () => {
       <Button {...at(70, 20)} props={{ ...props, labelsFromPV: true }} />
     );
     expect(container.querySelector('button')!.textContent).toBe('Closed');
+  });
+});
+
+describe('a button whose click offers a menu', () => {
+  const two = [
+    { type: 'write_pv', pvName: 'DEV:PV1', value: '1' },
+    { type: 'write_pv', pvName: 'DEV:PV1', value: '0' },
+  ];
+
+  it('shows a down arrow with two actions as a menu', () => {
+    const { container } = render(
+      <Button {...at(70, 20)} props={{ label: 'ALL', actions: two, actionsAsMenu: true }} />
+    );
+    expect(container.querySelector('[data-menu-arrow]')).not.toBeNull();
+  });
+
+  it('shows none for a single action, or actions that run in order', () => {
+    const { container } = render(
+      <>
+        <Button
+          {...at(70, 20)}
+          props={{ label: 'A', actions: two.slice(0, 1), actionsAsMenu: true }}
+        />
+        <Button {...at(70, 20)} props={{ label: 'B', actions: two }} />
+      </>
+    );
+    expect(container.querySelector('[data-menu-arrow]')).toBeNull();
   });
 });

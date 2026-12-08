@@ -119,6 +119,18 @@ describe('widget actions', () => {
       expect(screen.queryByRole('menu')).toBeNull();
     });
 
+    it('draws a small down arrow on the button; a button whose actions run in order has none', () => {
+      const node = button('b1', 'HV ON/OFF', onOff);
+      const menu = { ...node, props: { ...node.props, actionsAsMenu: true } };
+      const plain = { ...button('b2', 'Reset', onOff), geometry: { ...node.geometry, y: 50 } };
+      render(wrap(<ScreenRenderer screen={doc('top', [menu, plain])} />));
+
+      const arrow = (name: string) =>
+        screen.getByRole('button', { name }).querySelector('[data-menu-arrow]');
+      expect(arrow('HV ON/OFF')).not.toBeNull();
+      expect(arrow('Reset')).toBeNull();
+    });
+
     it('without it, writes to one channel still run in order (a pulse)', async () => {
       const put = vi.spyOn(service, 'put');
       render(wrap(<ScreenRenderer screen={doc('top', [button('b1', 'Reset', onOff)])} />));

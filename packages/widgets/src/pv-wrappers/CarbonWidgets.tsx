@@ -57,6 +57,7 @@ import {
   ledNoStateStyle,
   ledShapeStyle,
   ledTextColor,
+  rgbOf,
   stateLabels,
 } from './phoebusLed.js';
 
@@ -609,6 +610,36 @@ function useBitWord(current: unknown): BitWord {
   );
 }
 
+/**
+ * The small down arrow of a button whose click offers a menu (a JavaFX
+ * MenuButton, as Phoebus draws an action button with several actions): 2/3 em
+ * wide, 1/3 em tall, 2/3 em from the right edge; white on a dark face, else the
+ * face darkened (Modena's mark colour).
+ */
+function MenuArrow({ size, face }: { size: number; face: string }) {
+  const third = size / 3;
+  const rgb = rgbOf(face);
+  const dark = rgb !== undefined && 0.3 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2] < 0.3;
+  return (
+    <span
+      data-menu-arrow="true"
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        right: 2 * third,
+        top: '50%',
+        marginTop: -third / 2,
+        width: 0,
+        height: 0,
+        borderLeft: `${third}px solid transparent`,
+        borderRight: `${third}px solid transparent`,
+        borderTop: `${third}px solid ${dark ? '#ffffff' : `color-mix(in srgb, ${face} 37%, black)`}`,
+        pointerEvents: 'none',
+      }}
+    />
+  );
+}
+
 /** PVButton — push or toggle button writing to a Control PV */
 export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps) {
   const controlPV = usePV(props.controlPV as string | undefined);
@@ -854,6 +885,15 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       />
     ) : null;
 
+  // A click that offers a menu of the actions (`actionsAsMenu`, two or more)
+  // shows a small down arrow at the right, as a Phoebus action button with
+  // several actions does; the label is centred in the room left of it.
+  const menuArrow =
+    !transparent &&
+    props.actionsAsMenu === true &&
+    Array.isArray(props.actions) &&
+    props.actions.length >= 2;
+
   // With a release value the press/release pair must straddle the hold
   // (EDM message-button semantics), so the press rides pointerdown and the
   // release follows the pointer coming up; otherwise a plain click writes the
@@ -888,6 +928,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         alignItems: 'center',
         justifyContent: 'center',
         ...(led ? { gap: 4 } : {}),
+        ...(menuArrow ? { position: 'relative', paddingRight: (4 / 3) * fontSize } : {}),
       }}
     >
       {showImage ? (
@@ -903,6 +944,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
           {label}
         </>
       )}
+      {menuArrow && <MenuArrow size={fontSize} face={backgroundColor} />}
     </button>
   );
   // The description sits beside the button: inside it, it would join the name.
