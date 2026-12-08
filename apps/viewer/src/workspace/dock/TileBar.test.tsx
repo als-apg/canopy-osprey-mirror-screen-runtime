@@ -269,12 +269,24 @@ describe('one bar per tile (header actions on a real dockview)', () => {
         expect(tab.closest('.canopy-tile-bar')).not.toBeNull();
       }
       expect(root.querySelectorAll('[role="tablist"]')).toHaveLength(api.groups.length);
-      // One bottom line along each whole header row, and the bar's host fills the prefix, so
-      // the bar's free end reaches the actions.
+      // One bottom line along each whole header row, a border its prefix and actions reach
+      // 1px into (so the showing tab covers it), and the bar's host fills the prefix, so the
+      // bar's free end reaches the actions.
       const rows = root.querySelectorAll<HTMLElement>(HEADER_ROW);
       expect(rows.length).toBe(api.groups.length);
       for (const row of rows) {
-        expect(row.style.getPropertyValue('box-shadow')).toBe(HEADER_ROW_LINE);
+        expect(row.style.getPropertyValue('border-bottom')).toBe(HEADER_ROW_LINE);
+        expect(row.style.getPropertyValue('box-shadow')).toBe('');
+        for (const part of row.querySelectorAll<HTMLElement>(
+          ':scope > .dv-pre-actions-container, :scope > .dv-right-actions-container'
+        )) {
+          expect(part.style.getPropertyValue('margin-bottom')).toBe('-1px');
+        }
+        expect(
+          row.querySelectorAll(
+            ':scope > .dv-pre-actions-container, :scope > .dv-right-actions-container'
+          )
+        ).toHaveLength(2);
         const host = row.querySelector<HTMLElement>(
           '.canopy-tile-bar-host:not(.canopy-tile-actions-host)'
         )!;

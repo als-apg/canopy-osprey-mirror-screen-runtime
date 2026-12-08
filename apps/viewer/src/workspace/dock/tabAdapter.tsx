@@ -195,10 +195,11 @@ function setStyle(element: HTMLElement, name: string, value: string) {
 }
 
 /**
- * The tile header row's bottom line: one 1px line from the tile's left edge to its right,
- * under the bar and the actions (both transparent), which the showing tab covers.
+ * The tile header row's bottom line: one 1px border from the tile's left edge to its right.
+ * The prefix and the actions reach 1px down over it (both transparent), so the showing tab
+ * covers it and the row stays bar-h high.
  */
-export const HEADER_ROW_LINE = 'inset 0 -1px 0 var(--canopy-border)';
+export const HEADER_ROW_LINE = '1px solid var(--canopy-border)';
 
 /**
  * Hides dockview's own tab strip and void container in the header holding `element` (the
@@ -210,8 +211,9 @@ export function hideDockviewTabs(element: HTMLElement): void {
   const prefix = element.parentElement;
   const header = prefix?.parentElement;
   if (!prefix || !header) return;
-  setStyle(header, 'box-shadow', HEADER_ROW_LINE);
+  setStyle(header, 'border-bottom', HEADER_ROW_LINE);
   setStyle(prefix, 'flex', '1 1 auto');
+  setStyle(prefix, 'margin-bottom', '-1px');
   setStyle(prefix, 'min-width', '0');
   setStyle(prefix, 'display', 'flex');
   setStyle(element, 'flex', '1 1 auto');
@@ -235,6 +237,7 @@ export function hideDockviewTabs(element: HTMLElement): void {
     } else if (child.classList.contains('dv-right-actions-container')) {
       setStyle(child, 'flex', '0 1 auto');
       setStyle(child, 'min-width', '0');
+      setStyle(child, 'margin-bottom', '-1px');
     }
   }
 }

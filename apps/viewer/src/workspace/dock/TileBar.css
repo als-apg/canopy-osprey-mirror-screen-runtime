@@ -20,9 +20,9 @@
    plates by radius-sm.
    The bar and the actions are transparent and draw no line: the tile's whole header row
    (dockview's, which the adapter styles inline, see tabAdapter.tsx hideDockviewTabs) carries
-   the background and one 1px bottom line as an inset shadow from the tile's left edge to its
-   right, painted under the tabs, so the showing tab covers it and reads as one surface with
-   the page below. The same values are set on the
+   the background and one 1px bottom border from the tile's left edge to its right; the bar and
+   the actions reach 1px down over it, so the showing tab covers it and reads as one surface
+   with the page below. The same values are set on the
    actions and on the one-tile strip (TabStrip.css). */
 .canopy-tile-bar {
   --canopy-tab-row-h: var(--canopy-bar-h);
