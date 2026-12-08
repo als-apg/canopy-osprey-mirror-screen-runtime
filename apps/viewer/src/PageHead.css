@@ -29,7 +29,7 @@
   gap: 0.25rem;
   min-width: 0;
   box-sizing: border-box;
-  min-block-size: 2.75rem;
+  min-block-size: calc(var(--canopy-control-h-sm) + 0.75rem);
   padding: 0 0.75rem;
   white-space: nowrap;
 }
@@ -267,8 +267,8 @@
 }
 
 .page-head__zoom-steps > button {
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
+  inline-size: calc(var(--canopy-control-h-sm) - 0.25rem);
+  block-size: calc(var(--canopy-control-h-sm) - 0.25rem);
   border: 0;
   border-radius: var(--canopy-radius-md);
   background: transparent;
@@ -288,7 +288,7 @@
 .page-head__zoom-mode {
   display: flex;
   align-items: center;
-  block-size: 1.75rem;
+  block-size: calc(var(--canopy-control-h-sm) - 0.25rem);
   padding: 0 0.75rem 0 1.75rem;
   border: 0;
   background: transparent;
@@ -319,7 +319,7 @@
   align-items: stretch;
   gap: 1rem;
   min-width: 0;
-  min-block-size: 2.25rem;
+  min-block-size: var(--canopy-bar-h);
   padding: 0 0.75rem;
   white-space: nowrap;
 }

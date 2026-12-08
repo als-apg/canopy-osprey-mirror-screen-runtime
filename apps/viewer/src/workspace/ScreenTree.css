@@ -101,7 +101,7 @@
    the section is collapsed, or under the pointer or the focus. A long name
    ellipsises (its row's title carries it in full). */
 .screen-tree .nav-tree__item.screen-tree__heading > .nav-tree__row {
-  block-size: 18px;
+  block-size: calc(0.75 * var(--canopy-control-h-xs));
   margin: 14px 8px 4px;
   padding: 0;
 }
@@ -155,7 +155,7 @@
    plain rows (or chips) beneath it. Its chevron shows like a section's. */
 .screen-tree .nav-tree__item.screen-tree__caption > .nav-tree__row,
 .screen-tree .nav-tree__item.screen-tree__caption > .nav-tree__row:hover {
-  block-size: 22px;
+  block-size: calc(var(--canopy-control-h-xs) - 0.125rem);
   color: var(--canopy-text-muted);
   font-size: calc(var(--canopy-text-sm) - 0.0625rem);
 }
