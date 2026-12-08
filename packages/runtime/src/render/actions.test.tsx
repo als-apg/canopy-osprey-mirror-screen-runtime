@@ -292,6 +292,33 @@ describe('widget actions', () => {
       await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
       expect(host.openWindow).not.toHaveBeenCalled();
     });
+
+    it('a link under a disabled group opens nothing, beside or in place, and writes nothing', async () => {
+      const put = vi.spyOn(service, 'put');
+      const host = makeHost();
+      const node = button('open', 'Details', [
+        { type: 'write_pv', pvName: 'X:MODE', value: 1 },
+        { type: 'open_display', file: 'd', target: 'replace' },
+      ]);
+      const group: WidgetNode = {
+        id: 'g',
+        type: 'group',
+        props: { enabled: false },
+        geometry: { x: 0, y: 0, width: 300, height: 200 },
+        children: [node],
+      };
+      render(wrap(<ScreenRenderer screen={doc('top', [group])} />, host));
+      const target = screen.getByRole('button', { name: 'Details' });
+      fireEvent(target, middleClick());
+      fireEvent.click(target, { ...pointer, ctrlKey: true });
+      fireEvent.click(target, { ...pointer, metaKey: true });
+      fireEvent.click(target, pointer);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.openWindow).not.toHaveBeenCalled();
+      expect(host.navigate).not.toHaveBeenCalled();
+      expect(host.resolveManifest).not.toHaveBeenCalled();
+      expect(put).not.toHaveBeenCalled();
+    });
   });
 
   describe('props.confirmWrites', () => {
