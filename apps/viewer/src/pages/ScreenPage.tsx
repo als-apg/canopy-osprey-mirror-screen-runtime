@@ -501,8 +501,11 @@ export function ScreenPage({
     () => macrosProp ?? macrosFromSearch(searchParams),
     [macrosProp, searchParams]
   );
-  // The screen's `$(DID)`: one per open screen, the same in the PV list.
-  const [displayId] = useState(newDisplayId);
+  // The screen's `$(DID)`: one per open screen, the same in the PV list. A new
+  // screen in the same page (a page tab or a link followed in place on /s/)
+  // is another open screen and gets a new one, as it gets a new scope.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const displayId = useMemo(() => newDisplayId(), [category, id]);
   // ?render=edm|carbon overrides the configured render mode (main.tsx's
   // RenderModeContext) for this page; an unknown value is ignored.
   const renderMode = parseRenderMode(searchParams.get(RENDER_QUERY_PARAM)) ?? undefined;
