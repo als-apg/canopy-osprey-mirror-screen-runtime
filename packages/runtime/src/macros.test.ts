@@ -32,8 +32,37 @@ describe('substituteMacros', () => {
     expect(hasMacro('LI21:VAL')).toBe(false);
   });
 
-  it('does not re-scan substituted values (no recursion)', () => {
-    expect(substituteMacros('${A}', { A: '${B}', B: 'never' })).toBe('${B}');
+  it('re-scans from the start after each replacement (Phoebus MacroHandler)', () => {
+    const macros = { A: 'a', B: '$(A)b', C: '${B}c', V: '$(W)', W: 'w' };
+    expect(substituteMacros('$(C)', macros)).toBe('abc');
+    expect(substituteMacros('$(B)-$(A)', macros)).toBe('ab-a');
+    expect(substituteMacros('$(V)', macros)).toBe('w');
+    expect(substituteMacros('${A}', { A: '${B}', B: 'now' })).toBe('now');
+  });
+
+  it('resolves a name built of references, with values that arrive at run time', () => {
+    expect(substituteMacros('$(P$(I))', { I: '1', P1: 'one' })).toBe('one');
+    expect(substituteMacros('${P${I}}', { I: '2', P2: 'two' })).toBe('two');
+    expect(substituteMacros('X:$(P$(I)):Y', { I: '1', P1: 'one' })).toBe('X:one:Y');
+    // A part that has no value yet stays, the rest resolved.
+    expect(substituteMacros('$(P$(I))', { I: '3' })).toBe('$(P3)');
+    expect(substituteMacros('$(P$(I))', {})).toBe('$(P$(I))');
+    // A value that is a piece of a reference completes it, as in Phoebus.
+    expect(substituteMacros('${A}B)', { A: '$(', B: 'b' })).toBe('b');
+  });
+
+  it('keeps an escape in a value as text after the re-scan', () => {
+    expect(substituteMacros('$(A)', { A: '\\$(B)', B: 'b' })).toBe('$(B)');
+  });
+
+  it('gives a reference that never resolves back as written, after 100 replacements', () => {
+    expect(substituteMacros('$(A)', { A: '$(A)x' })).toBe('$(A)');
+    expect(substituteMacros('<$(A)> $(B)', { A: '$(B)', B: '$(A)' })).toBe('<$(A)> $(B)');
+    // 100 replacements resolve; the 101st gives the text back.
+    const chain = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`M${i}`, `$(M${i + 1})`]));
+    expect(substituteMacros('$(M0)', { ...chain(99), M99: 'end' })).toBe('end');
+    expect(substituteMacros('$(M0)', { ...chain(100), M100: 'end' })).toBe('$(M0)');
   });
 
   it('takes the default of ${NAME=text} / $(NAME=text) only when NAME has no value', () => {
@@ -52,6 +81,23 @@ describe('substituteMacros', () => {
   it('keeps a reference with an invalid name, substituting inside it', () => {
     expect(substituteMacros('$(echo ${X})', { X: '1' })).toBe('$(echo 1)');
     expect(substituteMacros('$(P', { P: '1' })).toBe('$(P');
+  });
+
+  it('keeps an escaped reference as text, without its backslash (Phoebus MacroHandler)', () => {
+    expect(substituteMacros('\\$(M)', { M: 'm' })).toBe('$(M)');
+    expect(substituteMacros('\\${M}', { M: 'm' })).toBe('${M}');
+    expect(substituteMacros('$(M) \\$(M)', { M: 'm' })).toBe('m $(M)');
+    expect(substituteMacros('pv:\\$(M)', { M: 'm' })).toBe('pv:$(M)');
+    expect(substituteMacros('cost \\$5', {})).toBe('cost $5');
+    // One backslash escapes; the escape removes one.
+    expect(substituteMacros('\\\\$(M)', { M: 'm' })).toBe('\\$(M)');
+    // In a default too.
+    expect(substituteMacros('$(X=\\$(M))', { M: 'm' })).toBe('$(M)');
+  });
+
+  it('un-escapes a macro list value, which a use then expands (Phoebus Macros.expandValues)', () => {
+    const handed = childMacros({ M: 'm' }, { A: '\\$(M)', B: 'x\\${M}' });
+    expect(substituteMacros('${A}|${B}', handed)).toBe('m|xm');
   });
 
   it('reads only own macro names', () => {

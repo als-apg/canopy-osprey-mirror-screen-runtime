@@ -22,7 +22,7 @@ import {
   walkMounted,
 } from './collectPVs.js';
 import type { ScreenPVGroup } from './collectPVs.js';
-import { substituteMacros } from '../macros.js';
+import { substituteMacros, substituteProps } from '../macros.js';
 
 let ids = 0;
 
@@ -648,6 +648,10 @@ describe('the channel helpers', () => {
       ['a reference in round brackets', '${A}/panel.screen.json', { A: '$(B)', B: '..' }],
       ['a value with brackets', '${A}.screen.json', { A: 'Sector(3)' }],
       ['a value with braces', '${A}.screen.json', { A: 'x{y}' }],
+      // A file has no escapes: the backslash stays and refuses it.
+      ['an escaped reference', '\\$(A)/panel.screen.json', { A: 'x' }],
+      ['an escaped reference to a parent segment', '\\${A}/panel.screen.json', { A: '..' }],
+      ['an escape a value ends with', '${A}$(B)/panel.screen.json', { A: 'x\\', B: '..' }],
     ])('refuses %s', (_name, template, macros) => {
       expect(embed(template, macros)).toBeUndefined();
     });
@@ -680,6 +684,59 @@ describe('the channel helpers', () => {
       expect(embed('../../${N}/./panel.screen.json', { N: 'a/b' })).toBe(
         '../../a/b/./panel.screen.json'
       );
+    });
+  });
+
+  describe('a file under re-scan, nested names and escapes', () => {
+    // Text is re-scanned after each replacement; a file is not. Whatever the
+    // screen's macros give the base `file`, the embed expands the template
+    // itself, in two passes of one replacement each, and checks every value.
+    const embed = (
+      template: string,
+      macros: Record<string, string>,
+      list?: Record<string, string>
+    ) => {
+      const node = w(
+        'embedded-display',
+        list ? { file: template, macros: list } : { file: template }
+      );
+      return embedFile(node, substituteProps(node.props, macros), macros);
+    };
+
+    it.each([
+      ['a reference from two values', '${A}${B}/panel.screen.json', { A: '$(', B: 'B)' }],
+      ['a reference from two values, braces', '${A}${B}/x.json', { A: '${', B: 'C}', C: '..' }],
+      ['a value that becomes a reference', '${A}${B}/x.json', { A: '$', B: '{C}', C: '..' }],
+      ['a value naming a value naming a value', '${A}/x.json', { A: '$(B)', B: '$(C)', C: 'y' }],
+      ['a reference a re-scan completes', '${A}C)/x.json', { A: '$(', C: '..' }],
+      ['a nested name whose value climbs', '$(P$(I))/x.json', { I: '1', P1: '..' }],
+      ['a nested name whose value is encoded', '$(P$(I))/x.json', { I: '1', P1: '%2e%2E' }],
+      ['a nested name with an encoded slash', '$(P$(I))/x.json', { I: '1', P1: 'a%2fb' }],
+      ['a nested name with an encoded backslash', '$(P$(I))/x.json', { I: '1', P1: 'a%5Cb' }],
+      ['a nested name with an empty value', '$(P$(I))/x.json', { I: '1', P1: '' }],
+      ['a nested name naming a host', '$(P$(I))/x.json', { I: '1', P1: '//evil.example' }],
+      ['a nested name naming a scheme', '$(P$(I))/x.json', { I: '1', P1: 'https://evil.example' }],
+      ['a nested name with a backslash', '$(P$(I))/x.json', { I: '1', P1: 'a\\b' }],
+      ['a nested name naming another', '$(P$(I))/x.json', { I: '1', P1: '$(Q)', Q: '..' }],
+      ['an index that closes the name', '$(P$(I))/x.json', { I: ')/..', P: 'p' }],
+      ['an escaped reference a value un-escapes', '${A}/x.json', { A: '\\$(B)', B: '..' }],
+      ['a backslash a value puts before a reference', '${A}$(B)/x.json', { A: '\\', B: 'b' }],
+    ])('refuses %s', (_name, template, macros) => {
+      expect(embed(template, macros)).toBeUndefined();
+    });
+
+    it.each([
+      ['an escape the list un-escapes', { F: '\\$(B)' }, { B: '..' }],
+      ['a reference the list assembles', { A: '$', F: '${A}{B}' }, { B: '..' }],
+      ['a forward reference in the list', { F: '${D}', D: '..' }, {}],
+      ['a nested name in the list', { F: '$(P$(I))', I: '1' }, { P1: '%2e%2e' }],
+    ])('refuses a node macro list with %s', (_name, list, macros) => {
+      expect(embed('${F}/x.json', macros, list)).toBeUndefined();
+    });
+
+    it('takes a nested name with a plain value', () => {
+      expect(embed('$(P$(I))/x.json', { I: '1', P1: 'lib' })).toBe('lib/x.json');
+      expect(embed('../${P${I}}/x.json', { I: '2', P2: 'a/b' })).toBe('../a/b/x.json');
     });
   });
 
