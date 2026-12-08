@@ -27,15 +27,17 @@ export {
   CARBON_ALARM_PALETTE,
   EDM_ALARM_PALETTE,
 } from './alarm.js';
-export type { AlarmPalette } from './alarm.js';
+export type { AlarmFrame, AlarmPalette } from './alarm.js';
 
 // Render mode (edm | carbon): the presentation switch widgets read via context.
 export {
   RENDER_MODES,
   DEFAULT_RENDER_MODE,
   RENDER_PROFILES,
+  PhoebusAlarmContext,
   RenderModeContext,
   parseRenderMode,
+  phoebusProfile,
   useRenderMode,
   useRenderProfile,
 } from './renderMode.js';

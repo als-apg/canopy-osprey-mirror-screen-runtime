@@ -115,6 +115,8 @@ interface ReadoutAlarm {
   pill: boolean;
   /** Draw no value text (EDM's disconnected box is empty). */
   blank: boolean;
+  /** The text a disconnected readout shows. */
+  placeholder: string;
 }
 
 /**
@@ -122,9 +124,11 @@ interface ReadoutAlarm {
  * profile. `edm`: alarm-sensitive content (alarmSensitiveContent, the IR's
  * `alarmSensitive`) is recoloured with the palette — the authored colour at
  * NO_ALARM, EDM colors.list semantics — and a disconnected PV is an empty box
- * outlined in the disconnected colour (x_text_dsp_obj.cc). `carbon`: severity
- * pills on any alarming value. Either way an alarm border is drawn only when
- * the widget is border-sensitive (prop, else the profile's default).
+ * outlined in the disconnected colour (x_text_dsp_obj.cc); with the Phoebus
+ * presentation (`disconnected: 'name'`) it shows `<NAME>` in the disconnected
+ * alarm frame (TextUpdateRepresentation). `carbon`: severity pills on any
+ * alarming value. Either way an alarm border is drawn only when the widget is
+ * border-sensitive (prop, else the profile's default).
  */
 function readoutAlarm(
   pv: { connected: boolean; severity: AlarmSeverity },
@@ -132,6 +136,21 @@ function readoutAlarm(
   profile: RenderProfile,
   ownColor: string | undefined
 ): ReadoutAlarm {
+  if (profile.disconnected === 'name' && !pv.connected) {
+    const name = typeof props.pvName === 'string' ? props.pvName : '';
+    return {
+      frame: alarmBorderStyle(
+        AlarmSeverity.DISCONNECTED,
+        true,
+        profile.alarmPalette,
+        profile.alarmFrame
+      ),
+      color: ownColor,
+      pill: false,
+      blank: false,
+      placeholder: `<${name}>`,
+    };
+  }
   if (profile.disconnected === 'outline' && !pv.connected) {
     return {
       frame: {
@@ -143,13 +162,19 @@ function readoutAlarm(
       color: ownColor,
       pill: false,
       blank: true,
+      placeholder: '',
     };
   }
   const borderSensitive =
     typeof props.alarmSensitiveBorder === 'boolean'
       ? props.alarmSensitiveBorder
       : profile.alarmBorderDefault;
-  const frame = alarmBorderStyle(pv.severity, borderSensitive, profile.alarmPalette);
+  const frame = alarmBorderStyle(
+    pv.severity,
+    borderSensitive,
+    profile.alarmPalette,
+    profile.alarmFrame
+  );
   if (profile.alarmContent === 'colour') {
     const color = pv.connected
       ? alarmContentColor(
@@ -159,24 +184,30 @@ function readoutAlarm(
           profile.alarmPalette
         )
       : ownColor;
-    return { frame, color, pill: false, blank: false };
+    return { frame, color, pill: false, blank: false, placeholder: '---' };
   }
   const pill = pv.connected && pv.severity !== AlarmSeverity.NO_ALARM;
-  return { frame, color: ownColor, pill, blank: false };
+  return { frame, color: ownColor, pill, blank: false, placeholder: '---' };
 }
 
 /**
  * The alarm frame of a state or control widget that asks for one
  * (`alarmSensitiveBorder: true`): the severity's colour from the profile's
- * palette while the channel is in alarm. A widget that does not ask, or sets
- * false, gets {}: it is drawn as before, whatever the profile's default.
+ * palette, drawn as the profile's alarm frame, while the channel is in alarm.
+ * A widget that does not ask, or sets false, gets {}: it is drawn as before,
+ * whatever the profile's default.
  */
 function askedAlarmFrame(
   props: WidgetProps,
   severity: AlarmSeverity,
   profile: RenderProfile
 ): CSSProperties {
-  return alarmBorderStyle(severity, props.alarmSensitiveBorder === true, profile.alarmPalette);
+  return alarmBorderStyle(
+    severity,
+    props.alarmSensitiveBorder === true,
+    profile.alarmPalette,
+    profile.alarmFrame
+  );
 }
 
 const NO_ALARM_PRESENTATION: ReadoutAlarm = {
@@ -184,6 +215,7 @@ const NO_ALARM_PRESENTATION: ReadoutAlarm = {
   color: undefined,
   pill: false,
   blank: false,
+  placeholder: '---',
 };
 
 /** PVTextDisplay — Carbon Tag/Text showing live PV value */
@@ -210,13 +242,7 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
   // text in the Carbon field keeps a field inset.
   const onCarbonField = !isStatic && foregroundColor === undefined && backgroundColor === undefined;
   const inset = onCarbonField ? profile.fieldInset : profile.textInset;
-  const value = pv.connected
-    ? displayText(pv, props)
-    : isStatic
-      ? staticText
-      : alarm.blank
-        ? ''
-        : '---';
+  const value = pv.connected ? displayText(pv, props) : isStatic ? staticText : alarm.placeholder;
   // Default ~13px matches the .carbon-pv-display__value rule (0.8125rem).
   const maxFontSize = (props.fontSize as number) ?? 13;
   const fit = (props.fitText as boolean) ?? false;
@@ -872,6 +898,7 @@ function sliderColorStyle(props: WidgetProps): CSSProperties {
 /** PVSlider — Carbon Slider bound to PV */
 export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
   const min = (props.minValue as number) ?? pv.lowerLimit ?? 0;
   const max = (props.maxValue as number) ?? pv.upperLimit ?? 100;
@@ -924,7 +951,12 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
       // inert slider's box is the focus stop that carries the reason.
       {...inert.attrs}
       {...(inert.inert ? { tabIndex: 0 } : {})}
-      style={{ width: layout.width, height: layout.height, ...sliderColorStyle(props) }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        ...sliderColorStyle(props),
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
       onKeyUp={handleKeyUp}
     >
       {inert.note}
@@ -1424,6 +1456,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
 /** PVProgressBar — Carbon ProgressBar bound to PV */
 export function CarbonPVProgressBar({ layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   // Disconnected: no value, so no fill at all (never a bar at `0`).
   const nostate = noState(props.pvName, pv, isEditing);
   const min = (props.minValue as number) ?? 0;
@@ -1478,7 +1511,11 @@ export function CarbonPVProgressBar({ layout, props, isSelected, isEditing }: Wi
     <div
       className={`carbon-pv-progress ${isSelected ? 'carbon-pv-progress--selected' : ''}`}
       {...noStateAttr(nostate)}
-      style={{ width: layout.width, height: layout.height }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
     >
       {nostate ? (
         // An empty track: Carbon's error status would paint a full red bar.
@@ -2294,6 +2331,7 @@ function phoebusItems(
  */
 function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const items = phoebusItems(props, pv.enumChoices);
   const vertical = props.orientation === 'vertical';
   const buttons = props.variant === 'buttons';
@@ -2325,6 +2363,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
     fontSize,
     fontFamily,
     color: fg,
+    ...askedAlarmFrame(props, pv.severity, profile),
   };
 
   if (buttons) {
@@ -2418,6 +2457,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
 /** PVCheckbox — Carbon Checkbox bound to PV (writes 1/0) */
 export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
   // A checkbox on one bit (`bit`) shows that bit and writes only it.
   const bit = widgetBit(props);
@@ -2455,7 +2495,13 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     <div
       {...noStateAttr(nostate)}
       {...inert.hover}
-      style={{ width: layout.width, height: layout.height, display: 'flex', alignItems: 'center' }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        display: 'flex',
+        alignItems: 'center',
+        ...askedAlarmFrame(props, pv.severity, profile),
+      }}
     >
       {nostate ? (
         // No state: an empty box (neither checked nor unchecked) and the label.
@@ -2491,6 +2537,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
 /** PVByteIndicator — a row of LED dots, one per bit of the PV value */
 export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
+  const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
   const value = pv.connected && typeof pv.value === 'number' ? pv.value : 0;
   const numBits = Math.max(1, (props.numBits as number) ?? 8);
@@ -2518,6 +2565,7 @@ export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRender
         display: 'flex',
         gap: 2,
         alignItems: 'center',
+        ...askedAlarmFrame(props, pv.severity, profile),
       }}
     >
       {bits.map((on, i) => {
@@ -2585,7 +2633,8 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
   const alarmBorder = alarmBorderStyle(
     pv.severity,
     (props.alarmSensitiveBorder as boolean) ?? profile.alarmBorderDefault,
-    profile.alarmPalette
+    profile.alarmPalette,
+    profile.alarmFrame
   );
   return (
     <div

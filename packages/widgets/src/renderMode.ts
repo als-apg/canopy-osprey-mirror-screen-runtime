@@ -15,9 +15,9 @@
 // The viewer selects the mode (URL `?render=`, VITE_RENDER_MODE) and the
 // screen runtime provides it through RenderModeContext.
 
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { CARBON_ALARM_PALETTE, EDM_ALARM_PALETTE } from './alarm.js';
-import type { AlarmPalette } from './alarm.js';
+import type { AlarmFrame, AlarmPalette } from './alarm.js';
 
 export const RENDER_MODES = ['edm', 'carbon'] as const;
 export type RenderMode = (typeof RENDER_MODES)[number];
@@ -40,13 +40,16 @@ export interface RenderProfile {
   readonly alarmContent: 'colour' | 'pill';
   /** Severity colours for alarm-sensitive content and alarm borders. */
   readonly alarmPalette: AlarmPalette;
+  /** How an alarm border is drawn (see AlarmFrame). */
+  readonly alarmFrame: AlarmFrame;
   /** `alarmSensitiveBorder` for widgets that don't set it. */
   readonly alarmBorderDefault: boolean;
   /**
    * A disconnected PV readout: `outline` = EDM's empty box outlined in the
-   * palette's disconnected colour; `placeholder` = '---'.
+   * palette's disconnected colour; `placeholder` = '---'; `name` = Phoebus's
+   * channel name in angle brackets (`<NAME>`) in the disconnected alarm frame.
    */
-  readonly disconnected: 'outline' | 'placeholder';
+  readonly disconnected: 'outline' | 'placeholder' | 'name';
   /**
    * Horizontal inset (px) of text drawn on an authored or display background
    * (labels, IR-coloured readouts); null keeps each widget's Carbon padding.
@@ -67,6 +70,7 @@ export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
     mode: 'edm',
     alarmContent: 'colour',
     alarmPalette: EDM_ALARM_PALETTE,
+    alarmFrame: 'solid',
     // The IR's alarmBorder defaults to false and EDM text widgets have no
     // alarm border unless authored (textupdate lineAlarm).
     alarmBorderDefault: false,
@@ -83,6 +87,7 @@ export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
     mode: 'carbon',
     alarmContent: 'pill',
     alarmPalette: CARBON_ALARM_PALETTE,
+    alarmFrame: 'solid',
     alarmBorderDefault: true,
     disconnected: 'placeholder',
     textInset: null,
@@ -93,10 +98,34 @@ export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
 
 export const RenderModeContext = createContext<RenderMode>(DEFAULT_RENDER_MODE);
 
+/**
+ * The alarm colours of a screen that presents its alarms as Phoebus does (a
+ * screen converted from a Phoebus display states them), or null. Under the
+ * `edm` mode, the mode of the legacy screen's own semantics, such a screen
+ * draws Phoebus's alarm border (`alarmFrame: 'phoebus'`) in these colours and
+ * shows a disconnected readout as Phoebus does; the `carbon` mode ignores it.
+ */
+export const PhoebusAlarmContext = createContext<AlarmPalette | null>(null);
+
 export function useRenderMode(): RenderMode {
   return useContext(RenderModeContext);
 }
 
+/** The `edm` profile with Phoebus's alarm presentation in `palette`. */
+export function phoebusProfile(palette: AlarmPalette): RenderProfile {
+  return {
+    ...RENDER_PROFILES.edm,
+    alarmPalette: palette,
+    alarmFrame: 'phoebus',
+    disconnected: 'name',
+  };
+}
+
 export function useRenderProfile(): RenderProfile {
-  return RENDER_PROFILES[useContext(RenderModeContext)];
+  const mode = useContext(RenderModeContext);
+  const phoebus = useContext(PhoebusAlarmContext);
+  return useMemo(
+    () => (mode === 'edm' && phoebus !== null ? phoebusProfile(phoebus) : RENDER_PROFILES[mode]),
+    [mode, phoebus]
+  );
 }

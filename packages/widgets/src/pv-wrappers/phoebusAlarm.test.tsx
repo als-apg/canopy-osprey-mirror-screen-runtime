@@ -1,0 +1,138 @@
+// The Phoebus alarm presentation (PhoebusAlarmContext under the `edm` mode):
+// the alarm border is an outline per severity in the screen's colours, a
+// disconnected readout shows `<NAME>` in the dotted DISCONNECTED frame, and
+// every PV widget that asks for a border draws it in that style.
+
+import type React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from '@testing-library/react';
+import { AlarmSeverity } from '@slaclab/canopy-client';
+import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
+import { PhoebusAlarmContext, RenderModeContext } from '../renderMode.js';
+import type { RenderMode } from '../renderMode.js';
+import { alarmBorderStyle } from '../alarm.js';
+import type { AlarmPalette } from '../alarm.js';
+
+const livePV = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+vi.mock('@slaclab/canopy-react', () => ({
+  usePV: () => ({
+    address: 'DEV:PV1',
+    connected: true,
+    value: 1,
+    displayValue: '1.00',
+    enumChoices: ['Off', 'On'],
+    severity: AlarmSeverity.MINOR,
+    precision: 2,
+    put: vi.fn(),
+    ...livePV.current,
+  }),
+}));
+
+const W = await import('./CarbonWidgets.js');
+
+afterEach(() => {
+  cleanup();
+  livePV.current = null;
+});
+
+const PALETTE: AlarmPalette = {
+  [AlarmSeverity.NO_ALARM]: null,
+  [AlarmSeverity.MINOR]: '#ffff00',
+  [AlarmSeverity.MAJOR]: '#ff0000',
+  [AlarmSeverity.INVALID]: '#ff00ff',
+  [AlarmSeverity.DISCONNECTED]: '#c800c8',
+};
+
+function draw(
+  Comp: unknown,
+  props: Record<string, unknown>,
+  { mode = 'edm', pv }: { mode?: RenderMode; pv?: Record<string, unknown> } = {}
+) {
+  livePV.current = pv ?? null;
+  const C = Comp as React.FC<WidgetRendererProps>;
+  return render(
+    <RenderModeContext.Provider value={mode}>
+      <PhoebusAlarmContext.Provider value={PALETTE}>
+        <C
+          id="w"
+          type="PVTextDisplay"
+          layout={{ x: 0, y: 0, width: 80, height: 20 }}
+          props={props}
+          isSelected={false}
+          isEditing={false}
+        />
+      </PhoebusAlarmContext.Provider>
+    </RenderModeContext.Provider>
+  ).container;
+}
+
+describe('alarmBorderStyle phoebus frame', () => {
+  it.each([
+    [AlarmSeverity.MINOR, 2, 'solid'],
+    [AlarmSeverity.MAJOR, 3, 'double'],
+    [AlarmSeverity.INVALID, 2, 'dashed'],
+    [AlarmSeverity.DISCONNECTED, 4, 'dotted'],
+  ])('severity %s draws a %s px %s outline outside the box', (severity, width, style) => {
+    expect(alarmBorderStyle(severity, true, PALETTE, 'phoebus')).toEqual({
+      outlineColor: PALETTE[severity],
+      outlineWidth: width,
+      outlineStyle: style,
+      outlineOffset: 0,
+    });
+  });
+
+  it('draws nothing at NO_ALARM or when the widget does not ask', () => {
+    expect(alarmBorderStyle(AlarmSeverity.NO_ALARM, true, PALETTE, 'phoebus')).toEqual({});
+    expect(alarmBorderStyle(AlarmSeverity.MAJOR, false, PALETTE, 'phoebus')).toEqual({});
+  });
+});
+
+describe('readout under the Phoebus presentation', () => {
+  const box = (c: HTMLElement) => c.querySelector('.carbon-pv-display') as HTMLElement;
+
+  it('frames a MINOR value in the screen colour', () => {
+    const c = draw(W.CarbonPVTextDisplay, { pvName: 'DEV:PV1', alarmSensitiveBorder: true });
+    expect(box(c).style.outlineStyle).toBe('solid');
+    expect(box(c).style.outlineColor).toBe('rgb(255, 255, 0)');
+  });
+
+  it('shows a disconnected channel as <NAME> in the dotted DISCONNECTED frame', () => {
+    const c = draw(
+      W.CarbonPVTextDisplay,
+      { pvName: 'DEV:PV1', backgroundColor: '#dadada' },
+      { pv: { connected: false, severity: AlarmSeverity.DISCONNECTED } }
+    );
+    expect(c.querySelector('.carbon-pv-display__value')?.textContent).toBe('<DEV:PV1>');
+    expect(box(c).style.outlineStyle).toBe('dotted');
+    expect(box(c).style.outlineWidth).toBe('4px');
+    expect(box(c).style.outlineColor).toBe('rgb(200, 0, 200)');
+    expect(box(c).style.backgroundColor).toBe('rgb(218, 218, 218)');
+  });
+
+  it("the 'carbon' mode ignores it", () => {
+    const c = draw(
+      W.CarbonPVTextDisplay,
+      { pvName: 'DEV:PV1', alarmSensitiveBorder: true },
+      { mode: 'carbon' }
+    );
+    expect(box(c).style.outlineStyle).toBe('');
+    expect(box(c).style.borderStyle).toBe('solid');
+  });
+});
+
+describe('PV widgets that ask for an alarm border', () => {
+  it.each([
+    ['checkbox', W.CarbonPVCheckbox],
+    ['byte indicator', W.CarbonPVByteIndicator],
+    ['slider', W.CarbonPVSlider],
+    ['progress bar', W.CarbonPVProgressBar],
+    ['choice buttons', W.CarbonPVRadioGroup],
+  ])('%s draws the frame while in alarm, and none without asking', (_name, Comp) => {
+    const props = { pvName: 'DEV:PV1', variant: 'buttons', customItems: ['A', 'B'] };
+    const asked = draw(Comp, { ...props, alarmSensitiveBorder: true });
+    expect((asked.firstElementChild as HTMLElement).style.outlineStyle).toBe('solid');
+    cleanup();
+    const plain = draw(Comp, props);
+    expect((plain.firstElementChild as HTMLElement).style.outlineStyle).toBe('');
+  });
+});
