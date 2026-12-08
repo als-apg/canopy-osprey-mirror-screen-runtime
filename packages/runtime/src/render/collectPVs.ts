@@ -42,6 +42,7 @@ import {
   substituteOnce,
   substitutePlaceholder,
   substitutedValues,
+  withoutMarks,
   withoutReferences,
   VALUE_END,
   VALUE_START,
@@ -339,8 +340,12 @@ export function embedFile(
     if (dotSegments(ref) !== dotSegments(substitutePlaceholder(template, 'm'))) return undefined;
     if (Object.values(handed).some((v) => v.includes(VALUE_START) || v.includes(VALUE_END)))
       return undefined;
-    if (!plainMacroValues(substituteMarked(substituteMarked(template, handed), handed)))
-      return undefined;
+    // Both passes again with every value marked: they must give the same
+    // file (a value that changes how the second pass reads it, by a `$` or a
+    // backslash at its edge, does not), and every value in it must be plain,
+    // a value read under a name built of another (`$(P$(I))`) included.
+    const marked = substituteMarked(substituteMarked(template, handed), handed);
+    if (withoutMarks(marked) !== ref || !plainMacroValues(marked)) return undefined;
   }
   return ref;
 }

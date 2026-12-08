@@ -49,9 +49,11 @@ function lookupIn(macros: MacroValues): Lookup {
  * `template` with each reference replaced by its value, else by its default
  * (itself substituted), else left verbatim, in one pass with no escapes: the
  * expansion of an embedded screen's file (`substituteOnce`) and of the
- * helpers that check it. Values are not re-scanned.
+ * helpers that check it. Values are not re-scanned. With `markedNames`, a
+ * name is read without the value marks in it (`substituteMarked`), so a name
+ * built of a value (`$(P$(I))`, second pass) is the one `substituteOnce` reads.
  */
-function substituteWith(template: string, lookup: Lookup): string {
+function substituteWith(template: string, lookup: Lookup, markedNames = false): string {
   if (!template.includes('$')) return template;
   let out = '';
   let from = 0;
@@ -64,7 +66,8 @@ function substituteWith(template: string, lookup: Lookup): string {
     }
     const body = template.slice(i + 2, end);
     const eq = body.indexOf('=');
-    const name = eq > 0 ? body.slice(0, eq) : body;
+    const written = eq > 0 ? body.slice(0, eq) : body;
+    const name = markedNames ? written.replace(VALUE_MARKS, '') : written;
     if (!NAME_RE.test(name)) {
       // Not a reference; one may still sit inside it (Phoebus scans on).
       i = template.indexOf('$', i + 2);
@@ -72,7 +75,9 @@ function substituteWith(template: string, lookup: Lookup): string {
     }
     const value = lookup(name);
     if (value !== undefined || eq > 0) {
-      out += template.slice(from, i) + (value ?? substituteWith(body.slice(eq + 1), lookup));
+      out +=
+        template.slice(from, i) +
+        (value ?? substituteWith(body.slice(eq + 1), lookup, markedNames));
       from = end + 1;
     }
     i = template.indexOf('$', end + 1);
@@ -135,21 +140,33 @@ function expandWith(template: string, lookup: Lookup): string {
 /** Where a macro value starts and ends in `substituteMarked`'s result. */
 export const VALUE_START = '\uE000';
 export const VALUE_END = '\uE001';
+const VALUE_MARKS = /[\uE000\uE001]/g;
+
+/** `marked` without the value marks `substituteMarked` put in. */
+export function withoutMarks(marked: string): string {
+  return marked.replace(VALUE_MARKS, '');
+}
 
 /**
- * `substituteMacros`, with each substituted value between `VALUE_START` and
+ * `substituteOnce`, with each substituted value between `VALUE_START` and
  * `VALUE_END`, so a caller can tell the template's text from the values'. A
- * default (`${NAME=text}`) is the template's text and is not marked.
+ * default (`${NAME=text}`) is the template's text and is not marked. Run on
+ * its own result, it reads a name built of a value as `substituteOnce` does
+ * and marks that name's value too.
  */
 export function substituteMarked(template: string, macros: MacroValues): string {
   const lookup = lookupIn(macros);
-  return substituteWith(template, (name) => {
-    const value = lookup(name);
-    return value === undefined ? undefined : `${VALUE_START}${value}${VALUE_END}`;
-  });
+  return substituteWith(
+    template,
+    (name) => {
+      const value = lookup(name);
+      return value === undefined ? undefined : `${VALUE_START}${value}${VALUE_END}`;
+    },
+    true
+  );
 }
 
-/** The values `substituteMacros(template, macros)` puts in, in order. */
+/** The values `substituteOnce(template, macros)` puts in, in order. */
 export function substitutedValues(template: string, macros: MacroValues): string[] {
   const lookup = lookupIn(macros);
   const values: string[] = [];
@@ -185,7 +202,6 @@ export function substitutePlaceholder(template: string, placeholder: string): st
  * given back as written. An embedded screen's file is not expanded so: see
  * `substituteOnce`.
  */
-
 export function substituteMacros(template: string, macros: MacroValues): string {
   return expandWith(template, lookupIn(macros));
 }
