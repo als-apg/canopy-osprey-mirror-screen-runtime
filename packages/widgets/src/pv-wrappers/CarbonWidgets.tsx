@@ -41,6 +41,7 @@ import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } f
 import {
   BIT_NOT_VALID,
   BIT_VALUE_UNKNOWN,
+  BIT_WORD_CHANGED,
   bitIsSet,
   bitNotValid,
   flippedBit,
@@ -522,6 +523,22 @@ function LaunchGlyph({ size }: { size: number }) {
   );
 }
 
+/**
+ * For a write on one bit, computed from the channel's word `current` at the
+ * click: `at()` takes that word and returns the write's check, which refuses
+ * once the channel's word is no longer it (the dialog was open meanwhile).
+ */
+function useBitWordCheck(current: unknown): () => () => string | null {
+  const latest = useRef(current);
+  useLayoutEffect(() => {
+    latest.current = current;
+  });
+  return useCallback(() => {
+    const at = latest.current;
+    return () => (Object.is(latest.current, at) ? null : BIT_WORD_CHANGED);
+  }, []);
+}
+
 /** PVButton — push or toggle button writing to a Control PV */
 export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps) {
   const controlPV = usePV(props.controlPV as string | undefined);
@@ -617,14 +634,33 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       (bitUnknown ? BIT_VALUE_UNKNOWN : null)
   );
 
+  // A value on one bit is computed from the word at the click; it is sent only
+  // while the channel still holds that word.
+  const wordCheck = useBitWordCheck(current);
+  const bitCheck = useCallback(
+    () => (bit === undefined ? {} : { check: wordCheck() }),
+    [bit, wordCheck]
+  );
+
   // One run per click.
   const handlePress = useCallback(() => {
     if (isEditing || inert.inert || !controlPV.address) return;
     const toggled = bit === undefined ? (isOn ? 0 : 1) : (flippedBit(current, bit) ?? undefined);
     const value = buttonType === 'toggle' ? toggled : pressed;
     if (value === undefined) return;
-    void gated.write(value);
-  }, [isEditing, inert.inert, controlPV.address, gated, buttonType, isOn, pressed, bit, current]);
+    void gated.write(value, bitCheck());
+  }, [
+    isEditing,
+    inert.inert,
+    controlPV.address,
+    gated,
+    buttonType,
+    isOn,
+    pressed,
+    bit,
+    current,
+    bitCheck,
+  ]);
 
   // A momentary press: the hook pairs it with the release (see useGatedWrite.press).
   const handlePointerDown = useCallback(
@@ -632,9 +668,9 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       if (isEditing || inert.inert || !controlPV.address || releaseValue === undefined) return;
       if (e.button > 0) return; // primary button / touch / pen contact only
       if (pressed === undefined) return;
-      void gated.press(pressed, releaseValue, e.pointerId);
+      void gated.press(pressed, releaseValue, e.pointerId, bitCheck());
     },
-    [isEditing, inert.inert, controlPV.address, gated, pressed, releaseValue]
+    [isEditing, inert.inert, controlPV.address, gated, pressed, releaseValue, bitCheck]
   );
 
   // State images (Phoebus bool_button on/off image): readback on -> onImage,
@@ -1237,6 +1273,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
         ? pv.value !== 0
         : Boolean(pv.value));
   const current = pv.connected ? pv.value : undefined;
+  const wordCheck = useBitWordCheck(current);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(
     disabledReason(props) ??
@@ -1252,9 +1289,9 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
     (checked: boolean) => {
       if (isEditing || inert.inert) return;
       const value = bit === undefined ? (checked ? 1 : 0) : withBit(current, bit, checked);
-      if (value !== null) void gated.write(value);
+      if (value !== null) void gated.write(value, bit === undefined ? {} : { check: wordCheck() });
     },
-    [isEditing, inert.inert, gated, bit, current]
+    [isEditing, inert.inert, gated, bit, current, wordCheck]
   );
 
   return (
@@ -2309,6 +2346,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
         ? pv.value !== 0
         : Boolean(pv.value));
   const current = pv.connected ? pv.value : undefined;
+  const wordCheck = useBitWordCheck(current);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(
     disabledReason(props) ??
@@ -2323,9 +2361,9 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     (_: unknown, { checked }: { checked: boolean }) => {
       if (isEditing || inert.inert) return;
       const value = bit === undefined ? (checked ? 1 : 0) : withBit(current, bit, checked);
-      if (value !== null) void gated.write(value);
+      if (value !== null) void gated.write(value, bit === undefined ? {} : { check: wordCheck() });
     },
-    [isEditing, inert.inert, gated, bit, current]
+    [isEditing, inert.inert, gated, bit, current, wordCheck]
   );
 
   return (

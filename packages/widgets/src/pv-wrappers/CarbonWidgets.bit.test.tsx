@@ -26,7 +26,7 @@ vi.mock('@slaclab/canopy-react', () => ({
 
 const W = await import('./CarbonWidgets.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
-const { BIT_NOT_VALID, BIT_VALUE_UNKNOWN } = await import('./bits.js');
+const { BIT_NOT_VALID, BIT_VALUE_UNKNOWN, BIT_WORD_CHANGED } = await import('./bits.js');
 
 let runs: WriteRequest[][] = [];
 const gate: WriteGateService = {
@@ -189,6 +189,97 @@ describe('a control whose bit is set but not valid', () => {
     show(W.CarbonPVToggle, { pvName: 'W', bit, label: 'tg' });
     fireEvent.click(screen.getByRole('switch'));
     await flush();
+    expect(runs).toEqual([]);
+  });
+});
+
+describe('a control on one bit behind a confirmation dialog', () => {
+  // A gate whose dialog stays open until the test confirms it; confirming
+  // asks the run's check, as a gate does, and sends nothing on a reason.
+  let confirm: () => void = () => {};
+  let checked: (string | null)[] = [];
+  const asking: WriteGateService = {
+    confirmWrites: () => true,
+    run: (writes, options) =>
+      new Promise((resolve) => {
+        confirm = () => {
+          const reasons = writes.map((w, i) => options?.check?.(w, i) ?? null);
+          checked = reasons;
+          if (reasons.some((r) => r !== null)) return resolve([]);
+          runs.push([...writes]);
+          resolve([]);
+        };
+      }),
+  };
+  beforeEach(() => {
+    checked = [];
+  });
+
+  function showAsking(C: unknown, props: Record<string, unknown>) {
+    const Comp = C as React.FC<WidgetRendererProps>;
+    const el = () => (
+      <WriteGate.Provider value={asking}>
+        <Comp {...base} props={props} />
+      </WriteGate.Provider>
+    );
+    const r = render(el());
+    return () => r.rerender(el());
+  }
+
+  it.each([
+    ['button', W.CarbonPVButton, { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'B' }],
+    ['checkbox', W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' }],
+    ['toggle', W.CarbonPVToggle, { pvName: 'W', bit: 0, label: 'tg' }],
+  ])(
+    'a %s sends nothing when the word changed before the dialog was confirmed',
+    async (_n, C, props) => {
+      pvState['W'] = { connected: true, value: 0b0100 };
+      const update = showAsking(C, props);
+      const target =
+        _n === 'button'
+          ? screen.getByRole('button')
+          : _n === 'checkbox'
+            ? screen.getByRole('checkbox')
+            : screen.getByRole('switch');
+      fireEvent.click(target);
+      await flush();
+      pvState['W'] = { connected: true, value: 0b0110 };
+      update();
+      act(() => confirm());
+      await flush();
+      expect(checked).toEqual([BIT_WORD_CHANGED]);
+      expect(runs).toEqual([]);
+    }
+  );
+
+  it('sends the word when it did not change', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const update = showAsking(W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await flush();
+    update();
+    act(() => confirm());
+    await flush();
+    expect(runs).toEqual([[{ pv: 'W', value: 0b0101 }]]);
+  });
+
+  it('a momentary press sends nothing when the word changed before the dialog was confirmed', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const update = showAsking(W.CarbonPVButton, {
+      controlPV: 'W',
+      bit: 0,
+      buttonType: 'push',
+      pressValue: 1,
+      releaseValue: 0,
+      label: 'P',
+    });
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    await flush();
+    pvState['W'] = { connected: true, value: 0b0110 };
+    update();
+    act(() => confirm());
+    await flush();
+    expect(checked).toEqual([BIT_WORD_CHANGED, BIT_WORD_CHANGED]);
     expect(runs).toEqual([]);
   });
 });

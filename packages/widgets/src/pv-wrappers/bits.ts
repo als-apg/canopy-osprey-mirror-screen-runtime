@@ -5,6 +5,12 @@
 /** Why a control on one bit writes nothing: it has no current word to change one bit of. */
 export const BIT_VALUE_UNKNOWN = 'The current value is not known, so one bit of it cannot be set';
 
+/**
+ * Why a write on one bit was not sent: the channel's word changed between the
+ * click that computed it and the confirmation of its dialog.
+ */
+export const BIT_WORD_CHANGED = 'The value changed before the write was confirmed';
+
 /** Why a control on one bit writes nothing: its `bit` is set but is not a bit. */
 export const BIT_NOT_VALID = 'The bit this control sets is not a whole number from 0 to 31';
 
