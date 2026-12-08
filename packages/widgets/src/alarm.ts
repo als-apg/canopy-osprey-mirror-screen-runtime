@@ -111,3 +111,25 @@ export function alarmContentColor(
   if (!sensitive) return own;
   return palette[severity] ?? own;
 }
+
+/**
+ * The own border of a converted Phoebus label or readout, `borderWidth` px in
+ * `borderColor` (which only the .bob converter states, for a width above 0),
+ * drawn as RegionBaseRepresentation draws it: solid and outside the box
+ * (StrokeType.OUTSIDE), so it takes no room from the text, with square
+ * corners. Spread before the alarm frame, which replaces it while it shows.
+ */
+export function phoebusOwnBorder(props: {
+  borderWidth?: unknown;
+  borderColor?: unknown;
+}): CSSProperties {
+  if (typeof props.borderWidth !== 'number' || props.borderWidth <= 0) return {};
+  return {
+    outlineWidth: props.borderWidth,
+    outlineStyle: 'solid',
+    // BorderSupport's default colour, the named colour Text.
+    outlineColor: typeof props.borderColor === 'string' ? props.borderColor : '#000000',
+    outlineOffset: 0,
+    borderRadius: 0,
+  };
+}

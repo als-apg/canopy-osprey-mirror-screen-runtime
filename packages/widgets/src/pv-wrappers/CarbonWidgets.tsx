@@ -12,7 +12,7 @@ import {
   RadioButton,
 } from '@carbon/react';
 import { usePV } from '@slaclab/canopy-react';
-import { alarmBorderStyle, alarmContentColor } from '../alarm.js';
+import { alarmBorderStyle, alarmContentColor, phoebusOwnBorder } from '../alarm.js';
 import { AlarmSeverity, AlarmSeverityName } from '@slaclab/canopy-client';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { useRenderProfile } from '../renderMode.js';
@@ -294,9 +294,14 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
         height: layout.height,
         ...authoredFieldStyle(foregroundColor, backgroundColor),
         ...(inset !== null ? { paddingLeft: inset, paddingRight: inset } : {}),
-        // Phoebus sets the lines at the top unless valign says otherwise.
+        // Phoebus sets the lines at the top unless valign says otherwise, and
+        // draws the widget's own border, which an alarm frame replaces.
         ...(phoebus
-          ? { borderWidth: 0, alignItems: FLEX_VERTICAL[verticalAlign(props.valign, 'top')] }
+          ? {
+              borderWidth: 0,
+              alignItems: FLEX_VERTICAL[verticalAlign(props.valign, 'top')],
+              ...phoebusOwnBorder(props),
+            }
           : {}),
         ...alarm.frame,
       }}

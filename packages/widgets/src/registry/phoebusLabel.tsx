@@ -2,12 +2,14 @@
 // inset, its lines placed by `align` and `valign` (top by default), its words
 // wrapped at the box with `wrapWords`, only the lines that fit the box, and a
 // `rotation` of 90, 180 or 270 degrees clockwise that lays the text out in a box
-// of the turned size and turns that box about its centre.
+// of the turned size and turns that box about its centre. Its own border
+// (`borderWidth`, `borderColor`) is drawn outside the box.
 
 import type { CSSProperties, Ref } from 'react';
 import type { WidgetRendererProps } from './WidgetRegistry.js';
 import { textFaceStyle } from '../shared/textFace.js';
 import { FLEX_VERTICAL, phoebusTextBlock, verticalAlign } from '../shared/phoebusText.js';
+import { phoebusOwnBorder } from '../alarm.js';
 
 const FLEX_ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' } as const;
 
@@ -65,7 +67,9 @@ export function PhoebusLabel({
     height: layout.height,
     color: props.foregroundColor as string | undefined,
     backgroundColor: (props.backgroundColor as string) ?? 'transparent',
-    outline: isSelected ? '1px solid #0f62fe' : 'none',
+    ...(isSelected
+      ? { outlineWidth: 1, outlineStyle: 'solid', outlineColor: '#0f62fe' }
+      : phoebusOwnBorder(props)),
     userSelect: 'none',
     boxSizing: 'border-box',
   };
