@@ -25,6 +25,9 @@ vi.mock('@slaclab/canopy-react', () => ({
   }),
 }));
 
+// jsdom has no text layout: every character is 7 px wide here.
+vi.mock('../shared/textWidth.js', () => ({ textWidth: (text: string) => text.length * 7 }));
+
 // Loaded after the mock above, as the other widget tests here load it.
 const { CarbonPVLed, CarbonPVMultiStateLed, CarbonPVByteIndicator, CarbonPVButton } =
   await import('./CarbonWidgets.js');
@@ -249,11 +252,50 @@ describe('a button whose click offers a menu', () => {
     { type: 'write_pv', pvName: 'DEV:PV1', value: '0' },
   ];
 
-  it('shows a down arrow with two actions as a menu', () => {
+  it('shows a down arrow when the label leaves room for it', () => {
+    // "ALL__VV_": 56 px, on a 70 px button.
     const { container } = render(
       <Button {...at(70, 20)} props={{ label: 'ALL', actions: two, actionsAsMenu: true }} />
     );
     expect(container.querySelector('[data-menu-arrow]')).not.toBeNull();
+  });
+
+  it('hides it where the label leaves no room, as Phoebus does', () => {
+    // "Pulsed Magnets__VV_": 133 px, on a 120 px button.
+    const { container } = render(
+      <Button
+        {...at(120, 20)}
+        props={{ label: 'Pulsed Magnets', actions: two, actionsAsMenu: true }}
+      />
+    );
+    expect(container.querySelector('[data-menu-arrow]')).toBeNull();
+  });
+
+  it('leaves the label where a button without the arrow has it', () => {
+    const { container } = render(
+      <>
+        <Button {...at(70, 20)} props={{ label: 'ALL', actions: two, actionsAsMenu: true }} />
+        <Button {...at(70, 20)} props={{ label: 'ALL', actions: two }} />
+      </>
+    );
+    const [menu, plain] = [...container.querySelectorAll('button')];
+    const box = (b: HTMLElement) =>
+      [
+        'width',
+        'height',
+        'padding',
+        'padding-right',
+        'display',
+        'justify-content',
+        'align-items',
+        'gap',
+      ]
+        .map((k) => b.style.getPropertyValue(k))
+        .join(';');
+    const arrow = menu!.querySelector('[data-menu-arrow]') as HTMLElement;
+    expect(arrow.style.position).toBe('absolute');
+    expect(box(menu!)).toBe(box(plain!));
+    expect(menu!.textContent).toBe(plain!.textContent);
   });
 
   it('shows none for a single action, or actions that run in order', () => {

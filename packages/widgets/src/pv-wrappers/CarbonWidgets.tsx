@@ -20,6 +20,7 @@ import type { RenderProfile } from '../renderMode.js';
 import type { WidgetProps } from '../types.js';
 import { useFitText } from '../shared/useFitText.js';
 import { useResolveAsset } from '../assets.js';
+import { textWidth } from '../shared/textWidth.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import {
   exactNumberText,
@@ -887,12 +888,17 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
 
   // A click that offers a menu of the actions (`actionsAsMenu`, two or more)
   // shows a small down arrow at the right, as a Phoebus action button with
-  // several actions does; the label is centred in the room left of it.
+  // several actions does. Phoebus hides it where the label and the arrow do not
+  // fit: where the label followed by "__VV_" (standing for the gap and the
+  // arrow), at the button's font, is at least as wide as the button. The arrow
+  // lies over the button: the label keeps its place either way.
   const menuArrow =
     !transparent &&
     props.actionsAsMenu === true &&
     Array.isArray(props.actions) &&
-    props.actions.length >= 2;
+    props.actions.length >= 2 &&
+    (textWidth(`${typeof label === 'string' ? label : ''}__VV_`, `${fontSize}px ${fontFamily}`) ??
+      Infinity) < layout.width;
 
   // With a release value the press/release pair must straddle the hold
   // (EDM message-button semantics), so the press rides pointerdown and the
@@ -928,7 +934,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         alignItems: 'center',
         justifyContent: 'center',
         ...(led ? { gap: 4 } : {}),
-        ...(menuArrow ? { position: 'relative', paddingRight: (4 / 3) * fontSize } : {}),
+        ...(menuArrow ? { position: 'relative' } : {}),
       }}
     >
       {showImage ? (

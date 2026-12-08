@@ -14,6 +14,11 @@ import { ScreenRenderer } from './ScreenRenderer.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
 import type { ActionHost } from '../actions/ActionHostContext.js';
 
+// jsdom has no text layout: the widget set's measurer gives every character 7 px.
+vi.mock('../../../widgets/src/shared/textWidth.js', () => ({
+  textWidth: (text: string) => text.length * 7,
+}));
+
 let service: MockPVService;
 
 beforeAll(() => {
