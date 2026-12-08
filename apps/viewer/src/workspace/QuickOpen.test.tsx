@@ -802,6 +802,24 @@ describe('channels', () => {
       expect(props.onOpen).toHaveBeenCalledWith('library/gen/card/qf1-3', 'replace');
     });
 
+    it('finds a later tab by its title and its id, as its page’s first tab', async () => {
+      stubFetch(PAGED);
+      const screens = PLACED.map((entry) =>
+        entry.id === 'gen/card/qf1-3-channels' ? { ...entry, title: 'Magnet current list' } : entry
+      );
+      const { props } = setup({ screens, screensBaseUrl: BASE, collections: undefined });
+      const input = openPalette();
+      await settle();
+      for (const query of ['Magnet current list', 'library card qf1 3 channels']) {
+        type(input, query);
+        await settle();
+        const found = options().filter((option) => option.dataset.kind === 'screen');
+        expect(found.map(where)).toEqual(['Accumulator ring › AR03']);
+      }
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(props.onOpen).toHaveBeenCalledWith('library/gen/card/qf1-3', 'replace');
+    });
+
     it('a channel hit shows where its screen is and opens the screen the index names', async () => {
       stubFetch(PAGED);
       const { props } = setup({ screens: PLACED, screensBaseUrl: BASE, collections: undefined });

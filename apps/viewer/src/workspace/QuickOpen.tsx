@@ -48,7 +48,8 @@
 // " › ", as its muted secondary text in place of its id, and the query
 // matches those labels and each word of the title as keywords. A later tab
 // of a page whose first tab the manifest lists is no entry of its own: the
-// thing is listed once, as its first tab. A channel hit shows the same text
+// thing is listed once, as its first tab, which the later tab's title and id
+// also find. A channel hit shows the same text
 // after its screen's title. The indexes load on the first open in either
 // scope; until they are in, or without `pages`, the screens list as before.
 //
@@ -243,14 +244,28 @@ export function quickOpenEntries(sources: QuickOpenSources): QuickOpenEntry[] {
     });
   }
   const screens: (QuickOpenEntry & { kind: 'screen' })[] = [];
-  for (const screen of sources.screens ?? []) {
-    if (!searchable(screen, { showSubScreens: sources.showSubScreens })) continue;
+  const listed = (sources.screens ?? []).filter((screen) =>
+    searchable(screen, { showSubScreens: sources.showSubScreens })
+  );
+  const titleWords = (screen: ListedScreen) => (screen.title || '').split(/\s+/).filter(Boolean);
+  // A later tab: its page is listed once, as its first tab, which is found
+  // by the later tab's title and id too.
+  const laterTabs = new Map<string, string[]>();
+  for (const screen of listed) {
+    const first = sources.pages?.(screen)?.first;
+    if (!first) continue;
+    const key = `${first.category}/${first.id}`;
+    const words = laterTabs.get(key) ?? [];
+    words.push(screen.id, `${screen.category}/${screen.id}`, ...titleWords(screen));
+    laterTabs.set(key, words);
+  }
+  for (const screen of listed) {
     const page = sources.pages?.(screen);
-    // A later tab: its page is listed once, as its first tab.
     if (page?.first) continue;
     const keywords = [screen.id, `${screen.category}/${screen.id}`];
     const where = page && page.where.length > 0 ? page.where.join(WHERE_SEPARATOR) : undefined;
-    if (page) keywords.push(...page.where, ...(screen.title || '').split(/\s+/).filter(Boolean));
+    if (page) keywords.push(...page.where, ...titleWords(screen));
+    keywords.push(...(laterTabs.get(`${screen.category}/${screen.id}`) ?? []));
     screens.push({
       id: `screen:${screen.category}/${screen.id}`,
       kind: 'screen',
