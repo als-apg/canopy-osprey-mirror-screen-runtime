@@ -69,7 +69,15 @@ function put(props: WidgetProps, key: string, value: unknown): void {
   if (value !== undefined) props[key] = value;
 }
 
-const FOREGROUND = ['foregroundColor', 'backgroundColor', 'borderColor', 'fontSize', 'fontFamily'];
+const FOREGROUND = [
+  'foregroundColor',
+  'backgroundColor',
+  'borderColor',
+  'fontSize',
+  'fontFamily',
+  'fontBold',
+  'fontItalic',
+];
 function copyAppearance(ir: IRProps, props: WidgetProps): void {
   for (const k of FOREGROUND) put(props, k, ir[k]);
 }

@@ -136,3 +136,16 @@ describe('PV widgets that ask for an alarm border', () => {
     expect((plain.firstElementChild as HTMLElement).style.outlineStyle).toBe('');
   });
 });
+
+describe('the face of a readout of a converted Phoebus display', () => {
+  it('draws its family with a generic fallback, in its weight', () => {
+    const container = draw(W.CarbonPVTextDisplay, {
+      pvName: 'DEV:PV1',
+      fontFamily: 'Liberation Sans',
+      fontBold: true,
+    });
+    const value = container.querySelector('.carbon-pv-display__value') as HTMLElement;
+    expect(value.style.fontFamily).toBe('"Liberation Sans", sans-serif');
+    expect(value.style.fontWeight).toBe('700');
+  });
+});

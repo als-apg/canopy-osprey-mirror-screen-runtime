@@ -21,6 +21,7 @@ import type { WidgetProps } from '../types.js';
 import { useFitText } from '../shared/useFitText.js';
 import { useResolveAsset } from '../assets.js';
 import { textWidth } from '../shared/textWidth.js';
+import { faceFamily, textFaceFont, textFaceStyle } from '../shared/textFace.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import {
   exactNumberText,
@@ -241,7 +242,6 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
   const staticText = props.text as string | undefined;
   const foregroundColor = styleProp(props.foregroundColor);
   const backgroundColor = styleProp(props.backgroundColor);
-  const fontFamily = styleProp(props.fontFamily);
   const hasPv = pvName !== undefined && pvName !== '';
   // A channel-less PyDMLabel is a static caption: show `text`, and skip the
   // alarm border (no PV, no alarm state) so it isn't drawn as a bordered field.
@@ -301,7 +301,7 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
           style={{
             textAlign: align,
             color: alarm.color,
-            fontFamily,
+            ...textFaceStyle(props, profile.phoebusLook),
           }}
         >
           {value}
@@ -395,7 +395,7 @@ export function CarbonPVTextInput({
     color: alarm.color,
     textAlign: align,
     backgroundColor: alarm.blank ? 'transparent' : styleProp(props.backgroundColor),
-    fontFamily: styleProp(props.fontFamily),
+    ...textFaceStyle(props, profile.phoebusLook),
     fontSize,
     ...(profile.fieldInset !== null
       ? { paddingLeft: profile.fieldInset, paddingRight: profile.fieldInset }
@@ -673,7 +673,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     (onLabel !== undefined && onLabel !== '') ||
     (offLabel !== undefined && offLabel !== '');
   const invisible = props.invisible === true;
-  const fontFamily = (props.fontFamily as string) || 'IBM Plex Sans, sans-serif';
+  const fontFamily = faceFamily(props, profile.phoebusLook) ?? 'IBM Plex Sans, sans-serif';
   const fontSize = (props.fontSize as number) ?? 13;
   const foregroundColor = (props.foregroundColor as string) ?? '#ffffff';
   const baseBg = (props.backgroundColor as string) ?? '#0f62fe';
@@ -892,13 +892,14 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // fit: where the label followed by "__VV_" (standing for the gap and the
   // arrow), at the button's font, is at least as wide as the button. The arrow
   // lies over the button: the label keeps its place either way.
+  const arrowText = `${typeof label === 'string' ? label : ''}__VV_`;
+  const arrowFont = textFaceFont(props, fontSize, fontFamily);
   const menuArrow =
     !transparent &&
     props.actionsAsMenu === true &&
     Array.isArray(props.actions) &&
     props.actions.length >= 2 &&
-    (textWidth(`${typeof label === 'string' ? label : ''}__VV_`, `${fontSize}px ${fontFamily}`) ??
-      Infinity) < layout.width;
+    (textWidth(arrowText, arrowFont) ?? Infinity) < layout.width;
 
   // With a release value the press/release pair must straddle the hold
   // (EDM message-button semantics), so the press rides pointerdown and the
@@ -923,6 +924,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         ...(transparent ? { boxShadow: 'none' } : {}),
         color: foregroundColor,
         fontFamily,
+        ...textFaceStyle(props, profile.phoebusLook),
         fontSize,
         border: 'none',
         ...alarmFrame,

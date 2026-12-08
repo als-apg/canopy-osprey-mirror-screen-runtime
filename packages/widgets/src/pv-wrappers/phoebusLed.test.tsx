@@ -25,8 +25,10 @@ vi.mock('@slaclab/canopy-react', () => ({
   }),
 }));
 
-// jsdom has no text layout: every character is 7 px wide here.
-vi.mock('../shared/textWidth.js', () => ({ textWidth: (text: string) => text.length * 7 }));
+// jsdom has no text layout: every character is 7 px wide here, and 9 px in bold.
+vi.mock('../shared/textWidth.js', () => ({
+  textWidth: (text: string, font: string) => text.length * (/bold/.test(font) ? 9 : 7),
+}));
 
 // Loaded after the mock above, as the other widget tests here load it.
 const { CarbonPVLed, CarbonPVMultiStateLed, CarbonPVByteIndicator, CarbonPVButton } =
@@ -266,6 +268,17 @@ describe('a button whose click offers a menu', () => {
       <Button
         {...at(120, 20)}
         props={{ label: 'Pulsed Magnets', actions: two, actionsAsMenu: true }}
+      />
+    );
+    expect(container.querySelector('[data-menu-arrow]')).toBeNull();
+  });
+
+  it('measures the label in its bold, so a bold label that leaves no room hides the arrow', () => {
+    // "ALL__VV_": 72 px in bold, on a 70 px button; 56 px in regular, which fits.
+    const { container } = render(
+      <Button
+        {...at(70, 20)}
+        props={{ label: 'ALL', actions: two, actionsAsMenu: true, fontBold: true }}
       />
     );
     expect(container.querySelector('[data-menu-arrow]')).toBeNull();

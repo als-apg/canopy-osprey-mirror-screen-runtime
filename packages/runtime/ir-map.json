@@ -185,7 +185,9 @@
       "backgroundColor",
       "borderColor",
       "fontSize",
-      "fontFamily"
+      "fontFamily",
+      "fontBold",
+      "fontItalic"
     ],
     "verbatim": false,
     "displayName": "Text Display",
@@ -304,7 +306,9 @@
       "backgroundColor",
       "borderColor",
       "fontSize",
-      "fontFamily"
+      "fontFamily",
+      "fontBold",
+      "fontItalic"
     ],
     "verbatim": false,
     "displayName": "Text Input",
@@ -413,7 +417,9 @@
       "backgroundColor",
       "borderColor",
       "fontSize",
-      "fontFamily"
+      "fontFamily",
+      "fontBold",
+      "fontItalic"
     ],
     "verbatim": false,
     "displayName": "Label",

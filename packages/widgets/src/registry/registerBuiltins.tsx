@@ -28,6 +28,7 @@ import { PVArrayPlot } from '../charts/PVArrayPlot.js';
 import { StripChart } from '../charts/StripChart.js';
 import { useFitText } from '../shared/useFitText.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
+import { textFaceStyle } from '../shared/textFace.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -110,12 +111,10 @@ const FLEX_ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' } a
 
 function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
   const text = (props.text as string) ?? 'Label';
-  const { textInset } = useRenderProfile();
+  const { textInset, phoebusLook } = useRenderProfile();
   // IR `align` (EDM/Qt label alignment; absent = left) positions the text
-  // block and aligns its lines; `fontFamily` when the IR carries one.
+  // block and aligns its lines; the face (`fontFamily`, `fontBold`, `fontItalic`) when the IR carries one.
   const align = props.align === 'center' || props.align === 'right' ? props.align : 'left';
-  const fontFamily =
-    typeof props.fontFamily === 'string' && props.fontFamily !== '' ? props.fontFamily : undefined;
   const maxFontSize = (props.fontSize as number) ?? 14;
   const fit = (props.fitText as boolean) ?? false;
   const { ref, fontSize } = useFitText<HTMLSpanElement>(
@@ -147,7 +146,7 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
         ref={ref}
         style={{
           fontSize,
-          fontFamily,
+          ...textFaceStyle(props, phoebusLook),
           textAlign: align,
           // Authored line breaks are content (EDM draws one line per '\n',
           // the block vertically centred); lines themselves never wrap.
