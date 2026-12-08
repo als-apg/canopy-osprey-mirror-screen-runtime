@@ -53,8 +53,11 @@ import type { FormulaDeclaration } from '@slaclab/canopy-screen-ir';
 import {
   AssetResolverContext,
   CONFIRM_WRITES_PROP,
+  DISABLED_REASON,
+  ENABLED_PROP,
   asksToConfirm,
   dialogText,
+  isDisabled,
   PVServiceContext,
   RenderModeContext,
   Staging,
@@ -73,7 +76,14 @@ import { isStagingAction, readNodeActions } from '../actions/staged.js';
 import { readPVValue } from '../actions/readValue.js';
 import type { RuntimeAction } from '../actions/staged.js';
 import { isGateBypass } from '../channels.js';
-import { childMacros, resolveScreenMacros, substituteMacros, substituteProps } from '../macros.js';
+import {
+  childMacros,
+  newDisplayId,
+  resolveScreenMacros,
+  substituteMacros,
+  substituteProps,
+  topScreenMacros,
+} from '../macros.js';
 import { applyRuleOutputs } from '../rules/applyRules.js';
 import { useWidgetRulesState } from '../rules/useWidgetRules.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
@@ -87,7 +97,9 @@ import {
   HoverLabelLayerContext,
   HoverLayer,
   ShapeHoverLayer,
+  hoverLabel,
   hoverLabelContent,
+  hoverLabelLines,
   hoverLabelPlacement,
   nodeHitShape,
   restingOutline,
@@ -103,6 +115,8 @@ import { SchemeContext } from '../theme/schemeContext.js';
 import { getMode, subscribe as subscribeMode } from '../theme/modeStore.js';
 import { useSchemeStyleSheet } from '../theme/schemeStyleSheet.js';
 import { rebaseThroughEmbed, resolveAgainstChain } from './resolveRef.js';
+import { embedFit, embedResize } from './embedFit.js';
+import type { EmbedResize } from './embedFit.js';
 import {
   DeviceMenu,
   DeviceStore,
@@ -149,6 +163,11 @@ export interface ScreenRendererProps {
   screen: ScreenJSON;
   /** Caller macro values; merged over the screen's declared defaults. */
   macros?: Record<string, string>;
+  /**
+   * The value of the built-in `$(DID)` macro; give `collectScreenPVs` the
+   * same. Default: a new display ID for each mount (`newDisplayId`).
+   */
+  displayId?: string;
   /** Required for `embedded-display` nodes; without it they show an error box. */
   resolveScreen?: ResolveScreen;
   /**
@@ -388,6 +407,9 @@ const NOTHING_STAGED = 'nothing staged';
 /** The hover of a node whose staging scope a run is writing now. */
 const STAGED_BEING_WRITTEN = 'the staged values are being written';
 
+/** How opaque a disabled node (`enabled: false`) is drawn: JavaFX's disabled look. */
+const DISABLED_OPACITY = 0.4;
+
 /** The count badge of a node with staging actions: its top right corner. */
 const STAGED_COUNT_STYLE: CSSProperties = {
   position: 'absolute',
@@ -478,6 +500,13 @@ function positionStyle(
   };
 }
 
+/**
+ * True under a node the screen disables (`enabled` that disables, static or
+ * by a rule): every node below, in its children and in the screen an embed
+ * shows, is disabled too, whatever its own `enabled` says.
+ */
+const AncestorDisabledContext = createContext(false);
+
 function renderChildren(
   node: WidgetNode,
   macros: MacroValues,
@@ -553,6 +582,7 @@ function MountedNodeView({
   const gate = useWriteGate();
   // The screen's staged values, for `apply_staged` / `clear_staged`.
   const staging = useContext(Staging);
+  const ancestorDisabled = useContext(AncestorDisabledContext);
   const writesInert = useWritesInertReason(gate);
   const [hovered, setHovered] = useState(false);
   // The open menu of a click whose actions are alternatives (actionMenu.tsx).
@@ -603,7 +633,13 @@ function MountedNodeView({
   // A formula over many channels that feeds the node, through a rule or a
   // channel: its members summary is the node's hover text.
   const formulaReport = reportOf(rulesLink, useFormulaChannelReport(linkChannels.channels));
-  const effective = applyRuleOutputs(irProps, node.geometry, node.rules, outputs);
+  const ruled = applyRuleOutputs(irProps, node.geometry, node.rules, outputs);
+  // A node the screen disables, or one under such a node.
+  const ownDisabled = isDisabled(ruled.props);
+  const effective =
+    ancestorDisabled && !ownDisabled
+      ? { ...ruled, props: { ...ruled.props, [ENABLED_PROP]: false } }
+      : ruled;
   const deviceHover = useDeviceHover(ownDevice, effective.visible);
   // Hover groups: the node's part in what the pointer is on, anywhere on the
   // screen (hoverGroups.ts).
@@ -650,8 +686,12 @@ function MountedNodeView({
   const nothingStaged = stagedCount === 0 && actions.every(isStagingAction);
   // A scope a run is writing takes no second Apply and no Clear.
   const beingWritten = staging !== null && scopes.some((s) => staging.busy(s));
-  const inertReason =
-    writesInert !== null && hasMachineWrite(actions, macros)
+  // A node the screen disables (`enabled: false`, static or by a rule), or
+  // one under such a node, runs no action, and its widget writes nothing.
+  const disabled = ancestorDisabled || ownDisabled;
+  const inertReason = disabled
+    ? DISABLED_REASON
+    : writesInert !== null && hasMachineWrite(actions, macros)
       ? writesInert
       : beingWritten
         ? STAGED_BEING_WRITTEN
@@ -686,6 +726,19 @@ function MountedNodeView({
   // A clickable node: pointer cursor, and a highlight layer while hovered.
   // The link cue outranks the hover outline, which outranks the resting one.
   const clickable = actions.length > 0 && inertReason === null;
+  // A node with a hover label and nothing to click shows the label alone
+  // while the pointer is on it (a tooltip), without the clickable highlight,
+  // when hover labels show (the host's hover details setting, or the node's
+  // `hoverLabelAlways`); else it takes no pointer. Containers and shape-hit
+  // nodes keep passing the pointer through.
+  const tooltipOnly =
+    actions.length === 0 &&
+    !grouped &&
+    nodeHitShape(node.type, effective.props) === null &&
+    !(node.children && node.children.length > 0) &&
+    (hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0) &&
+    hoverLabelShows(hoverDetails, effective.props);
+  if (tooltipOnly) style.pointerEvents = 'auto';
   // A node with hover groups is highlighted with its group, wherever the
   // pointer is on it; the node the pointer is on alone shows the label.
   const isHovered = grouped ? hoverGroup.role === 'hovered' : clickable && hovered;
@@ -717,15 +770,15 @@ function MountedNodeView({
         onAuxClick?: (e: MouseEvent<HTMLDivElement>) => void;
       }
     | undefined;
-  if (clickable || deviceHover !== null || grouped) {
+  if (clickable || tooltipOnly || deviceHover !== null || grouped) {
     pointerHandlers = {
       onMouseEnter: () => {
-        if (clickable && !grouped) setHovered(true);
+        if ((clickable || tooltipOnly) && !grouped) setHovered(true);
         hoverGroup.pointer?.enter();
         deviceHover?.enter();
       },
       onMouseLeave: () => {
-        if (clickable && !grouped) setHovered(false);
+        if ((clickable || tooltipOnly) && !grouped) setHovered(false);
         hoverGroup.pointer?.leave();
         deviceHover?.leave();
       },
@@ -825,9 +878,11 @@ function MountedNodeView({
   // Carrier props the wrapper applies (parity with the builder's preview).
   const rotation = typeof effective.props.rotation === 'number' ? effective.props.rotation : 0;
   // The highlight is the node's in every case; the label is the host's
-  // hover details setting, or the node's own `hoverLabelAlways`.
+  // hover details setting, or the node's own `hoverLabelAlways`. A tooltip
+  // (tooltipOnly) exists only while its label shows.
+  const tipShown = tooltipOnly && hovered;
   const label =
-    isHovered && hoverLabelShows(hoverDetails, effective.props)
+    (isHovered && hoverLabelShows(hoverDetails, effective.props)) || tipShown
       ? hoverLabelContent(effective.props)
       : null;
   const hoverLayer = (
@@ -847,6 +902,14 @@ function MountedNodeView({
           placement={hoverLabelPlacement(effective.props)}
           level={hoverLevel}
           round={grouped && node.type === 'ellipse'}
+          flat={flat}
+        />
+      )}
+      {tipShown && hoverLevel === null && (
+        <HoverLayer
+          label={label}
+          placement={hoverLabelPlacement(effective.props)}
+          bare
           flat={flat}
         />
       )}
@@ -892,6 +955,16 @@ function MountedNodeView({
   style.opacity = 1 - transparency / 100;
   // A part of the hovered drawing with no highlight steps back.
   if (hoverGroup.role === 'dimmed') style.opacity *= DIMMED_OPACITY;
+  // A disabled node is drawn faded, as a disabled control is; what is under
+  // it is faded with it, not twice.
+  if (ownDisabled && !ancestorDisabled) style.opacity *= DISABLED_OPACITY;
+  // The nodes under this one are disabled with it.
+  const scoped = (element: ReactNode): ReactNode =>
+    disabled && !ancestorDisabled ? (
+      <AncestorDisabledContext.Provider value={true}>{element}</AncestorDisabledContext.Provider>
+    ) : (
+      element
+    );
 
   // The IR root container: a chrome-less positioned box; children only.
   // The converter carries the EDM screen background on the canvas so the page
@@ -900,7 +973,7 @@ function MountedNodeView({
     if (typeof effective.props.backgroundColor === 'string') {
       style.backgroundColor = effective.props.backgroundColor;
     }
-    return (
+    return scoped(
       <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         {renderChildren(node, macros, formulas, chain)}
         {hoverLayer}
@@ -909,15 +982,23 @@ function MountedNodeView({
   }
 
   if (node.type === 'embedded-display') {
+    const resize = embedResize(effective.props.resize);
+    // A widget sized to its content takes the size of the embedded screen.
+    if (resize === 'size-to-content') {
+      style.width = undefined;
+      style.height = undefined;
+    }
     const embedded = (
       <EmbeddedScreenNode
         node={node}
-        authored={embedFile(effective.props, macros)}
+        authored={embedFile(node, effective.props, macros)}
         nodeMacros={embedNodeMacros(effective.props)}
         parentMacros={macros}
+        resize={resize}
+        box={effective.geometry}
       />
     );
-    return (
+    return scoped(
       <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
           {ownDevice !== null ? (
@@ -965,7 +1046,7 @@ function MountedNodeView({
       rendered
     );
 
-  return (
+  return scoped(
     <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
         <WidgetComponent
@@ -998,12 +1079,18 @@ function EmbeddedScreenNode({
   authored,
   nodeMacros,
   parentMacros,
+  resize,
+  box,
 }: {
   node: WidgetNode;
   /** The `file` prop as `embedFile` substitutes it (shared with `expandScreen`). */
   authored: string | undefined;
   nodeMacros: Record<string, string> | undefined;
   parentMacros: MacroValues;
+  /** How the embedded screen fits the widget; undefined draws it as `crop`. */
+  resize: EmbedResize | undefined;
+  /** The widget's box. */
+  box: { width: number; height: number };
 }) {
   const embed = useContext(EmbedContext);
   const { resolveScreen, depth, ancestors, maxDepth, topScreenPath, chain } = embed;
@@ -1076,6 +1163,8 @@ function EmbeddedScreenNode({
       nodeMacros={nodeMacros}
       parentMacros={parentMacros}
       embed={embed}
+      resize={resize}
+      box={box}
     />
   );
 }
@@ -1088,6 +1177,8 @@ function EmbeddedScreenView({
   nodeMacros,
   parentMacros,
   embed,
+  resize,
+  box,
 }: {
   screen: ScreenJSON;
   screenRef: string;
@@ -1096,6 +1187,8 @@ function EmbeddedScreenView({
   nodeMacros: Record<string, string> | undefined;
   parentMacros: MacroValues;
   embed: EmbedContextValue;
+  resize: EmbedResize | undefined;
+  box: { width: number; height: number };
 }) {
   // Parent macros ⊕ node overrides (values resolved against the parent),
   // with the child's own declared defaults as the weakest layer. Memoized on
@@ -1132,6 +1225,12 @@ function EmbeddedScreenView({
   // This instance's own staged values, answering to the embedding screen's.
   const stagingStore = useStagingInstance(screen, macros);
 
+  const fit = embedFit(resize, box, screen.metadata.size);
+  const content = (
+    <ScreenPVScope formulas={screen.formulas} macros={macros}>
+      <WidgetNodeView node={screen.root} macros={macros} formulas={screen.formulas} idChain={[]} />
+    </ScreenPVScope>
+  );
   return (
     <AssetResolverContext.Provider value={resolveAsset}>
       <EmbedContext.Provider value={childEmbed}>
@@ -1139,16 +1238,10 @@ function EmbeddedScreenView({
           <div
             data-testid="embedded-screen"
             data-screen-id={screen.id}
-            style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}
+            data-resize={resize}
+            style={fit.outer}
           >
-            <ScreenPVScope formulas={screen.formulas} macros={macros}>
-              <WidgetNodeView
-                node={screen.root}
-                macros={macros}
-                formulas={screen.formulas}
-                idChain={[]}
-              />
-            </ScreenPVScope>
+            {fit.inner === null ? content : <div style={fit.inner}>{content}</div>}
           </div>
         </Staging.Provider>
       </EmbedContext.Provider>
@@ -1175,6 +1268,7 @@ export function ScreenRenderer({
   screenPath,
   colorScheme = canopyDefaultFlat,
   renderMode,
+  displayId,
   hideNode,
 }: ScreenRendererProps) {
   const inheritedMode = useContext(RenderModeContext);
@@ -1182,7 +1276,12 @@ export function ScreenRenderer({
   // Always provided, so a host that starts or stops hiding nodes re-renders
   // the nodes and remounts none of them.
   const inheritedHide = useContext(HideNodeContext);
-  const effectiveMacros = useMemo(() => resolveScreenMacros(screen, macros), [screen, macros]);
+  const [ownDisplayId] = useState(newDisplayId);
+  const did = displayId ?? ownDisplayId;
+  const effectiveMacros = useMemo(
+    () => topScreenMacros(screen, macros ?? {}, did),
+    [screen, macros, did]
+  );
   const embed = useMemo<EmbedContextValue>(
     () => ({
       resolveScreen,

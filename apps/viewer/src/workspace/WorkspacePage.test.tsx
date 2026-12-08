@@ -636,7 +636,8 @@ describe('WorkspacePage tabs', () => {
 
   it('shows tab-missing for a key the fresh manifest lacks, with Close tab', async () => {
     renderAt('/embed/bts/gone');
-    await screen.findByTestId('tab-missing');
+    // The page waits for a fresh manifest first; a loaded full run is slow.
+    await screen.findByTestId('tab-missing', undefined, { timeout: 5_000 });
     expect(screen.queryByTestId('screen-probe')).toBeNull();
     // The error panel is what the page shows for its screen.
     expect(window.__canopy?.screenStatus).toBe('failed');

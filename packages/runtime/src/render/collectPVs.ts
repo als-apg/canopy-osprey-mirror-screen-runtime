@@ -35,12 +35,21 @@ import type {
 import {
   childMacros,
   hasMacro,
+  newDisplayId,
   resolveScreenMacros,
   substituteMacros,
+  substituteMarked,
+  substitutePlaceholder,
+  substitutedValues,
+  withoutReferences,
+  VALUE_END,
+  VALUE_START,
   substituteProps,
+  topScreenMacros,
 } from '../macros.js';
 import { isLocalChannel } from '../channels.js';
 import { formulaName, isFormulaRef } from '../formulaRef.js';
+import { baseVisible } from '../rules/applyRules.js';
 import { irMapManifest } from './irMap.js';
 import { resolveAgainstChain } from './resolveRef.js';
 import type { ResolveScreen } from './ScreenRenderer.js';
@@ -82,6 +91,8 @@ export interface ScreenPVGroup {
 export interface ExpandScreenOptions {
   /** Caller macro values, as given to ScreenRenderer. */
   macros?: Record<string, string>;
+  /** The `$(DID)` value, as given to ScreenRenderer (default: a new display ID). */
+  displayId?: string;
   /** Resolves embedded screens; without it they are skipped. */
   resolveScreen?: ResolveScreen;
   /** Embedding depth cap, as ScreenRenderer's (default 8). */
@@ -122,7 +133,7 @@ export interface EmbedSlot {
   index: number;
   /** The authored file, as `embedFile` substitutes it. */
   file: string;
-  /** The node's `macros` prop, substituted once (`childMacros` resolves the values again). */
+  /** The node's `macros` prop as written (`childMacros` resolves its values). */
   nodeMacros: Record<string, string> | undefined;
 }
 
@@ -136,9 +147,11 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'waveform-plot': 'plot',
   'xy-plot': 'plot',
   'pv-array-plot': 'plot',
+  'strip-chart': 'plot',
   'pv-text-input': 'control',
   'pv-slider': 'control',
   'pv-spinbox': 'control',
+  'pv-scrollbar': 'control',
   'pv-button': 'control',
   'pv-checkbox': 'control',
   'pv-enum-combobox': 'control',
@@ -146,6 +159,7 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'pv-radio-group': 'control',
   'pv-tabs': 'control',
   'pv-led': 'status',
+  'pv-multi-state-led': 'status',
   'pv-byte-led': 'status',
 };
 
@@ -279,20 +293,149 @@ export function ruleChannels(
 }
 
 /**
- * An embed's file as the renderer resolves it: the (already substituted)
- * `file` prop, substituted again with the declaring instance's macros;
- * `undefined` when the prop is missing, empty or not a string. The one
- * substitution ScreenRenderer and `expandScreen` share.
+ * An embed's file as the renderer resolves it: the node's `file` with the
+ * macros the node hands its screen (`childMacros` of the declaring
+ * instance's macros and the node's `macros` list), as Phoebus expands an
+ * embedded display's file with the widget's own macros; a `file` a rule
+ * gives is substituted the same way. `undefined` when the prop is missing,
+ * empty or not a string. A file the node writes with a macro
+ * (`${DIR}panel.screen.json`) must come out a plain path
+ * (`isPlainScreenPath`), so no macro value makes it a URL or another host,
+ * and its macro values must be plain (`plainMacroValues`), so none climbs
+ * out of the screens: the screens' base is the host's and is not known here.
+ * Else it is `undefined` too. The one substitution ScreenRenderer and
+ * `expandScreen` share.
  */
 export function embedFile(
+  node: WidgetNode,
   substitutedProps: Readonly<Record<string, unknown>>,
   macros: MacroValues
 ): string | undefined {
   const file = substitutedProps.file;
-  return typeof file === 'string' && file !== '' ? substituteMacros(file, macros) : undefined;
+  if (typeof file !== 'string') return undefined;
+  const authored = node.props.file;
+  // The base `file` was substituted with `macros` alone; start again from the
+  // authored text unless a rule replaced it.
+  const template =
+    typeof authored === 'string' && substituteMacros(authored, macros) === file ? authored : file;
+  const handed = childMacros(macros, embedNodeMacros(substitutedProps));
+  // Twice, so a file macro whose value names another macro resolves too.
+  const once = substituteMacros(template, handed);
+  const ref = substituteMacros(once, handed);
+  if (ref === '') return undefined;
+  if (hasMacro(template)) {
+    // A value may name other macros, whole (`${B}`, `$(B)`), and holds no
+    // other `$`, bracket or brace; the values those names give hold none at
+    // all. So the second pass expands only what a value names, never a
+    // reference assembled from pieces or a default inside a value.
+    const named = /[$(){}]/;
+    if (substitutedValues(template, handed).some((v) => named.test(withoutReferences(v))))
+      return undefined;
+    if (substitutedValues(once, handed).some((v) => named.test(v))) return undefined;
+    if (!isPlainScreenPath(ref)) return undefined;
+    // The file as expanded holds exactly the template's own dot segments: a
+    // default the template writes is checked here too.
+    if (dotSegments(ref) !== dotSegments(substitutePlaceholder(template, 'm'))) return undefined;
+    if (Object.values(handed).some((v) => v.includes(VALUE_START) || v.includes(VALUE_END)))
+      return undefined;
+    if (!plainMacroValues(substituteMarked(substituteMarked(template, handed), handed)))
+      return undefined;
+  }
+  return ref;
 }
 
-/** An embed node's (substituted) `macros` prop, when it is an object. */
+/**
+ * Whether the macro values in `marked` (a file `substituteMarked` expanded)
+ * are plain: no control character, space, DEL, backslash or encoded
+ * separator (`%2f`, `%5c`); no `.` or `..` segment (`%2e` decoded once, in
+ * either case) that a value makes or helps make; and no empty value right
+ * before a `/`. The template's own dot segments stay allowed.
+ */
+function plainMacroValues(marked: string): boolean {
+  let depth = 0;
+  let segment = '';
+  // Whether a value wrote any part of `segment`.
+  let fromValue = false;
+  const segmentOk = () => !fromValue || dotSegment(segment) === undefined;
+  let valueStart = -1;
+  for (let i = 0; i < marked.length; i++) {
+    const c = marked[i]!;
+    if (c === VALUE_START) {
+      if (depth === 0) valueStart = i;
+      depth += 1;
+      fromValue = true;
+    } else if (c === VALUE_END) {
+      depth -= 1;
+      if (depth < 0) return false;
+      if (depth === 0) {
+        const value = marked.slice(valueStart + 1, i).replace(/[\uE000\uE001]/g, '');
+        // eslint-disable-next-line no-control-regex
+        if (/[\x00-\x20\x7f\\]|%2f|%5c/i.test(value)) return false;
+        if (value === '' && marked[i + 1] === '/') return false;
+      }
+    } else if (c === '/') {
+      if (!segmentOk()) return false;
+      segment = '';
+      fromValue = depth > 0;
+    } else {
+      segment += c;
+      if (depth > 0) fromValue = true;
+    }
+  }
+  return depth === 0 && segmentOk();
+}
+
+/** The base `isPlainScreenPath` resolves a ref against; only its origin matters. */
+const PLAIN_PATH_BASE = 'https://x.invalid/a/b/';
+
+/** The `.` and `..` segments of `ref`'s path, in order, as one string. */
+function dotSegments(ref: string): string {
+  return (ref.split(/[?#]/, 1)[0] ?? '')
+    .split('/')
+    .map(dotSegment)
+    .filter((dot) => dot !== undefined)
+    .join('/');
+}
+
+/** A `.` or `..` segment, `%2e` decoded once in either case. */
+function dotSegment(segment: string): '.' | '..' | undefined {
+  const decoded = segment.replace(/%2e/gi, '.');
+  return decoded === '.' || decoded === '..' ? decoded : undefined;
+}
+
+/**
+ * Whether `ref` is a relative or root-relative path. It holds no control
+ * character, space, DEL or backslash (the URL parser drops tabs and newlines
+ * and reads `\` as `/`, so these can hide a host), and resolving it against
+ * a URL keeps that URL's origin: no scheme, no host. Dot segments (`%2e`
+ * decoded) fold away when the ref is resolved, and a leading `..` climbs out
+ * of the declaring screen's folder, so the first segment that is not a dot
+ * segment must not hold a `:` either (`./https:/x`, `a/../https:/x`).
+ */
+export function isPlainScreenPath(ref: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x20\x7f\\]/.test(ref)) return false;
+  let origin: string;
+  try {
+    origin = new URL(ref, PLAIN_PATH_BASE).origin;
+  } catch {
+    return false;
+  }
+  if (origin !== new URL(PLAIN_PATH_BASE).origin) return false;
+  const folded: string[] = [];
+  for (const segment of (ref.split(/[?#]/, 1)[0] ?? '').split('/')) {
+    const dot = dotSegment(segment);
+    if (segment === '' || dot === '.') continue;
+    if (dot === '..' && folded.length > 0 && folded[folded.length - 1] !== '..') folded.pop();
+    else folded.push(dot ?? segment);
+  }
+  return !(folded.find((segment) => segment !== '..') ?? '').includes(':');
+}
+
+/**
+ * An embed node's `macros` prop, when it is an object: the list as written
+ * (`substituteProps` leaves its values alone), for `childMacros`.
+ */
 export function embedNodeMacros(
   substitutedProps: Readonly<Record<string, unknown>>
 ): Record<string, string> | undefined {
@@ -303,13 +446,14 @@ export function embedNodeMacros(
 }
 
 /**
- * Whether a node is base-hidden: its macro-substituted base props carry
- * `visible: false` (the boolean; substitution only rewrites strings, so the
- * string `'false'` is not hidden). The renderer mounts nothing for such a
- * node. A rule that hides a node at run time does not make it base-hidden.
+ * Whether a node is base-hidden: its macro-substituted base props carry a
+ * `visible` that hides it (`false`, or a substituted text `baseVisible` reads
+ * as false: `${SHOW=false}` with SHOW unset). The renderer mounts nothing for
+ * such a node. A rule that hides a node at run time does not make it
+ * base-hidden.
  */
 export function isBaseHidden(substitutedProps: Readonly<Record<string, unknown>>): boolean {
-  return substitutedProps.visible === false;
+  return !baseVisible(substitutedProps.visible);
 }
 
 /**
@@ -350,7 +494,7 @@ export function embedOrder(doc: ScreenJSON, macros: MacroValues): EmbedSlot[] {
   const slots: EmbedSlot[] = [];
   let next = 0;
   const fileOf = (node: WidgetNode, props: Record<string, PropertyValue>): string | undefined =>
-    node.type === EMBED_TYPE ? embedFile(props, macros) : undefined;
+    node.type === EMBED_TYPE ? embedFile(node, props, macros) : undefined;
   walkMounted(
     doc.root,
     macros,
@@ -372,9 +516,13 @@ export function embedInstanceKey(parentKey: string, index: number, nodeId: strin
   return `${parentKey}/${index}:${nodeId}`;
 }
 
-function macroSummary(macros: Readonly<Record<string, string>> | undefined): string {
-  return Object.entries(macros ?? {})
-    .map(([name, value]) => `${name}=${value}`)
+/** `NAME=value, ...` over the names of an embed's macro list, with their resolved values. */
+function macroSummary(
+  list: Readonly<Record<string, string>> | undefined,
+  resolved: MacroValues
+): string {
+  return Object.keys(list ?? {})
+    .map((name) => `${name}=${resolved[name] ?? ''}`)
     .join(', ');
 }
 
@@ -498,12 +646,13 @@ export async function expandScreen(
           return null;
         }
         if (!isSupportedSchemaVersion(child.schemaVersion)) return null;
+        const handed = childMacros(macros, slot.nodeMacros);
         return {
           screen: child,
-          macros: resolveScreenMacros(child, childMacros(macros, slot.nodeMacros)),
+          macros: resolveScreenMacros(child, handed),
           depth: instance.depth + 1,
           key: embedInstanceKey(instance.key, slot.index, slot.node.id),
-          detail: macroSummary(slot.nodeMacros),
+          detail: macroSummary(slot.nodeMacros, handed),
           screenRef: ref,
           chain: [...instance.chain, slot.file],
           ancestors: [...instance.ancestors, ref],
@@ -517,7 +666,7 @@ export async function expandScreen(
 
   await visit({
     screen,
-    macros: resolveScreenMacros(screen, options.macros),
+    macros: topScreenMacros(screen, options.macros ?? {}, options.displayId ?? newDisplayId()),
     depth: 0,
     key: '',
     detail: '',

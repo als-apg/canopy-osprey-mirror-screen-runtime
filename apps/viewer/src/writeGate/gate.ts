@@ -204,6 +204,17 @@ export interface ControlLimits {
  * none: both bounds are numbers and the low one is below the high one (a
  * channel with no limits set reads 0 and 0).
  */
+
+/** What `w` sends: its `valueAtSend()`, computed now, else its `value`. */
+function valueToSend(w: WriteRequest): WriteValue {
+  if (w.valueAtSend === undefined) return w.value;
+  try {
+    return w.valueAtSend();
+  } catch {
+    return w.value;
+  }
+}
+
 export function statedLimits(
   meta: { controlLow?: number | null; controlHigh?: number | null } | null | undefined
 ): ControlLimits | null {
@@ -758,7 +769,7 @@ export function createWriteGate(
       // already known stay known, and the stop rule decides what follows.
       let o: WriteOutcome;
       try {
-        o = localOutcome(await backend.submit(w.pv, w.value, options));
+        o = localOutcome(await backend.submit(w.pv, valueToSend(w), options));
       } catch {
         o = localOutcome(clientOutcome('client-unknown'));
         faulted = true;

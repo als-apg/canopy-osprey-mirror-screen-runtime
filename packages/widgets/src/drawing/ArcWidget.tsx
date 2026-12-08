@@ -15,6 +15,12 @@ export function ArcWidget({ layout, props, isSelected }: WidgetRendererProps) {
   const lineWidth = (props.lineWidth as number) ?? 1;
   const startAngle = (props.startAngle as number) ?? 0;
   const rawSpan = (props.spanAngle as number) ?? 90;
+  // `fill: true` with a `fillColor` fills the pie slice the arc bounds (the
+  // centre to both ends), under the line, as a filled Phoebus arc is drawn.
+  const fillColor =
+    props.fill === true && typeof props.fillColor === 'string' && props.fillColor !== ''
+      ? props.fillColor
+      : undefined;
 
   const w = layout.width;
   const h = layout.height;
@@ -49,6 +55,20 @@ export function ArcWidget({ layout, props, isSelected }: WidgetRendererProps) {
     return `M ${start.x} ${start.y} A ${rx} ${ry} 0 ${largeArc} ${sweep} ${end.x} ${end.y}`;
   }, [cx, cy, rx, ry, startAngle, span, isFullCircle]);
 
+  const piePath = useMemo(() => {
+    if (fillColor === undefined || rx === 0 || ry === 0) return '';
+    if (isFullCircle) {
+      const p0 = polarPoint(cx, cy, rx, ry, startAngle);
+      const p1 = polarPoint(cx, cy, rx, ry, startAngle + 180);
+      return `M ${p0.x} ${p0.y} A ${rx} ${ry} 0 0 1 ${p1.x} ${p1.y} A ${rx} ${ry} 0 0 1 ${p0.x} ${p0.y} Z`;
+    }
+    const start = polarPoint(cx, cy, rx, ry, startAngle);
+    const end = polarPoint(cx, cy, rx, ry, startAngle + span);
+    const largeArc = Math.abs(span) > 180 ? 1 : 0;
+    const sweep = span > 0 ? 1 : 0;
+    return `M ${cx} ${cy} L ${start.x} ${start.y} A ${rx} ${ry} 0 ${largeArc} ${sweep} ${end.x} ${end.y} Z`;
+  }, [fillColor, cx, cy, rx, ry, startAngle, span, isFullCircle]);
+
   return (
     <svg
       width={w}
@@ -56,6 +76,7 @@ export function ArcWidget({ layout, props, isSelected }: WidgetRendererProps) {
       viewBox={`0 0 ${w} ${h}`}
       style={{ overflow: 'visible', outline: isSelected ? '2px solid #0f62fe' : 'none' }}
     >
+      {piePath && <path data-arc-fill="" d={piePath} fill={fillColor} stroke="none" />}
       {arcPath && (
         <path
           d={arcPath}

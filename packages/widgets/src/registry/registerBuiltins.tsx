@@ -8,11 +8,16 @@ import {
   CarbonPVToggle,
   CarbonPVProgressBar,
   CarbonPVLed,
+  CarbonPVMultiStateLed,
+  CarbonPVTank,
+  CarbonPVThermometer,
   CarbonPVDropdown,
   CarbonPVRadioGroup,
   CarbonPVCheckbox,
   CarbonPVByteIndicator,
   CarbonPVMeter,
+  CarbonPVSpinbox,
+  CarbonPVScrollbar,
 } from '../pv-wrappers/CarbonWidgets.js';
 import { LineWidget } from '../drawing/LineWidget.js';
 import { PolygonWidget } from '../drawing/PolygonWidget.js';
@@ -20,7 +25,9 @@ import { ScreenImageWidget } from '../drawing/ScreenImageWidget.js';
 import { WaveformPlot } from '../charts/WaveformPlot.js';
 import { XYPlot } from '../charts/XYPlot.js';
 import { PVArrayPlot } from '../charts/PVArrayPlot.js';
+import { StripChart } from '../charts/StripChart.js';
 import { useFitText } from '../shared/useFitText.js';
+import { TabPages, tabTitles } from '../shared/TabPages.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -164,6 +171,16 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
 }
 
 function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetRendererProps) {
+  // A group that names its pages (`tabs`, a converted tab widget) is a tabbed
+  // container: one page at a time under its headers.
+  const titles = tabTitles(props);
+  if (titles !== undefined) {
+    return (
+      <TabPages titles={titles} width={layout.width} height={layout.height} props={props}>
+        {children}
+      </TabPages>
+    );
+  }
   // The dashed outline is an EDITOR affordance. At runtime groups are
   // invisible containers (EDM semantics) — converted screens are full of
   // them, and the outlines read as authored dashed rectangles.
@@ -361,6 +378,54 @@ export function registerBuiltinWidgets() {
   });
 
   widgetRegistry.register({
+    type: 'PVSpinbox',
+    label: 'Spinbox',
+    category: 'input',
+    icon: 'NumberInput',
+    defaultLayout: { x: 0, y: 0, width: 120, height: 28 },
+    defaultProps: { increment: 1 },
+    component: CarbonPVSpinbox,
+    propsSchema: [
+      pvSchema,
+      { key: 'increment', label: 'Increment', type: 'number', section: 'behavior' },
+      { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
+      { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
+      { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
+      ...alarmSchemas,
+      ...appearanceSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'PVScrollbar',
+    label: 'Scrollbar',
+    category: 'input',
+    icon: 'Slider',
+    defaultLayout: { x: 0, y: 0, width: 200, height: 20 },
+    defaultProps: { minValue: 0, maxValue: 100, increment: 1, barLength: 10 },
+    component: CarbonPVScrollbar,
+    propsSchema: [
+      pvSchema,
+      {
+        key: 'orientation',
+        label: 'Orientation',
+        type: 'select',
+        section: 'display',
+        options: [
+          { value: 'horizontal', label: 'Horizontal' },
+          { value: 'vertical', label: 'Vertical' },
+        ],
+      },
+      { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
+      { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
+      { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
+      { key: 'increment', label: 'Increment', type: 'number', section: 'behavior' },
+      { key: 'barLength', label: 'Bar Length', type: 'number', section: 'behavior' },
+      ...alarmSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
     type: 'PVToggle',
     label: 'Toggle',
     category: 'input',
@@ -372,6 +437,10 @@ export function registerBuiltinWidgets() {
       pvSchema,
       { key: 'onLabel', label: 'On Label', type: 'string', section: 'display' },
       { key: 'offLabel', label: 'Off Label', type: 'string', section: 'display' },
+      { key: 'label', label: 'Label', type: 'string', section: 'display' },
+      { key: 'onColor', label: 'On Color', type: 'color', section: 'appearance' },
+      { key: 'offColor', label: 'Off Color', type: 'color', section: 'appearance' },
+      { key: 'bit', label: 'Bit', type: 'number', section: 'behavior', min: 0, max: 31 },
       ...alarmSchemas,
     ],
   });
@@ -431,6 +500,69 @@ export function registerBuiltinWidgets() {
       { key: 'onColor', label: 'On Color', type: 'color', section: 'appearance' },
       { key: 'offColor', label: 'Off Color', type: 'color', section: 'appearance' },
       { key: 'bit', label: 'Bit', type: 'number', section: 'behavior', min: 0, max: 31 },
+      ...alarmSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'PVMultiStateLed',
+    label: 'Multi-State LED',
+    category: 'indicator',
+    icon: 'CircleFilled',
+    defaultLayout: { x: 0, y: 0, width: 24, height: 24 },
+    defaultProps: {
+      states: [
+        { value: 0, label: 'State 1', color: '#3c643c' },
+        { value: 1, label: 'State 2', color: '#00ff00' },
+      ],
+    },
+    component: CarbonPVMultiStateLed,
+    propsSchema: [
+      pvSchema,
+      { key: 'fallbackLabel', label: 'Fallback Label', type: 'string', section: 'display' },
+      { key: 'fallbackColor', label: 'Fallback Color', type: 'color', section: 'appearance' },
+      { key: 'square', label: 'Square', type: 'boolean', section: 'appearance' },
+      { key: 'lineColor', label: 'Line Color', type: 'color', section: 'appearance' },
+      ...appearanceSchemas,
+      ...alarmSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'PVTank',
+    label: 'Tank',
+    category: 'indicator',
+    icon: 'ChartColumn',
+    defaultLayout: { x: 0, y: 0, width: 150, height: 200 },
+    defaultProps: { minValue: 0, maxValue: 100 },
+    component: CarbonPVTank,
+    propsSchema: [
+      pvSchema,
+      { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
+      { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
+      { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
+      { key: 'fillColor', label: 'Fill Color', type: 'color', section: 'appearance' },
+      { key: 'emptyColor', label: 'Empty Color', type: 'color', section: 'appearance' },
+      { key: 'scaleVisible', label: 'Show Scale', type: 'boolean', section: 'display' },
+      ...appearanceSchemas,
+      ...alarmSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'PVThermometer',
+    label: 'Thermometer',
+    category: 'indicator',
+    icon: 'Temperature',
+    defaultLayout: { x: 0, y: 0, width: 40, height: 160 },
+    defaultProps: { minValue: 0, maxValue: 100 },
+    component: CarbonPVThermometer,
+    propsSchema: [
+      pvSchema,
+      { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
+      { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
+      { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
+      { key: 'fillColor', label: 'Fill Color', type: 'color', section: 'appearance' },
       ...alarmSchemas,
     ],
   });
@@ -760,6 +892,22 @@ export function registerBuiltinWidgets() {
     propsSchema: [
       { key: 'title', label: 'Title', type: 'string', section: 'display' },
       { key: 'showLegend', label: 'Show Legend', type: 'boolean', section: 'display' },
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'StripChart',
+    label: 'Strip Chart',
+    category: 'chart',
+    icon: 'ChartLine',
+    defaultLayout: { x: 0, y: 0, width: 400, height: 300 },
+    defaultProps: { title: '', timeRange: 60 },
+    component: StripChart,
+    propsSchema: [
+      { key: 'title', label: 'Title', type: 'string', section: 'display' },
+      { key: 'timeRange', label: 'Time Range (s)', type: 'number', section: 'display', min: 1 },
+      { key: 'showLegend', label: 'Show Legend', type: 'boolean', section: 'display' },
+      { key: 'showGrid', label: 'Show Grid', type: 'boolean', section: 'display' },
     ],
   });
 

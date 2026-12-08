@@ -24,7 +24,10 @@ describe('irMapManifest', () => {
   it('includes the renderer-native types, not verbatim', () => {
     const m = irMapManifest();
     expect(m['absolute-canvas']).toEqual({ consumes: ['backgroundColor'], verbatim: false });
-    expect(m['embedded-display']).toEqual({ consumes: ['file', 'macros'], verbatim: false });
+    expect(m['embedded-display']).toEqual({
+      consumes: ['file', 'macros', 'resize'],
+      verbatim: false,
+    });
   });
 
   it('marks identity copy entries verbatim and hand-mapped entries not', () => {

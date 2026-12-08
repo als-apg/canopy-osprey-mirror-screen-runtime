@@ -15,12 +15,14 @@ import {
   embedFile,
   embedOrder,
   expandScreen,
+  isPlainScreenPath,
   mappedTypes,
   nodeChannels,
   ruleChannels,
   walkMounted,
 } from './collectPVs.js';
 import type { ScreenPVGroup } from './collectPVs.js';
+import { substituteMacros } from '../macros.js';
 
 let ids = 0;
 
@@ -240,6 +242,25 @@ describe('collectScreenPVs through embedded screens', () => {
       ['GTL:BPM2:X', 'GTL:BPM2:Y'],
     ]);
     expect(new Set(groups.map((g) => g.key)).size).toBe(groups.length);
+  });
+
+  it('resolves an embed macro that names a later macro of the same list', async () => {
+    const leafDoc = doc('leaf', [w('pv-label', { pv: '${GC}' })], { title: 'leaf' });
+    const top = doc(
+      'top',
+      [
+        w('embedded-display', {
+          file: 'leaf.screen.json',
+          macros: { GC: '${SECTOR}:GC1', SECTOR: 'AB01' },
+        }),
+      ],
+      { macros: [{ name: 'SECTOR', default: '' }] }
+    );
+    const groups = await collectScreenPVs(top, {
+      resolveScreen: resolver({ 'leaf.screen.json': leafDoc }),
+    });
+    expect(groups[1]?.detail).toBe('GC=AB01:GC1, SECTOR=AB01');
+    expect(names(groups)).toEqual([[], ['AB01:GC1']]);
   });
 
   it('resolves nested refs against the declaring document and passes macros down', async () => {
@@ -502,7 +523,164 @@ describe('the channel helpers', () => {
       [a, 0, 'a.screen.json'],
       [b, 1, 'b.screen.json'],
     ]);
-    expect(embedFile({ file: 7 }, {})).toBeUndefined();
+    expect(embedFile(a, { file: 7 }, {})).toBeUndefined();
+  });
+
+  it('a file written with a macro loads only as a plain path, dot segments folded', () => {
+    const e = w('embedded-display', { file: '${ROOT}/panel.screen.json' });
+    const file = (root: string) =>
+      embedFile(e, { file: `${root}/panel.screen.json` }, { ROOT: root });
+    expect(file('./https:')).toBeUndefined();
+    expect(file('x/../https:')).toBeUndefined();
+    expect(file('../https:')).toBeUndefined();
+    // A value may hold no dot segment, not even a harmless one.
+    expect(file('./x')).toBeUndefined();
+    expect(file('x')).toBe('x/panel.screen.json');
+    expect(isPlainScreenPath('a/https:/x')).toBe(true);
+    expect(isPlainScreenPath('a\\..\\https:/x')).toBe(false);
+  });
+
+  it.each([
+    ['tab between backslashes', '\\\t\\evil.example/x.json'],
+    ['newline between slashes', '/\n/evil.example/x.json'],
+    ['leading C0 control and backslashes', '\u0001\\\\evil.example/x.json'],
+    ['leading C0 control and slashes', '\u0001//evil.example/x.json'],
+    ['two slashes', '//evil.example/x.json'],
+    ['two backslashes', '\\\\evil.example/x.json'],
+    ['a backslash anywhere', 'a\\b.screen.json'],
+    ['DEL', 'a\u007f/b.screen.json'],
+    ['a space', 'a b.screen.json'],
+    ['a scheme in mixed case', 'JaVaScRiPt:alert(1)'],
+  ])('a file written with a macro is not loaded with %s', (_name, value) => {
+    const e = w('embedded-display', { file: '${F}' });
+    expect(embedFile(e, { file: value }, { F: value })).toBeUndefined();
+    expect(isPlainScreenPath(value)).toBe(false);
+  });
+
+  it.each([
+    ['a parent segment', '../x'],
+    ['a parent segment after a folder', 'x/../../y'],
+    ['an encoded parent segment', '%2e%2e/x'],
+    ['an encoded parent segment in upper case', '%2E%2E/x'],
+    ['a half-encoded parent segment', '.%2E/x'],
+  ])('a macro value with %s does not climb out of the screens', (_name, root) => {
+    const e = w('embedded-display', { file: '${ROOT}/panel.screen.json' });
+    expect(embedFile(e, { file: `${root}/panel.screen.json` }, { ROOT: root })).toBeUndefined();
+  });
+
+  it('a parent segment written literally around a macro still loads', () => {
+    const e = w('embedded-display', { file: '../${D}/panel.screen.json' });
+    expect(embedFile(e, { file: '../lib/panel.screen.json' }, { D: 'lib' })).toBe(
+      '../lib/panel.screen.json'
+    );
+    expect(embedFile(e, { file: '../../panel.screen.json' }, { D: '..' })).toBeUndefined();
+    // A literal file is the author's and is not checked.
+    const literal = w('embedded-display', { file: '../lib/panel.screen.json' });
+    expect(embedFile(literal, { file: '../lib/panel.screen.json' }, {})).toBe(
+      '../lib/panel.screen.json'
+    );
+  });
+
+  describe('macro values in a file under a literal parent segment', () => {
+    const template = '../shared/${NAME}.screen.json';
+    const e = w('embedded-display', { file: template });
+    const file = (name: string) =>
+      embedFile(e, { file: `../shared/${name}.screen.json` }, { NAME: name });
+
+    it.each([
+      ['a value that climbs past the literal one', 'x/../../y'],
+      ['an encoded slash between parent segments', '..%2F..'],
+      ['an encoded parent segment in mixed case', '%2E%2e/secret'],
+      ['an encoded backslash', 'a%5Cb'],
+      ['a current-directory segment', './x'],
+    ])('refuses %s', (_name, value) => {
+      expect(file(value)).toBeUndefined();
+    });
+
+    it('loads a plain value', () => {
+      expect(file('magnet')).toBe('../shared/magnet.screen.json');
+      expect(file('sub/magnet')).toBe('../shared/sub/magnet.screen.json');
+    });
+  });
+
+  it('refuses an empty value where the template puts a separator right after it', () => {
+    const e = w('embedded-display', { file: '${DIR}/panel.screen.json' });
+    expect(embedFile(e, { file: '/panel.screen.json' }, { DIR: '' })).toBeUndefined();
+    const tail = w('embedded-display', { file: 'lib/${NAME}' });
+    expect(embedFile(tail, { file: 'lib/' }, { NAME: '' })).toBe('lib/');
+  });
+
+  it('refuses a parent segment a value completes with the literal text around it', () => {
+    const e = w('embedded-display', { file: 'a/%2${X}%2e/panel.screen.json' });
+    expect(embedFile(e, { file: 'a/%2e%2e/panel.screen.json' }, { X: 'e' })).toBeUndefined();
+    const dot = w('embedded-display', { file: 'a/.${X}/panel.screen.json' });
+    expect(embedFile(dot, { file: 'a/../panel.screen.json' }, { X: '.' })).toBeUndefined();
+  });
+
+  it('refuses a value that names another macro whose value climbs', () => {
+    const e = w('embedded-display', { file: '${A}/panel.screen.json' });
+    expect(
+      embedFile(e, { file: '${B}/panel.screen.json' }, { A: '${B}', B: '..' })
+    ).toBeUndefined();
+  });
+
+  describe('a file expanded twice', () => {
+    // The file is expanded with the screen's macros, then again; the second
+    // pass must not expand a reference the first one assembled or handed in.
+    const embed = (template: string, macros: Record<string, string>) =>
+      embedFile(
+        w('embedded-display', { file: template }),
+        { file: substituteMacros(template, macros) },
+        macros
+      );
+
+    it.each([
+      ['a $ before {B}', '${A}{B}/panel.screen.json', { A: '$', B: '..' }],
+      ['a ${ before B}', '${A}B}/panel.screen.json', { A: '${', B: '..' }],
+      ['a $( before B)', '${A}B)/panel.screen.json', { A: '$(', B: '..' }],
+      ['a $ before (B)', '${A}(B)/panel.screen.json', { A: '$', B: '..' }],
+      ['an encoded parent from pieces', '${A}{B}/panel.screen.json', { A: '$', B: '%2E%2e' }],
+      ['a backslash from pieces', '${A}{B}/panel.screen.json', { A: '$', B: 'a\\b' }],
+      ['a host from pieces', '/${A}{B}/panel.screen.json', { A: '$', B: '/evil.example' }],
+      ['a scheme from pieces', '${A}{B}/panel.screen.json', { A: '$', B: 'https://evil.example' }],
+      ['a default in a value', '${A}/panel.screen.json', { A: '${B=..}' }],
+      ['a default in a value, round brackets', '${A}/panel.screen.json', { A: '$(B=../x)' }],
+      ['a reference in round brackets', '${A}/panel.screen.json', { A: '$(B)', B: '..' }],
+      ['a value with brackets', '${A}.screen.json', { A: 'Sector(3)' }],
+      ['a value with braces', '${A}.screen.json', { A: 'x{y}' }],
+    ])('refuses %s', (_name, template, macros) => {
+      expect(embed(template, macros)).toBeUndefined();
+    });
+
+    it('refuses a name whose value names another macro in turn', () => {
+      expect(embed('${A}/panel.screen.json', { A: '${B}', B: '${C}', C: 'x' })).toBeUndefined();
+    });
+
+    it('takes a value that names other macros whole, in both spellings', () => {
+      expect(embed('${A}', { A: '${L}/$(M).screen.json', L: 'lib', M: 'leaf' })).toBe(
+        'lib/leaf.screen.json'
+      );
+    });
+
+    it('ignores brackets in a macro the file does not use', () => {
+      expect(embed('${A}.screen.json', { A: 'magnet', DESC: 'Sector (3) ${X}' })).toBe(
+        'magnet.screen.json'
+      );
+    });
+
+    it('takes a default the template writes, under the same rule', () => {
+      expect(embed('${F=shared/x}/panel.screen.json', {})).toBe('shared/x/panel.screen.json');
+      expect(embed('../${F=shared}/panel.screen.json', {})).toBe('../shared/panel.screen.json');
+      expect(embed('${F=../x}/panel.screen.json', {})).toBeUndefined();
+      expect(embed('${F=%2e%2E}/panel.screen.json', {})).toBeUndefined();
+      expect(embed('${F=x/./y}/panel.screen.json', {})).toBeUndefined();
+    });
+
+    it("keeps the template's own dot segments", () => {
+      expect(embed('../../${N}/./panel.screen.json', { N: 'a/b' })).toBe(
+        '../../a/b/./panel.screen.json'
+      );
+    });
   });
 
   it('embedOrder reserves the index of a base-hidden embed and takes none under a hidden node', () => {
@@ -532,18 +710,10 @@ describe('the channel helpers', () => {
       (node, props) => visited.push([node, props]),
       (node) => skipped.push(node)
     );
-    expect(visited.map(([node]) => node)).toEqual([
-      top.root,
-      stringFalse,
-      macroFalse,
-      shown,
-      shown.children![0],
-    ]);
-    // Visited with substituted props; a substituted string is never the boolean.
-    expect(visited[1]![1]).toEqual({ pv: 'X:S', visible: 'false' });
-    expect(visited[2]![1]).toEqual({ pv: 'M', visible: 'false' });
-    // The hidden callback sees the hidden nodes themselves, not what is under them.
-    expect(skipped).toEqual([hidden, hiddenLeaf]);
+    expect(visited.map(([node]) => node)).toEqual([top.root, shown, shown.children![0]]);
+    // A visible text substituted to false hides as the boolean does. The hidden
+    // callback sees the hidden nodes themselves, not what is under them.
+    expect(skipped).toEqual([hidden, hiddenLeaf, stringFalse, macroFalse]);
     // The callback is optional.
     expect(() => walkMounted(top.root, {}, () => {})).not.toThrow();
   });

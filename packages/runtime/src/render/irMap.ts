@@ -343,10 +343,13 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
   'pv-toggle': { type: 'PVToggle', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-radio-group': { type: 'PVRadioGroup', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-spinbox': { type: 'PVSpinbox', map: copyPvFlavoredVerbatim, consumes: [] },
+  'pv-scrollbar': { type: 'PVScrollbar', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-tabs': { type: 'PVTabs', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-meter': { type: 'PVMeter', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-gauge': { type: 'PVGauge', map: copyPvFlavoredVerbatim, consumes: [] },
   'pv-tank': { type: 'PVTank', map: copyPvFlavoredVerbatim, consumes: [] },
+  'pv-multi-state-led': { type: 'PVMultiStateLed', map: copyPvFlavoredVerbatim, consumes: [] },
+  'strip-chart': { type: 'StripChart', map: copyVerbatim, consumes: [] },
   'pv-thermometer': { type: 'PVThermometer', map: copyPvFlavoredVerbatim, consumes: [] },
   // Curve/axis config passes through; WaveformPlot subscribes to each curve's channels.
   'waveform-plot': {
@@ -443,7 +446,7 @@ export interface IrMapManifestEntry {
  */
 const RENDERER_NATIVE: Record<string, readonly string[]> = {
   'absolute-canvas': ['backgroundColor'],
-  'embedded-display': ['file', 'macros'],
+  'embedded-display': ['file', 'macros', 'resize'],
 };
 
 /**

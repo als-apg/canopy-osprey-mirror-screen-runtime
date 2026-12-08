@@ -44,6 +44,31 @@ export interface WritableHandle {
  */
 export type GatedWriteResult = 'passthrough' | 'skipped' | WriteRunResult;
 
+/** What one `GatedWrite.write` says beyond its value. */
+export interface WriteOptions {
+  entered?: string;
+  chosen?: string;
+  /**
+   * Why the value must not be sent any more, or null: asked when the dialog
+   * is confirmed and before the write is sent, when it was computed from
+   * something that may have changed since the click. Never asked for a
+   * release: a release is always sent after a press that was.
+   */
+  check?: () => string | null;
+}
+
+/** What one `GatedWrite.press` says beyond its values. */
+export interface PressOptions {
+  /** As `WriteOptions.check`, for the press alone. */
+  check?: () => string | null;
+  /**
+   * The release value, computed when the release is sent (the release of a
+   * button on one bit, from the word the channel holds then); `release` is
+   * what the dialog shows.
+   */
+  releaseAt?: () => WriteValue;
+}
+
 export interface GatedWrite {
   /**
    * Steps whenever a gated run ends with anything but every write confirmed
@@ -54,11 +79,9 @@ export interface GatedWrite {
   /**
    * One write as one run; `entered` is the text `value` was parsed from,
    * `chosen` the text of the item whose index `value` is, for the dialog.
+   * `check` is the run's (`WriteRunOptions.check`) for every write of it.
    */
-  write(
-    value: WriteValue,
-    options?: { entered?: string; chosen?: string }
-  ): Promise<GatedWriteResult>;
+  write(value: WriteValue, options?: WriteOptions): Promise<GatedWriteResult>;
   /**
    * A momentary press at pointerdown. With confirmation on (the gate's, or
    * the widget asking), `[press, release]`
@@ -67,7 +90,12 @@ export interface GatedWrite {
    * window-level pointerup/pointercancel for `pointerId`, a document-level
    * lostpointercapture — or when the widget unmounts.
    */
-  press(press: WriteValue, release: WriteValue, pointerId?: number): Promise<GatedWriteResult>;
+  press(
+    press: WriteValue,
+    release: WriteValue,
+    pointerId?: number,
+    options?: PressOptions
+  ): Promise<GatedWriteResult>;
   /** True while the machine does not accept this write: the widget renders inert. */
   disabled: boolean;
   /** Why it is disabled (its description and hover); null while not disabled. */
@@ -194,10 +222,15 @@ const ASKS_NOTHING: GatedWriteOptions = Object.freeze({});
 /** The options of a gate run: the dialog asked for, and what it says. */
 function runOptions(
   asks: boolean,
-  dialog: WriteDialogText | undefined
+  dialog: WriteDialogText | undefined,
+  check?: () => string | null
 ): WriteRunOptions | undefined {
-  if (dialog === undefined) return asks ? { confirm: true } : undefined;
-  return asks ? { confirm: true, dialog } : { dialog };
+  const options: WriteRunOptions = {};
+  if (asks) options.confirm = true;
+  if (dialog !== undefined) options.dialog = dialog;
+  // A release is never stopped by the check: a press that went is released.
+  if (check !== undefined) options.check = (w) => (w.release === true ? null : check());
+  return Object.keys(options).length > 0 ? options : undefined;
 }
 
 export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOptions): GatedWrite {
@@ -231,10 +264,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
   }, []);
 
   const write = useCallback(
-    async (
-      value: WriteValue,
-      options?: { entered?: string; chosen?: string }
-    ): Promise<GatedWriteResult> => {
+    async (value: WriteValue, options?: WriteOptions): Promise<GatedWriteResult> => {
       const { gate, handle: h, asks, dialog } = latest.current;
       if (!h.address) return 'skipped';
       const g = gateFor(gate, h.address);
@@ -245,7 +275,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       const request: WriteRequest = { pv: h.address, value };
       if (options?.entered !== undefined) request.entered = options.entered;
       if (options?.chosen !== undefined) request.chosen = options.chosen;
-      const result = await runGate(g, [request], runOptions(asks, dialog));
+      const result = await runGate(g, [request], runOptions(asks, dialog, options?.check));
       settle(result);
       return result;
     },
@@ -256,20 +286,23 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
     async (
       pressValue: WriteValue,
       releaseValue: WriteValue,
-      pointerId?: number
+      pointerId?: number,
+      options?: PressOptions
     ): Promise<GatedWriteResult> => {
       if (endHold.current) return 'skipped'; // one run per click
       const { gate, handle: h, asks, dialog } = latest.current;
       const pv = h.address;
       if (!pv) return 'skipped';
       const g = gateFor(gate, pv);
+      const releaseAt = options?.releaseAt;
       const releaseWrite: WriteRequest = { pv, value: releaseValue, release: true };
+      if (releaseAt !== undefined) releaseWrite.valueAtSend = releaseAt;
 
       if (g !== null && (asks || g.confirmWrites())) {
         const result = await runGate(
           g,
           [{ pv, value: pressValue }, releaseWrite],
-          runOptions(asks, dialog)
+          runOptions(asks, dialog, options?.check)
         );
         settle(result);
         return result;
@@ -295,7 +328,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
         window.removeEventListener('pointerup', onPointerEnd);
         window.removeEventListener('pointercancel', onPointerEnd);
         document.removeEventListener('lostpointercapture', onPointerEnd);
-        if (tail === null) h.put(releaseValue);
+        if (tail === null) h.put(releaseAt?.() ?? releaseValue);
         else appended.release?.();
       };
       endHold.current = end;
@@ -307,11 +340,10 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
         h.put(pressValue);
         return 'passthrough';
       }
-      const result = await runGate(
-        g,
-        [{ pv, value: pressValue }],
-        dialog === undefined ? { tail } : { tail, dialog }
-      );
+      const result = await runGate(g, [{ pv, value: pressValue }], {
+        ...runOptions(false, dialog, options?.check),
+        tail,
+      });
       settle(result);
       return result;
     },

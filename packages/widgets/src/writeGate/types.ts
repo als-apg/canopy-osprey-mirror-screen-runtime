@@ -35,6 +35,13 @@ export interface WriteRequest {
    */
   release?: boolean;
   /**
+   * The value to send, computed when the write is sent, for a write whose
+   * value depends on the channel's value then (the release of a button on one
+   * bit restores only its bit in the word the channel holds at release). The
+   * dialog shows `value`; `value` is sent when this is absent or throws.
+   */
+  valueAtSend?: () => WriteValue;
+  /**
    * Seconds the gate waits before it sends this write, counted from when the
    * write before it resolved. A write that is not sent (the run stopped) is
    * not waited for, and the run's `check` is asked after the wait. For a

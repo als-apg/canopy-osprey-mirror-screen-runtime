@@ -12,6 +12,7 @@
 // corrupting the widget.
 
 import type { Geometry, Rule } from '@slaclab/canopy-screen-ir';
+import { ENABLED_PROP } from '@slaclab/canopy-screen-widgets';
 import type { RuleScalar } from './compileRule.js';
 
 const GEOMETRY_TARGETS = new Set(['x', 'y', 'width', 'height']);
@@ -53,6 +54,28 @@ function coerceToBase(value: RuleScalar, base: unknown): unknown {
 }
 
 /**
+ * A rule output for `enabled`, for `isDisabled` to judge as it judges the
+ * base prop: a text (`no`) is kept as text rather than coerced to a boolean,
+ * a number enables unless it is 0 or not finite, and a null (no value) is
+ * kept, which disables.
+ */
+function enabledOutput(value: RuleScalar): unknown {
+  if (typeof value === 'number') return Number.isFinite(value) && value !== 0;
+  return value;
+}
+
+/**
+ * A node's base visibility from its `visible` prop: absent or `true` shows it,
+ * `false` hides it. A string (a visibility written with a macro, substituted)
+ * is read as Phoebus reads a boolean property: `false`, `no` (either case) and
+ * `0` hide; any other text, the empty one included, shows.
+ */
+export function baseVisible(value: unknown): boolean {
+  if (typeof value === 'string') return !/^(false|no|0)$/i.test(value.trim());
+  return value !== false;
+}
+
+/**
  * Fold per-rule outputs (aligned by index with `rules`; `undefined` = no
  * result yet) into the widget's effective props / geometry / visibility.
  */
@@ -65,7 +88,7 @@ export function applyRuleOutputs(
   const props: Record<string, unknown> = { ...baseProps };
   const geometry = { ...baseGeometry };
   // The `visible` carrier prop (exporter-stashed) is the base; absent = true.
-  let visible = baseProps.visible !== false;
+  let visible = baseVisible(baseProps.visible);
 
   (rules ?? []).forEach((rule, index) => {
     const output = outputs[index];
@@ -87,7 +110,8 @@ export function applyRuleOutputs(
       geometry[target as 'x' | 'y' | 'width' | 'height'] = n;
       return;
     }
-    const coerced = coerceToBase(output, baseProps[target]);
+    const coerced =
+      target === ENABLED_PROP ? enabledOutput(output) : coerceToBase(output, baseProps[target]);
     if (coerced === undefined) {
       console.warn(
         `rule '${rule.name}': output ${JSON.stringify(output)} does not fit property '${target}' ` +

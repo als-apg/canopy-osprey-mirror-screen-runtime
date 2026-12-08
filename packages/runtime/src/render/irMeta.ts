@@ -12,8 +12,7 @@
 //  - IR types that share one runtime type (the buttons on `PVButton`, the
 //    containers on `Group`), so every IR type keeps a distinct name;
 //  - the renderer-native types (`absolute-canvas`, `embedded-display`);
-//  - runtime types the registry does not register (`PVSpinbox`, `PVTabs`,
-//    `PVGauge`, `PVTank`, `PVThermometer`).
+//  - runtime types the registry does not register (`PVTabs`, `PVGauge`).
 //
 // `supportsChildren` is derived, never authored: a type holds children when
 // its category is `container` or it renders as `Group` / `EmbeddedScreen`.
@@ -58,7 +57,12 @@ export const REGISTRY_CATALOG: Partial<Record<WidgetType, CatalogEntry>> = {
   PVDropdown: { label: 'Dropdown', category: 'input' },
   PVRadioGroup: { label: 'Radio Group', category: 'input' },
   PVCheckbox: { label: 'Checkbox', category: 'input' },
+  PVSpinbox: { label: 'Spinbox', category: 'input' },
+  PVScrollbar: { label: 'Scrollbar', category: 'input' },
   PVLed: { label: 'LED', category: 'indicator' },
+  PVMultiStateLed: { label: 'Multi-State LED', category: 'indicator' },
+  PVTank: { label: 'Tank', category: 'indicator' },
+  PVThermometer: { label: 'Thermometer', category: 'indicator' },
   PVProgressBar: { label: 'Progress Bar', category: 'indicator' },
   PVByteIndicator: { label: 'Byte Indicator', category: 'indicator' },
   PVMeter: { label: 'Meter', category: 'indicator' },
@@ -73,16 +77,11 @@ export const REGISTRY_CATALOG: Partial<Record<WidgetType, CatalogEntry>> = {
   WaveformPlot: { label: 'Waveform Plot', category: 'chart' },
   XYPlot: { label: 'XY Plot', category: 'chart' },
   PVArrayPlot: { label: 'PV Array Plot', category: 'chart' },
+  StripChart: { label: 'Strip Chart', category: 'chart' },
 };
 
 /** Runtime types the registry does not register; their IR types carry a full override. */
-export const UNREGISTERED_TYPES: readonly WidgetType[] = [
-  'PVSpinbox',
-  'PVTabs',
-  'PVGauge',
-  'PVTank',
-  'PVThermometer',
-];
+export const UNREGISTERED_TYPES: readonly WidgetType[] = ['PVTabs', 'PVGauge'];
 
 /** Runtime types that hold children whatever their category. */
 const CHILD_HOLDING_TYPES: readonly WidgetType[] = ['Group', 'EmbeddedScreen'];
@@ -111,11 +110,8 @@ export const IR_META_OVERRIDES: Record<string, Partial<CatalogEntry> & { renderA
     'scroll-area': { label: 'Scroll Area' },
     tabs: { label: 'Tab Widget' },
     // Runtime types the registry does not register.
-    'pv-spinbox': { label: 'Spinbox', category: 'input' },
     'pv-tabs': { label: 'PV Tabs', category: 'input' },
     'pv-gauge': { label: 'Gauge', category: 'indicator' },
-    'pv-tank': { label: 'Tank', category: 'indicator' },
-    'pv-thermometer': { label: 'Thermometer', category: 'indicator' },
   };
 
 /** Authored one-line descriptions; an IR type without one gets an empty string. */
@@ -139,8 +135,10 @@ export const IR_DESCRIPTIONS: Record<string, string> = {
   'pv-label': 'Read-only text display of a PV value.',
   'pv-led': 'LED indicator showing a PV state.',
   'pv-meter': 'Meter showing a PV value.',
+  'pv-multi-state-led': 'LED with one colour and label per PV value.',
   'pv-progress-bar': 'Bar showing a PV value within its range.',
   'pv-radio-group': 'Radio buttons selecting a value of a PV.',
+  'pv-scrollbar': 'Scrollbar that writes a numeric PV.',
   'pv-slider': 'Slider that writes a numeric PV.',
   'pv-spinbox': 'Numeric spin box bound to a PV.',
   'pv-tabs': 'Tab selector bound to a PV.',
@@ -154,6 +152,7 @@ export const IR_DESCRIPTIONS: Record<string, string> = {
   'related-display-button': 'Button that opens a related display.',
   'scroll-area': 'Scrollable area holding child widgets.',
   'shell-command-button': 'Button that runs a shell command.',
+  'strip-chart': 'Values of one or more PVs over the last span of time.',
   tabs: 'Tabbed container holding child widgets.',
   'text-label': 'Static text label.',
   'waveform-plot': 'Time or waveform plot of one or more PVs.',
