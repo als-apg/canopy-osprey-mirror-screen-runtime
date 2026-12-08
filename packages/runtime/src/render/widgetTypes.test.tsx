@@ -56,6 +56,11 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
   ['text-label', { text: 'hello' }],
   ['pv-label', { pv: 'DEV:RB', precision: 2 }],
   ['pv-text-input', { pv: 'DEV:SP' }],
+  ['pv-spinbox', { pv: 'DEV:SP', increment: 0.5 }],
+  ['pv-scrollbar', { pv: 'DEV:SP', orientation: 'vertical' }],
+  ['pv-tank', { pv: 'DEV:LVL', minValue: 0, maxValue: 10 }],
+  ['pv-thermometer', { pv: 'DEV:T', minValue: 0, maxValue: 10 }],
+  ['strip-chart', { traces: [{ pv: 'DEV:RB', name: 'rb' }], timeRange: 60 }],
   ['pv-button', { pv: 'DEV:CMD', label: 'Fire', pressValue: 1 }],
   ['regular-button', { label: 'Plain' }],
   ['related-display-button', { file: 'other.screen.json', label: 'Open it' }],
@@ -71,6 +76,7 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
   ['pv-progress-bar', { pv: 'DEV:PROG', min: 0, max: 100 }],
   ['pv-byte-led', { pv: 'DEV:BITS', numBits: 8 }],
   ['pv-led', { pv: 'DEV:STATE' }],
+  ['pv-multi-state-led', { pv: 'DEV:STATE', states: [{ value: 0, label: 'Off', color: '#000' }] }],
   ['pv-toggle', { pv: 'DEV:ON' }],
   ['pv-meter', { pv: 'DEV:PRESSURE' }],
   ['image-view', { src: 'nonexistent.png' }],
@@ -98,10 +104,10 @@ const RENDERABLE: [string, Record<string, PropertyValue>][] = [
 
 // Identity-mapped IR types whose catalog widgets have no registered
 // component on this branch — they must degrade to labeled placeholders.
-// (pv-tank is exercised separately below with a deliberately crashing
-// component registered for it; pv-meter graduated to CarbonPVMeter and
-// renders for real now.)
-const PLACEHOLDER_TYPES = ['pv-spinbox', 'pv-gauge', 'pv-thermometer'];
+// (pv-gauge is also exercised below with a deliberately crashing component
+// registered for it; pv-meter, pv-spinbox, pv-tank and pv-thermometer
+// graduated to their Carbon components and render for real now.)
+const PLACEHOLDER_TYPES = ['pv-gauge'];
 
 describe('per-widget-type rendering', () => {
   it.each(RENDERABLE)('renders %s without error box', (type, props) => {
@@ -189,11 +195,11 @@ describe('per-widget-type rendering', () => {
   });
 
   it('contains a crashing widget component to its own error box', () => {
-    // pv-tank identity-maps to the catalog type PVTank, unregistered by the
+    // pv-gauge identity-maps to the catalog type PVGauge, unregistered by the
     // builtins — register a bomb for it, scoped to this test's registry use.
     widgetRegistry.register({
-      type: 'PVTank',
-      label: 'Tank (bomb)',
+      type: 'PVGauge',
+      label: 'Gauge (bomb)',
       category: 'indicator',
       icon: 'x',
       defaultLayout: { x: 0, y: 0, width: 10, height: 10 },
@@ -204,7 +210,7 @@ describe('per-widget-type rendering', () => {
       propsSchema: [],
     });
 
-    const doc = screenWith({ type: 'pv-tank', props: { pv: 'DEV:LVL' } });
+    const doc = screenWith({ type: 'pv-gauge', props: { pv: 'DEV:LVL' } });
     (doc.root.children as WidgetNode[]).push({
       id: 'w-ok',
       type: 'text-label',

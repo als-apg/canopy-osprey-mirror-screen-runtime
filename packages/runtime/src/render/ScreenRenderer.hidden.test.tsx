@@ -138,19 +138,33 @@ describe('ScreenRenderer: base-hidden nodes', () => {
     expect(compileWarnings()).not.toEqual([]);
   });
 
-  it('keeps a node whose `visible` is not the boolean false', () => {
-    const doc = screenOf('not-hidden', [
-      node('str', 'pv-label', { pv: 'STR:PV', visible: 'false' }),
+  it('hides a node whose substituted `visible` text is false, no or 0, and keeps any other', () => {
+    const doc = screenOf('text-visible', [
+      node('macro', 'pv-label', { pv: 'MACRO:PV', visible: '${SHOW=false}' }),
+      node('no', 'pv-label', { pv: 'NO:PV', visible: 'No' }),
+      node('zero', 'pv-label', { pv: 'ZERO:PV', visible: '0' }),
+      node('text', 'pv-label', { pv: 'TEXT:PV', visible: 'shown' }),
       node('yes', 'pv-label', { pv: 'YES:PV', visible: true }),
     ]);
     const subscribe = vi.spyOn(service, 'subscribe');
     const { container } = render(wrap(<ScreenRenderer screen={doc} />));
 
-    expect(container.querySelector('[data-node-id="str"]')).not.toBeNull();
+    for (const id of ['macro', 'no', 'zero']) {
+      expect(container.querySelector(`[data-node-id="${id}"]`)).toBeNull();
+    }
+    expect(container.querySelector('[data-node-id="text"]')).not.toBeNull();
     expect(container.querySelector('[data-node-id="yes"]')).not.toBeNull();
-    expect(subscribe.mock.calls.map(([name]) => name)).toEqual(
-      expect.arrayContaining(['STR:PV', 'YES:PV'])
-    );
+    const names = subscribe.mock.calls.map(([name]) => name);
+    expect(names).toEqual(expect.arrayContaining(['TEXT:PV', 'YES:PV']));
+    expect(names).not.toContain('MACRO:PV');
+  });
+
+  it('shows a node whose `visible` macro has the value true', () => {
+    const doc = screenOf('macro-true', [
+      node('macro', 'pv-label', { pv: 'MACRO:PV', visible: '${SHOW=false}' }),
+    ]);
+    const { container } = render(wrap(<ScreenRenderer screen={doc} macros={{ SHOW: 'true' }} />));
+    expect(container.querySelector('[data-node-id="macro"]')).not.toBeNull();
   });
 
   it('mounts nothing under a base-hidden container', () => {

@@ -631,6 +631,25 @@ describe('gate.run — a backend fault and existing runs', () => {
     await gate.run([w('P', 1), w('P', 0, true)]);
     expect(f.sent.map((s) => s.value)).toEqual([1, 0]);
   });
+
+  it('sends the value a write computes when it is sent, listed or in the tail', async () => {
+    for (const tailed of [false, true]) {
+      const f = fakeBackend({ confirm: false });
+      f.st.answers = [outcome('confirmed'), outcome('confirmed')];
+      let word = 4;
+      const release: WriteRequest = { ...w('P', 4, true), valueAtSend: () => word & ~1 };
+      const gate = createWriteGate(f.backend, ORIGIN);
+      const submit = f.backend.submit.bind(f.backend);
+      f.backend.submit = (pv, value, options) => {
+        word = 12 | Number(value); // another bit changed with the press
+        return submit(pv, value, options);
+      };
+      await (tailed
+        ? gate.run([w('P', 5)], { tail: Promise.resolve([release]) })
+        : gate.run([w('P', 5), release]));
+      expect(f.sent.map((s) => s.value)).toEqual([5, 12]);
+    }
+  });
 });
 
 describe('gate.run — one dialog slot', () => {

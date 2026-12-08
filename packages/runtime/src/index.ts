@@ -51,6 +51,7 @@ export {
   resolveScreenMacros,
   childMacros,
   hasMacro,
+  newDisplayId,
 } from './macros.js';
 
 export { FORMULA_PREFIX, isFormulaRef, formulaName } from './formulaRef.js';

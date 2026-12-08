@@ -74,7 +74,7 @@ import type {
 } from '@slaclab/canopy-screen-widgets';
 import { exactNumberText } from '@slaclab/canopy-screen-widgets';
 import { isGateBypass } from '../channels.js';
-import { substituteMacros } from '../macros.js';
+import { childMacros, substituteMacros } from '../macros.js';
 import type { RuntimeAction } from './staged.js';
 import { asSavedValue } from './valueSets.js';
 import type { SavedValue, ValueSetAction, ValueSetStore } from './valueSets.js';
@@ -217,19 +217,32 @@ function checkUrl(url: string, ctx: ActionContext): boolean {
   return false;
 }
 
+/**
+ * The screen an `open_display` action opens under `macros` (the effective
+ * macros of the screen it is on): the file, its macros substituted with the
+ * action's list over `macros` (Phoebus expands the action's macros first),
+ * and the list's values resolved by `childMacros`, which the opened screen
+ * gets.
+ */
+export function openDisplayTarget(
+  action: { file: string; macros?: Readonly<Record<string, string>> },
+  macros: MacroValues
+): { file: string; macros: Record<string, string> } {
+  const handed = childMacros(macros, action.macros);
+  const own: Record<string, string> = {};
+  for (const name of Object.keys(action.macros ?? {})) own[name] = handed[name] ?? '';
+  return { file: substituteMacros(action.file, handed), macros: own };
+}
+
 async function openDisplay(
   action: Extract<Action, { type: 'open_display' }>,
   ctx: ActionContext
 ): Promise<void> {
-  const file = substituteMacros(action.file, ctx.macros);
+  const { file, macros } = openDisplayTarget(action, ctx.macros);
   const base = await ctx.resolveManifest(file);
   if (base === null || base === undefined) {
     ctx.showError(`No screen for ${file}`);
     return;
-  }
-  const macros: Record<string, string> = {};
-  for (const [name, value] of Object.entries(action.macros ?? {})) {
-    macros[name] = substituteMacros(value, ctx.macros);
   }
   const url = withQuery(base, macros);
   if (!checkUrl(url, ctx)) return;

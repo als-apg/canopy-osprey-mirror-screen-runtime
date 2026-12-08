@@ -107,3 +107,21 @@ describe('pv-label precision', () => {
     expect(displayText(pv, authored(2.9))).toBe('0');
   });
 });
+
+describe('pv-label format', () => {
+  it('a label without format, or with format default, shows what it showed before', () => {
+    expect(shown({ pvName: 'X' })).toBe('0 mrad');
+    expect(shown({ pvName: 'X', format: 'default' })).toBe('0 mrad');
+    expect(shown({ pvName: 'X', format: 'default', precision: 3, precisionFromPV: false })).toBe(
+      '0.050 mrad'
+    );
+  });
+
+  it('a label with a format shows the value in it', () => {
+    pvState = { ...pvState, value: 12345.6, precision: 2 };
+    expect(shown({ pvName: 'X', format: 'engineering' })).toBe('12.35E3 mrad');
+    expect(shown({ pvName: 'X', format: 'decimal', precision: 0, precisionFromPV: false })).toBe(
+      '12346 mrad'
+    );
+  });
+});

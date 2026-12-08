@@ -7,6 +7,7 @@
 
 import type { MacroValues } from '@slaclab/canopy-screen-ir';
 import type { RuntimeAction } from '../actions/staged.js';
+import { openDisplayTarget } from '../actions/dispatch.js';
 import { substituteMacros } from '../macros.js';
 
 /**
@@ -30,6 +31,7 @@ export function actionName(action: RuntimeAction, macros: MacroValues): string {
     case 'write_pv':
       return `Write ${String(action.value)} to ${substituteMacros(action.pvName, macros)}`;
     case 'open_display':
+      return `Open ${openDisplayTarget(action, macros).file}`;
     case 'open_file':
       return `Open ${substituteMacros(action.file, macros)}`;
     case 'open_webpage':

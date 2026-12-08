@@ -76,7 +76,13 @@ export {
   stagedText,
 } from './staging/staging.js';
 export type { StagedValue, StagingStore } from './staging/staging.js';
-export { WRITES_INERT_PROP } from './writeGate/inert.js';
+export {
+  DISABLED_REASON,
+  ENABLED_PROP,
+  WRITES_INERT_PROP,
+  disabledReason,
+  isDisabled,
+} from './writeGate/inert.js';
 export type {
   WriteValue,
   WriteOutcomeKind,

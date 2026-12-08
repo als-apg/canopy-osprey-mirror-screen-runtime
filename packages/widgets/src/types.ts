@@ -8,6 +8,8 @@ export const DisplayFormat = {
   Binary: 'binary',
   String: 'string',
   Engineering: 'engineering',
+  Compact: 'compact',
+  Significant: 'significant',
 } as const;
 export type DisplayFormat = (typeof DisplayFormat)[keyof typeof DisplayFormat];
 
@@ -79,14 +81,23 @@ export const WIDGET_CATALOG = {
     'PVRadioGroup',
     'PVSlider',
     'PVSpinbox',
+    'PVScrollbar',
     'PVToggle',
     'PVProgressBar',
     'PVTabs',
   ],
-  indicators: ['PVLed', 'PVByteIndicator', 'PVMeter', 'PVGauge', 'PVTank', 'PVThermometer'],
+  indicators: [
+    'PVLed',
+    'PVMultiStateLed',
+    'PVByteIndicator',
+    'PVMeter',
+    'PVGauge',
+    'PVTank',
+    'PVThermometer',
+  ],
   drawings: ['Rectangle', 'Ellipse', 'Line', 'Arc', 'Polygon', 'StaticLabel', 'ScreenImage'],
   containers: ['Group', 'EmbeddedScreen'],
-  charts: ['WaveformPlot', 'XYPlot', 'PVArrayPlot'],
+  charts: ['WaveformPlot', 'XYPlot', 'PVArrayPlot', 'StripChart'],
 } as const;
 
 export type WidgetType = (typeof WIDGET_CATALOG)[keyof typeof WIDGET_CATALOG][number];

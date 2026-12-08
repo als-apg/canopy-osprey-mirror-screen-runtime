@@ -64,6 +64,7 @@ import {
   FormulaSubscriberContext,
   ScreenRenderer,
   collectScreenPVs,
+  newDisplayId,
   parseRenderMode,
 } from '@slaclab/canopy-screen-runtime';
 import type { Manifest, ManifestScreen } from '../api.js';
@@ -500,6 +501,11 @@ export function ScreenPage({
     () => macrosProp ?? macrosFromSearch(searchParams),
     [macrosProp, searchParams]
   );
+  // The screen's `$(DID)`: one per open screen, the same in the PV list. A new
+  // screen in the same page (a page tab or a link followed in place on /s/)
+  // is another open screen and gets a new one, as it gets a new scope.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const displayId = useMemo(() => newDisplayId(), [category, id]);
   // ?render=edm|carbon overrides the configured render mode (main.tsx's
   // RenderModeContext) for this page; an unknown value is ignored.
   const renderMode = parseRenderMode(searchParams.get(RENDER_QUERY_PARAM)) ?? undefined;
@@ -627,8 +633,11 @@ export function ScreenPage({
   // The PVs as rendered: same document, macros and embed resolver (whose
   // fetches the renderer already made, so collecting costs no requests).
   const collectPVs = useMemo(
-    () => (ready ? () => collectScreenPVs(ready.screen, { macros, resolveScreen }) : undefined),
-    [ready, macros, resolveScreen]
+    () =>
+      ready
+        ? () => collectScreenPVs(ready.screen, { macros, resolveScreen, displayId })
+        : undefined,
+    [ready, macros, resolveScreen, displayId]
   );
   const target = useMemo<ScreenTarget | null>(
     () =>
@@ -678,6 +687,7 @@ export function ScreenPage({
         key={reloads}
         screen={state.screen}
         macros={macros}
+        displayId={displayId}
         resolveScreen={trackedResolve}
         resolveAsset={resolveAsset}
         colorScheme={colorScheme}

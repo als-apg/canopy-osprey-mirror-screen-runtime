@@ -10,32 +10,106 @@
 import type { MacroValues, ScreenJSON } from '@slaclab/canopy-screen-ir';
 import type { PropertyValue, Props } from '@slaclab/canopy-screen-ir';
 
-// `${NAME}` (canonical) or `$(NAME)` (legacy). Macro names are
-// MACRO_NAME_PATTERN (^[A-Z][A-Z0-9_]*$); the match is deliberately broader
-// (\w+) so near-miss names still round-trip visibly instead of vanishing.
-const MACRO_RE = /\$\{(\w+)\}|\$\((\w+)\)/g;
+// A reference is `${NAME}` (canonical) or `$(NAME)` (legacy), optionally with
+// a default: `${NAME=text}` / `$(NAME=text)` stands for `text` when NAME has
+// no value (Phoebus MacroHandler). Macro names are MACRO_NAME_PATTERN
+// (^[A-Z][A-Z0-9_]*$); the scan is deliberately broader (\w+) so near-miss
+// names still round-trip visibly instead of vanishing.
+const NAME_RE = /^\w+$/;
+const CLOSER: Readonly<Record<string, string>> = { '(': ')', '{': '}' };
+
+/**
+ * The index of the brace that closes the one opened at `open` (`(` or `{`),
+ * nested braces of either kind skipped as Phoebus `findClosingBrace` does;
+ * -1 when it does not close.
+ */
+function closingBrace(text: string, open: number): number {
+  const closer = CLOSER[text[open] ?? ''];
+  if (closer === undefined) return -1;
+  for (let i = open + 1; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === closer) return i;
+    else if (c === '(' || c === '{') {
+      i = closingBrace(text, i);
+      if (i < 0) return -1;
+    }
+  }
+  return -1;
+}
+
+/** A macro's value by name, `undefined` when it has none. */
+type Lookup = (name: string) => string | undefined;
+
+function lookupIn(macros: MacroValues): Lookup {
+  return (name) => (Object.hasOwn(macros, name) ? macros[name] : undefined);
+}
+
+/**
+ * `template` with each reference replaced by its value, else by its default
+ * (itself substituted), else left verbatim. Values are not re-scanned.
+ */
+function substituteWith(template: string, lookup: Lookup): string {
+  if (!template.includes('$')) return template;
+  let out = '';
+  let from = 0;
+  let i = template.indexOf('$');
+  while (i >= 0 && i + 1 < template.length) {
+    const end = closingBrace(template, i + 1);
+    if (end < 0) {
+      i = template.indexOf('$', i + 1);
+      continue;
+    }
+    const body = template.slice(i + 2, end);
+    const eq = body.indexOf('=');
+    const name = eq > 0 ? body.slice(0, eq) : body;
+    if (!NAME_RE.test(name)) {
+      // Not a reference; one may still sit inside it (Phoebus scans on).
+      i = template.indexOf('$', i + 2);
+      continue;
+    }
+    const value = lookup(name);
+    if (value !== undefined || eq > 0) {
+      out += template.slice(from, i) + (value ?? substituteWith(body.slice(eq + 1), lookup));
+      from = end + 1;
+    }
+    i = template.indexOf('$', end + 1);
+  }
+  return from === 0 ? template : out + template.slice(from);
+}
+
+/** Where a macro value starts and ends in `substituteMarked`'s result. */
+export const VALUE_START = '\uE000';
+export const VALUE_END = '\uE001';
+
+/**
+ * `substituteMacros`, with each substituted value between `VALUE_START` and
+ * `VALUE_END`, so a caller can tell the template's text from the values'. A
+ * default (`${NAME=text}`) is the template's text and is not marked.
+ */
+export function substituteMarked(template: string, macros: MacroValues): string {
+  const lookup = lookupIn(macros);
+  return substituteWith(template, (name) => {
+    const value = lookup(name);
+    return value === undefined ? undefined : `${VALUE_START}${value}${VALUE_END}`;
+  });
+}
 
 /**
  * Substitute `${NAME}` / `$(NAME)` occurrences in `template` using `macros`.
- * Unresolved macros are left verbatim so a missing value is visible on the
- * screen (and in PV names) rather than silently collapsing to ''.
+ * A reference with a default (`${NAME=text}`) gives `text` when NAME has no
+ * value. Unresolved macros are left verbatim so a missing value is visible on
+ * the screen (and in PV names) rather than silently collapsing to ''.
  * Substitution is a single pass — macro *values* are not re-scanned, so a
  * value containing `${X}` cannot recurse.
  */
 export function substituteMacros(template: string, macros: MacroValues): string {
-  return template.replace(
-    MACRO_RE,
-    (whole, curly: string | undefined, paren: string | undefined) => {
-      const name = curly ?? paren ?? '';
-      return macros[name] ?? whole;
-    }
-  );
+  return substituteWith(template, lookupIn(macros));
 }
 
 /** Whether `template` still contains an unresolved macro reference. */
 export function hasMacro(template: string): boolean {
-  MACRO_RE.lastIndex = 0;
-  return MACRO_RE.test(template);
+  return substituteWith(template, () => '') !== template;
 }
 
 /**
@@ -58,13 +132,33 @@ export function substituteDeep(value: PropertyValue, macros: MacroValues): Prope
   return value;
 }
 
-/** Substitute macros in every string prop of a widget props bag. */
+/**
+ * Substitute macros in every string prop of a widget props bag, except the
+ * values of a macro list: the node's `macros` (an embedded screen's) and the
+ * `macros` of each of its `actions` (an opened screen's). A list's values may
+ * name macros of the same list, so `childMacros` resolves them when the list
+ * is applied, not here against the parent alone.
+ */
 export function substituteProps(props: Props, macros: MacroValues): Record<string, PropertyValue> {
   const out: Record<string, PropertyValue> = {};
   for (const [k, v] of Object.entries(props)) {
-    out[k] = substituteDeep(v, macros);
+    if (k === 'macros' && isMacroList(v)) out[k] = v;
+    else if (k === 'actions' && Array.isArray(v))
+      out[k] = v.map((a) => substituteAction(a, macros));
+    else out[k] = substituteDeep(v, macros);
   }
   return out;
+}
+
+function isMacroList(value: unknown): value is Record<string, PropertyValue> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** One entry of an `actions` list substituted, its macro list left as written. */
+function substituteAction(action: PropertyValue, macros: MacroValues): PropertyValue {
+  if (!isMacroList(action) || !isMacroList(action.macros)) return substituteDeep(action, macros);
+  const { macros: list, ...rest } = action;
+  return { ...(substituteDeep(rest, macros) as Record<string, PropertyValue>), macros: list };
 }
 
 /** Upper bound on default-substitution passes in `resolveScreenMacros`. */
@@ -108,19 +202,76 @@ export function resolveScreenMacros(screen: ScreenJSON, provided: MacroValues = 
 }
 
 /**
- * Macros handed to an embedded screen: the parent's effective macros, plus
- * the embedding node's `macros` prop (whose *values* are themselves resolved
- * against the parent macros first — `{ MOTOR: "${PREFIX}:M1" }`). The child
- * screen's own declared defaults then fill anything still missing via
+ * The macros a node's macro list hands on: an embedded screen's (`macros`
+ * prop) or an opened screen's (`open_display` action), the one resolution
+ * both use. The parent's effective macros, overridden by the list, whose
+ * values are resolved as Phoebus does: a reference to another name of the
+ * list reads the list (`{ A: "${S}:X", S: "AR01" }` gives `AR01:X`, even when
+ * the parent has an `S`), a reference to the name being defined reads the
+ * parent (`{ P: "${P}:SUB" }`), anything else the parent; a default
+ * (`${NAME=text}`) applies when neither has a value. Resolved to a fixpoint;
+ * a cycle ends with its references left verbatim. The child screen's own
+ * declared defaults then fill anything still missing via
  * `resolveScreenMacros(child, thisResult)`.
  */
 export function childMacros(
   parentMacros: MacroValues,
   nodeMacros: Readonly<Record<string, string>> | undefined
 ): MacroValues {
-  const resolved: Record<string, string> = { ...parentMacros };
+  const own: Record<string, string> = {};
   for (const [name, value] of Object.entries(nodeMacros ?? {})) {
-    resolved[name] = substituteMacros(value, parentMacros);
+    if (typeof value === 'string') own[name] = value;
   }
-  return resolved;
+  const names = Object.keys(own);
+  const parent = lookupIn(parentMacros);
+  // A chain of n references settles in n passes; one more sees no change.
+  for (let pass = 0; pass <= names.length; pass++) {
+    let changed = false;
+    for (const name of names) {
+      const current = own[name] ?? '';
+      const next = substituteWith(current, (ref) =>
+        ref !== name && Object.hasOwn(own, ref) ? own[ref] : parent(ref)
+      );
+      if (next !== current) {
+        own[name] = next;
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+  return { ...parentMacros, ...own };
+}
+
+/** The display ID built-in macro (Phoebus `$(DID)`), one per top screen. */
+export const DISPLAY_ID_MACRO = 'DID';
+/** The display name built-in macro (Phoebus `$(DNAME)`): the top screen's title. */
+export const DISPLAY_NAME_MACRO = 'DNAME';
+
+let displayCount = 0;
+
+/**
+ * A new display ID for the `$(DID)` macro: unique among the screens opened
+ * in this page, in Phoebus's form (`WD` and hex digits).
+ */
+export function newDisplayId(): string {
+  displayCount += 1;
+  return `WD${displayCount.toString(16)}`;
+}
+
+/**
+ * The effective macros of a top screen: `resolveScreenMacros`, plus the
+ * built-in `DID` (the display ID) and `DNAME` (its title), over any macro of
+ * the same name the screen declares or the caller gives (Phoebus reads them
+ * first). Embedded screens inherit both: they name the top display.
+ */
+export function topScreenMacros(
+  screen: ScreenJSON,
+  provided: MacroValues,
+  displayId: string
+): MacroValues {
+  return {
+    ...resolveScreenMacros(screen, provided),
+    [DISPLAY_ID_MACRO]: displayId,
+    [DISPLAY_NAME_MACRO]: screen.metadata.title,
+  };
 }

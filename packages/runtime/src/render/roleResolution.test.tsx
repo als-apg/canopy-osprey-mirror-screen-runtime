@@ -16,10 +16,10 @@ let service: MockPVService;
 
 beforeAll(() => {
   registerBuiltinWidgets();
-  // pv-tank copies its IR props verbatim to the catalog type PVTank, which the
+  // pv-gauge copies its IR props verbatim to the catalog type PVGauge, which the
   // builtins leave unregistered: a probe that prints the props it receives.
   widgetRegistry.register({
-    type: 'PVTank',
+    type: 'PVGauge',
     label: 'Probe',
     category: 'indicator',
     icon: 'x',
@@ -49,7 +49,7 @@ function wrap(children: ReactNode) {
 function probe(id: string, props: Record<string, PropertyValue>, rules?: WidgetNode['rules']) {
   const node: WidgetNode = {
     id,
-    type: 'pv-tank',
+    type: 'pv-gauge',
     props,
     geometry: { x: 0, y: 0, width: 100, height: 20 },
   };
