@@ -35,16 +35,22 @@ export function useZoomGesture({ scroller, drawing, scale, setManual }: ZoomGest
   useLayoutEffect(() => {
     latest.current = { scale, setManual, drawing };
   });
-  /** The drawing's point under the pointer, and the pointer, from the last zoom. */
   /** The scale a Safari pinch started at. */
   const pinchBase = useRef(1);
-  const anchor = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
+  /** The drawing's point under the pointer, the pointer, and the scale the last zoom asked for. */
+  const anchor = useRef<{ x: number; y: number; px: number; py: number; scale: number } | null>(
+    null
+  );
 
   useEffect(() => {
     if (scroller === null) return;
-    const zoomTo = (next: number, clientX: number, clientY: number) => {
+    const zoomTo = (asked: number, clientX: number, clientY: number) => {
       const { scale: now, drawing: box } = latest.current;
-      if (next === now) return;
+      const next = clampScale(asked);
+      if (next === now || !Number.isFinite(next)) {
+        anchor.current = null;
+        return;
+      }
       const view = scroller.getBoundingClientRect();
       const drawn = (box ?? scroller).getBoundingClientRect();
       anchor.current = {
@@ -52,6 +58,7 @@ export function useZoomGesture({ scroller, drawing, scale, setManual }: ZoomGest
         y: (clientY - drawn.top) / now,
         px: clientX - view.left,
         py: clientY - view.top,
+        scale: next,
       };
       latest.current.setManual(next);
     };
@@ -83,11 +90,14 @@ export function useZoomGesture({ scroller, drawing, scale, setManual }: ZoomGest
     };
   }, [scroller]);
 
-  // Once the new scale is laid out, the anchored point goes back under the pointer.
+  // Once the new scale is laid out, the anchored point goes back under the
+  // pointer. Any other scale (the zoom was refused, then the pane refitted)
+  // drops the anchor and leaves the scroll alone.
   useLayoutEffect(() => {
     const at = anchor.current;
     if (at === null || scroller === null) return;
     anchor.current = null;
+    if (at.scale !== scale) return;
     const view = scroller.getBoundingClientRect();
     const drawn = (drawing ?? scroller).getBoundingClientRect();
     scrollBy(

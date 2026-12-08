@@ -23,10 +23,13 @@ function Harness({
   initial = 1,
   setManual,
   listen = true,
+  refuse = false,
 }: {
   initial?: number;
   setManual?: (scale: number) => void;
   listen?: boolean;
+  /** The store refuses every manual zoom (the scale stays). */
+  refuse?: boolean;
 }) {
   const [scale, setScale] = useState(initial);
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
@@ -37,12 +40,14 @@ function Harness({
     scale,
     setManual: (next) => {
       setManual?.(next);
-      setScale(next);
+      if (!refuse) setScale(next);
     },
   });
   return (
     <div ref={setScroller} data-testid="scroller">
       <div ref={setDrawing} data-testid="drawing" data-scale={scale} />
+      {/* A scale change of its own, as fit page on a resize. */}
+      <button type="button" data-testid="refit" onClick={() => setScale(0.5)} />
     </div>
   );
 }
@@ -123,6 +128,24 @@ describe('zoom by gesture', () => {
     const f = Math.exp(100 * WHEEL_ZOOM_RATE);
     expect(scroller.scrollLeft).toBeCloseTo(f * 200 - 200, 0);
     expect(scroller.scrollTop).toBeCloseTo(f * 100 - 100, 0);
+  });
+
+  it('leaves the scroll alone on a later scale change after a zoom that changed nothing', () => {
+    stubLayout();
+    const setManual = vi.fn();
+    render(<Harness refuse setManual={setManual} />);
+    const scroller = screen.getByTestId('scroller');
+    for (const name of ['scrollLeft', 'scrollTop']) {
+      Object.defineProperty(scroller, name, { value: 0, writable: true, configurable: true });
+    }
+    act(() => {
+      wheel(scroller, { deltaY: -100, ctrlKey: true, clientX: 216, clientY: 116 });
+    });
+    expect(setManual).toHaveBeenCalledTimes(1);
+    act(() => screen.getByTestId('refit').click());
+    expect(screen.getByTestId('drawing').dataset.scale).toBe('0.5');
+    expect(scroller.scrollLeft).toBe(0);
+    expect(scroller.scrollTop).toBe(0);
   });
 
   it('listens to nothing without a scroller', () => {
