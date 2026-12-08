@@ -533,9 +533,49 @@ describe('the channel helpers', () => {
     expect(file('x/../https:')).toBeUndefined();
     expect(file('../https:')).toBeUndefined();
     expect(file('./x')).toBe('./x/panel.screen.json');
-    expect(file('../x')).toBe('../x/panel.screen.json');
     expect(isPlainScreenPath('a/https:/x')).toBe(true);
     expect(isPlainScreenPath('a\\..\\https:/x')).toBe(false);
+  });
+
+  it.each([
+    ['tab between backslashes', '\\\t\\evil.example/x.json'],
+    ['newline between slashes', '/\n/evil.example/x.json'],
+    ['leading C0 control and backslashes', '\u0001\\\\evil.example/x.json'],
+    ['leading C0 control and slashes', '\u0001//evil.example/x.json'],
+    ['two slashes', '//evil.example/x.json'],
+    ['two backslashes', '\\\\evil.example/x.json'],
+    ['a backslash anywhere', 'a\\b.screen.json'],
+    ['DEL', 'a\u007f/b.screen.json'],
+    ['a space', 'a b.screen.json'],
+    ['a scheme in mixed case', 'JaVaScRiPt:alert(1)'],
+  ])('a file written with a macro is not loaded with %s', (_name, value) => {
+    const e = w('embedded-display', { file: '${F}' });
+    expect(embedFile(e, { file: value }, { F: value })).toBeUndefined();
+    expect(isPlainScreenPath(value)).toBe(false);
+  });
+
+  it.each([
+    ['a parent segment', '../x'],
+    ['a parent segment after a folder', 'x/../../y'],
+    ['an encoded parent segment', '%2e%2e/x'],
+    ['an encoded parent segment in upper case', '%2E%2E/x'],
+    ['a half-encoded parent segment', '.%2E/x'],
+  ])('a macro value with %s does not climb out of the screens', (_name, root) => {
+    const e = w('embedded-display', { file: '${ROOT}/panel.screen.json' });
+    expect(embedFile(e, { file: `${root}/panel.screen.json` }, { ROOT: root })).toBeUndefined();
+  });
+
+  it('a parent segment written literally around a macro still loads', () => {
+    const e = w('embedded-display', { file: '../${D}/panel.screen.json' });
+    expect(embedFile(e, { file: '../lib/panel.screen.json' }, { D: 'lib' })).toBe(
+      '../lib/panel.screen.json'
+    );
+    expect(embedFile(e, { file: '../../panel.screen.json' }, { D: '..' })).toBeUndefined();
+    // A literal file is the author's and is not checked.
+    const literal = w('embedded-display', { file: '../lib/panel.screen.json' });
+    expect(embedFile(literal, { file: '../lib/panel.screen.json' }, {})).toBe(
+      '../lib/panel.screen.json'
+    );
   });
 
   it('embedOrder reserves the index of a base-hidden embed and takes none under a hidden node', () => {

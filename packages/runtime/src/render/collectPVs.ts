@@ -294,8 +294,10 @@ export function ruleChannels(
  * gives is substituted the same way. `undefined` when the prop is missing,
  * empty or not a string. A file the node writes with a macro
  * (`${DIR}panel.screen.json`) must come out a plain path
- * (`isPlainScreenPath`), so no macro value makes it a URL or another host;
- * else it is `undefined` too. The one substitution ScreenRenderer and
+ * (`isPlainScreenPath`), so no macro value makes it a URL or another host,
+ * and the macro values may add no parent segment (`..`, `%2e%2e`), so none
+ * climbs out of the screens: the screens' base is the host's and is not known
+ * here. Else it is `undefined` too. The one substitution ScreenRenderer and
  * `expandScreen` share.
  */
 export function embedFile(
@@ -313,27 +315,54 @@ export function embedFile(
   const handed = childMacros(macros, embedNodeMacros(substitutedProps));
   // Twice, so a file macro whose value names another macro resolves too.
   const ref = substituteMacros(substituteMacros(template, handed), handed);
-  if (ref === '' || (hasMacro(template) && !isPlainScreenPath(ref))) return undefined;
+  if (ref === '') return undefined;
+  if (hasMacro(template)) {
+    if (!isPlainScreenPath(ref)) return undefined;
+    if (parentSegments(ref) > parentSegments(template)) return undefined;
+  }
   return ref;
 }
 
+/** The base `isPlainScreenPath` resolves a ref against; only its origin matters. */
+const PLAIN_PATH_BASE = 'https://x.invalid/a/b/';
+
+/** A `.` or `..` segment, `%2e` decoded once in either case. */
+function dotSegment(segment: string): '.' | '..' | undefined {
+  const decoded = segment.replace(/%2e/gi, '.');
+  return decoded === '.' || decoded === '..' ? decoded : undefined;
+}
+
+/** How many `..` segments (`%2e` decoded once) the path part of `ref` has. */
+function parentSegments(ref: string): number {
+  const path = ref.split(/[?#]/, 1)[0] ?? '';
+  return path.split(/[/\\]/).filter((segment) => dotSegment(segment) === '..').length;
+}
+
 /**
- * Whether `ref` is a relative or root-relative path: no scheme (a `:` before
- * the first `/`, `?` or `#`) and no host (two leading slashes, either way).
- * Dot segments fold away when the ref is resolved, and a leading `..` climbs
- * out of the declaring screen's folder, so the first segment that is not a
- * dot segment must not hold a `:` either (`./https:/x`, `a/../https:/x`).
+ * Whether `ref` is a relative or root-relative path. It holds no control
+ * character, space, DEL or backslash (the URL parser drops tabs and newlines
+ * and reads `\` as `/`, so these can hide a host), and resolving it against
+ * a URL keeps that URL's origin: no scheme, no host. Dot segments (`%2e`
+ * decoded) fold away when the ref is resolved, and a leading `..` climbs out
+ * of the declaring screen's folder, so the first segment that is not a dot
+ * segment must not hold a `:` either (`./https:/x`, `a/../https:/x`).
  */
 export function isPlainScreenPath(ref: string): boolean {
-  const path = ref.trim().replace(/\\/g, '/');
-  if (path.startsWith('//')) return false;
-  const head = path.split(/[/?#]/, 1)[0] ?? '';
-  if (head.includes(':')) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x20\x7f\\]/.test(ref)) return false;
+  let origin: string;
+  try {
+    origin = new URL(ref, PLAIN_PATH_BASE).origin;
+  } catch {
+    return false;
+  }
+  if (origin !== new URL(PLAIN_PATH_BASE).origin) return false;
   const folded: string[] = [];
-  for (const segment of (path.split(/[?#]/, 1)[0] ?? '').split('/')) {
-    if (segment === '' || segment === '.') continue;
-    if (segment === '..' && folded.length > 0 && folded[folded.length - 1] !== '..') folded.pop();
-    else folded.push(segment);
+  for (const segment of (ref.split(/[?#]/, 1)[0] ?? '').split('/')) {
+    const dot = dotSegment(segment);
+    if (segment === '' || dot === '.') continue;
+    if (dot === '..' && folded.length > 0 && folded[folded.length - 1] !== '..') folded.pop();
+    else folded.push(dot ?? segment);
   }
   return !(folded.find((segment) => segment !== '..') ?? '').includes(':');
 }
