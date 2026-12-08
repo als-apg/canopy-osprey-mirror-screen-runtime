@@ -475,7 +475,23 @@ export interface Widths {
 /** The button of the path menu and a chevron. */
 const PATH_MENU_PX = 40;
 
+/**
+ * The row's parts at their full width. A narrow row has already shrunk the
+ * path and the identifier, so the row is laid out at its max-content width
+ * for the reading and put back before anything is painted.
+ */
 function measure(row: HTMLElement): Widths | null {
+  if (row.offsetWidth === 0) return null;
+  const width = row.style.width;
+  row.style.width = 'max-content';
+  try {
+    return measureParts(row);
+  } finally {
+    row.style.width = width;
+  }
+}
+
+function measureParts(row: HTMLElement): Widths {
   const widths: Widths = { fixed: MIN_TITLE_PX, path: 0, pathShort: 0, zoom: 0, pin: 0 };
   const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
   for (const child of row.children) {
@@ -492,7 +508,7 @@ function measure(row: HTMLElement): Widths | null {
       widths.pathShort = last ? last.offsetWidth + PATH_MENU_PX : 0;
     } else widths.fixed += child.offsetWidth;
   }
-  return row.offsetWidth > 0 ? widths : null;
+  return widths;
 }
 
 /** The least fold that fits `width`: the path shortens, then the zoom chip, then Pin, folds. */
