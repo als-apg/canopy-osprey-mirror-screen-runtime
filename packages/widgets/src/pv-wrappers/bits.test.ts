@@ -33,4 +33,19 @@ describe('bits', () => {
     expect(withBit('on', 0, true)).toBeNull();
     expect(flippedBit(1.5, 0)).toBeNull();
   });
+
+  it('keeps a signed word signed when it changes one bit', () => {
+    expect(withBit(-2, 0, true)).toBe(-1);
+    expect(flippedBit(-2, 0)).toBe(-1);
+    expect(withBit(-1, 31, false)).toBe(2 ** 31 - 1);
+    expect(withBit(-(2 ** 31), 0, true)).toBe(-(2 ** 31) + 1);
+    expect(withBit(2 ** 32 - 1, 0, false)).toBe(2 ** 32 - 2);
+  });
+
+  it('refuses a word that is not a whole number from -2^31 to 2^32 - 1', () => {
+    for (const value of [2 ** 32, -(2 ** 31) - 1, 2 ** 53, Number.MAX_SAFE_INTEGER + 1, Infinity])
+      expect(withBit(value, 0, true)).toBeNull();
+    expect(flippedBit(2 ** 32, 0)).toBeNull();
+    expect(bitIsSet(2 ** 32 + 1, 0)).toBe(false);
+  });
 });

@@ -137,3 +137,25 @@ describe('button and checkbox on one bit', () => {
     expect(runs).toEqual([[{ pv: 'W', value: 0 }]]);
   });
 });
+
+describe('a control on a signed word', () => {
+  it('a toggle writes the signed word back signed', async () => {
+    pvState['W'] = { connected: true, value: -2 };
+    show(W.CarbonPVButton, { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'B' });
+    fireEvent.click(screen.getByRole('button'));
+    await flush();
+    expect(runs).toEqual([[{ pv: 'W', value: -1 }]]);
+  });
+
+  it('a word out of the 32-bit range writes nothing', async () => {
+    pvState['W'] = { connected: true, value: 2 ** 32 };
+    show(W.CarbonPVButton, { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'B' });
+    const btn = screen.getByRole('button');
+    expect(btn.getAttribute('title')).toBe(BIT_VALUE_UNKNOWN);
+    fireEvent.click(btn);
+    show(W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await flush();
+    expect(runs).toEqual([]);
+  });
+});

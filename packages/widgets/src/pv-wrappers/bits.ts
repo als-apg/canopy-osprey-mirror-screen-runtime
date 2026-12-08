@@ -18,27 +18,38 @@ export function widgetBit(props: Readonly<Record<string, unknown>>): number | un
     : undefined;
 }
 
-/** `value` as a 32-bit word, or null when it is not a whole number. */
-function word(value: unknown): number | null {
-  return typeof value === 'number' && Number.isInteger(value) ? value >>> 0 : null;
+/**
+ * `value` as a 32-bit word: a whole number from -2^31 (a signed word) to
+ * 2^32 - 1 (an unsigned one), else null. `signed` says how to write a changed
+ * word back: as the channel holds it.
+ */
+function word(value: unknown): { bits: number; signed: boolean } | null {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return null;
+  if (value < -(2 ** 31) || value >= 2 ** 32) return null;
+  return { bits: value >>> 0, signed: value < 0 };
 }
 
-/** Whether `bit` of `value` is set; false for a value that is no whole number. */
+/** `bits` as the word `w` came in: signed when it was negative. */
+function written(w: { signed: boolean }, bits: number): number {
+  return w.signed ? bits | 0 : bits >>> 0;
+}
+
+/** Whether `bit` of `value` is set; false for a value that is no 32-bit word. */
 export function bitIsSet(value: unknown, bit: number): boolean {
   const w = word(value);
-  return w !== null && ((w >>> bit) & 1) === 1;
+  return w !== null && ((w.bits >>> bit) & 1) === 1;
 }
 
-/** `current` with `bit` set (`on`) or cleared, or null when `current` is no whole number. */
+/** `current` with `bit` set (`on`) or cleared, or null when `current` is no 32-bit word. */
 export function withBit(current: unknown, bit: number, on: boolean): number | null {
   const w = word(current);
   if (w === null) return null;
   const mask = (1 << bit) >>> 0;
-  return (on ? w | mask : w & ~mask) >>> 0;
+  return written(w, on ? w.bits | mask : w.bits & ~mask);
 }
 
-/** `current` with `bit` flipped, or null when `current` is no whole number. */
+/** `current` with `bit` flipped, or null when `current` is no 32-bit word. */
 export function flippedBit(current: unknown, bit: number): number | null {
   const w = word(current);
-  return w === null ? null : (w ^ (1 << bit)) >>> 0;
+  return w === null ? null : written(w, w.bits ^ (1 << bit));
 }
