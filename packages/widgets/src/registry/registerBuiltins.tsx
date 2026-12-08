@@ -29,6 +29,7 @@ import { StripChart } from '../charts/StripChart.js';
 import { useFitText } from '../shared/useFitText.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
 import { textFaceStyle } from '../shared/textFace.js';
+import { PhoebusLabel } from './phoebusLabel.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -123,6 +124,19 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
     undefined,
     fit
   );
+  // A converted Phoebus label lays its text out as Phoebus does (phoebusLabel.tsx).
+  if (phoebusLook) {
+    return (
+      <PhoebusLabel
+        layout={layout}
+        props={props}
+        isSelected={isSelected}
+        text={text}
+        fontSize={fontSize}
+        textRef={ref}
+      />
+    );
+  }
 
   return (
     <div
