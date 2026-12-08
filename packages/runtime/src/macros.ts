@@ -47,7 +47,9 @@ function lookupIn(macros: MacroValues): Lookup {
 
 /**
  * `template` with each reference replaced by its value, else by its default
- * (itself substituted), else left verbatim. Values are not re-scanned.
+ * (itself substituted), else left verbatim, in one pass with no escapes: the
+ * expansion of an embedded screen's file (`substituteOnce`) and of the
+ * helpers that check it. Values are not re-scanned.
  */
 function substituteWith(template: string, lookup: Lookup): string {
   if (!template.includes('$')) return template;
@@ -76,6 +78,49 @@ function substituteWith(template: string, lookup: Lookup): string {
     i = template.indexOf('$', end + 1);
   }
   return from === 0 ? template : out + template.slice(from);
+}
+
+/** Whether the `$` at `i` is escaped: a backslash right before it (Phoebus `\$`). */
+function isEscaped(text: string, i: number): boolean {
+  return i > 0 && text[i - 1] === '\\';
+}
+
+/**
+ * `template` expanded as Phoebus `MacroHandler.replace` does: each reference
+ * replaced by its value, else by its default, else left verbatim; a `$` with
+ * a backslash right before it starts no reference, and every `\$` becomes `$`
+ * at the end, so `\$(M)` is the text `$(M)`.
+ */
+function expandWith(template: string, lookup: Lookup): string {
+  if (!template.includes('$')) return template;
+  let out = '';
+  let from = 0;
+  let i = template.indexOf('$');
+  while (i >= 0 && i + 1 < template.length) {
+    if (isEscaped(template, i)) {
+      i = template.indexOf('$', i + 1);
+      continue;
+    }
+    const end = closingBrace(template, i + 1);
+    if (end < 0) {
+      i = template.indexOf('$', i + 1);
+      continue;
+    }
+    const body = template.slice(i + 2, end);
+    const eq = body.indexOf('=');
+    const name = eq > 0 ? body.slice(0, eq) : body;
+    if (!NAME_RE.test(name)) {
+      i = template.indexOf('$', i + 2);
+      continue;
+    }
+    const value = lookup(name);
+    if (value !== undefined || eq > 0) {
+      out += template.slice(from, i) + (value ?? expandWith(body.slice(eq + 1), lookup));
+      from = end + 1;
+    }
+    i = template.indexOf('$', end + 1);
+  }
+  return (out + template.slice(from)).replaceAll('\\$', '$');
 }
 
 /** Where a macro value starts and ends in `substituteMarked`'s result. */
@@ -124,11 +169,22 @@ export function substitutePlaceholder(template: string, placeholder: string): st
  * Substitute `${NAME}` / `$(NAME)` occurrences in `template` using `macros`.
  * A reference with a default (`${NAME=text}`) gives `text` when NAME has no
  * value. Unresolved macros are left verbatim so a missing value is visible on
- * the screen (and in PV names) rather than silently collapsing to ''.
+ * the screen (and in PV names) rather than silently collapsing to ''. An
+ * escaped reference (`\$(NAME)`) is the text `$(NAME)`.
  * Substitution is a single pass — macro *values* are not re-scanned, so a
  * value containing `${X}` cannot recurse.
  */
 export function substituteMacros(template: string, macros: MacroValues): string {
+  return expandWith(template, lookupIn(macros));
+}
+
+/**
+ * `template` with each reference replaced in one pass, with no escapes: how an
+ * embedded screen's file is expanded (`embedFile`), which the helpers that
+ * check it (`substituteMarked`, `substitutedValues`, `substitutePlaceholder`)
+ * follow step for step.
+ */
+export function substituteOnce(template: string, macros: MacroValues): string {
   return substituteWith(template, lookupIn(macros));
 }
 
@@ -254,7 +310,7 @@ export function childMacros(
     let changed = false;
     for (const name of names) {
       const current = own[name] ?? '';
-      const next = substituteWith(current, (ref) =>
+      const next = expandWith(current, (ref) =>
         ref !== name && Object.hasOwn(own, ref) ? own[ref] : parent(ref)
       );
       if (next !== current) {

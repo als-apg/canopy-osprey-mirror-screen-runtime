@@ -54,6 +54,23 @@ describe('substituteMacros', () => {
     expect(substituteMacros('$(P', { P: '1' })).toBe('$(P');
   });
 
+  it('keeps an escaped reference as text, without its backslash (Phoebus MacroHandler)', () => {
+    expect(substituteMacros('\\$(M)', { M: 'm' })).toBe('$(M)');
+    expect(substituteMacros('\\${M}', { M: 'm' })).toBe('${M}');
+    expect(substituteMacros('$(M) \\$(M)', { M: 'm' })).toBe('m $(M)');
+    expect(substituteMacros('pv:\\$(M)', { M: 'm' })).toBe('pv:$(M)');
+    expect(substituteMacros('cost \\$5', {})).toBe('cost $5');
+    // One backslash escapes; the escape removes one.
+    expect(substituteMacros('\\\\$(M)', { M: 'm' })).toBe('\\$(M)');
+    // In a default too.
+    expect(substituteMacros('$(X=\\$(M))', { M: 'm' })).toBe('$(M)');
+  });
+
+  it('un-escapes a macro list value, which a use then expands (Phoebus Macros.expandValues)', () => {
+    const handed = childMacros({ M: 'm' }, { A: '\\$(M)', B: 'x\\${M}' });
+    expect(substituteMacros('${A}|${B}', handed)).toBe('m|xm');
+  });
+
   it('reads only own macro names', () => {
     expect(substituteMacros('${constructor}', {})).toBe('${constructor}');
   });

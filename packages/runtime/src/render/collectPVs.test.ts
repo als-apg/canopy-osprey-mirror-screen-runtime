@@ -648,6 +648,10 @@ describe('the channel helpers', () => {
       ['a reference in round brackets', '${A}/panel.screen.json', { A: '$(B)', B: '..' }],
       ['a value with brackets', '${A}.screen.json', { A: 'Sector(3)' }],
       ['a value with braces', '${A}.screen.json', { A: 'x{y}' }],
+      // A file has no escapes: the backslash stays and refuses it.
+      ['an escaped reference', '\\$(A)/panel.screen.json', { A: 'x' }],
+      ['an escaped reference to a parent segment', '\\${A}/panel.screen.json', { A: '..' }],
+      ['an escape a value ends with', '${A}$(B)/panel.screen.json', { A: 'x\\', B: '..' }],
     ])('refuses %s', (_name, template, macros) => {
       expect(embed(template, macros)).toBeUndefined();
     });

@@ -39,6 +39,7 @@ import {
   resolveScreenMacros,
   substituteMacros,
   substituteMarked,
+  substituteOnce,
   substitutePlaceholder,
   substitutedValues,
   withoutReferences,
@@ -320,8 +321,8 @@ export function embedFile(
     typeof authored === 'string' && substituteMacros(authored, macros) === file ? authored : file;
   const handed = childMacros(macros, embedNodeMacros(substitutedProps));
   // Twice, so a file macro whose value names another macro resolves too.
-  const once = substituteMacros(template, handed);
-  const ref = substituteMacros(once, handed);
+  const once = substituteOnce(template, handed);
+  const ref = substituteOnce(once, handed);
   if (ref === '') return undefined;
   if (hasMacro(template)) {
     // A value may name other macros, whole (`${B}`, `$(B)`), and holds no
