@@ -931,7 +931,9 @@ function spinnerLimits(
  * the channel's value in its `format` and precision, a step button or an
  * arrow key writes the value ± `increment` (default 1) kept within the
  * limits, and Enter writes a typed number. It writes through the gate, asks
- * for confirmation when the node does, and renders inert while disabled.
+ * for confirmation when the node does, and renders inert while disabled. It
+ * writes nothing while disconnected, and steps nothing from a value that is
+ * not a finite number.
  */
 export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
@@ -943,12 +945,15 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
   const increment =
     typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
   const { min, max } = spinnerLimits(props, pv);
-  const current = pv.connected && typeof pv.value === 'number' ? pv.value : undefined;
+  const current =
+    pv.connected && typeof pv.value === 'number' && Number.isFinite(pv.value)
+      ? pv.value
+      : undefined;
   const entry = draft !== null ? parseNumericEntry(draft) : null;
   const rejected = entry !== null && !entry.ok ? entry.message : null;
 
   const write = (value: number) => {
-    if (isEditing || inert.inert) return;
+    if (isEditing || inert.inert || !pv.connected) return;
     const kept = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value));
     void gated.write(kept);
   };
@@ -957,7 +962,8 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
     write(current + direction * increment);
   };
   const commit = () => {
-    if (draft === null) return;
+    // Disconnected, the draft stays, as a text entry's does.
+    if (draft === null || !pv.connected) return;
     const parsed = parseNumericEntry(draft);
     if (!parsed.ok) return; // the field keeps the draft and says why
     write(parsed.value);

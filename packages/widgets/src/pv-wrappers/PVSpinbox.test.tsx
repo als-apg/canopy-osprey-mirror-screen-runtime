@@ -7,12 +7,18 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import type { WriteGateService } from '../writeGate/types.js';
 
-let pvState = { value: 5 as number, lowerLimit: 0, upperLimit: 0, precision: 1 };
+let pvState: {
+  value: number;
+  lowerLimit: number;
+  upperLimit: number;
+  precision: number;
+  connected?: boolean;
+} = { value: 5, lowerLimit: 0, upperLimit: 0, precision: 1 };
 
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: !!address,
+    connected: !!address && pvState.connected !== false,
     value: pvState.value,
     displayValue: String(pvState.value),
     units: '',
@@ -123,6 +129,27 @@ describe('PVSpinbox', () => {
     expect(input.getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
     fireEvent.keyDown(input, { key: 'ArrowUp' });
+    await flush();
+    expect(runs).toEqual([]);
+  });
+
+  it.each([Number.NaN, Infinity, -Infinity])('steps nothing from a value of %s', async (value) => {
+    pvState = { value, lowerLimit: 0, upperLimit: 10, precision: 1 };
+    const input = show({ limitsFromPV: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }));
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    await flush();
+    expect(runs).toEqual([]);
+  });
+
+  it('writes nothing while disconnected, neither a step nor a typed number', async () => {
+    pvState = { value: 5, lowerLimit: 0, upperLimit: 0, precision: 1, connected: false };
+    const input = show({});
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
+    fireEvent.keyDown(input, { key: 'ArrowUp' });
+    fireEvent.change(input, { target: { value: '7' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
     await flush();
     expect(runs).toEqual([]);
   });
