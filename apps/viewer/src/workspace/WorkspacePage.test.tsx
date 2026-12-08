@@ -2245,6 +2245,24 @@ describe('the tab menu', () => {
     ).toEqual(['Pin', 'Copy link', 'Open beside', 'Close', 'Close others', 'Close to the right']);
   });
 
+  it('disables Open beside on the only tab of a tile, also beside another tile', async () => {
+    await oneTile(['bts/knob', 'common/magnet'], 'common/magnet');
+    await menuOf(stripTab('bts/knob'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open beside' }));
+    await waitFor(() => expect(tileBars()).toHaveLength(2));
+    await settle();
+    // Each tile holds one tab now: a drop on its own tile's edge changes nothing.
+    for (const key of ['bts/knob', 'common/magnet']) {
+      const items = await menuOf(within(tileBar(key)).getByRole('tab'));
+      expect(items.find((i) => i.label === 'Open beside')).toEqual({
+        label: 'Open beside',
+        disabled: true,
+      });
+      fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Open beside' }), { key: 'Escape' });
+      await waitFor(() => expect(screen.queryAllByRole('menuitem')).toHaveLength(0));
+    }
+  });
+
   it('disables Open beside on the only tab of the only tile; a tool tab has no Pin', async () => {
     await oneTile(['@trace'], '@trace', { trace: TRACE });
     const items = await menuOf(stripTab('@trace'));

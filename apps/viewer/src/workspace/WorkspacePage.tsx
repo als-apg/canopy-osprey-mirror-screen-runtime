@@ -1789,7 +1789,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // showing screen through its own head's runner, so the outcome shows in its head as a
   // click there shows it; any other tab with the clipboard and the same "Copied" as a toast.
   // Open beside is the drop of the tab on its tile's right edge: a new tile at the right,
-  // focused; disabled when that drop would change nothing (the only tab of the only tile).
+  // focused; disabled when that drop would change nothing (the only tab of a tile).
   const copyTabLink = (key: string) => {
     if (parseTabKey(key)?.kind === 'screen' && showing.includes(key) && runners.has(key)) {
       runners.run(key, copyLinkAction);
@@ -1832,9 +1832,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       label: OPEN_BESIDE,
       disabled: beside === null,
       title:
-        beside === null
-          ? 'The only tab of the only tile'
-          : 'Move this tab to a new tile at the right',
+        beside === null ? 'The only tab of its tile' : 'Move this tab to a new tile at the right',
       run: () => {
         if (beside === null) return;
         dispatch(beside);

@@ -42,7 +42,7 @@ tile to rearrange; where you let go decides what happens.
     screen, and shows **Copied**.
   - **Open beside**: moves the tab to a new tile at the right of its tile,
     as a drag of the tab to the right edge of the tile does. The new tile
-    gets the focus. It is disabled on the only tab of the only tile.
+    gets the focus. It is disabled on the only tab of a tile.
   - **Close**, **Close others** and **Close to the right**, for the tabs of
     the same tile. An item that would close nothing is disabled.
 

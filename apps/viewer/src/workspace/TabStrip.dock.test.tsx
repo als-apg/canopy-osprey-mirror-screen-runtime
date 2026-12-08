@@ -362,7 +362,7 @@ describe('TabStrip context menu', () => {
       {
         label: 'Open beside',
         disabled: true,
-        title: 'The only tab of the only tile',
+        title: 'The only tab of its tile',
         run: vi.fn(),
       },
     ]);
