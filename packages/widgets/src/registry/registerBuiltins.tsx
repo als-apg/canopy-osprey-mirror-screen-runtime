@@ -20,6 +20,7 @@ import {
   CarbonPVScrollbar,
 } from '../pv-wrappers/CarbonWidgets.js';
 import { LineWidget } from '../drawing/LineWidget.js';
+import { InsideStrokedRectangle } from '../drawing/InsideStrokedRectangle.js';
 import { PolygonWidget } from '../drawing/PolygonWidget.js';
 import { ScreenImageWidget } from '../drawing/ScreenImageWidget.js';
 import { WaveformPlot } from '../charts/WaveformPlot.js';
@@ -76,6 +77,14 @@ const fitTextSchema: PropSchema = {
 // `centralwidget` arrives as a 0×0 Rectangle wrapper, and clipping would make
 // every nested widget invisible again (the bug this whole change fixes).
 function RectangleWidget({ layout, props, isSelected, children }: WidgetRendererProps) {
+  // A rectangle converted from Phoebus is stroked inside its bounds, with rounded corners.
+  if (props.strokeInside === true) {
+    return (
+      <InsideStrokedRectangle layout={layout} props={props} isSelected={isSelected}>
+        {children}
+      </InsideStrokedRectangle>
+    );
+  }
   return (
     <div
       style={{
