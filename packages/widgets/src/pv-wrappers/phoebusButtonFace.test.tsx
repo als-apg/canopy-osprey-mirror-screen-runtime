@@ -78,10 +78,20 @@ describe('javafxButtonFace', () => {
 describe('Phoebus button face', () => {
   it('draws the edge, the rounding and the gradient over the background colour', () => {
     const button = draw({ label: 'Open', backgroundColor: '#aec4c3' });
-    expect(button.style.border).toBe('1px solid rgb(134, 151, 150)');
+    // The edge takes no room from the label: an inset shadow, no border.
+    expect(button.style.boxShadow).toBe('inset 0 0 0 1px rgb(134, 151, 150)');
+    expect(button.style.border).not.toContain('solid');
     expect(button.style.borderRadius).toBe('3px');
     expect(button.style.backgroundImage).toContain('linear-gradient');
     expect(button.style.backgroundColor).toBe('rgb(174, 196, 195)');
+  });
+
+  it('gives the label the width less the padding snapped to whole pixels', () => {
+    // 100 px at 14 px: 0.1 em is 1.4 px, snapped to 1 px a side, so 98 px for the label.
+    const button = draw({ label: 'Communication', fontSize: 14, backgroundColor: '#f0f0f0' });
+    const label = button.querySelector('span') as HTMLElement;
+    expect(label.style.maxWidth).toBe('98px');
+    expect(label.style.flexShrink).toBe('0');
   });
 
   it('keeps a transparent button and the buttons of other screens as they were', () => {

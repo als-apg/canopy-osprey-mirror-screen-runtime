@@ -968,8 +968,14 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       : { onClick: handlePress };
 
   // A Phoebus button is a JavaFX button shaded from its background colour: a
-  // darker 1 px edge, corners rounded 3 px and a light vertical gradient.
+  // darker 1 px edge, corners rounded 3 px and a light vertical gradient. The
+  // edge is a background layer in JavaFX and takes no room from the label: it
+  // is drawn as an inset shadow, not a border.
   const face = phoebus && !transparent ? javafxButtonFace(backgroundColor) : undefined;
+  // JavaFX snaps the 0.1 em padding to whole pixels (Region's snapped insets),
+  // so a 14 px label gets the button's width less 2 px: the label may reach into
+  // the CSS padding by that rounding.
+  const labelWidth = layout.width - 2 * Math.round(fontSize / 10);
 
   const button = (
     <button
@@ -985,7 +991,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         fontFamily,
         ...textFaceStyle(props, profile.phoebusLook),
         fontSize,
-        border: face ? `1px solid ${face.edge}` : 'none',
+        border: 'none',
+        ...(face ? { boxShadow: `inset 0 0 0 1px ${face.edge}` } : {}),
         ...(face ? { backgroundImage: face.body } : {}),
         ...alarmFrame,
         borderRadius: face ? face.radius : 2,
@@ -1013,7 +1020,11 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
           {phoebus && typeof label === 'string' && label !== '' ? (
             // A Phoebus button wraps its label at the button and keeps the lines that fit, centred.
             <span
-              style={{ ...phoebusTextBlock(layout.height, fontSize, true), textAlign: 'center' }}
+              style={{
+                ...phoebusTextBlock(layout.height, fontSize, true),
+                textAlign: 'center',
+                ...(led ? {} : { flexShrink: 0, maxWidth: labelWidth }),
+              }}
             >
               {label}
             </span>
