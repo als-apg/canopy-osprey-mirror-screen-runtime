@@ -78,6 +78,23 @@ function substituteWith(template: string, lookup: Lookup): string {
   return from === 0 ? template : out + template.slice(from);
 }
 
+/** Where a macro value starts and ends in `substituteMarked`'s result. */
+export const VALUE_START = '\uE000';
+export const VALUE_END = '\uE001';
+
+/**
+ * `substituteMacros`, with each substituted value between `VALUE_START` and
+ * `VALUE_END`, so a caller can tell the template's text from the values'. A
+ * default (`${NAME=text}`) is the template's text and is not marked.
+ */
+export function substituteMarked(template: string, macros: MacroValues): string {
+  const lookup = lookupIn(macros);
+  return substituteWith(template, (name) => {
+    const value = lookup(name);
+    return value === undefined ? undefined : `${VALUE_START}${value}${VALUE_END}`;
+  });
+}
+
 /**
  * Substitute `${NAME}` / `$(NAME)` occurrences in `template` using `macros`.
  * A reference with a default (`${NAME=text}`) gives `text` when NAME has no

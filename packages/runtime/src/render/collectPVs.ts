@@ -38,6 +38,9 @@ import {
   newDisplayId,
   resolveScreenMacros,
   substituteMacros,
+  substituteMarked,
+  VALUE_END,
+  VALUE_START,
   substituteProps,
   topScreenMacros,
 } from '../macros.js';
@@ -295,9 +298,9 @@ export function ruleChannels(
  * empty or not a string. A file the node writes with a macro
  * (`${DIR}panel.screen.json`) must come out a plain path
  * (`isPlainScreenPath`), so no macro value makes it a URL or another host,
- * and the macro values may add no parent segment (`..`, `%2e%2e`), so none
- * climbs out of the screens: the screens' base is the host's and is not known
- * here. Else it is `undefined` too. The one substitution ScreenRenderer and
+ * and its macro values must be plain (`plainMacroValues`), so none climbs
+ * out of the screens: the screens' base is the host's and is not known here.
+ * Else it is `undefined` too. The one substitution ScreenRenderer and
  * `expandScreen` share.
  */
 export function embedFile(
@@ -318,9 +321,53 @@ export function embedFile(
   if (ref === '') return undefined;
   if (hasMacro(template)) {
     if (!isPlainScreenPath(ref)) return undefined;
-    if (parentSegments(ref) > parentSegments(template)) return undefined;
+    if (Object.values(handed).some((v) => v.includes(VALUE_START) || v.includes(VALUE_END)))
+      return undefined;
+    if (!plainMacroValues(substituteMarked(substituteMarked(template, handed), handed)))
+      return undefined;
   }
   return ref;
+}
+
+/**
+ * Whether the macro values in `marked` (a file `substituteMarked` expanded)
+ * are plain: no control character, space, DEL, backslash or encoded
+ * separator (`%2f`, `%5c`); no `.` or `..` segment (`%2e` decoded once, in
+ * either case) that a value makes or helps make; and no empty value right
+ * before a `/`. The template's own dot segments stay allowed.
+ */
+function plainMacroValues(marked: string): boolean {
+  let depth = 0;
+  let segment = '';
+  // Whether a value wrote any part of `segment`.
+  let fromValue = false;
+  const segmentOk = () => !fromValue || dotSegment(segment) === undefined;
+  let valueStart = -1;
+  for (let i = 0; i < marked.length; i++) {
+    const c = marked[i]!;
+    if (c === VALUE_START) {
+      if (depth === 0) valueStart = i;
+      depth += 1;
+      fromValue = true;
+    } else if (c === VALUE_END) {
+      depth -= 1;
+      if (depth < 0) return false;
+      if (depth === 0) {
+        const value = marked.slice(valueStart + 1, i).replace(/[\uE000\uE001]/g, '');
+        // eslint-disable-next-line no-control-regex
+        if (/[\x00-\x20\x7f\\]|%2f|%5c/i.test(value)) return false;
+        if (value === '' && marked[i + 1] === '/') return false;
+      }
+    } else if (c === '/') {
+      if (!segmentOk()) return false;
+      segment = '';
+      fromValue = depth > 0;
+    } else {
+      segment += c;
+      if (depth > 0) fromValue = true;
+    }
+  }
+  return depth === 0 && segmentOk();
 }
 
 /** The base `isPlainScreenPath` resolves a ref against; only its origin matters. */
@@ -330,12 +377,6 @@ const PLAIN_PATH_BASE = 'https://x.invalid/a/b/';
 function dotSegment(segment: string): '.' | '..' | undefined {
   const decoded = segment.replace(/%2e/gi, '.');
   return decoded === '.' || decoded === '..' ? decoded : undefined;
-}
-
-/** How many `..` segments (`%2e` decoded once) the path part of `ref` has. */
-function parentSegments(ref: string): number {
-  const path = ref.split(/[?#]/, 1)[0] ?? '';
-  return path.split(/[/\\]/).filter((segment) => dotSegment(segment) === '..').length;
 }
 
 /**

@@ -532,7 +532,9 @@ describe('the channel helpers', () => {
     expect(file('./https:')).toBeUndefined();
     expect(file('x/../https:')).toBeUndefined();
     expect(file('../https:')).toBeUndefined();
-    expect(file('./x')).toBe('./x/panel.screen.json');
+    // A value may hold no dot segment, not even a harmless one.
+    expect(file('./x')).toBeUndefined();
+    expect(file('x')).toBe('x/panel.screen.json');
     expect(isPlainScreenPath('a/https:/x')).toBe(true);
     expect(isPlainScreenPath('a\\..\\https:/x')).toBe(false);
   });
@@ -576,6 +578,49 @@ describe('the channel helpers', () => {
     expect(embedFile(literal, { file: '../lib/panel.screen.json' }, {})).toBe(
       '../lib/panel.screen.json'
     );
+  });
+
+  describe('macro values in a file under a literal parent segment', () => {
+    const template = '../shared/${NAME}.screen.json';
+    const e = w('embedded-display', { file: template });
+    const file = (name: string) =>
+      embedFile(e, { file: `../shared/${name}.screen.json` }, { NAME: name });
+
+    it.each([
+      ['a value that climbs past the literal one', 'x/../../y'],
+      ['an encoded slash between parent segments', '..%2F..'],
+      ['an encoded parent segment in mixed case', '%2E%2e/secret'],
+      ['an encoded backslash', 'a%5Cb'],
+      ['a current-directory segment', './x'],
+    ])('refuses %s', (_name, value) => {
+      expect(file(value)).toBeUndefined();
+    });
+
+    it('loads a plain value', () => {
+      expect(file('magnet')).toBe('../shared/magnet.screen.json');
+      expect(file('sub/magnet')).toBe('../shared/sub/magnet.screen.json');
+    });
+  });
+
+  it('refuses an empty value where the template puts a separator right after it', () => {
+    const e = w('embedded-display', { file: '${DIR}/panel.screen.json' });
+    expect(embedFile(e, { file: '/panel.screen.json' }, { DIR: '' })).toBeUndefined();
+    const tail = w('embedded-display', { file: 'lib/${NAME}' });
+    expect(embedFile(tail, { file: 'lib/' }, { NAME: '' })).toBe('lib/');
+  });
+
+  it('refuses a parent segment a value completes with the literal text around it', () => {
+    const e = w('embedded-display', { file: 'a/%2${X}%2e/panel.screen.json' });
+    expect(embedFile(e, { file: 'a/%2e%2e/panel.screen.json' }, { X: 'e' })).toBeUndefined();
+    const dot = w('embedded-display', { file: 'a/.${X}/panel.screen.json' });
+    expect(embedFile(dot, { file: 'a/../panel.screen.json' }, { X: '.' })).toBeUndefined();
+  });
+
+  it('refuses a value that names another macro whose value climbs', () => {
+    const e = w('embedded-display', { file: '${A}/panel.screen.json' });
+    expect(
+      embedFile(e, { file: '${B}/panel.screen.json' }, { A: '${B}', B: '..' })
+    ).toBeUndefined();
   });
 
   it('embedOrder reserves the index of a base-hidden embed and takes none under a hidden node', () => {
