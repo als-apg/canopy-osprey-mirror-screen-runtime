@@ -297,8 +297,9 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     map: (ir, p) => {
       put(p, 'filename', str(ir.src));
       put(p, 'stretchMode', ir.stretchMode);
+      put(p, 'rotation', num(ir.rotation));
     },
-    consumes: ['src', 'stretchMode'],
+    consumes: ['src', 'stretchMode', 'rotation'],
   },
   // Containers degrade to Group: children + z-order survive, chrome does not,
   // except a group-box's title and frame.

@@ -22,6 +22,8 @@ const OBJECT_FIT: Record<string, CSSProperties['objectFit']> = {
 export function ScreenImageWidget({ layout, props, isSelected }: WidgetRendererProps) {
   const filename = props.filename as string | undefined;
   const stretchMode = (props.stretchMode as string) ?? 'fit';
+  const rotation =
+    typeof props.rotation === 'number' && Number.isFinite(props.rotation) ? props.rotation : 0;
   const resolveAsset = useResolveAsset();
   const src = filename ? resolveAsset(filename) : undefined;
 
@@ -71,6 +73,8 @@ export function ScreenImageWidget({ layout, props, isSelected }: WidgetRendererP
         width: layout.width,
         height: layout.height,
         objectFit: OBJECT_FIT[stretchMode] ?? 'contain',
+        // Phoebus turns a picture or symbol about its centre (the node's rotation).
+        transform: rotation ? `rotate(${rotation}deg)` : undefined,
         outline,
         display: 'block',
       }}

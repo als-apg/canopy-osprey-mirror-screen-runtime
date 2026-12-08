@@ -68,7 +68,8 @@
   "image-view": {
     "consumes": [
       "src",
-      "stretchMode"
+      "stretchMode",
+      "rotation"
     ],
     "verbatim": false,
     "displayName": "Image",
