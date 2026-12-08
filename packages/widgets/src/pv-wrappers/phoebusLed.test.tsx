@@ -1,8 +1,9 @@
-// LEDs and byte monitors drawn as Phoebus draws them: a node with `square`
-// (an LED, a multi-state LED, a byte monitor).
+// LEDs, byte monitors and state buttons drawn as Phoebus draws them: a node
+// with `square` (an LED, a multi-state LED, a byte monitor) or `showLed` (a
+// state button).
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { ledTextColor } from './phoebusLed.js';
 
@@ -25,11 +26,12 @@ vi.mock('@slaclab/canopy-react', () => ({
 }));
 
 // Loaded after the mock above, as the other widget tests here load it.
-const { CarbonPVLed, CarbonPVMultiStateLed, CarbonPVByteIndicator } =
+const { CarbonPVLed, CarbonPVMultiStateLed, CarbonPVByteIndicator, CarbonPVButton } =
   await import('./CarbonWidgets.js');
 const Led = CarbonPVLed as React.FC<WidgetRendererProps>;
 const MultiLed = CarbonPVMultiStateLed as React.FC<WidgetRendererProps>;
 const Bytes = CarbonPVByteIndicator as React.FC<WidgetRendererProps>;
+const Button = CarbonPVButton as React.FC<WidgetRendererProps>;
 
 afterEach(cleanup);
 beforeEach(() => {
@@ -201,5 +203,42 @@ describe('a Phoebus byte monitor (square set)', () => {
     ]);
     expect(leds[3]!.style.backgroundColor).toBe('rgb(0, 255, 0)');
     expect(leds[0]!.style.backgroundColor).toBe('rgb(255, 0, 0)');
+  });
+});
+
+describe('a state button with showLed', () => {
+  const props = {
+    controlPV: 'DEV:PV1',
+    readbackPV: 'DEV:PV1',
+    buttonType: 'toggle',
+    showLed: true,
+    onLabel: 'On',
+    offLabel: 'Off',
+    onColor: '#00ff00',
+    offColor: '#ff0000',
+    backgroundColor: '#d2d2d2',
+    foregroundColor: '#000000',
+  };
+
+  it('shows the state colour on its LED and keeps the button face', () => {
+    pvState = { 'DEV:PV1': { value: 1 } };
+    const { container } = render(<Button {...at(70, 20)} props={props} />);
+    const button = container.querySelector('button') as HTMLButtonElement;
+    expect(button.style.backgroundColor).toBe('rgb(210, 210, 210)');
+    const led = button.querySelector('[data-button-led]') as HTMLElement;
+    expect(led.style.backgroundColor).toBe('rgb(0, 255, 0)');
+    expect(led.style.borderRadius).toBe('50%');
+    expect(button.textContent).toBe('On');
+    // The write is the toggle's, as before.
+    fireEvent.click(button);
+    expect(puts['DEV:PV1']).toEqual([0]);
+  });
+
+  it('takes its labels from the channel with labelsFromPV', () => {
+    pvState = { 'DEV:PV1': { value: 0, enumChoices: ['Closed', 'Open'] } };
+    const { container } = render(
+      <Button {...at(70, 20)} props={{ ...props, labelsFromPV: true }} />
+    );
+    expect(container.querySelector('button')!.textContent).toBe('Closed');
   });
 });

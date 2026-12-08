@@ -1,8 +1,8 @@
-// LEDs drawn as Phoebus draws them (BaseLEDRepresentation, ByteMonitorRepresentation):
-// an ellipse filling its box, or a rectangle with `square`, filled flat in the state
-// colour and outlined just inside its edge. A label over an LED is centred in the
-// widget's text colour, which turns black or white where it is about as bright as
-// the fill (org.phoebus.ui.javafx.Brightness).
+// LEDs drawn as Phoebus draws them (BaseLEDRepresentation, ByteMonitorRepresentation,
+// BoolButtonRepresentation): an ellipse filling its box, or a rectangle with `square`,
+// filled flat in the state colour and outlined just inside its edge. A label over an
+// LED is centred in the widget's text colour, which turns black or white where it is
+// about as bright as the fill (org.phoebus.ui.javafx.Brightness).
 
 import { Fragment } from 'react';
 import type { CSSProperties } from 'react';

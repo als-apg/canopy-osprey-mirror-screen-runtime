@@ -627,8 +627,14 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const labelType = (props.labelType as 'literal' | 'pvState') ?? 'literal';
   // undefined (not "On"/"Off") when unauthored, so a text-less button doesn't
   // fabricate captions the source screen never had.
-  const onLabel = props.onLabel as string | undefined;
-  const offLabel = props.offLabel as string | undefined;
+  // With `labelsFromPV` the state channel's two enum labels are the off and on
+  // labels, as a Phoebus bool_button takes them.
+  const fromPV =
+    props.labelsFromPV === true && readbackPV.enumChoices?.length === 2
+      ? readbackPV.enumChoices
+      : undefined;
+  const onLabel = fromPV ? fromPV[1] : (props.onLabel as string | undefined);
+  const offLabel = fromPV ? fromPV[0] : (props.offLabel as string | undefined);
   const authoredLabel = props.label as string | undefined;
   const hasAuthoredLabel =
     (authoredLabel !== undefined && authoredLabel !== '') ||
@@ -797,9 +803,11 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
 
   // Background precedence: a live color PV wins; then EDM state colors
   // (onColor/offColor track the readback, the EDM toggle look); then the
-  // authored static background.
+  // authored static background. With `showLed` (a Phoebus bool_button) the
+  // state colours fill a small LED beside the label and the face keeps its own.
+  const showLed = props.showLed === true;
   const stateBg =
-    !nostate && (props.onColor || props.offColor)
+    !showLed && !nostate && (props.onColor || props.offColor)
       ? ((isOn ? props.onColor : props.offColor) as string | undefined)
       : undefined;
   const backgroundColor = transparent
@@ -827,6 +835,24 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       ''
     );
   }
+
+  // The LED's diameter is about half the button's smaller side (Phoebus: a
+  // radius of a 3.7th of it); it sits 4 px left of the label.
+  const ledSize = (2 * Math.min(layout.width, layout.height)) / 3.7;
+  const ledColor =
+    styleProp(isOn ? props.onColor : props.offColor) ?? (isOn ? '#3cff3c' : '#3c643c');
+  const led =
+    showLed && !showImage ? (
+      <span
+        data-button-led="true"
+        style={{
+          flex: 'none',
+          ...(nostate
+            ? ledNoStateStyle(ledSize, ledSize, false)
+            : ledShapeStyle(ledSize, ledSize, false, ledColor, undefined)),
+        }}
+      />
+    ) : null;
 
   // With a release value the press/release pair must straddle the hold
   // (EDM message-button semantics), so the press rides pointerdown and the
@@ -861,6 +887,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
+        ...(led ? { gap: 4 } : {}),
       }}
     >
       {showImage ? (
@@ -871,7 +898,10 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
           style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
         />
       ) : (
-        label
+        <>
+          {led}
+          {label}
+        </>
       )}
     </button>
   );
