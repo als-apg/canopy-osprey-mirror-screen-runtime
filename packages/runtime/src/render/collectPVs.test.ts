@@ -687,6 +687,82 @@ describe('the channel helpers', () => {
     });
   });
 
+  describe('a file a rule gives', () => {
+    // A rule's output may come from live data (a formula rule); only the text
+    // the screen itself writes (the node's `file`, a rule's default and arm
+    // values) keeps its own dot segments. Whatever else a rule gives is read
+    // as a macro value is: a plain path, no dot segment, nothing to expand.
+    const ladder = (values: string[]): Rule => ({
+      id: 'r',
+      name: 'r',
+      targetProperty: 'file',
+      default: 'a.screen.json',
+      pvs: [{ name: 'SEL', trigger: true }],
+      conditions: values.map((value, i) => ({ expression: `{0} == ${i}`, value })),
+    });
+    const formula: Rule = {
+      id: 'f',
+      name: 'f',
+      targetProperty: 'file',
+      default: 'a.screen.json',
+      formula: 'PICK',
+    };
+    const given = (file: string, rule: Rule = formula, macros: Record<string, string> = {}) =>
+      embedFile(
+        w('embedded-display', { file: 'a.screen.json' }, { rules: [rule] }),
+        { file },
+        macros
+      );
+
+    it.each([
+      ['another host', '//evil.example/x.json'],
+      ['a scheme', 'https://evil.example/x.json'],
+      ['a scheme with no slashes', 'https:evil.example/x.json'],
+      ['a data URL', 'data:application/json,{}'],
+      ['a climb above the screens', '../../../etc/x.json'],
+      ['a climb inside the path', 'sub/../../x.json'],
+      ['an encoded climb', '%2e%2E/x.json'],
+      ['a dot segment', './x.json'],
+      ['a backslash', 'a\\..\\x.json'],
+      ['an encoded slash', 'a%2fb.screen.json'],
+      ['an encoded backslash', 'a%5Cb.screen.json'],
+      ['a control character', 'a\nb.screen.json'],
+      ['a space', 'a b.screen.json'],
+      ['a reference to expand', '${A}/x.json'],
+    ])('refuses %s from data', (_name, file) => {
+      expect(given(file, formula, { A: 'lib' })).toBeUndefined();
+    });
+
+    it.each([
+      ['a file beside', 'b.screen.json'],
+      ['a file below', 'sub/b.screen.json'],
+      ['a file from the screens root', '/sub/b.screen.json'],
+    ])('takes %s from data', (_name, file) => {
+      expect(given(file)).toBe(file);
+    });
+
+    it("takes a rule arm's own dot segments, as the node's own file", () => {
+      expect(given('../sibling/x.screen.json', ladder(['../sibling/x.screen.json']))).toBe(
+        '../sibling/x.screen.json'
+      );
+      expect(given('${D}/x.screen.json', ladder(['${D}/x.screen.json']), { D: 'lib' })).toBe(
+        'lib/x.screen.json'
+      );
+      expect(
+        given('${D}/x.screen.json', ladder(['${D}/x.screen.json']), { D: '..' })
+      ).toBeUndefined();
+    });
+
+    it('refuses a host, a scheme or a backslash the screen writes itself', () => {
+      const authored = (file: string) => embedFile(w('embedded-display', { file }), { file }, {});
+      expect(authored('//evil.example/x.json')).toBeUndefined();
+      expect(authored('https://evil.example/x.json')).toBeUndefined();
+      expect(authored('a\\x.json')).toBeUndefined();
+      expect(authored('../../../above.screen.json')).toBe('../../../above.screen.json');
+      expect(authored('/screens/ls/sub/leaf.screen.json')).toBe('/screens/ls/sub/leaf.screen.json');
+    });
+  });
+
   describe('a file under re-scan, nested names and escapes', () => {
     // Text is re-scanned after each replacement; a file is not. Whatever the
     // screen's macros give the base `file`, the embed expands the template

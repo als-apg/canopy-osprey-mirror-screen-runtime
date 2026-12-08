@@ -212,6 +212,14 @@ describe('resolveScreenMacros', () => {
     });
   });
 
+  it('un-escapes a declared default, which a use then expands, as a list value', () => {
+    const screen = screenDeclaring([{ name: 'S', default: '\\$(M)' }]);
+    const macros = resolveScreenMacros(screen, { M: 'm' });
+    expect(substituteMacros('${S}', macros)).toBe('m');
+    // With no M, the use keeps the reference the escape left.
+    expect(substituteMacros('${S}', resolveScreenMacros(screen))).toBe('$(M)');
+  });
+
   it('terminates on a self-reference, leaving it verbatim', () => {
     const screen = screenDeclaring([{ name: 'A', default: '${A}' }]);
     expect(resolveScreenMacros(screen)).toEqual({ A: '${A}' });

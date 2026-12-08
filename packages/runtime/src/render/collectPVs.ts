@@ -300,12 +300,14 @@ export function ruleChannels(
  * instance's macros and the node's `macros` list), as Phoebus expands an
  * embedded display's file with the widget's own macros; a `file` a rule
  * gives is substituted the same way. `undefined` when the prop is missing,
- * empty or not a string. A file the node writes with a macro
- * (`${DIR}panel.screen.json`) must come out a plain path
- * (`isPlainScreenPath`), so no macro value makes it a URL or another host,
- * and its macro values must be plain (`plainMacroValues`), so none climbs
- * out of the screens: the screens' base is the host's and is not known here.
- * Else it is `undefined` too. The one substitution ScreenRenderer and
+ * empty or not a string. Every file must come out a plain path
+ * (`isPlainScreenPath`): no URL, other host or backslash. A file the screen
+ * writes (the node's `file`, a `file` rule's default or arm value) keeps its
+ * own dot segments; its macro values must be plain (`plainMacroValues`), so
+ * none climbs out of the screens: the screens' base is the host's and is not
+ * known here. Any other file a rule gives (a formula's output, from live
+ * data) is read as such a value: plain, with no dot segment and nothing to
+ * expand. Else it is `undefined` too. The one substitution ScreenRenderer and
  * `expandScreen` share.
  */
 export function embedFile(
@@ -318,13 +320,18 @@ export function embedFile(
   const authored = node.props.file;
   // The base `file` was substituted with `macros` alone; start again from the
   // authored text unless a rule replaced it.
-  const template =
-    typeof authored === 'string' && substituteMacros(authored, macros) === file ? authored : file;
+  const written = typeof authored === 'string' && substituteMacros(authored, macros) === file;
+  const template = written ? authored : file;
+  if (!written && !ruleWrites(node, file)) {
+    // Not text the screen writes: data. Nothing expanded, and plain as a value.
+    if (hasMacro(file) || !isPlainScreenPath(file)) return undefined;
+    return plainMacroValues(`${VALUE_START}${file}${VALUE_END}`) ? file : undefined;
+  }
   const handed = childMacros(macros, embedNodeMacros(substitutedProps));
   // Twice, so a file macro whose value names another macro resolves too.
   const once = substituteOnce(template, handed);
   const ref = substituteOnce(once, handed);
-  if (ref === '') return undefined;
+  if (ref === '' || !isPlainScreenPath(ref)) return undefined;
   if (hasMacro(template)) {
     // A value may name other macros, whole (`${B}`, `$(B)`), and holds no
     // other `$`, bracket or brace; the values those names give hold none at
@@ -334,7 +341,6 @@ export function embedFile(
     if (substitutedValues(template, handed).some((v) => named.test(withoutReferences(v))))
       return undefined;
     if (substitutedValues(once, handed).some((v) => named.test(v))) return undefined;
-    if (!isPlainScreenPath(ref)) return undefined;
     // The file as expanded holds exactly the template's own dot segments: a
     // default the template writes is checked here too.
     if (dotSegments(ref) !== dotSegments(substitutePlaceholder(template, 'm'))) return undefined;
@@ -348,6 +354,16 @@ export function embedFile(
     if (withoutMarks(marked) !== ref || !plainMacroValues(marked)) return undefined;
   }
   return ref;
+}
+
+/** Whether a rule of `node` that sets `file` writes `file` as its default or an arm's value. */
+function ruleWrites(node: WidgetNode, file: string): boolean {
+  return (node.rules ?? []).some(
+    (rule) =>
+      rule.targetProperty === 'file' &&
+      (String(rule.default) === file ||
+        ('conditions' in rule && rule.conditions.some((arm) => String(arm.value) === file)))
+  );
 }
 
 /**

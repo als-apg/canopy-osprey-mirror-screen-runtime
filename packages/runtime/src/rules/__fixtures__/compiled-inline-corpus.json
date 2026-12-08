@@ -1,8 +1,8 @@
 {
   "collected": {
-    "literals": 74,
-    "compiled": 43,
-    "leftOut": 31
+    "literals": 76,
+    "compiled": 44,
+    "leftOut": 32
   },
   "rules": {
     "packages/runtime/src/pv/usePVLinkState.test.ts#0": {
@@ -86,6 +86,9 @@
     },
     "packages/runtime/src/render/collectPVs.test.ts#4": {
       "error": "no formulas[] entry declares 'formula://f'"
+    },
+    "packages/runtime/src/render/collectPVs.test.ts#6": {
+      "error": "no formulas[] entry declares 'formula://PICK'"
     },
     "packages/runtime/src/render/enabled.test.tsx#0": {
       "kind": "ladder",
