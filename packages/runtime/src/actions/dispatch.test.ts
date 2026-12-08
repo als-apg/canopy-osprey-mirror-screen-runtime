@@ -13,6 +13,7 @@ import { createStagingStore } from '@slaclab/canopy-screen-widgets';
 import {
   dispatchActions,
   isOpenableUrl,
+  openDisplayTarget,
   resetActionWarnings,
   type ActionContext,
 } from './dispatch.js';
@@ -95,33 +96,33 @@ describe('dispatchActions', () => {
     const ctx = makeCtx();
     await dispatchActions([{ type: 'open_display', file: 'main.bob', target: 'replace' }], ctx);
     expect(ctx.resolveManifest).toHaveBeenCalledWith('main.bob');
-    expect(ctx.calls).toEqual(['navigate /screens/main']);
+    expect(ctx.calls).toEqual(['navigate /screens/main?P=LI21&DEV=M1']);
   });
 
   it('open_display target tab opens a window', async () => {
     const ctx = makeCtx();
     await dispatchActions([{ type: 'open_display', file: 'main.bob', target: 'tab' }], ctx);
-    expect(ctx.calls).toEqual(['openWindow /screens/main']);
+    expect(ctx.calls).toEqual(['openWindow /screens/main?P=LI21&DEV=M1']);
   });
 
   it('open_display target window opens a window', async () => {
     const ctx = makeCtx();
     await dispatchActions([{ type: 'open_display', file: 'main.bob', target: 'window' }], ctx);
-    expect(ctx.calls).toEqual(['openWindow /screens/main']);
+    expect(ctx.calls).toEqual(['openWindow /screens/main?P=LI21&DEV=M1']);
   });
 
   it('open_display with an unknown target falls back to replace', async () => {
     const ctx = makeCtx();
     const action = { type: 'open_display', file: 'main.bob', target: 'popup' } as unknown as Action;
     await dispatchActions([action], ctx);
-    expect(ctx.calls).toEqual(['navigate /screens/main']);
+    expect(ctx.calls).toEqual(['navigate /screens/main?P=LI21&DEV=M1']);
   });
 
   it('open_display with a missing target falls back to replace', async () => {
     const ctx = makeCtx();
     const action = { type: 'open_display', file: 'main.bob' } as unknown as Action;
     await dispatchActions([action], ctx);
-    expect(ctx.calls).toEqual(['navigate /screens/main']);
+    expect(ctx.calls).toEqual(['navigate /screens/main?P=LI21&DEV=M1']);
   });
 
   it('open_display manifest miss shows an error and does not navigate', async () => {
@@ -134,7 +135,7 @@ describe('dispatchActions', () => {
   it('supports an async resolveManifest', async () => {
     const ctx = makeCtx({ resolveManifest: vi.fn(async () => '/screens/x') });
     await dispatchActions([{ type: 'open_display', file: 'x.bob', target: 'tab' }], ctx);
-    expect(ctx.calls).toEqual(['openWindow /screens/x']);
+    expect(ctx.calls).toEqual(['openWindow /screens/x?P=LI21&DEV=M1']);
   });
 
   it('resolves an open_display macro list against itself before the screen', async () => {
@@ -151,7 +152,9 @@ describe('dispatchActions', () => {
       ctx
     );
     expect(ctx.resolveManifest).toHaveBeenCalledWith('sub/gauge.bob');
-    expect(ctx.calls).toEqual(['navigate /screens/sub/gauge?PV=AB01%3AGC1&SECTOR=AB01&KIND=gauge']);
+    expect(ctx.calls).toEqual([
+      'navigate /screens/sub/gauge?SECTOR=AB01&DIR=sub%2F&PV=AB01%3AGC1&KIND=gauge',
+    ]);
   });
 
   it('passes resolved open_display macros as query params', async () => {
@@ -168,7 +171,48 @@ describe('dispatchActions', () => {
       ctx
     );
     expect(ctx.resolveManifest).toHaveBeenCalledWith('M1.bob');
-    expect(ctx.calls).toEqual(['navigate /screens/M1?MOTOR=LI21%3AM1&LABEL=a+b%26c']);
+    expect(ctx.calls).toEqual(['navigate /screens/M1?P=LI21&DEV=M1&MOTOR=LI21%3AM1&LABEL=a+b%26c']);
+  });
+
+  it("hands the opened display the screen's macros, the action's list over them", async () => {
+    // Phoebus: the opened display gets the source widget's effective macros,
+    // the action's list expanded against them and set over them.
+    const ctx = makeCtx({ macros: { P: 'LI21', DEV: 'M1', REPOS: '/r' } });
+    await dispatchActions(
+      [
+        {
+          type: 'open_display',
+          file: 'a.bob',
+          target: 'tab',
+          macros: { DEV: 'M2', MOTOR: '${P}:M' },
+        },
+      ],
+      ctx
+    );
+    expect(ctx.calls).toEqual(['openWindow /screens/a?P=LI21&DEV=M2&REPOS=%2Fr&MOTOR=LI21%3AM']);
+  });
+
+  it('hands on the macros the caller was opened with, two levels down', () => {
+    const top = openDisplayTarget({ file: 'b.bob', macros: { B: '1' } }, { REPOS: '/r' });
+    const next = openDisplayTarget({ file: 'c.bob' }, top.macros);
+    expect(next.macros).toEqual({ REPOS: '/r', B: '1' });
+  });
+
+  it("never hands on the caller's display ID and name: the opened display has its own", async () => {
+    const ctx = makeCtx({ macros: { P: 'LI21', DID: 'WD3', DNAME: 'Main' } });
+    const action = {
+      type: 'open_display' as const,
+      file: '${DNAME}.bob',
+      target: 'replace' as const,
+      macros: { ID: '$(DID)' },
+    };
+    // The file reads the caller's (Phoebus expands it with the source widget's).
+    expect(openDisplayTarget(action, ctx.macros)).toEqual({
+      file: 'Main.bob',
+      macros: { P: 'LI21', ID: '$(DID)' },
+    });
+    await dispatchActions([action], ctx);
+    expect(ctx.calls).toEqual(['navigate /screens/Main?P=LI21&ID=%24%28DID%29']);
   });
 
   it('appends macro params to a URL that already has a query', async () => {
@@ -177,7 +221,7 @@ describe('dispatchActions', () => {
       [{ type: 'open_display', file: 'a.bob', target: 'replace', macros: { A: '1' } }],
       ctx
     );
-    expect(ctx.calls).toEqual(['navigate /view?id=7&A=1']);
+    expect(ctx.calls).toEqual(['navigate /view?id=7&P=LI21&DEV=M1&A=1']);
   });
 
   it('close_display closes', async () => {
@@ -276,7 +320,7 @@ describe('dispatchActions', () => {
       ],
       ctx
     );
-    expect(ctx.calls).toEqual(['put X=0', 'openWindow /screens/a', 'close']);
+    expect(ctx.calls).toEqual(['put X=0', 'openWindow /screens/a?P=LI21&DEV=M1', 'close']);
   });
 
   it('does nothing for an empty list', async () => {
