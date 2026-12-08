@@ -95,6 +95,31 @@ export function substituteMarked(template: string, macros: MacroValues): string 
   });
 }
 
+/** The values `substituteMacros(template, macros)` puts in, in order. */
+export function substitutedValues(template: string, macros: MacroValues): string[] {
+  const lookup = lookupIn(macros);
+  const values: string[] = [];
+  substituteWith(template, (name) => {
+    const value = lookup(name);
+    if (value !== undefined) values.push(value);
+    return value;
+  });
+  return values;
+}
+
+/**
+ * `value` without its whole references to a name (`${NAME}`, `$(NAME)`, no
+ * default): what is left of a value that names other macros.
+ */
+export function withoutReferences(value: string): string {
+  return value.replace(/\$\{\w+\}|\$\(\w+\)/g, '');
+}
+
+/** `template` with each reference, default and all, replaced by `placeholder`. */
+export function substitutePlaceholder(template: string, placeholder: string): string {
+  return substituteWith(template, () => placeholder);
+}
+
 /**
  * Substitute `${NAME}` / `$(NAME)` occurrences in `template` using `macros`.
  * A reference with a default (`${NAME=text}`) gives `text` when NAME has no
