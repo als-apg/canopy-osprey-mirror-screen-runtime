@@ -22,6 +22,7 @@ import { useFitText } from '../shared/useFitText.js';
 import { useResolveAsset } from '../assets.js';
 import { textWidth } from '../shared/textWidth.js';
 import { faceFamily, textFaceFont, textFaceStyle } from '../shared/textFace.js';
+import { FLEX_VERTICAL, phoebusTextBlock, verticalAlign } from '../shared/phoebusText.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import {
   exactNumberText,
@@ -252,8 +253,14 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
   // Text on an authored/display background uses the profile's text metrics;
   // text in the Carbon field keeps a field inset.
   const onCarbonField = !isStatic && foregroundColor === undefined && backgroundColor === undefined;
-  const inset = onCarbonField ? profile.fieldInset : profile.textInset;
-  const value = pv.connected ? displayText(pv, props) : isStatic ? staticText : alarm.placeholder;
+  // A converted Phoebus readout has no inset and no field border: its text starts at the box's edge.
+  const phoebus = profile.phoebusLook;
+  const inset = phoebus ? 0 : onCarbonField ? profile.fieldInset : profile.textInset;
+  const value = pv.connected
+    ? displayText(pv, props, phoebus)
+    : isStatic
+      ? staticText
+      : alarm.placeholder;
   // Default ~13px matches the .carbon-pv-display__value rule (0.8125rem).
   const maxFontSize = (props.fontSize as number) ?? 13;
   const fit = (props.fitText as boolean) ?? false;
@@ -287,6 +294,10 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
         height: layout.height,
         ...authoredFieldStyle(foregroundColor, backgroundColor),
         ...(inset !== null ? { paddingLeft: inset, paddingRight: inset } : {}),
+        // Phoebus sets the lines at the top unless valign says otherwise.
+        ...(phoebus
+          ? { borderWidth: 0, alignItems: FLEX_VERTICAL[verticalAlign(props.valign, 'top')] }
+          : {}),
         ...alarm.frame,
       }}
     >
@@ -302,6 +313,9 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
             textAlign: align,
             color: alarm.color,
             ...textFaceStyle(props, profile.phoebusLook),
+            // Phoebus clips the value at the box, wraps its words with wrapWords and
+            // shows only the lines that fit.
+            ...(phoebus ? phoebusTextBlock(layout.height, fontSize, props.wrapWords === true) : {}),
           }}
         >
           {value}

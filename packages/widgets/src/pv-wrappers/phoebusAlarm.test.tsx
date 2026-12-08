@@ -149,3 +149,36 @@ describe('the face of a readout of a converted Phoebus display', () => {
     expect(value.style.fontWeight).toBe('700');
   });
 });
+
+describe('a readout of a converted Phoebus display', () => {
+  it('has no inset or field border, sets its value at the top and clips it at the box', () => {
+    const container = draw(
+      W.CarbonPVTextDisplay,
+      { pvName: 'DEV:PV1', foregroundColor: '#000000', fontSize: 14 },
+      { pv: { severity: AlarmSeverity.NO_ALARM } }
+    );
+    const box = container.querySelector('.carbon-pv-display') as HTMLElement;
+    const value = container.querySelector('.carbon-pv-display__value') as HTMLElement;
+    expect([box.style.paddingLeft, box.style.borderWidth, box.style.alignItems]).toEqual([
+      '0px',
+      '0px',
+      'flex-start',
+    ]);
+    expect(value.style.textOverflow).toBe('clip');
+    expect(value.style.whiteSpace).toBe('pre');
+  });
+
+  it('wraps a value with its units and keeps only the first line in a box one line high', () => {
+    // "0.000 Ampere" in a box 20 px high: Phoebus wraps it in two lines and shows the first.
+    const container = draw(
+      W.CarbonPVTextDisplay,
+      { pvName: 'DEV:PV1', foregroundColor: '#000000', fontSize: 14, wrapWords: true },
+      { pv: { severity: AlarmSeverity.NO_ALARM, displayValue: '0.000 Ampere' } }
+    );
+    const value = container.querySelector('.carbon-pv-display__value') as HTMLElement;
+    expect(value.textContent).toBe('0.000 Ampere');
+    expect(value.style.whiteSpace).toBe('pre-wrap');
+    expect(value.style.maxHeight).toBe('16.1px');
+    expect(value.style.overflow).toBe('hidden');
+  });
+});
