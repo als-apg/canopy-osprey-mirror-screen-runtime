@@ -1,8 +1,10 @@
 // Text laid out as a Phoebus (JavaFX) label lays it out: lines of the font's
-// line height, wrapped at the box when the widget wraps its words, and only
-// the lines that fit the box whole. JavaFX drops a line that does not fit
-// (with the clip overrun of Phoebus's text styles) rather than showing part
-// of it, and places the lines it keeps by the widget's alignment.
+// line height, wrapped at the box when the widget wraps its words. A wrapping
+// text keeps only the lines that fit the box whole (JavaFX's
+// computeClippedWrappedText cuts the text at the line under the box's bottom
+// edge); a text that does not wrap keeps all its authored lines, and its
+// pixels are clipped at the box (LabeledSkinBase's text clip). The lines are
+// placed by the widget's alignment.
 
 import type { CSSProperties } from 'react';
 
@@ -34,12 +36,15 @@ export function phoebusLineHeight(fontSize: number): number {
 
 /**
  * The style of a text block in a box `boxHeight` px high: its lines at the
- * Phoebus line height, cut after the last line that fits whole (at least one),
- * and its words wrapped where the box ends when `wrap` is set. A wrapping word
- * too long for the box breaks at the character where the box ends and goes on
- * on the next line, as JavaFX's text layout breaks a line with no break
- * opportunity, so a one-line box shows the characters that fit whole; a line
- * that does not wrap is cut at the box's edge.
+ * Phoebus line height, and its words wrapped where the box ends when `wrap` is
+ * set. A wrapping text is cut after the last line that fits whole; a text that
+ * does not wrap is clipped at the box's height, so a line partly below the box
+ * still shows its upper part. Either way at least one line is kept (JavaFX
+ * keeps a text whole in a box lower than a line); the widget's box clips it.
+ * A wrapping word too long for the box breaks at the character where the box ends and
+ * goes on on the next line, as JavaFX's text layout breaks a line with no
+ * break opportunity, so a one-line box shows the characters that fit whole; a
+ * line that does not wrap is cut at the box's edge.
  */
 export function phoebusTextBlock(
   boxHeight: number,
@@ -47,10 +52,10 @@ export function phoebusTextBlock(
   wrap: boolean
 ): CSSProperties {
   const line = phoebusLineHeight(fontSize);
-  const lines = Math.max(1, Math.floor(boxHeight / line));
+  const height = wrap ? Math.max(1, Math.floor(boxHeight / line)) * line : boxHeight;
   return {
     lineHeight: `${line}px`,
-    maxHeight: lines * line,
+    maxHeight: Math.max(line, height),
     overflow: 'hidden',
     whiteSpace: wrap ? 'pre-wrap' : 'pre',
     ...(wrap ? { overflowWrap: 'anywhere' as const } : {}),
