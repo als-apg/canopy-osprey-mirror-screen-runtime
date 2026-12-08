@@ -1009,16 +1009,172 @@ function sliderColorStyle(props: WidgetProps): CSSProperties {
   return style as CSSProperties;
 }
 
-/** PVSlider — Carbon Slider bound to PV */
+/** The major tick spacing a Phoebus scaled slider aims at, in px (`major_tick_step_hint`). */
+const SLIDER_TICK_HINT_PX = 40;
+
+/** The length of a Phoebus slider's major tick mark and of its minor ones, in px. */
+const SLIDER_MAJOR_TICK_PX = 5;
+const SLIDER_MINOR_TICK_PX = 3;
+
+/** Why a converted Phoebus slider whose limits are no range cannot be moved. */
+const UNRANGED_REASON =
+  "the channel's limits are not a range, so the slider shows 0 to 100 and cannot be moved";
+
+/**
+ * ScaledSliderRepresentation.selectNiceStep: 10, 5, 2 or 1 times a power of ten,
+ * favouring the larger (a step of 6.1 turns into 10).
+ */
+function sliderNiceStep(distance: number): number {
+  const magnitude = 10 ** Math.floor(Math.log10(distance));
+  const step = distance / magnitude;
+  const nice = step >= 6 ? 10 : step >= 3 ? 5 : step >= 1.2 ? 2 : 1;
+  return nice * magnitude;
+}
+
+/** A scale value as the Phoebus scale format `#.##` writes it. */
+function scaleText(value: number): string {
+  return String(Number(value.toFixed(2)));
+}
+
+/**
+ * The scale of a horizontal Phoebus slider over `min` to `max` along `width` px,
+ * at `fontSize` (ScaledSliderRepresentation and the JavaFX slider it draws): the
+ * major tick unit is the nice step nearest `major_tick_step_hint` (40 px) of the
+ * range; labels sit at the lower limit and every unit after it, and at the upper
+ * limit, a label that would overlap the one before it left out (the upper limit's
+ * always kept); nine minor ticks at most between two major ones, one per unit of
+ * the default increment of 1. Positions are px from the left edge.
+ */
+export function sliderScaleMarks(
+  min: number,
+  max: number,
+  width: number,
+  fontSize = 14
+): { major: { pos: number; label: string }[]; minor: number[] } {
+  if (!(max > min) || !(width > 0)) return { major: [], minor: [] };
+  const pos = (v: number) => ((v - min) / (max - min)) * width;
+  const unit = sliderNiceStep((SLIDER_TICK_HINT_PX / width) * (max - min));
+  const values: number[] = [];
+  for (let k = 0; min + k * unit < max - unit * 1e-9; k++)
+    values.push(Number((min + k * unit).toPrecision(12)));
+  values.push(max);
+  const half = (text: string) => (text.length * 0.556 * fontSize) / 2;
+  const major: { pos: number; label: string }[] = [];
+  for (const v of values) {
+    const tick = { pos: pos(v), label: scaleText(v) };
+    const last = major[major.length - 1];
+    if (last !== undefined && last.pos + half(last.label) > tick.pos - half(tick.label)) {
+      if (v !== max) continue;
+      major.pop();
+    }
+    major.push(tick);
+  }
+  const count = Math.min(Math.round(unit) - 1, 9);
+  const minor: number[] = [];
+  if (count > 0) {
+    for (const v of values.slice(0, -1)) {
+      for (let i = 1; i <= count; i++) {
+        const m = v + (unit * i) / (count + 1);
+        if (m < max) minor.push(pos(m));
+      }
+    }
+  }
+  return { major, minor };
+}
+
+/** The scale under a Phoebus slider: tick marks and their labels, in the slider's foreground. */
+function SliderScale({
+  min,
+  max,
+  width,
+  fontSize,
+  color,
+}: {
+  min: number;
+  max: number;
+  width: number;
+  fontSize: number;
+  color: string | undefined;
+}) {
+  const { major, minor } = sliderScaleMarks(min, max, width, fontSize);
+  const ink = color ?? 'currentColor';
+  const mark = (x: number, length: number, key: string) => (
+    <span
+      key={key}
+      style={{
+        position: 'absolute',
+        left: x,
+        top: 0,
+        width: 1,
+        height: length,
+        backgroundColor: ink,
+      }}
+    />
+  );
+  return (
+    <div
+      aria-hidden
+      data-slider-scale="true"
+      style={{
+        position: 'relative',
+        width,
+        height: sliderScaleHeight(fontSize),
+        color: ink,
+        fontSize,
+        lineHeight: 1,
+      }}
+    >
+      {minor.map((x, i) => mark(x, SLIDER_MINOR_TICK_PX, `minor-${i}`))}
+      {major.map(({ pos, label }, i) => (
+        <span key={`major-${i}`}>
+          {mark(pos, SLIDER_MAJOR_TICK_PX, `mark-${i}`)}
+          <span
+            style={{
+              position: 'absolute',
+              left: pos,
+              top: SLIDER_MAJOR_TICK_PX + 1,
+              transform: 'translateX(-50%)',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {label}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** The px a slider's scale takes under its track: the major tick, a gap and one line of labels. */
+function sliderScaleHeight(fontSize: number): number {
+  return SLIDER_MAJOR_TICK_PX + 1 + Math.ceil(fontSize * 1.15);
+}
+
+/**
+ * PVSlider — Carbon Slider bound to PV. A converted Phoebus slider with `showScale`
+ * draws its scale of round values under the track (horizontal only), and with the
+ * Phoebus look limits that are no range show 0 to 100, as Phoebus does, and the
+ * slider cannot be moved, as it could not move over them before.
+ */
 export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
-  const min = (props.minValue as number) ?? pv.lowerLimit ?? 0;
-  const max = (props.maxValue as number) ?? pv.upperLimit ?? 100;
+  const rawMin = (props.minValue as number) ?? pv.lowerLimit ?? 0;
+  const rawMax = (props.maxValue as number) ?? pv.upperLimit ?? 100;
+  const unranged = profile.phoebusLook && !(rawMax > rawMin);
+  const min = unranged ? 0 : rawMin;
+  const max = unranged ? 100 : rawMax;
+  const fontSize = typeof props.fontSize === 'number' ? props.fontSize : 14;
+  const scale = props.showScale === true && props.orientation !== 'vertical';
+  const trackHeight = scale ? Math.max(0, layout.height - sliderScaleHeight(fontSize)) : undefined;
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
   const gated = useGatedWrite(pv, setsValue(props));
-  const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  const inert = useInert(
+    disabledReason(props) ??
+      ownInertReason(gated, pv.address) ??
+      (unranged ? UNRANGED_REASON : null)
+  );
 
   // The value under the user's hand while dragging or stepping; null when the
   // slider shows the PV. It is written only on drag stop or key-up, and only
@@ -1057,6 +1213,24 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
     if (e.key.startsWith('Arrow')) commit();
   };
 
+  const slider = (
+    <Slider
+      key={gated.resetKey}
+      id={`pv-slider-${id}`}
+      labelText=""
+      hideTextInput
+      min={min}
+      max={max}
+      value={local ?? value}
+      onChange={handleChange}
+      onRelease={commit}
+      disabled={!pv.connected && !!props.pvName}
+      readOnly={inert.inert}
+      // The scale below carries the limits, so Carbon's own end labels are left out.
+      {...(scale ? { formatLabel: () => '' } : {})}
+    />
+  );
+
   return (
     <div
       className={`carbon-pv-slider ${isSelected ? 'carbon-pv-slider--selected' : ''}`}
@@ -1088,19 +1262,19 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
             }}
           />
         </div>
+      ) : trackHeight === undefined ? (
+        slider
       ) : (
-        <Slider
-          key={gated.resetKey}
-          id={`pv-slider-${id}`}
-          labelText=""
-          hideTextInput
+        // With a scale the track takes the height above it.
+        <div style={{ height: trackHeight }}>{slider}</div>
+      )}
+      {scale && !nostate && (
+        <SliderScale
           min={min}
           max={max}
-          value={local ?? value}
-          onChange={handleChange}
-          onRelease={commit}
-          disabled={!pv.connected && !!props.pvName}
-          readOnly={inert.inert}
+          width={layout.width}
+          fontSize={fontSize}
+          color={styleProp(props.foregroundColor)}
         />
       )}
     </div>
