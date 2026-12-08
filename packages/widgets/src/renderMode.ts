@@ -63,6 +63,12 @@ export interface RenderProfile {
   readonly fieldInset: number | null;
   /** Value alignment of a readout without `align`; null = the stylesheet's. */
   readonly readoutAlign: 'left' | null;
+  /**
+   * Draw widgets as Phoebus draws them where the IR leaves the look to the
+   * widget (text insets and wrapping, combo and slide-button faces, empty
+   * shapes): true only for a screen with Phoebus's presentation under `edm`.
+   */
+  readonly phoebusLook: boolean;
 }
 
 export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
@@ -82,6 +88,7 @@ export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
     fieldInset: 4,
     // IR / EDM default alignment.
     readoutAlign: 'left',
+    phoebusLook: false,
   },
   carbon: {
     mode: 'carbon',
@@ -93,6 +100,7 @@ export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
     textInset: null,
     fieldInset: null,
     readoutAlign: null,
+    phoebusLook: false,
   },
 };
 
@@ -118,6 +126,7 @@ export function phoebusProfile(palette: AlarmPalette): RenderProfile {
     alarmPalette: palette,
     alarmFrame: 'phoebus',
     disconnected: 'name',
+    phoebusLook: true,
   };
 }
 
