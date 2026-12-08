@@ -50,6 +50,14 @@ import {
   widgetBit,
   withBit,
 } from './bits.js';
+import {
+  LED_TEXT_COLOR,
+  LedLabel,
+  ledNoStateStyle,
+  ledShapeStyle,
+  ledTextColor,
+  stateLabels,
+} from './phoebusLed.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -1790,6 +1798,42 @@ export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
   const offColor = (props.offColor as string) ?? '#525252';
   const color = isOn ? onColor : offColor;
   const size = Math.min(layout.width, layout.height);
+
+  // An LED with `square` (true or false, as a converted Phoebus LED has) fills
+  // its box as Phoebus draws it: an ellipse or a rectangle, flat, outlined in
+  // `lineColor`, with its state's label inside.
+  if (typeof props.square === 'boolean') {
+    const square = props.square;
+    if (nostate) {
+      return (
+        <div
+          className="carbon-pv-led"
+          data-pv-nostate="true"
+          style={ledNoStateStyle(layout.width, layout.height, square)}
+        />
+      );
+    }
+    const [offLabel, onLabel] = stateLabels(props, pv.enumChoices);
+    const label = (isOn ? onLabel : offLabel) ?? '';
+    return (
+      <div
+        className="carbon-pv-led"
+        data-led-shape={square ? 'square' : 'round'}
+        style={{
+          ...ledShapeStyle(layout.width, layout.height, square, color, styleProp(props.lineColor)),
+          ...askedAlarmFrame(props, pv.severity, profile),
+        }}
+      >
+        {label !== '' && (
+          <LedLabel
+            text={label}
+            color={ledTextColor(styleProp(props.foregroundColor) ?? LED_TEXT_COLOR, color)}
+            fontSize={typeof props.fontSize === 'number' ? props.fontSize : undefined}
+          />
+        )}
+      </div>
+    );
+  }
 
   if (nostate) {
     // No state: an unfilled ring, never the off colour.
