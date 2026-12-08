@@ -1,7 +1,7 @@
 // Host sidebar sections in a browser: config.json names a section and a URL
 // on the page's own origin, outside the viewer's prefix; the tree fetches it
 // with the page's credentials and draws the list between the collections and
-// Tools. The config and the host's route are answered here, by the test.
+// Browse. The config and the host's route are answered here, by the test.
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -36,7 +36,7 @@ async function withSection(page: Page, body: () => { status: number; json: unkno
 }
 
 test.describe('host sidebar sections', () => {
-  test('lists what the host answers, before Tools, and refreshes on request @trace', async ({
+  test('lists what the host answers, before Browse, and refreshes on request @trace', async ({
     page,
     context,
     baseURL,
@@ -53,7 +53,7 @@ test.describe('host sidebar sections', () => {
     }));
 
     await page.goto(`${PREFIX}embed/`);
-    await expect(branches(page)).toHaveText(['Drafts', 'Proposals', 'Tools', 'All screens']);
+    await expect(branches(page)).toHaveText(['Drafts', 'Proposals', 'Browse', 'Tools']);
     await expect(section(page)).toHaveAttribute('data-host-state', 'ready');
     await expect(tree(page).getByRole('treeitem', { name: '3 waiting for review' })).toBeVisible();
     await expect(rows(page).locator('.nav-tree__label')).toHaveText([
@@ -95,7 +95,7 @@ test.describe('host sidebar sections', () => {
     await page.goto(`${PREFIX}embed/drafts/e2e-panel`);
     await expect(section(page)).toHaveAttribute('data-host-state', 'failed');
     await expect(tree(page).getByRole('treeitem', { name: 'Could not load' })).toBeVisible();
-    await expect(branches(page)).toContainText(['Proposals', 'All screens']);
+    await expect(branches(page)).toContainText(['Proposals', 'Browse']);
     await expect(tree(page).locator('[data-screen-key="drafts/e2e-panel"]').first()).toBeVisible();
 
     status = 200;

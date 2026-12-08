@@ -44,7 +44,9 @@
 // reads it, closeCollections() clears it), reset on unmount so a remount still
 // starts closed. A popover inside the collapsed sidebar's 0 px aside is
 // invisible, so openCollections() first expands the sidebar the page
-// registered with registerCollectionsSidebar(). Passing `open` makes the
+// registered with registerCollectionsSidebar(). The entry passes the event
+// that chose it, so that same click, reaching the window once the popover has
+// rendered open, does not read as an outside click. Passing `open` makes the
 // popover controlled: it follows the prop, ignores the store, and reports its
 // own open / close gestures through `onOpenChange` (called for an uncontrolled
 // popover's gestures too). The trigger keeps working standalone either way.
@@ -131,12 +133,23 @@ export function registerCollectionsSidebar(next: CollectionsSidebar): () => void
   };
 }
 
+/** The event that last opened the popover through openCollections(). */
+let openingEvent: Event | null = null;
+
+/** Whether `openingEvent` is still being dispatched (it has not reached the window yet). */
+function opening(): boolean {
+  return openingEvent !== null && openingEvent.eventPhase !== Event.NONE;
+}
+
 /**
  * Opens the mounted Collections popover, expanding a collapsed sidebar first.
+ * `openedBy` is the click (or key) event of the entry that opens it: while
+ * that event is still on its way to the window, it is not an outside click.
  * False when no (enabled, uncontrolled) popover is mounted.
  */
-export function openCollections(): boolean {
+export function openCollections(openedBy?: Event): boolean {
   if (mountedCount === 0) return false;
+  openingEvent = openedBy ?? null;
   if (sidebar?.collapsed()) sidebar.expand();
   setStoreOpen(true);
   return true;
@@ -272,8 +285,11 @@ export function CollectionsPopover({
   // A row menu item that just ran is not an outside click: in a
   // browser React unmounts the clicked item before Carbon's window click
   // listener runs, so the detached target reads as outside the popover.
+  // Nor is the click of the entry that opened it (openCollections(event)): the
+  // menu holding that entry closes as the popover opens, and the same click
+  // reaches the window after the popover has rendered open.
   const onRequestClose = useCallback(() => {
-    if (menuActed.current) return;
+    if (menuActed.current || opening()) return;
     hide();
     setTimeout(() => {
       const active = document.activeElement;

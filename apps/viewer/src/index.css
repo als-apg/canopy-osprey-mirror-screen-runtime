@@ -32,7 +32,7 @@ body,
 .viewer-back {
   display: flex;
   align-items: center;
-  padding: 0 1rem;
+  padding: 0 0.5rem 0 0;
   color: var(--canopy-accent);
   font-size: 0.875rem;
   text-decoration: none;
@@ -150,7 +150,6 @@ body,
   .workspace__sidebar,
   .pane-splitter,
   .tab-strip,
-  .screen-header,
   .canopy-header,
   .viewer-action-error,
   .viewer-invalid-screen,

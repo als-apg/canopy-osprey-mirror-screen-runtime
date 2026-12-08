@@ -9,8 +9,8 @@
 // no drop itself: the engine decides every drop.
 //
 // Where a drag's source (the engine's `Source`) comes from. dataTransfer data is unreadable during
-// dragover, so a source is read from module state: the dock's own drags (tile-bar tabs, the
-// grip, strip tabs, sidebar rows) record it through `dockDragStart` (tabAdapter); dockview's
+// dragover, so a source is read from module state: the dock's own drags (tile-bar tabs, a
+// tile bar's free end, strip tabs, sidebar rows) record it through `dockDragStart` (tabAdapter); dockview's
 // own tab and header drags are read from each group model's `onTabDragStart` /
 // `onGroupDragStart` (re-attached on `onDidAddGroup` after every `fromJSON`), with
 // `getPanelData()` as the fallback. A drag with no source is foreign: no preview, no

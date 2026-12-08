@@ -17,6 +17,8 @@ from [Canopy](https://github.com/slaclab/Canopy).
 
 - [The dock](dock.md): tiles and tabs, where a drag lands, the ☰ window
   menu, and getting closed screens back.
+- [Pages and tabs](pages.md): several screens about one thing as one
+  screen with a row of tabs, and how a screen states its page.
 - [Host embedding](host-embedding.md): running the workspace as a tile of a
   host shell, and the messages the two exchange.
 

@@ -1,7 +1,8 @@
 // A tool tile's "Save view" action, in two parts. SaveViewButton sits in the
-// tool's tile bar and only asks for the dialog: the bar lives inside
-// dockview's tab element, where nothing may float, so the bar keeps the
-// button (and the short "Saved" status) and the page owns the rest.
+// tool's tile bar (with one tile, at the end of the strip row) and only asks
+// for the dialog: the bar lives inside dockview's header, where nothing may
+// float, so the bar keeps the button (and the short "Saved" status) and the
+// page owns the rest.
 // SaveViewDialog names the view, worded for that tool (tools.ts: "Save
 // <label> view", its describeQuery, "listed under Tools → <label>"); the page
 // renders it outside the dock, for the instance whose bar asked. The view is
@@ -14,8 +15,8 @@
 // It is not an entry of the screen action registry (screenActions/): those
 // actions work on an open screen (ScreenActionContext.screen) and render in
 // the screen header, which a tool tile does not show (the tool draws its own
-// header inside its frame). The button takes the same canopy-shell look
-// (`canopy-btn`) as the header's buttons instead.
+// header inside its frame). The button is a quiet compact one that sits in a
+// tab row like a tab title (SaveView.css).
 
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -60,7 +61,7 @@ export function SaveViewButton({ tool, query, status = null, onOpen }: SaveViewB
       </span>
       <button
         type="button"
-        className="canopy-btn save-view__button"
+        className="save-view__button"
         style={ACTION_BUTTON}
         disabled={disabled}
         title={disabled ? tool.emptyHint : `Save this ${tool.label} view`}

@@ -1,14 +1,14 @@
 // TabStrip is presentational: it takes the tab list, the active key and
 // callbacks as props, so these tests drive it with vi.fn() callbacks and
-// assert the calls. tabDetail feeds the ScreenHeader the focused screen's
-// tile bar holds; the last block pins that composition. jsdom has no scrollIntoView, so it
-// is stubbed per test and restored afterwards.
+// assert the calls. jsdom has no scrollIntoView, so it is stubbed per test and
+// restored afterwards.
 
 import '../test/memoryStorage.js';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ScreenHeader } from '../ScreenHeader.js';
-import { TabStrip, tabDetail } from './TabStrip.js';
+import { TabStrip } from './TabStrip.js';
 import type { TabStripTab } from './TabStrip.js';
 
 const TABS: TabStripTab[] = [
@@ -29,6 +29,33 @@ afterEach(() => {
   cleanup();
   Element.prototype.scrollIntoView = originalScroll;
 });
+
+/** The strip's view and content widths in layOut: three 100 px tabs after an 8 px inset. */
+const STRIP_VIEW = 150;
+const STRIP_CONTENT = 8 + 3 * 100 + 8;
+
+/**
+ * Lays the strip out as a browser would: three 100 px tabs from x = 8 in its content, a
+ * 150 px view, its scroll position writable.
+ */
+function layOut(strip: HTMLElement): HTMLElement {
+  let scrollLeft = 0;
+  Object.defineProperty(strip, 'clientWidth', { configurable: true, value: STRIP_VIEW });
+  Object.defineProperty(strip, 'scrollWidth', { configurable: true, value: STRIP_CONTENT });
+  Object.defineProperty(strip, 'scrollLeft', {
+    configurable: true,
+    get: () => scrollLeft,
+    set: (value: number) => {
+      scrollLeft = value;
+    },
+  });
+  strip.getBoundingClientRect = () => ({ left: 0, width: STRIP_VIEW }) as DOMRect;
+  strip.querySelectorAll<HTMLElement>('[role="tab"]').forEach((tab, i) => {
+    tab.getBoundingClientRect = () =>
+      ({ left: 8 + i * 100 - strip.scrollLeft, width: 100 }) as DOMRect;
+  });
+  return strip;
+}
 
 function renderStrip(activeKey: string | null = 'ops/main', tabs = TABS) {
   const onFocus = vi.fn();
@@ -79,6 +106,42 @@ describe('TabStrip rendering', () => {
     ]);
     expect(screen.getByRole('tab').textContent).toBe('<img src=x onerror=alert(1)>');
     expect(container.querySelector('img')).toBeNull();
+  });
+});
+
+describe('TabStrip places', () => {
+  it('shows a context muted after the title, in its box, and the tooltip it is given', () => {
+    renderStrip('ops/main', [
+      {
+        key: 'gen/qf1',
+        title: 'Quadrupole QF1',
+        context: 'AR01',
+        tooltip: 'Quadrupole QF1\nA › AR01',
+      },
+      {
+        key: 'gen/qf1-3',
+        title: 'Quadrupole QF1',
+        context: 'AR03',
+        tooltip: 'Quadrupole QF1\nA › AR03',
+      },
+      { key: 'ops/main', title: 'Main', context: null },
+    ]);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.querySelector('.tab-strip__title')!.textContent)).toEqual([
+      'Quadrupole QF1 AR01',
+      'Quadrupole QF1 AR03',
+      'Main',
+    ]);
+    expect(tabs[0]!.querySelector('.tab-strip__title > .tab-strip__context')!.textContent).toBe(
+      ' AR01'
+    );
+    expect(tabs[2]!.querySelector('.tab-strip__context')).toBeNull();
+    expect(tabs.map((t) => t.getAttribute('title'))).toEqual([
+      'Quadrupole QF1\nA › AR01',
+      'Quadrupole QF1\nA › AR03',
+      'Main',
+    ]);
+    expect(screen.getByRole('button', { name: 'Close Quadrupole QF1 AR03' })).toBeTruthy();
   });
 });
 
@@ -224,12 +287,16 @@ describe('TabStrip keyboard (APG tablist)', () => {
     expect(document.activeElement).toBe(tabOf('bts/bpm?SECTOR=3'));
   });
 
-  it('a tab that gets focus is scrolled into view', () => {
+  it('a tab that gets focus is scrolled into view, the strip alone', () => {
     renderStrip('ops/main');
-    scrollSpy.mockClear();
+    const strip = layOut(screen.getByRole('tablist'));
     fireEvent.keyDown(tabOf('ops/main'), { key: 'End' });
-    expect(scrollSpy).toHaveBeenCalledWith({ block: 'nearest', inline: 'nearest' });
-    expect((scrollSpy.mock.contexts.at(-1) as Element).getAttribute('data-tab-key')).toBe('@trace');
+    expect(document.activeElement?.getAttribute('data-tab-key')).toBe('@trace');
+    // The last tab: the strip's very end, its right flare's room in view.
+    expect(strip.scrollLeft).toBe(STRIP_CONTENT - STRIP_VIEW);
+    fireEvent.keyDown(tabOf('@trace'), { key: 'Home' });
+    expect(strip.scrollLeft).toBe(0);
+    expect(scrollSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -268,78 +335,114 @@ describe('TabStrip overflow fades', () => {
 });
 
 describe('TabStrip scrolling', () => {
-  it('scrolls the active tab into view', () => {
-    renderStrip('@trace');
-    expect(scrollSpy).toHaveBeenCalled();
-    const target = scrollSpy.mock.contexts.at(-1) as Element;
-    expect(target.getAttribute('data-tab-key')).toBe('@trace');
-  });
-
-  it('scrolls again when the active tab changes', () => {
+  it('scrolls the active tab into view with its flares, never the page', () => {
     const { rerender, onFocus, onClose } = renderStrip('ops/main');
-    scrollSpy.mockClear();
-    rerender(
-      <TabStrip tabs={TABS} activeKey="bts/bpm?SECTOR=3" onFocus={onFocus} onClose={onClose} />
-    );
-    const target = scrollSpy.mock.contexts.at(-1) as Element;
-    expect(target.getAttribute('data-tab-key')).toBe('bts/bpm?SECTOR=3');
-  });
-
-  it('does not throw when scrollIntoView is missing', () => {
-    // @ts-expect-error -- simulate jsdom without the method
-    delete Element.prototype.scrollIntoView;
-    expect(() => renderStrip('@trace')).not.toThrow();
-  });
-});
-
-describe('tabDetail', () => {
-  it('gives category/id for a screen without macros', () => {
-    expect(tabDetail('ops/main')).toBe('ops/main');
-  });
-
-  it('appends the macro query', () => {
-    expect(tabDetail('bts/bpm?SECTOR=3')).toBe('bts/bpm?SECTOR=3');
-  });
-
-  it('gives no detail for the trace tab or no tab', () => {
-    expect(tabDetail('@trace')).toBeUndefined();
-    expect(tabDetail(null)).toBeUndefined();
+    const strip = layOut(screen.getByRole('tablist'));
+    const show = (key: string) =>
+      rerender(<TabStrip tabs={TABS} activeKey={key} onFocus={onFocus} onClose={onClose} />);
+    show('@trace');
+    expect(strip.scrollLeft).toBe(STRIP_CONTENT - STRIP_VIEW);
+    // The middle tab, 108..208, with 8 px each side: its right flare ends at 216.
+    strip.scrollLeft = 0;
+    show('bts/bpm?SECTOR=3');
+    expect(strip.scrollLeft).toBe(216 - STRIP_VIEW);
+    // The first tab: back to the very start, the inset before it in view.
+    show('ops/main');
+    expect(strip.scrollLeft).toBe(0);
+    expect(scrollSpy).not.toHaveBeenCalled();
   });
 });
 
-describe('the screen header of a tile bar (ScreenHeader with tabDetail)', () => {
-  it('shows the SCREEN label, the title and the macro detail without a router', () => {
-    render(<ScreenHeader title="BPM" detail={tabDetail('bts/bpm?SECTOR=3')} />);
-    const bar = screen.getByTestId('screen-header');
-    expect(bar.textContent).toContain('SCREEN');
-    expect(screen.getByTestId('screen-header-title').textContent).toContain('BPM');
-    expect(bar.querySelector('.screen-header__detail')?.textContent).toBe('bts/bpm?SECTOR=3');
-    expect(screen.queryByText('All screens')).toBeNull();
-    // No action context, no action buttons.
-    expect(bar.querySelectorAll('[data-screen-action]')).toHaveLength(0);
+describe('TabStrip wheel', () => {
+  it('a vertical wheel over an overflowing strip scrolls it sideways', () => {
+    renderStrip();
+    const list = screen.getByRole('tablist');
+    Object.defineProperty(list, 'clientWidth', { configurable: true, value: 100 });
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 300 });
+    const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+    list.dispatchEvent(wheel);
+    expect(list.scrollLeft).toBe(40);
+    expect(wheel.defaultPrevented).toBe(true);
+    // Nothing to scroll: the page keeps the wheel.
+    Object.defineProperty(list, 'scrollWidth', { configurable: true, value: 100 });
+    const free = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+    list.dispatchEvent(free);
+    expect(free.defaultPrevented).toBe(false);
+  });
+});
+
+describe('TabStrip.css and the strip row', () => {
+  const require = createRequire(import.meta.url);
+  const read = (file: string) =>
+    readFileSync(require.resolve(file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const strip = read('./TabStrip.css');
+  const row = read('./workspace.css');
+  /** The declarations of the first rule whose selector is exactly `selector` in `css`. */
+  function body(css: string, selector: string): string {
+    for (const rule of css.split('}')) {
+      const [head, decls = ''] = rule.split('{');
+      if (head!.trim() === selector) return decls;
+    }
+    return '';
+  }
+
+  it('the row is bar-h with its line, the tabs on its bottom edge', () => {
+    for (const [css, selector] of [
+      [strip, '.tab-strip'],
+      [row, '.workspace__strip'],
+    ] as const) {
+      expect(body(css, selector)).toMatch(/--canopy-tab-row-h\s*:\s*var\(--canopy-bar-h\)/);
+      expect(body(css, selector)).toMatch(/block-size\s*:\s*var\(--canopy-tab-row-h\)/);
+    }
+    // One line along the whole row, under the tabs, the Save view, the badge and the ☰: the
+    // row draws it, the strip draws none of its own.
+    const line = /box-shadow\s*:\s*inset 0 -1px 0 var\(--canopy-border\)/;
+    expect(body(row, '.workspace__strip')).toMatch(/background\s*:\s*var\(--canopy-bg-panel\)/);
+    expect(body(row, '.workspace__strip')).toMatch(line);
+    expect(body(strip, '.tab-strip')).toMatch(/background\s*:\s*transparent/);
+    expect(body(strip, '.tab-strip')).not.toMatch(/box-shadow|border-bottom/);
+    expect(strip).not.toMatch(/border-left\s*:/);
+    // The items after the tabs sit centred on the tabs' band; 0.5rem free at the row's end.
+    expect(body(row, '.workspace__strip > :not(.tab-strip)')).toMatch(/margin-top\s*:\s*0\.25rem/);
+    expect(body(row, '.workspace__strip')).toMatch(/padding-inline-end\s*:\s*0\.5rem/);
+    expect(body(strip, '.tab-strip')).toMatch(/align-items\s*:\s*flex-end/);
+    expect(body(strip, '.tab-strip')).toMatch(/scrollbar-width\s*:\s*none/);
+    expect(body(strip, '.tab-strip__tab')).toMatch(/block-size\s*:\s*var\(--canopy-tab-h\)/);
+    expect(body(strip, '.tab-strip__tab')).toMatch(/padding\s*:\s*0 0\.375rem 0 0\.75rem/);
   });
 
-  it('renders zoom controls when given', () => {
-    const zoom = {
-      scale: 1,
-      fitWidth: false,
-      fit: false,
-      onZoomOut: vi.fn(),
-      onZoomIn: vi.fn(),
-      onFitWidth: vi.fn(),
-      onFit: vi.fn(),
-      onActualSize: vi.fn(),
-    };
-    render(<ScreenHeader title="Main" detail={tabDetail('ops/main')} zoom={zoom} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
-    expect(zoom.onZoomIn).toHaveBeenCalled();
-    expect(screen.getByTestId('zoom-percent')).toBeTruthy();
+  it('every tab is drawn alike: the strip keeps 0.5rem before the first tab for its flare', () => {
+    expect(body(strip, '.tab-strip')).toMatch(/padding\s*:\s*0 0\.5rem;/);
+    expect(strip).not.toMatch(/:first-child/);
   });
 
-  it('renders a markup title as text', () => {
-    const { container } = render(
-      <ScreenHeader title="<img src=x onerror=alert(1)>" detail={tabDetail('x/y')} />
-    );
-    expect(container.querySelector('img')).toBeNull();
+  it('the title has its own unitless line height, so no descender is cut', () => {
+    const title = body(strip, '.tab-strip__title');
+    expect(title).toMatch(/line-height\s*:\s*1\.4;/);
+    expect(title).toMatch(/overflow\s*:\s*hidden/);
+    expect(title).not.toMatch(/(^|[^-])height\s*:/);
+    expect(body(strip, '.tab-strip__tab')).toMatch(/block-size\s*:\s*var\(--canopy-tab-h\)/);
+    expect(body(strip, '.tab-strip__tab')).toMatch(/align-items\s*:\s*center/);
+  });
+
+  it('has no accent: the showing tab is the page\u2019s colour, joined to it by its flares', () => {
+    expect(strip).not.toMatch(/--canopy-accent/);
+    const active = body(strip, '.tab-strip__tab--active');
+    expect(active).toMatch(/background\s*:\s*var\(--canopy-bg-base\)/);
+    expect(active).toMatch(/font-weight\s*:\s*600/);
+    expect(active).not.toMatch(/border-top/);
+    for (const side of ['before', 'after']) {
+      expect(body(strip, `.tab-strip__tab--active::${side}`)).toMatch(
+        /radial-gradient\([\s\S]*var\(--canopy-border\)[\s\S]*var\(--canopy-bg-base\)/
+      );
+    }
+  });
+
+  it('the \u00d7 keeps its room when hidden; the \u2630 has no border of its own', () => {
+    expect(body(strip, '.tab-strip__close')).toMatch(/visibility\s*:\s*hidden/);
+    expect(body(strip, '.tab-strip__close')).toMatch(/border-radius\s*:\s*50%/);
+    expect(strip).toMatch(/@media \(hover: none\)/);
+    expect(strip).not.toMatch(/\.workspace__strip > \.canopy-window-menu/);
+    expect(body(strip, '.canopy-window-menu')).toMatch(/align-self\s*:\s*center/);
   });
 });

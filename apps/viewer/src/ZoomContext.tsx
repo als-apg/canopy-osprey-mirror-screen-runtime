@@ -31,7 +31,11 @@
 //                      is not a manual zoom (an older build stored fit there)
 //                      reads as none and is dropped from the record. A tool key
 //                      (`@…`) has no zoom. Another browser tab's write arrives
-//                      through the `storage` event. `latch` holds the
+//                      through the `storage` event. A run of manual zooms of
+//                      one screen (a pinch, a Ctrl + wheel) shows at once but
+//                      is written at most once per ZOOM_WRITE_INTERVAL_MS, the
+//                      last one included; any other write, or leaving the
+//                      page, writes what is pending first. `latch` holds the
 //                      ?_canopyZoom value for the URL's tab key in memory only
 //                      (this page view), ahead of everything remembered, until
 //                      a zoom is picked on that tile. Owned by WorkspacePage,
@@ -88,6 +92,8 @@ export const ZOOM_STORAGE_NAME = 'canopy-viewer:zoom';
 export const ZOOM_BY_SCREEN_NAME = 'canopy-viewer:zoom-by-screen';
 /** The name of the display mode record (a storageKey name). */
 export const ZOOM_MODE_NAME = 'canopy-viewer:zoom-mode';
+/** The least time between two writes of a run of manual zooms of one screen. */
+export const ZOOM_WRITE_INTERVAL_MS = 250;
 const DEFAULT_MODE: DisplayMode = 'width';
 const MODE_STATES: Readonly<Record<DisplayMode, ZoomState>> = {
   width: Object.freeze({ mode: 'width', scale: 1 }) as ZoomState,
@@ -226,6 +232,12 @@ export class ZoomStore {
   private readonly storageKey: string;
   private readonly modeKey: string;
   private detach: (() => void) | null = null;
+  /** The screen whose manual zooms are being held back, the hold's timer and the zoom not yet written. */
+  private hold: {
+    screen: string;
+    timer: ReturnType<typeof setTimeout>;
+    pending: ZoomState | null;
+  } | null = null;
 
   /** `basename` is the router basename the records are scoped by. */
   constructor(basename = '/') {
@@ -274,11 +286,38 @@ export class ZoomStore {
     if (screen === null) return;
     const next = normalise(state);
     const hadLatch = this.latched.delete(key);
-    const changed = this.writeRecord((record) => {
-      if (next.mode === 'manual') record.set(screen, next);
-      else record.delete(screen);
-    });
+    let changed: boolean;
+    if (next.mode === 'manual' && this.hold?.screen === screen) {
+      // Shown now, written when the hold ends.
+      this.hold.pending = next;
+      const record = new Map(this.remembered());
+      record.set(screen, next);
+      changed = this.adopt(record);
+    } else {
+      changed = this.writeRecord((record) => {
+        if (next.mode === 'manual') record.set(screen, next);
+        else record.delete(screen);
+      });
+      if (next.mode === 'manual') this.startHold(screen);
+    }
     if (hadLatch || changed) this.notify();
+  }
+
+  /** Holds back further manual zooms of `screen` for one interval. */
+  private startHold(screen: string): void {
+    const timer = setTimeout(() => {
+      const pending = this.hold?.pending ?? null;
+      this.hold = null;
+      if (pending === null) return;
+      if (this.writeRecord((record) => record.set(screen, pending))) this.notify();
+      this.startHold(screen);
+    }, ZOOM_WRITE_INTERVAL_MS);
+    this.hold = { screen, timer, pending: null };
+  }
+
+  /** Writes the held-back zoom now and ends the hold. */
+  private flush(): void {
+    this.writeRecord(() => {});
   }
 
   /**
@@ -299,6 +338,11 @@ export class ZoomStore {
   /** Applies `edit` to what is stored now (another tab may have written meanwhile). */
   private writeRecord(edit: (record: Map<string, ZoomState>) => void): boolean {
     const record = readRecord(this.storageKey);
+    this.applyHeld(record);
+    if (this.hold !== null) {
+      clearTimeout(this.hold.timer);
+      this.hold = null;
+    }
     edit(record);
     const changed = this.adopt(record);
     try {
@@ -309,6 +353,12 @@ export class ZoomStore {
       // Not persisted; the in-memory state still applies.
     }
     return changed;
+  }
+
+  /** Puts the zoom not yet written into `record`. */
+  private applyHeld(record: Map<string, ZoomState>): void {
+    const held = this.hold;
+    if (held?.pending) record.set(held.screen, held.pending);
   }
 
   /** Takes `next` as the record, keeping the identity of unchanged entries. */
@@ -338,16 +388,26 @@ export class ZoomStore {
       this.mode = mode;
     }
     if (all || event.key === this.storageKey) {
-      changed = this.adopt(readRecord(this.storageKey)) || changed;
+      const record = readRecord(this.storageKey);
+      this.applyHeld(record);
+      changed = this.adopt(record) || changed;
     }
     if (changed) this.notify();
+  };
+
+  private onPageHide = (): void => {
+    if (this.hold?.pending) this.flush();
   };
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     if (this.detach === null && typeof window !== 'undefined') {
       window.addEventListener('storage', this.onStorage);
-      this.detach = () => window.removeEventListener('storage', this.onStorage);
+      window.addEventListener('pagehide', this.onPageHide);
+      this.detach = () => {
+        window.removeEventListener('storage', this.onStorage);
+        window.removeEventListener('pagehide', this.onPageHide);
+      };
     }
     return () => {
       this.listeners.delete(listener);

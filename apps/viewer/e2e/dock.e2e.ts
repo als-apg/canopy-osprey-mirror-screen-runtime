@@ -31,17 +31,19 @@ import {
   dropPreview,
   edgePoint,
   holdDrag,
+  iconAction,
   layoutKeys,
   layoutShape,
   moveHeldDrag,
+  newToolTab,
   overlayItem,
+  pageHead,
   releaseDrag,
   seedDock,
   seedTabs,
   settled,
   showingKeys,
   stripTab,
-  tileBar,
   tileContentRect,
   tileOf,
   tileRect,
@@ -159,9 +161,8 @@ async function tabSource(page: Page, key: string): Promise<DragFrom> {
 }
 
 /**
- * Clicks `key`'s tile-bar tab near its left end: in a narrow tile the showing
- * screen's header controls squeeze the tab list, so the tab's centre can sit
- * under them while its start stays visible.
+ * Clicks `key`'s tile-bar tab near its left end, clear of the × at its right
+ * end.
  */
 async function clickTab(page: Page, key: string): Promise<void> {
   await tileTab(page, key).click({ position: { x: 8, y: 12 } });
@@ -278,9 +279,9 @@ test.describe('dock mechanic', () => {
     // A screen, then a data browser and a correlation instance: tabs of its tile.
     await page.goto(`${PREFIX}/embed/${PANEL}`);
     await expectShowing(page, [PANEL]);
-    await tree(page).getByRole('button', { name: 'New Data Browser tab' }).click();
+    await newToolTab(page, 'Data Browser');
     await expect(stripTab(page, TRACE)).toHaveCount(1);
-    await tree(page).getByRole('button', { name: 'New Correlation tab' }).click();
+    await newToolTab(page, 'Correlation');
     await expect(stripTab(page, CORRELATION)).toHaveCount(1);
     expect(await stripKeys(page)).toEqual([PANEL, TRACE, CORRELATION]);
     // Every tab is in the one tile; the last opened is showing.
@@ -385,22 +386,24 @@ test.describe('dock mechanic', () => {
     };
 
     const sole: DragFrom = { from: 'tab', key: LABELS };
-    const grip: DragFrom = { from: 'grip', tile: labelsTile };
+    const whole: DragFrom = { from: 'tile', tile: labelsTile };
     const border = { x: labelsTileRect.x, y: labelsTileRect.y + labelsTileRect.height / 2 };
     // A tile's sole tab onto its own centre, edge, bar and the split line at its side.
     await selfDrop(sole, centrePoint(labelsRect), 'sole tab on its own centre');
     await selfDrop(sole, edgePoint(labelsRect, 'bottom', 64), 'sole tab on its own edge');
     await selfDrop(sole, await barEnd(page, labelsTile), 'sole tab on its own bar');
     await selfDrop(sole, border, 'sole tab on its own border');
-    // The whole tile, by its grip, onto the same places.
-    await selfDrop(grip, centrePoint(labelsRect), 'tile on its own centre');
-    await selfDrop(grip, edgePoint(labelsRect, 'bottom', 64), 'tile on its own edge');
-    await selfDrop(grip, await barEnd(page, labelsTile), 'tile on its own bar');
-    await selfDrop(grip, border, 'tile on its own border');
+    // The whole tile, by its bar's spacer, onto the same places.
+    await selfDrop(whole, centrePoint(labelsRect), 'tile on its own centre');
+    await selfDrop(whole, edgePoint(labelsRect, 'bottom', 64), 'tile on its own edge');
+    await selfDrop(whole, await barEnd(page, labelsTile), 'tile on its own bar');
+    await selfDrop(whole, border, 'tile on its own border');
 
-    // Shift+drag of a tile bar with the real pointer: no floating tile.
+    // Shift+drag of a tile bar with the real pointer: no floating tile. The
+    // bar's spacer drags the whole tile, so it ends on its own centre (a
+    // self-drop): only a float could change the layout.
     const from = await barEnd(page, labelsTile);
-    const to = centrePoint(await settledRect(page, PANEL));
+    const to = centrePoint(await settledRect(page, LABELS));
     await page.keyboard.down('Shift');
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();
@@ -495,8 +498,8 @@ test.describe('dock mechanic', () => {
       .toEqual([PANEL, LABELS, WIDE].filter((k) => k !== other).sort());
 
     // --- One tile, three tabs: the × on the showing tab shows its right
-    // neighbour in that tile; the other tab is still a tab of it. Then a bar
-    // action's hover keeps the bar unscrolled.
+    // neighbour in that tile; the other tab is still a tab of it. Then a head
+    // action's hover keeps the strip unscrolled.
     const one = await freshPage();
     await openSeeded(one, [PANEL, LABELS, WIDE], LABELS);
     const oneRect = await settledRect(one, LABELS);
@@ -509,7 +512,7 @@ test.describe('dock mechanic', () => {
     ]);
     expectSameRect(await settledRect(one, WIDE), oneRect, 'right neighbour tile');
 
-    const action = tileBar(one, WIDE).locator('[data-screen-action]').first();
+    const action = await iconAction(pageHead(one, WIDE), 'copy-link');
     await expect(action).toBeVisible();
     await action.hover();
     await expect
@@ -590,18 +593,10 @@ test.describe('dock mechanic', () => {
     await expect.poll(() => storedToolMru(plot)).toEqual([TRACE, TRACE3]);
 
     // Plot from the screen: the pick lands in TRACE, not in the focused TRACE3.
-    const plotBar = tileBar(plot, PLOT);
     await clickTab(plot, PLOT);
     await expect.poll(() => activeKey(plot)).toBe(PLOT);
-    // A narrow bar puts its actions in its "More controls" menu, portalled to the body.
-    const more = plotBar.getByRole('button', { name: 'More controls' });
-    if ((await more.count()) > 0) {
-      await more.click();
-      const menu = plot.locator(`[id="${await more.getAttribute('aria-controls')}"]`);
-      await menu.locator('[data-screen-action="plot-data-browser"]').click();
-    } else {
-      await plotBar.locator('[data-screen-action="plot-data-browser"]').click();
-    }
+    // A narrow head puts its icon actions in its More menu, portalled to the body.
+    await (await iconAction(pageHead(plot, PLOT), 'plot-data-browser')).click();
     const dialog = plot.getByRole('dialog', { name: 'Plot in Data Browser' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: /^Plot \d+ PVs?$/ }).click();

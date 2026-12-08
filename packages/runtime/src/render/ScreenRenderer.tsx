@@ -138,6 +138,7 @@ import {
   hoverLabelShows,
   isEditable,
 } from './hoverDetails.js';
+import { besideModifier } from './besideClick.js';
 import { PvMenu, pvMenuChannels } from './pvMenu.js';
 import { ComputedMenu, InputsPanel, computedValueOf } from './computedMenu.js';
 import type { ComputedValue } from './computedMenu.js';
@@ -195,6 +196,16 @@ export interface ScreenRendererProps {
    * inherit it.
    */
   colorScheme?: FlatScheme;
+  /**
+   * Nodes the host does not want drawn: a node for which it returns true
+   * renders nothing, as a base-hidden node (`visible: false`) does. Its
+   * place stays empty and nothing else moves; it subscribes nothing, its
+   * rules do not run, and nothing under it is drawn. It is asked of every
+   * node of this screen and of every screen embedded in it. Absent, every
+   * node is drawn (or, under an enclosing ScreenRenderer, that one's applies).
+   * A new function re-renders every node; keep its identity stable.
+   */
+  hideNode?: (node: WidgetNode) => boolean;
 }
 
 interface EmbedContextValue {
@@ -229,6 +240,9 @@ const EmbedContext = createContext<EmbedContextValue>({
   instanceKey: '',
   embedIndex: NO_EMBEDS,
 });
+
+/** The host's `hideNode`, for every node of the screen and its embeds. */
+const HideNodeContext = createContext<((node: WidgetNode) => boolean) | undefined>(undefined);
 
 /** The indexed embeds of one screen instance, keyed by node. */
 function embedIndexOf(screen: ScreenJSON, macros: MacroValues): ReadonlyMap<WidgetNode, number> {
@@ -527,15 +541,17 @@ export function __setWidgetRenderProbe(fn: ((node: WidgetNode) => void) | null):
 
 /**
  * A node of the screen. A base-hidden node (`isBaseHidden`, the test
- * `walkMounted` uses) renders nothing and runs none of the mounted view's
- * hooks: no PV subscription, no rule compiled or subscribed, no children.
+ * `walkMounted` uses), or one the host hides (`hideNode`), renders nothing
+ * and runs none of the mounted view's hooks: no PV subscription, no rule
+ * compiled or subscribed, no children.
  */
 function WidgetNodeView(props: NodeViewProps) {
   const { node, macros } = props;
+  const hideNode = useContext(HideNodeContext);
   // Memoized so a node whose props and macros are unchanged keeps one props
   // identity.
   const baseProps = useMemo(() => substituteProps(node.props, macros), [node.props, macros]);
-  if (isBaseHidden(baseProps)) return null;
+  if (isBaseHidden(baseProps) || hideNode?.(node) === true) return null;
   return <MountedNodeView {...props} baseProps={baseProps} />;
 }
 
@@ -697,7 +713,7 @@ function MountedNodeView({
     attrs['aria-disabled'] = 'true';
     attrs.title = inertReason;
   }
-  let onClick: ((e: { clientX: number; clientY: number }) => void) | undefined;
+  let onClick: ((e: MouseEvent<HTMLDivElement>) => void) | undefined;
   // A polygon met on its shape (`hitArea: 'shape'`) leaves its box to what
   // lies under it: the widget's own target takes the pointer, and its events
   // reach this wrapper as a box's do. A shape with nothing to click or link
@@ -751,6 +767,7 @@ function MountedNodeView({
         onMouseEnter: () => void;
         onMouseLeave: () => void;
         onContextMenu?: (e: MouseEvent<HTMLDivElement>) => void;
+        onAuxClick?: (e: MouseEvent<HTMLDivElement>) => void;
       }
     | undefined;
   if (clickable || tooltipOnly || deviceHover !== null || grouped) {
@@ -805,7 +822,9 @@ function MountedNodeView({
   if (ownDevice !== null && hitShape === null) style.pointerEvents = 'auto';
   if (clickable) style.cursor = 'pointer';
   // `label`: what was clicked, when it is not the node itself (a menu item).
-  const run = (chosen: readonly RuntimeAction[], label?: string) => {
+  // `beside`: the click opens the list's displays beside the screen and runs
+  // nothing else (dispatch.ts).
+  const run = (chosen: readonly RuntimeAction[], label?: string, beside = false) => {
     const dialog = dialogText(effective.props, {
       label: label ?? effective.props.label ?? effective.props.text,
       action: 'press',
@@ -828,6 +847,7 @@ function MountedNodeView({
       // What the node says in that dialog, and its label for a built title.
       ...(dialog === undefined ? {} : { dialog }),
       staging,
+      ...(beside ? { beside } : {}),
     }).catch((err: unknown) => {
       host.showError(err instanceof Error ? err.message : String(err));
     });
@@ -836,8 +856,24 @@ function MountedNodeView({
   const asMenu = clickable && offersMenu(effective.props, actions);
   // A menu stays only while it can run: writes turned off close it.
   if (menuAt !== null && !asMenu) setMenuAt(null);
+  // A link to a display opens beside the screen on a click with ⌘ held on
+  // macOS, Ctrl elsewhere (besideModifier), or on a middle click, whatever its
+  // target; a node that opens no
+  // display takes such a click as a plain one (a middle click does nothing).
+  // Enter or Space on a focused widget clicks with no pointer (`detail` 0)
+  // and stays a plain click.
+  const opensDisplay = actions.some((action) => action.type === 'open_display');
   if (clickable) {
-    onClick = asMenu ? (e) => setMenuAt({ x: e.clientX, y: e.clientY }) : () => run(actions);
+    onClick = asMenu
+      ? (e) => setMenuAt({ x: e.clientX, y: e.clientY })
+      : (e) => run(actions, undefined, opensDisplay && besideModifier(e) && e.detail > 0);
+  }
+  if (clickable && !asMenu && opensDisplay && pointerHandlers !== undefined) {
+    pointerHandlers.onAuxClick = (e) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      run(actions, undefined, true);
+    };
   }
   // Carrier props the wrapper applies (parity with the builder's preview).
   const rotation = typeof effective.props.rotation === 'number' ? effective.props.rotation : 0;
@@ -1233,9 +1269,13 @@ export function ScreenRenderer({
   colorScheme = canopyDefaultFlat,
   renderMode,
   displayId,
+  hideNode,
 }: ScreenRendererProps) {
   const inheritedMode = useContext(RenderModeContext);
   const mode = renderMode ?? inheritedMode;
+  // Always provided, so a host that starts or stops hiding nodes re-renders
+  // the nodes and remounts none of them.
+  const inheritedHide = useContext(HideNodeContext);
   const [ownDisplayId] = useState(newDisplayId);
   const did = displayId ?? ownDisplayId;
   const effectiveMacros = useMemo(
@@ -1314,49 +1354,51 @@ export function ScreenRenderer({
 
   const tree = (
     <RenderModeContext.Provider value={mode}>
-      <SchemeContext.Provider value={colorScheme}>
-        <EmbedContext.Provider value={embed}>
-          <DeviceStoreContext.Provider value={deviceStore}>
-            <HoverGroupStoreContext.Provider value={devices.hoverGroups}>
-              <Staging.Provider value={stagingStore}>
-                <div
-                  ref={rootRef}
-                  className="canopy-screen"
-                  data-testid="screen-root"
-                  data-screen-id={screen.id}
-                  data-scheme={colorScheme.meta.flatHash}
-                  data-render-mode={mode}
-                  onContextMenu={onContextMenu}
-                  style={{
-                    position: 'relative',
-                    width: screen.metadata.size.width,
-                    height: screen.metadata.size.height,
-                    overflow: 'hidden',
-                  }}
-                >
-                  <ScreenPVScope formulas={screen.formulas} macros={effectiveMacros}>
-                    <HoverLabelLayerContext.Provider value={labelLayer}>
-                      <WidgetNodeView
-                        node={screen.root}
-                        macros={effectiveMacros}
-                        formulas={screen.formulas}
-                        idChain={[]}
+      <HideNodeContext.Provider value={hideNode ?? inheritedHide}>
+        <SchemeContext.Provider value={colorScheme}>
+          <EmbedContext.Provider value={embed}>
+            <DeviceStoreContext.Provider value={deviceStore}>
+              <HoverGroupStoreContext.Provider value={devices.hoverGroups}>
+                <Staging.Provider value={stagingStore}>
+                  <div
+                    ref={rootRef}
+                    className="canopy-screen"
+                    data-testid="screen-root"
+                    data-screen-id={screen.id}
+                    data-scheme={colorScheme.meta.flatHash}
+                    data-render-mode={mode}
+                    onContextMenu={onContextMenu}
+                    style={{
+                      position: 'relative',
+                      width: screen.metadata.size.width,
+                      height: screen.metadata.size.height,
+                      overflow: 'hidden',
+                    }}
+                  >
+                    <ScreenPVScope formulas={screen.formulas} macros={effectiveMacros}>
+                      <HoverLabelLayerContext.Provider value={labelLayer}>
+                        <WidgetNodeView
+                          node={screen.root}
+                          macros={effectiveMacros}
+                          formulas={screen.formulas}
+                          idChain={[]}
+                        />
+                      </HoverLabelLayerContext.Provider>
+                      <div
+                        ref={setLabelLayer}
+                        data-canopy-hover-labels=""
+                        style={HOVER_LABEL_LAYER_STYLE}
                       />
-                    </HoverLabelLayerContext.Provider>
-                    <div
-                      ref={setLabelLayer}
-                      data-canopy-hover-labels=""
-                      style={HOVER_LABEL_LAYER_STYLE}
-                    />
-                    {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
-                    <ScreenMenu store={screenMenu} />
-                  </ScreenPVScope>
-                </div>
-              </Staging.Provider>
-            </HoverGroupStoreContext.Provider>
-          </DeviceStoreContext.Provider>
-        </EmbedContext.Provider>
-      </SchemeContext.Provider>
+                      {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
+                      <ScreenMenu store={screenMenu} />
+                    </ScreenPVScope>
+                  </div>
+                </Staging.Provider>
+              </HoverGroupStoreContext.Provider>
+            </DeviceStoreContext.Provider>
+          </EmbedContext.Provider>
+        </SchemeContext.Provider>
+      </HideNodeContext.Provider>
     </RenderModeContext.Provider>
   );
 

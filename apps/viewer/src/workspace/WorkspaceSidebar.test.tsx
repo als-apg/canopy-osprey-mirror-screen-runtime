@@ -1,13 +1,28 @@
 // WorkspaceSidebar + usePaneSplitter: the screen browser's splitter (the same
 // grip-pill splitter idiom as the host shell). jsdom has no layout and no PointerEvent, so
 // pointer events are MouseEvents of the pointer types (React keys on the
-// type) and an unsized pane "measures" as the 256 px stylesheet default.
+// type) and an unsized pane "measures" as the 256 px stylesheet default. The stylesheet
+// (paneSplitter.css) lays the splitter over the browser's edge, taking no layout width.
 
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ManifestScreen } from '../api.js';
 import { formatShortcut } from '../screenActions/shortcuts.js';
-import { resetShowSubScreensStore, setShowSubScreens } from '../screenList.js';
+import {
+  getBrowseAllFiles,
+  hidePinnedKey,
+  hideRecentKey,
+  resetShowSubScreensStore,
+  setBrowseAllFiles,
+  setShowPinned,
+  setShowRecent,
+  setShowSubScreens,
+} from '../screenList.js';
+import type { Member } from './collections.js';
+import { memberKey } from './collections.js';
+import { EMPTY_STATE } from './useCollections.js';
 import { CollectionsPopover } from './CollectionsPopover.js';
 import {
   HOST_SHELL_CAPABILITIES,
@@ -17,13 +32,21 @@ import {
 import type { CollectionsPopoverProps } from './CollectionsPopover.js';
 import { QuickOpen } from './QuickOpen.js';
 import { ScreenTree } from './ScreenTree.js';
+import type { BrowseCollections } from './ScreenTree.js';
 import { parseSplitterState } from './usePaneSplitter.js';
 import {
+  BROWSE_ALL_FILES_LABEL,
   SIDEBAR_DEFAULT,
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   SIDEBAR_MENU_LABEL,
+  SIDEBAR_SEARCH_CLEAR_LABEL,
   SIDEBAR_SEARCH_LABEL,
+  SIDEBAR_SEARCH_PLACEHOLDER,
+  SHOW_PINNED_LABEL,
+  SHOW_RECENT_LABEL,
+  SHOW_SUB_SCREENS_LABEL,
+  QUICK_OPEN_ENTRY_LABEL,
   WorkspaceSidebar,
   sidebarStorageKey,
 } from './WorkspaceSidebar.js';
@@ -273,7 +296,7 @@ describe('WorkspaceSidebar header', () => {
 
   it('renders the header above the tree, inside the pane', () => {
     render(
-      <WorkspaceSidebar basename="/" header={<button type="button">Quick open</button>}>
+      <WorkspaceSidebar basename="/" header={<span data-testid="page-popovers" />}>
         <input aria-label="tree probe" />
       </WorkspaceSidebar>
     );
@@ -282,14 +305,25 @@ describe('WorkspaceSidebar header', () => {
     expect(header.parentElement).toBe(tree.parentElement);
     expect(header.parentElement?.tagName).toBe('ASIDE');
     expect(header.nextElementSibling).toBe(tree);
-    expect(screen.getByRole('button', { name: 'Quick open' }).parentElement).toBe(header);
+    expect(header.contains(screen.getByTestId('page-popovers'))).toBe(true);
   });
 
-  it('without header content the row holds only the collapse control', () => {
+  it('holds the search field, then a group of the options menu and the collapse control', () => {
     renderSidebar();
     const header = screen.getByTestId('workspace-sidebar-header');
-    expect(header.querySelectorAll('button')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Collapse screen browser' })).toBeTruthy();
+    const search = header.querySelector<HTMLElement>('.workspace__sidebar-search')!;
+    const group = header.querySelector<HTMLElement>('.workspace__sidebar-tools')!;
+    expect(search.contains(screen.getByRole('searchbox', { name: SIDEBAR_SEARCH_LABEL }))).toBe(
+      true
+    );
+    expect(group.querySelectorAll('button')).toHaveLength(2);
+    expect(within(group).getByRole('button', { name: SIDEBAR_MENU_LABEL })).toBe(
+      group.firstElementChild
+    );
+    expect(within(group).getByRole('button', { name: 'Collapse screen browser' })).toBe(
+      group.lastElementChild
+    );
+    expect(search.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -300,7 +334,7 @@ describe('WorkspaceSidebar collapse control', () => {
 
   it('a visible chevron in the header names the pane it controls', () => {
     render(
-      <WorkspaceSidebar basename="/" header={<button type="button">Quick open</button>}>
+      <WorkspaceSidebar basename="/">
         <input aria-label="tree probe" />
       </WorkspaceSidebar>
     );
@@ -366,7 +400,7 @@ describe('WorkspaceSidebar collapse control', () => {
   });
 });
 
-// --- the one-row header (compactSidebar) -------------------------------------
+// --- the header with a tree, in both layouts -----------------------------------
 
 function entry(category: string, id: string, title: string): ManifestScreen {
   return { id, kind: 'ir', title, category, path: `screens/${category}/${id}.screen.json` };
@@ -389,7 +423,7 @@ function collectionsApi(): CollectionsPopoverProps['api'] {
   };
 }
 
-function renderCompact(options: { compact?: boolean; collections?: boolean } = {}) {
+function renderLayout(options: { compact?: boolean; collections?: boolean } = {}) {
   const { compact = true, collections = true } = options;
   return render(
     <HostCapabilitiesContext.Provider
@@ -401,9 +435,9 @@ function renderCompact(options: { compact?: boolean; collections?: boolean } = {
         header={
           <>
             {collections && (
-              <CollectionsPopover api={collectionsApi()} onSave={() => {}} trigger={!compact} />
+              <CollectionsPopover api={collectionsApi()} onSave={() => {}} trigger={false} />
             )}
-            <QuickOpen screens={SCREENS} tools={[]} onOpen={() => {}} mac trigger={!compact} />
+            <QuickOpen screens={SCREENS} tools={[]} onOpen={() => {}} mac trigger={false} />
           </>
         }
       >
@@ -418,14 +452,19 @@ const field = () => screen.getByRole('searchbox', { name: SIDEBAR_SEARCH_LABEL }
 const menuButton = () => screen.getByRole('button', { name: SIDEBAR_MENU_LABEL });
 const treeText = () => document.querySelector('nav.screen-tree')?.textContent ?? '';
 
-describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
+describe.each([
+  ['in the host', true],
+  ['standalone', false],
+])('WorkspaceSidebar header %s', (_layout, compact) => {
   beforeEach(() => resetShowSubScreensStore());
+  const renderHeader = (options: { collections?: boolean } = {}) =>
+    renderLayout({ compact, ...options });
 
   it('is one row: search field, sidebar menu, collapse chevron, in that order', () => {
-    renderCompact();
+    renderHeader();
     const row = headerRow();
     const input = field();
-    expect(input.getAttribute('placeholder')).toBe(SIDEBAR_SEARCH_LABEL);
+    expect(input.getAttribute('placeholder')).toBe(SIDEBAR_SEARCH_PLACEHOLDER);
     // The tree search's id, so primary+K typed in it still reaches quick open.
     expect(input.id).toBe('screen-tree-search');
     // The platform-formatted shortcut sits inside the field.
@@ -450,7 +489,7 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
   });
 
   it('typing in the field narrows the tree and never opens quick open', () => {
-    renderCompact();
+    renderHeader();
     expect(treeText()).toContain('Alpha BTS');
     expect(treeText()).toContain('GTL Overview');
     fireEvent.change(field(), { target: { value: 'gtl' } });
@@ -462,14 +501,14 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
   });
 
   it('primary+K with focus in the field opens quick open', () => {
-    renderCompact();
+    renderHeader();
     field().focus();
     fireEvent.keyDown(field(), { key: 'k', metaKey: true });
     expect(screen.getByRole('dialog', { name: 'Quick open' })).toBeTruthy();
   });
 
   it('Show sub-screens in the menu toggles the store, and the store re-renders the tree', () => {
-    renderCompact();
+    renderHeader();
     expect(treeText()).not.toContain('BTS Part');
     fireEvent.click(menuButton());
     const menu = screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL });
@@ -484,7 +523,7 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
   });
 
   it('Collections\u2026 expands a collapsed sidebar, then opens the popover', () => {
-    renderCompact();
+    renderHeader();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse screen browser' }));
     expect(pane().hasAttribute('data-collapsed')).toBe(true);
     fireEvent.click(menuButton());
@@ -493,15 +532,28 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
     expect(document.querySelector('.collections-popover__body')).not.toBeNull();
   });
 
+  it('Browse all files in the menu toggles the remembered choice', () => {
+    setBrowseAllFiles(false);
+    renderHeader();
+    fireEvent.click(menuButton());
+    const menu = screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL });
+    const item = within(menu).getByRole('menuitemcheckbox', { name: BROWSE_ALL_FILES_LABEL });
+    expect(item.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item);
+    expect(getBrowseAllFiles()).toBe(true);
+    expect(localStorage.getItem('canopy-viewer:browse-all-files:/')).toBe('1');
+    act(() => setBrowseAllFiles(false));
+  });
+
   it('omits Collections\u2026 when collections are off', () => {
-    renderCompact({ collections: false });
+    renderHeader({ collections: false });
     fireEvent.click(menuButton());
     expect(screen.getByRole('menuitemcheckbox', { name: 'Show sub-screens' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: 'Collections\u2026' })).toBeNull();
   });
 
   it('collapses to a rail holding only the expand button, and back', () => {
-    renderCompact();
+    renderHeader();
     fireEvent.click(screen.getByRole('button', { name: 'Collapse screen browser' }));
     const rail = screen.getByTestId('workspace-sidebar-rail');
     expect(rail.querySelectorAll('button')).toHaveLength(1);
@@ -511,15 +563,227 @@ describe('WorkspaceSidebar one-row header (compactSidebar)', () => {
     expect(field()).toBeTruthy();
   });
 
-  it('without the capability keeps the Collections / Quick open row and the tree controls', () => {
-    renderCompact({ compact: false });
-    const row = headerRow();
-    expect(within(row).getByRole('button', { name: 'Collections' })).toBeTruthy();
-    expect(within(row).getByRole('button', { name: 'Quick open (\u2318K)' })).toBeTruthy();
-    expect(within(row).queryByRole('button', { name: SIDEBAR_MENU_LABEL })).toBeNull();
-    expect(row.querySelector('input')).toBeNull();
-    // The tree's own field and checkbox stay.
-    expect(screen.getByRole('searchbox', { name: 'Search screens' })).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: /Show sub-screens/ })).toBeTruthy();
+  it('Quick open in the menu opens the palette, and Esc returns to the menu button', () => {
+    vi.useFakeTimers();
+    try {
+      renderHeader();
+      fireEvent.click(menuButton());
+      fireEvent.click(
+        screen.getByRole('menuitem', { name: new RegExp(`^${QUICK_OPEN_ENTRY_LABEL}`) })
+      );
+      const input = screen.getByRole('combobox', { name: 'Quick open' });
+      fireEvent.keyDown(input, { key: 'Escape' });
+      act(() => vi.runAllTimers());
+      expect(screen.queryByRole('dialog', { name: 'Quick open' })).toBeNull();
+      expect(document.activeElement).toBe(menuButton());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Esc in the field clears it, and so does its clear button', () => {
+    renderHeader();
+    fireEvent.change(field(), { target: { value: 'gtl' } });
+    expect(headerRow().querySelector('kbd')).toBeNull();
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect((field() as HTMLInputElement).value).toBe('');
+    expect(treeText()).toContain('Alpha BTS');
+    fireEvent.change(field(), { target: { value: 'gtl' } });
+    fireEvent.click(screen.getByRole('button', { name: SIDEBAR_SEARCH_CLEAR_LABEL }));
+    expect((field() as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(field());
+  });
+});
+
+describe('paneSplitter.css', () => {
+  const css = readFileSync(
+    createRequire(import.meta.url).resolve('./paneSplitter.css'),
+    'utf8'
+  ).replace(/\/\*[\s\S]*?\*\//g, '');
+  /** The declarations of the first rule whose selector is exactly `selector`. */
+  function body(selector: string): string {
+    for (const rule of css.split('}')) {
+      const [head, decls = ''] = rule.split('{');
+      if (head!.trim() === selector) return decls;
+    }
+    return '';
+  }
+  const px = (value: string) => Number(value.replace('px', ''));
+
+  it('takes no layout width: a 6 px hit area laid over the browser side of the line only', () => {
+    const splitter = body('.pane-splitter');
+    const basis = /flex\s*:\s*0 0 (\d+)px/.exec(splitter)![1]!;
+    const margins = /margin-inline\s*:\s*(-\d+px) (\d+)/.exec(splitter)!;
+    expect(px(basis)).toBe(6);
+    expect(px(basis) + px(margins[1]!)).toBe(0);
+    expect(Number(margins[2])).toBe(0);
+    // Over the browser's positioned parts beside it; a resize cursor.
+    expect(splitter).toMatch(/position\s*:\s*relative/);
+    expect(splitter).toMatch(/z-index\s*:\s*1/);
+    expect(splitter).toMatch(/cursor\s*:\s*col-resize/);
+    expect(splitter).toMatch(/background\s*:\s*transparent/);
+  });
+
+  it('paints the accent 2 px over the line, and the pill, only on hover, drag and focus', () => {
+    const accent = body('.pane-splitter::before');
+    expect(accent).toMatch(/width\s*:\s*2px/);
+    expect(accent).toMatch(/right\s*:\s*0/);
+    expect(accent).toMatch(/background\s*:\s*transparent/);
+    expect(
+      body(
+        '.pane-splitter:hover::before,\n.pane-splitter.dragging::before,\n.pane-splitter:focus-visible::before'
+      )
+    ).toMatch(/background\s*:\s*var\(--canopy-accent\)/);
+    expect(body('.pane-splitter::after')).toMatch(/opacity\s*:\s*0/);
+    expect(
+      body(
+        '.pane-splitter:hover::after,\n.pane-splitter.dragging::after,\n.pane-splitter:focus-visible::after'
+      )
+    ).toMatch(/opacity\s*:\s*1/);
+  });
+
+  it('a collapsed browser\u2019s rail draws the boundary line', () => {
+    expect(body('.workspace__sidebar-rail')).toMatch(
+      /border-right\s*:\s*1px solid var\(--canopy-border\)/
+    );
+  });
+});
+
+// --- Show Pinned / Show Recent --------------------------------------------------
+
+describe('WorkspaceSidebar menu: Show Pinned and Show Recent', () => {
+  const ALPHA: Member = { screen: 'transfer/bts/a' };
+  const GTL: Member = { screen: 'transfer/gtl/c' };
+
+  function browseApi(): BrowseCollections {
+    return {
+      enabled: true,
+      shown: [],
+      state: { ...EMPTY_STATE, pinned: [ALPHA] },
+      recent: [GTL],
+      pinnedKeys: new Set([memberKey(ALPHA)]),
+      openMember: vi.fn(),
+      openAll: vi.fn(),
+      pin: vi.fn(() => Promise.resolve()),
+      unpin: vi.fn(() => Promise.resolve()),
+      untick: vi.fn(() => Promise.resolve()),
+      remove: vi.fn(() => Promise.resolve({ ok: true as const, missing: false })),
+      setRecentHover: vi.fn(),
+      recentClear: vi.fn(() => Promise.resolve()),
+    };
+  }
+
+  function renderSections(api: BrowseCollections = browseApi()) {
+    render(
+      <HostCapabilitiesContext.Provider value={HOST_SHELL_CAPABILITIES}>
+        <WorkspaceSidebar basename="/" collections>
+          <ScreenTree screens={SCREENS} onOpen={() => {}} collections={api} />
+        </WorkspaceSidebar>
+      </HostCapabilitiesContext.Provider>
+    );
+    return api;
+  }
+
+  /** The tree's top-level sections, by their data-branch. */
+  const sections = () =>
+    Array.from(
+      document.querySelectorAll('[role="tree"] > [role="treeitem"][aria-level="1"]'),
+      (item) => (item as HTMLElement).dataset.branch
+    );
+  const item = (name: string) => {
+    if (!screen.queryByRole('menu', { name: SIDEBAR_MENU_LABEL })) fireEvent.click(menuButton());
+    const menu = screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL });
+    return within(menu).getByRole('menuitemcheckbox', { name });
+  };
+
+  beforeEach(() => resetShowSubScreensStore());
+
+  it('lists both, checked by default, before the Browse filters', () => {
+    renderSections();
+    const pinned = item(SHOW_PINNED_LABEL);
+    const recent = item(SHOW_RECENT_LABEL);
+    expect(pinned.getAttribute('aria-checked')).toBe('true');
+    expect(recent.getAttribute('aria-checked')).toBe('true');
+    const labels = within(screen.getByRole('menu', { name: SIDEBAR_MENU_LABEL }))
+      .getAllByRole('menuitemcheckbox')
+      .map((entry) => entry.textContent);
+    expect(labels).toEqual([
+      SHOW_PINNED_LABEL,
+      SHOW_RECENT_LABEL,
+      SHOW_SUB_SCREENS_LABEL,
+      BROWSE_ALL_FILES_LABEL,
+    ]);
+    expect(sections().slice(0, 3)).toEqual(['drafts', 'pinned', 'recent']);
+  });
+
+  it('are not in the menu without collections, which have no Pinned or Recent', () => {
+    renderLayout({ collections: false });
+    fireEvent.click(menuButton());
+    expect(screen.queryByRole('menuitemcheckbox', { name: SHOW_PINNED_LABEL })).toBeNull();
+    expect(screen.queryByRole('menuitemcheckbox', { name: SHOW_RECENT_LABEL })).toBeNull();
+  });
+
+  it('unchecking Show Pinned removes Pinned and only it, and stores the choice', () => {
+    renderSections();
+    const before = sections();
+    fireEvent.click(item(SHOW_PINNED_LABEL));
+    expect(sections()).toEqual(before.filter((branch) => branch !== 'pinned'));
+    expect(screen.queryByRole('treeitem', { name: 'Pinned' })).toBeNull();
+    expect(localStorage.getItem(hidePinnedKey('/'))).toBe('1');
+    expect(item(SHOW_PINNED_LABEL).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(item(SHOW_PINNED_LABEL));
+    expect(sections()).toEqual(before);
+    expect(localStorage.getItem(hidePinnedKey('/'))).toBeNull();
+  });
+
+  it('unchecking Show Recent removes Recent and only it, and stores the choice', () => {
+    renderSections();
+    const before = sections();
+    fireEvent.click(item(SHOW_RECENT_LABEL));
+    expect(sections()).toEqual(before.filter((branch) => branch !== 'recent'));
+    expect(screen.queryByRole('treeitem', { name: 'Recent' })).toBeNull();
+    expect(localStorage.getItem(hideRecentKey('/'))).toBe('1');
+    fireEvent.click(item(SHOW_RECENT_LABEL));
+    expect(sections()).toEqual(before);
+    expect(localStorage.getItem(hideRecentKey('/'))).toBeNull();
+  });
+
+  it('keeps the choice across a remount', () => {
+    renderSections();
+    fireEvent.click(item(SHOW_PINNED_LABEL));
+    fireEvent.click(item(SHOW_RECENT_LABEL));
+    cleanup();
+    renderSections();
+    expect(sections()).not.toContain('pinned');
+    expect(sections()).not.toContain('recent');
+    expect(item(SHOW_PINNED_LABEL).getAttribute('aria-checked')).toBe('false');
+    expect(item(SHOW_RECENT_LABEL).getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('still pins and opens through the collections while both are hidden', () => {
+    act(() => {
+      setShowPinned(false);
+      setShowRecent(false);
+    });
+    const api = renderSections();
+    const row = screen
+      .getAllByRole('treeitem', { name: /GTL Overview/ })[0]!
+      .querySelector('.nav-tree__row')!;
+    fireEvent.contextMenu(row, { clientX: 10, clientY: 10 });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Pin' }));
+    expect(api.pin).toHaveBeenCalledWith(GTL);
+    // An open goes through openMember, which records Recent.
+    fireEvent.click(row);
+    expect(api.openMember).toHaveBeenCalledWith(GTL, {});
+    // What was pinned and opened is drawn again once shown.
+    act(() => {
+      setShowPinned(true);
+      setShowRecent(true);
+    });
+    expect(sections().slice(0, 3)).toEqual(['drafts', 'pinned', 'recent']);
+    const rows = (group: string) =>
+      Array.from(document.querySelectorAll(`[data-group="${group}"]`), (row) => row.textContent);
+    expect(rows('pinned')).toEqual(['Alpha BTS']);
+    expect(rows('recent')).toEqual(['GTL Overview']);
   });
 });

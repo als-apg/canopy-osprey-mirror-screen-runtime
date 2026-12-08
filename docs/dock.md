@@ -10,12 +10,44 @@ tile to rearrange; where you let go decides what happens.
 
 ## Tiles and tabs
 
-- Every tile has a **bar**: a grip on the left, then one tab per screen,
-  each with its own **×**. The showing tab is marked.
-- Click a tab to show it. Drag a tab to move that one screen; drag the
-  **grip** to move the whole tile with all its tabs.
+- Every tile has a **bar**: one tab per screen, each with its own **×**,
+  then a free part at the right end. The bar is 2rem high. One line runs
+  along the bottom of the whole bar, from the left edge of the tile to its
+  right edge.
+- The showing tab has the colour of the screen below it and no line under
+  it, so the tab and the screen look like one surface. In the tile that has
+  the focus (when two or more tiles are open), the title of the showing tab
+  is in bold. The other tabs have no background; a short line separates
+  two of them. The **×** of a tab that is not showing appears when the
+  pointer is on the tab.
+- When two or more open tabs have the same title, each of them shows where
+  its screen is after the title (see [Pages and tabs](pages.md)).
+- Click a tab to show it. Drag a tab to move that one screen. To move the
+  whole tile with all its tabs, drag the bar where there is no tab: the free
+  part at its right end, or the space around the tabs. The free part is
+  always at least 1.5rem wide, also when the tabs do not fit and scroll.
 - With a single tile there is no tile bar: the **tab strip** above the dock
-  is that tile's bar and accepts drops the same way.
+  is that tile's bar, with the same look, and accepts drops the same way.
+  At its right end are the **Save view** of a tool that shows, the
+  connection badge and the **☰**. The tile starts directly below the strip.
+- When the tabs do not fit, they scroll sideways: turn the mouse wheel over
+  them.
+- **The menu of a tab.** Right-click a tab, in the strip or in a tile bar,
+  to open its menu. The tab does not have to be the showing tab. From the
+  keyboard, press Shift+F10 or the menu key: in the strip on the focused
+  tab, in a tile bar on the showing tab. The menu has these items:
+  - **Pin** or **Unpin** (a screen only): the same pin as the **Pin**
+    button in the head of the screen.
+  - **Copy link**: copies the same link as **Copy link** in the head of the
+    screen, and shows **Copied**.
+  - **Open beside**: moves the tab to a new tile at the right of its tile,
+    as a drag of the tab to the right edge of the tile does. The new tile
+    gets the focus. It is disabled on the only tab of a tile.
+  - **Close**, **Close others** and **Close to the right**, for the tabs of
+    the same tile. An item that would close nothing is disabled.
+
+  Escape closes the menu and gives the focus back. A right-click on the
+  bar but not on a tab opens the menu of the browser.
 - Keyboard: the bar is one tab stop. ←/→ (wrapping), Home and End show
   another tab; Delete or Backspace closes the showing tab; Enter or ↓ moves
   into the screen.
@@ -71,7 +103,7 @@ places are the same whichever tile you drag from:
 
 | #   | Place                  | Where                                                                                                           | Result                                                                 |
 | --- | ---------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| 1   | **Header row**         | The tile's tabs and the toolbar beside them (with one tile, the strip). Always wins.                            | Added as a tab at the marker (right of the tabs: at the end).          |
+| 1   | **Header row**         | The tile's tabs and the controls beside them (with one tile, the strip). Always wins.                           | Added as a tab at the marker (right of the tabs: at the end).          |
 | 2   | **Dock edge**          | The outermost 48 px of the dock on the left, right and bottom, and the first 48 px under the top row's headers. | A new tile a third of the dock deep, across its whole width or height. |
 | 3   | **Left or right edge** | 31 % of the tile deep, at least 80 px. Wins at the corners.                                                     | The tile splits into two halves; the item takes that half.             |
 | 4   | **Top or bottom edge** | The same, along the tile's height.                                                                              | As above.                                                              |
@@ -89,12 +121,11 @@ places are the same whichever tile you drag from:
 
 ## The tile header
 
-A tile's header holds its tabs and the showing screen's toolbar. The tabs
-come first: each is 96 to 220 px wide, and when they do not fit they
-scroll sideways. As the tile narrows, the toolbar gives way in this order:
-the screen's path, then its title, then the zoom controls fold into one
-**41 % ▾** button (the steps and the Fit width, Fit page, 100% switch inside), then the action buttons
-move into one **⋯** menu, and last ◀ ▶ join them there.
+A tile's header holds its tabs and, for a tool, its **Save view**, a small
+button on the same line as the tab titles. The tabs come first: each is 96 to 220 px wide, and when they do not fit they
+scroll sideways. The controls of a screen are not in the tile's header:
+they are in the head of the screen, in the tile (see
+[Pages and tabs](pages.md)).
 
 ## The 40 px floor
 
@@ -118,8 +149,8 @@ Open it with a click or **⌥M** (Alt+M on Windows and Linux). It holds:
 
 - **A tab**: its ×, or Delete/Backspace on the bar. The next tab is shown.
 - **A tile**: close its last tab; a neighbour takes its space.
-- **Close others** and **Close to the right** (a tab's right-click menu in
-  the strip, or Shift+F10) act within that tab's tile.
+- **Close others** and **Close to the right** (in the menu of a tab) act
+  within that tab's tile.
 - **Close all**: from the ☰ menu.
 
 Nothing closed is lost:

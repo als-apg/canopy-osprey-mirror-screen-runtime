@@ -41,6 +41,7 @@ import {
   holdDrag,
   releaseDrag,
   seedDock,
+  sidebarEntry,
   tileContentRect,
   type Layout,
 } from './dockHelpers';
@@ -356,6 +357,61 @@ test.describe('host stylesheet mechanics', () => {
     await checkRow(page, row, { hosted: true, hostValues: hostFixture.themes[DARK]!.values });
   });
 
+  // The chrome's lengths read the contract names (standalone, the probe table's rows hold them
+  // to the contract's literals); hosted, each follows the host's value.
+  test('hosted, the chrome sizes follow the host size names', async ({ page }) => {
+    await installHost(page, { sheets: 'synthetic' });
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await seedDock(
+      page,
+      { keys: [DRAGGED_KEY, 'drafts/wide-panel', PROBE_KEY], active: PROBE_KEY },
+      DOCK_TILES
+    );
+    await openProbePage(page, DARK);
+    await expect(page.locator(TILE_BAR)).toHaveCount(2);
+    await page.mouse.move(0, 0);
+    await settled(page);
+    const sized: [string, ProbeRow['expect']][] = [
+      ['.screen-tree [data-screen-key] > .nav-tree__row', { height: { contract: 'control-h-xs' } }],
+      [
+        '[data-testid=screen-tree-search]',
+        {
+          height: { contract: 'control-h-sm' },
+          'border-top-left-radius': { contract: 'radius-sm' },
+          'border-bottom-color': { contract: 'border-strong' },
+        },
+      ],
+      [
+        '.screen-tree__heading > .nav-tree__row',
+        { height: { mix: 'calc(0.75 * var(--canopy-control-h-xs))' } },
+      ],
+      ['.canopy-tile-bar', { height: { contract: 'bar-h' } }],
+      [
+        '.dv-tabs-and-actions-container:has(.canopy-tile-bar)',
+        { height: { contract: 'bar-h' }, 'border-bottom-color': { contract: 'border' } },
+      ],
+      ['.canopy-tile-bar__actions', { height: { contract: 'bar-h' } }],
+      [
+        '.canopy-tile-bar__tab',
+        {
+          height: { mix: 'calc(var(--canopy-bar-h) - 0.25rem)' },
+          'border-top-left-radius': { contract: 'radius-md' },
+        },
+      ],
+      ['.canopy-window-menu', { 'border-top-left-radius': { contract: 'radius-sm' } }],
+      ['.page-head__icon', { height: { contract: 'control-h-sm' } }],
+      ['.page-head__zoom-chip', { height: { contract: 'control-h-xs' } }],
+      ['.page-head__row', { height: { mix: 'calc(var(--canopy-control-h-sm) + 0.75rem)' } }],
+    ];
+    for (const [selector, expected] of sized) {
+      await checkRow(
+        page,
+        { app: 'viewer', selector, setup: [], expect: expected },
+        { hosted: true, hostValues: hostFixture.themes[DARK]!.values }
+      );
+    }
+  });
+
   test('the write dialog is visible, its decline differs from its container, its confirm label fits', async ({
     page,
   }) => {
@@ -427,7 +483,7 @@ test.describe('save-collection dialog footer', () => {
 
     await installHost(page, { sheets: 'synthetic' });
     await openProbePage(page, DARK);
-    await page.getByTestId('collections-popover-trigger').click();
+    await (await sidebarEntry(page, 'Collections\u2026')).click();
     await page
       .getByRole('group', { name: 'Collections' })
       .getByRole('button', { name: 'Save open tabs as collection…' })

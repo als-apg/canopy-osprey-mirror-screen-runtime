@@ -11,11 +11,14 @@
 //
 // dockview's own per-panel tabs and its void container (a group-drag surface) are hidden by
 // the bar renderer with inline styles on the header it is attached to — never by a stylesheet
-// rule on dockview's classes. The bar's own grip is the tile's drag handle. The hidden tab
-// strip also loses its tab/tablist semantics, so every `role=tab` in a dock is a tile bar's.
+// rule on dockview's classes. The same inline styles draw the header row's one bottom line,
+// under the transparent bar and actions. The bar's free end (around and after its tabs) is
+// the tile's drag handle. The hidden tab strip also loses its tab/tablist semantics, so every
+// `role=tab` in a dock is a tile bar's.
 //
 // Drag sources: `dataTransfer.getData` is empty during `dragover`, so every drag the
-// docks start themselves — tile-bar tabs, the tile grip, strip tabs — records its `Source` in
+// docks start themselves — tile-bar tabs, a tile bar's free end, strip tabs — records its
+// `Source` in
 // module state through `dockDragStart` at `dragstart`, and the bridge reads it back with
 // `dockDragSource()` while it hit-tests. The transfer carries `DOCK_SOURCE_MIME` only so a
 // drag of ours is told apart from a foreign one by its types. The record is cleared at
@@ -48,8 +51,8 @@ function sourceText(source: Source): string {
 
 /**
  * Starts a drag of the dock's own: records `source` for the bridge, writes the transfer and
- * notifies `onDockDragStart` listeners. Called from the `dragstart` of tile-bar tabs, the
- * tile grip and strip tabs.
+ * notifies `onDockDragStart` listeners. Called from the `dragstart` of tile-bar tabs, a tile
+ * bar's free end and strip tabs.
  */
 export function dockDragStart(source: Source, dataTransfer: DataTransfer | null): void {
   currentSource = source;
@@ -187,22 +190,34 @@ const HIDDEN_TAB_ATTRIBUTES = ['role', 'aria-orientation'];
 const TAB_ATTRIBUTES = ['role', 'tabindex', 'aria-selected', 'aria-controls'];
 
 /** Writes one inline style only when it differs, so the header observer sees no echo. */
-function setStyle(element: HTMLElement, name: 'flex' | 'minWidth' | 'display', value: string) {
-  if (element.style[name] !== value) element.style[name] = value;
+function setStyle(element: HTMLElement, name: string, value: string) {
+  if (element.style.getPropertyValue(name) !== value) element.style.setProperty(name, value);
 }
 
 /**
+ * The tile header row's bottom line: one 1px border from the tile's left edge to its right.
+ * The prefix and the actions reach 1px down over it (both transparent), so the showing tab
+ * covers it and the row stays bar-h high.
+ */
+export const HEADER_ROW_LINE = '1px solid var(--canopy-border)';
+
+/**
  * Hides dockview's own tab strip and void container in the header holding `element` (the
- * prefix action) and lets the prefix and right-action containers share the header. Inline
- * styles only; idempotent.
+ * prefix action's host), lets the prefix and right-action containers share the header with
+ * the bar's host filling the prefix (so the bar's free end reaches the actions), and draws
+ * the header row's one bottom line (HEADER_ROW_LINE). Inline styles only; idempotent.
  */
 export function hideDockviewTabs(element: HTMLElement): void {
   const prefix = element.parentElement;
   const header = prefix?.parentElement;
   if (!prefix || !header) return;
+  setStyle(header, 'border-bottom', HEADER_ROW_LINE);
   setStyle(prefix, 'flex', '1 1 auto');
-  setStyle(prefix, 'minWidth', '0');
+  setStyle(prefix, 'margin-bottom', '-1px');
+  setStyle(prefix, 'min-width', '0');
   setStyle(prefix, 'display', 'flex');
+  setStyle(element, 'flex', '1 1 auto');
+  setStyle(element, 'min-width', '0');
   for (const child of header.children) {
     if (!(child instanceof HTMLElement) || child === prefix) continue;
     const list = child.classList.contains('dv-tabs-container')
@@ -221,7 +236,8 @@ export function hideDockviewTabs(element: HTMLElement): void {
       }
     } else if (child.classList.contains('dv-right-actions-container')) {
       setStyle(child, 'flex', '0 1 auto');
-      setStyle(child, 'minWidth', '0');
+      setStyle(child, 'min-width', '0');
+      setStyle(child, 'margin-bottom', '-1px');
     }
   }
 }

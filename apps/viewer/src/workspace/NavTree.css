@@ -2,12 +2,25 @@
    `.canopy-row` recipe, which owns its size (text-md at control-h-xs, unitless
    line-height); this sheet adds only the tree's own indent, guides, chevron,
    colours and selection, so the tree follows its host's theme. The selected
-   row is an accent bar on the accent tint, with accent text. */
+   row is a 2px accent bar on the accent tint, with accent text, rounded by
+   the host's radius. The bar's room hangs 2px before the row's box, so no
+   row's text moves when it is selected.
+   A row's indent comes from its treeitem's --nav-tree-depth (1rem a level);
+   a sheet of the tree's user may set its own per aria-level instead. */
 
 .nav-tree {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Every row takes a line of its own; chips share one (below). */
+.nav-tree > li {
+  flex: 0 0 100%;
+  min-width: 0;
 }
 
 /* Stands in for a run of rows that are not rendered (treeWindow.ts); its
@@ -26,12 +39,14 @@
 
 .nav-tree__row {
   position: relative;
-  padding-right: 0.5rem;
+  margin-inline-start: -2px;
+  padding-inline: calc(var(--nav-tree-depth, 0) * 1rem + 0.25rem) 0.5rem;
+  border-inline-start: 2px solid transparent;
+  border-radius: var(--canopy-radius-md);
   color: var(--canopy-text-secondary);
   font-family: var(--canopy-font-ui);
   cursor: pointer;
   user-select: none;
-  border-left: 2px solid transparent;
 }
 
 .nav-tree__row:hover {
@@ -41,7 +56,7 @@
 
 .nav-tree__row--selected {
   background: var(--canopy-accent-tint);
-  border-left-color: var(--canopy-accent);
+  border-inline-start-color: var(--canopy-accent);
   color: var(--canopy-accent);
   font-weight: 600;
 }
@@ -119,6 +134,44 @@
   color: var(--canopy-accent);
 }
 
+/* A chip (a node with `chip`): a small box with its short text, several to a
+   line; the box sizes are set inline from the grid's properties (the defaults
+   here: set in a level past the rows' indent). Selected, it takes the
+   accent. */
+.nav-tree > .nav-tree__item--chip {
+  --nav-tree-chip-start: calc(var(--nav-tree-depth, 0) * 1rem + 1.25rem);
+  --nav-tree-chip-end: 0.5rem;
+  --nav-tree-chip-gap: 0.25rem;
+  --nav-tree-chip-after: 0px;
+
+  flex: none;
+  padding-block: 0.125rem;
+}
+
+.nav-tree__item--chip > .nav-tree__row {
+  justify-content: center;
+  block-size: var(--canopy-control-h-xs);
+  margin-inline-start: 0;
+  padding: 0;
+  border: 1px solid var(--canopy-border);
+  border-radius: var(--canopy-radius-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-tree__item--chip > .nav-tree__row:hover {
+  border-color: var(--canopy-text-muted);
+}
+
+.nav-tree__item--chip > .nav-tree__row--selected,
+.nav-tree__item--chip > .nav-tree__row--selected:hover {
+  border-color: var(--canopy-accent);
+  font-weight: normal;
+}
+
+.nav-tree__chip {
+  text-align: center;
+}
+
 /* A row with a detail: two lines in a row exactly two rows tall, which is
    what the window counts it as (treeWindow.ts). The label and the detail
    sit in the middle of the row; the chevron, the icon, the badge and the
@@ -144,9 +197,11 @@
 }
 
 /* The second line is placed on the row, not in the label's column, so it has
-   the row's width to its end. */
+   the row's width to its end. It starts at the row's indent plus the lead
+   NavTree.tsx sets (the chevron and the icon). */
 .nav-tree__detail {
   position: absolute;
+  inset-inline-start: calc(var(--nav-tree-depth, 0) * 1rem + 0.25rem + var(--nav-tree-detail-lead));
   inset-block-end: var(--nav-tree-two-line-pad);
   inset-inline-end: 0.5rem;
   overflow: hidden;

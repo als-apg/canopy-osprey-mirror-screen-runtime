@@ -1131,8 +1131,8 @@ describe('workspaceApply attribution', () => {
     const root = document.createElement('div');
     root.innerHTML = `
       <div class="tab-strip"><button data-tab-key="a/b">a</button><button data-tab-key="c/d">c</button></div>
-      <div class="workspace__screen" data-tab-key="a/b"></div>
-      <div class="canopy-tile-bar" data-panel-key="a/b"><div class="screen-header__zoom"></div></div>`;
+      <div class="workspace__screen" data-tab-key="a/b"><div class="page-head__zoom"></div></div>
+      <div class="canopy-tile-bar" data-panel-key="a/b"></div>`;
     return root;
   }
 
@@ -1161,7 +1161,7 @@ describe('workspaceApply attribution', () => {
   it("marks only a zoom's control", () => {
     const root = dom();
     const marked = highlightTouched(root, [{ key: 'a/b', part: 'zoom' }]);
-    expect(marked).toEqual([root.querySelector('.screen-header__zoom')]);
+    expect(marked).toEqual([root.querySelector('.page-head__zoom')]);
   });
 
   it('a second highlight restarts the time', async () => {

@@ -813,6 +813,27 @@ describe('CollectionsPopover controlled open', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
+  it('the click that opens it from a menu outside it does not close it', () => {
+    const { trigger } = setup();
+    const entry = screen.getByRole('button', { name: 'elsewhere' });
+    // A browser renders the open popover before the click reaches the window,
+    // where Carbon's outside-click listener sees it; flushSync does the same here.
+    const open = (event: MouseEvent) => {
+      flushSync(() => {
+        openCollections(event);
+      });
+    };
+    entry.addEventListener('click', open);
+    fireEvent.click(entry);
+    entry.removeEventListener('click', open);
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getAllByRole('checkbox')).toHaveLength(3);
+
+    // The next outside click still closes it.
+    fireEvent.click(screen.getByTestId('outside'));
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('an unmount while open resets, so the next mount starts closed', () => {
     const first = setup();
     act(() => {

@@ -10,6 +10,7 @@ import {
   KeyedZoomProvider,
   ZOOM_BY_SCREEN_NAME,
   ZOOM_MODE_NAME,
+  ZOOM_WRITE_INTERVAL_MS,
   ZoomProvider,
   ZoomStore,
   useKeyedZoom,
@@ -329,6 +330,48 @@ describe('ZoomStore', () => {
     unsubscribe();
     store.set('a/one', { mode: 'manual', scale: 1.3 });
     expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes a run of zooms on one screen at most once per interval, the last one included', () => {
+    vi.useFakeTimers();
+    try {
+      const store = new ZoomStore();
+      store.get('a/one');
+      const proto = Object.getPrototypeOf(localStorage) as Storage;
+      const writes = vi.spyOn(Object.hasOwn(proto, 'setItem') ? proto : localStorage, 'setItem');
+      for (let i = 1; i <= 20; i++) store.set('a/one', { mode: 'manual', scale: 1 + i / 100 });
+      // Every zoom shows at once; the record is written for the first one.
+      expect(store.get('a/one')).toEqual({ mode: 'manual', scale: 1.2 });
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(record()).toEqual({ 'a/one': { mode: 'manual', scale: 1.01 } });
+      // Another tab's write meanwhile keeps the zoom not yet written.
+      localStorage.setItem(RECORD, JSON.stringify({ 'a/two': { mode: 'manual', scale: 0.7 } }));
+      window.dispatchEvent(new StorageEvent('storage', { key: RECORD }));
+      expect(store.get('a/one')).toEqual({ mode: 'manual', scale: 1.2 });
+      vi.advanceTimersByTime(ZOOM_WRITE_INTERVAL_MS);
+      expect(record()).toEqual({
+        'a/one': { mode: 'manual', scale: 1.2 },
+        'a/two': { mode: 'manual', scale: 0.7 },
+      });
+      // Picking a mode writes at once, the pending zoom first.
+      store.set('a/one', { mode: 'manual', scale: 1.5 });
+      store.set('a/one', { mode: 'manual', scale: 1.6 });
+      store.setMode('a/one', 'fit');
+      expect(record()).toEqual({ 'a/two': { mode: 'manual', scale: 0.7 } });
+      vi.advanceTimersByTime(ZOOM_WRITE_INTERVAL_MS);
+      expect(record()).toEqual({ 'a/two': { mode: 'manual', scale: 0.7 } });
+      // Leaving the page writes what is pending.
+      store.set('a/one', { mode: 'manual', scale: 1.7 });
+      store.set('a/one', { mode: 'manual', scale: 1.8 });
+      const unsubscribe = store.subscribe(() => {});
+      window.dispatchEvent(new Event('pagehide'));
+      expect(record()?.['a/one']).toEqual({ mode: 'manual', scale: 1.8 });
+      unsubscribe();
+    } finally {
+      vi.useRealTimers();
+      localStorage.removeItem(RECORD);
+      localStorage.removeItem(`${ZOOM_MODE_NAME}:/`);
+    }
   });
 
   it('has no inherit', () => {

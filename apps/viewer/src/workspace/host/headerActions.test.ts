@@ -4,7 +4,7 @@
 // refusal toasted) and the refusal of an entry the tool reported disabled.
 
 import { describe, expect, it, vi } from 'vitest';
-import type { ScreenHistory } from '../../ScreenHeader.js';
+import type { ScreenHistory } from '../../headControls.js';
 import type { ScreenVerbs } from '../../screenActions/useScreenActions.js';
 import {
   COLLECTIONS_UNAVAILABLE,

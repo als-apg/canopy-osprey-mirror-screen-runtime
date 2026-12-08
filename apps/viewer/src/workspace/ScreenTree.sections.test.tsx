@@ -1,33 +1,34 @@
-// The compact section rules (the compactSidebar and firstOpenHint host
-// capabilities, under the one-row sidebar header): the Browse tree orders its
-// branches PINNED (only when non-
-// empty) · ticked collections · TOOLS · SCREENS · RECENT; RECENT is last,
-// collapsed by default (its opened state remembered), carries its count in
-// its header and keeps Clear recent on its header menu; the first-open footer
-// hint shows while PINNED and RECENT are both empty, shown collections or not; SCREENS
-// folds single-child folder chains into breadcrumb rows after the Show
-// sub-screens filter. Sections derive from content and the query only, never
-// from hover. Without the capabilities the tree keeps its standard order,
-// labels and folders.
+// The section rules with and without the compactSidebar host capability
+// (under the one-row sidebar header, or standalone): the Browse tree orders
+// its branches Pinned, Recent, the ticked collections, Browse, Tools in both;
+// Pinned always renders while the collections are on (empty, it holds an
+// inert placeholder row); Recent starts expanded, carries no count and keeps
+// Clear recent on its header menu. In compact mode Browse folds single-child
+// folder chains into breadcrumb rows after the Show sub-screens filter.
+// Sections derive from content and the query only, never from hover.
+// A Recent row shows where its screen is, and the tabs of one page are one row.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import type { ManifestScreen } from '../api.js';
+import { EMPTY_PAGE } from '../pageTabs.js';
 import { resetShowSubScreensStore, setShowSubScreens } from '../screenList.js';
+import { learnPage, resetPlaces } from '../screenPlaces.js';
 import { memberKey } from './collections.js';
 import type { Member } from './collections.js';
 import {
-  ALL_SCREENS_LABEL,
   BRANCH_RECENT,
   BRANCH_TOOLS,
-  RECENT_EXPANDED_MARKER,
+  BROWSE_LABEL,
+  PINNED_LABEL,
+  PINNED_PLACEHOLDER,
+  RECENT_ALL_MARKER,
   RECENT_LABEL,
-  SCREENS_LABEL,
   ScreenTree,
+  TOOLS_LABEL,
   collapsedStorageKey,
   memberNodeId,
-  sidebarHint,
 } from './ScreenTree.js';
 import type { BrowseCollections, ScreenTreeProps, ToolEntry } from './ScreenTree.js';
 import type { Collection } from './useCollections.js';
@@ -152,10 +153,6 @@ function rowOf(item: HTMLElement): HTMLElement {
   return item.querySelector(':scope > .nav-tree__row') as HTMLElement;
 }
 
-function hint(): HTMLElement | null {
-  return document.querySelector('.screen-tree__hint');
-}
-
 function stored(): string[] {
   const raw = localStorage.getItem(collapsedStorageKey());
   return raw ? (JSON.parse(raw) as string[]) : [];
@@ -168,76 +165,124 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  resetPlaces();
   localStorage.clear();
 });
 
-describe('sidebarHint', () => {
-  it('names the pin star and the quick-open shortcut', () => {
-    expect(sidebarHint(true)).toBe('☆ on any row pins it here · ⌘K jumps to any screen or tool');
-    expect(sidebarHint(false)).toBe(
-      '☆ on any row pins it here · Ctrl+K jumps to any screen or tool'
-    );
-  });
-});
-
 describe('compact sections', () => {
-  it('never-stored: TOOLS, SCREENS and the footer hint, no PINNED or RECENT', () => {
+  it('orders Drafts, Pinned, Recent, the ticked collections, Browse and Tools', () => {
+    compact({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
+    expect(topLabels()).toEqual([
+      'Drafts',
+      PINNED_LABEL,
+      RECENT_LABEL,
+      'Operations',
+      BROWSE_LABEL,
+      TOOLS_LABEL,
+    ]);
+  });
+
+  it('keeps an empty Pinned holding its inert placeholder row', () => {
     compact({ collections: api() });
-    expect(topLabels()).toEqual(['Drafts', 'Tools', SCREENS_LABEL]);
-    expect(SCREENS_LABEL).toBe('Screens');
-    expect(hint()?.textContent).toBe(sidebarHint());
-    expect(screen.queryByText(/Pin a screen with/)).toBeNull();
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(screen.getByText(PINNED_PLACEHOLDER)).toBeTruthy();
   });
 
-  it('pin one: PINNED comes first and the hint goes', () => {
+  it('pin one: Pinned holds it in place of the placeholder', () => {
     compact({ collections: api({ pinned: [OVERVIEW] }) });
-    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Tools', SCREENS_LABEL]);
-    expect(hint()).toBeNull();
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(screen.queryByText(PINNED_PLACEHOLDER)).toBeNull();
   });
 
-  it('open two: RECENT is last, collapsed, with count 2', () => {
+  it('open two: Recent follows Pinned, expanded, with no count', () => {
     compact({ collections: api({ recent: [OVERVIEW, BTS] }) });
-    expect(topLabels()).toEqual(['Drafts', 'Tools', SCREENS_LABEL, RECENT_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, RECENT_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
     const recent = branchItem(BRANCH_RECENT);
-    expect(recent.getAttribute('aria-expanded')).toBe('false');
-    expect(rowOf(recent).querySelector('.nav-tree__count')?.textContent).toBe('2');
+    expect(recent.getAttribute('aria-expanded')).toBe('true');
+    expect(rowOf(recent).querySelector('.nav-tree__count')).toBeNull();
     expect(screen.getByRole('treeitem', { name: RECENT_LABEL })).toBe(recent);
     expect(
       document.getElementById(
         `screen-tree-${encodeURIComponent(memberNodeId('recent', memberKey(OVERVIEW)))}`
       )
-    ).toBeNull();
-    expect(hint()).toBeNull();
+    ).not.toBeNull();
   });
 
-  it('ticked collections sit between PINNED and TOOLS', () => {
-    compact({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual([
-      'Drafts',
-      'Pinned',
-      'Operations',
-      'Tools',
-      SCREENS_LABEL,
-      RECENT_LABEL,
+  it('Recent lists five rows, then "Show N more" shows the rest in place and is remembered', () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({ screen: `lib/r${i}` }) as Member);
+    const recentRows = () =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-group="recent"]')).length;
+    const view = compact({ collections: api({ recent: many }) });
+    expect(recentRows()).toBe(5);
+    const more = screen.getByRole('treeitem', { name: 'Show 3 more' });
+    expect(more.classList.contains('screen-tree__more')).toBe(true);
+    fireEvent.click(rowOf(more));
+    expect(recentRows()).toBe(8);
+    expect(stored()).toContain(RECENT_ALL_MARKER);
+    view.unmount();
+    compact({ collections: api({ recent: many }) });
+    expect(recentRows()).toBe(8);
+    fireEvent.click(rowOf(screen.getByRole('treeitem', { name: 'Show fewer' })));
+    expect(recentRows()).toBe(5);
+    expect(stored()).not.toContain(RECENT_ALL_MARKER);
+  });
+
+  it('a Recent row shows where its screen is; the tabs of one page are one row', () => {
+    const doc = (id: string) => `library/screens/${id}.screen.json`;
+    const placed = [
+      entry('library', 'gen/card/qf1', 'Quadrupole QF1'),
+      entry('library', 'gen/card/qf1-channels', 'Quadrupole QF1'),
+      entry('library', 'gen/card/qf1-3', 'Quadrupole QF1'),
+    ];
+    const page = (sector: string, first: string, current: number) => ({
+      ...EMPTY_PAGE,
+      path: ['Facility overview', 'Accumulator ring', sector].map((label) => ({
+        label,
+        path: doc(`gen/place/${label}`),
+      })),
+      tabs: {
+        tabs: [
+          { label: 'Operate', path: doc(first) },
+          { label: 'Channels', path: doc(`${first}-channels`) },
+        ],
+        current,
+      },
+    });
+    learnPage('library/gen/card/qf1-channels', page('AR01', 'gen/card/qf1', 1));
+    learnPage('library/gen/card/qf1-3', page('AR03', 'gen/card/qf1-3', 0));
+    const later: Member = { screen: 'library/gen/card/qf1-channels' };
+    const first: Member = { screen: 'library/gen/card/qf1' };
+    const other: Member = { screen: 'library/gen/card/qf1-3' };
+    const old: Member = { screen: 'library/sr/overview' };
+    const live = api({
+      recent: [later, other, first, old],
+      recentRemove: vi.fn(() => Promise.resolve()),
+    });
+    compact({ screens: [...SCREENS, ...placed], collections: live });
+    const rows = Array.from(document.querySelectorAll<HTMLElement>('[data-group="recent"]'));
+    expect(rows.map((row) => row.dataset.memberKey)).toEqual(
+      [first, other, old].map((member) => memberKey(member))
+    );
+    expect(rows.map((row) => row.querySelector('.nav-tree__label')!.textContent)).toEqual([
+      'Quadrupole QF1 AR01',
+      'Quadrupole QF1 AR03',
+      'SR Overview',
     ]);
-    expect(hint()).toBeNull();
-  });
-
-  it('a shown collection keeps the hint while PINNED and RECENT are empty', () => {
-    compact({ collections: api({ shown: [OPS] }) });
-    expect(topLabels()).toEqual(['Drafts', 'Operations', 'Tools', SCREENS_LABEL]);
-    expect(hint()?.textContent).toBe(sidebarHint());
-  });
-
-  it('beside a shown collection, one pin or one recent hides the hint', () => {
-    const view = compact({ collections: api({ shown: [OPS] }) });
-    expect(hint()).not.toBeNull();
-    view.update({ collections: api({ shown: [OPS], pinned: [OVERVIEW] }) });
-    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Operations', 'Tools', SCREENS_LABEL]);
-    expect(hint()).toBeNull();
-    view.update({ collections: api({ shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual(['Drafts', 'Operations', 'Tools', SCREENS_LABEL, RECENT_LABEL]);
-    expect(hint()).toBeNull();
+    expect(rows[0]!.querySelector('.nav-tree__context')!.textContent).toBe(' AR01');
+    expect(rows[2]!.querySelector('.nav-tree__context')).toBeNull();
+    expect(rows.map((row) => row.getAttribute('title'))).toEqual([
+      'Quadrupole QF1\nFacility overview › Accumulator ring › AR01',
+      'Quadrupole QF1\nFacility overview › Accumulator ring › AR03',
+      'SR Overview',
+    ]);
+    // The row opens the first tab; its Remove takes both stored tabs.
+    fireEvent.click(rowOf(rows[0]!));
+    expect(live.openMember).toHaveBeenCalledWith(first, {});
+    fireEvent.contextMenu(rowOf(rows[0]!));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
+    expect(live.recentRemove).toHaveBeenCalledTimes(2);
+    expect(live.recentRemove).toHaveBeenCalledWith(later);
+    expect(live.recentRemove).toHaveBeenCalledWith(first);
   });
 
   it('a section header with no menu of its own folds from its menu', () => {
@@ -252,38 +297,34 @@ describe('compact sections', () => {
     expect(tools().getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('Clear recent sits on the RECENT header menu and an emptied RECENT leaves', () => {
+  it('Clear recent sits on the Recent header menu and an emptied Recent leaves', () => {
     const live = api({ recent: [OVERVIEW, BTS] });
     const view = compact({ collections: live });
     fireEvent.contextMenu(rowOf(branchItem(BRANCH_RECENT)));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Clear recent' }));
     expect(live.recentClear).toHaveBeenCalledTimes(1);
     view.update({ collections: { ...live, recent: [] } });
-    expect(topLabels()).toEqual(['Drafts', 'Tools', SCREENS_LABEL]);
-    expect(hint()?.textContent).toBe(sidebarHint());
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
   });
 
-  it('opening RECENT is remembered across mounts; closing it forgets', () => {
+  it('collapsing Recent is remembered across mounts; opening it forgets', () => {
     const live = api({ recent: [OVERVIEW, BTS] });
     compact({ collections: live });
     fireEvent.click(rowOf(branchItem(BRANCH_RECENT)));
-    expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
-    expect(stored()).toContain(RECENT_EXPANDED_MARKER);
-    expect(stored()).not.toContain(BRANCH_RECENT);
+    expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('false');
+    expect(stored()).toContain(BRANCH_RECENT);
     cleanup();
     compact({ collections: live });
-    expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
-    fireEvent.click(rowOf(branchItem(BRANCH_RECENT)));
     expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('false');
-    expect(stored()).not.toContain(RECENT_EXPANDED_MARKER);
+    fireEvent.click(rowOf(branchItem(BRANCH_RECENT)));
+    expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
+    expect(stored()).not.toContain(BRANCH_RECENT);
   });
 
-  it('a query opens RECENT while it lasts and hides the hint', () => {
-    const live = api({ recent: [OVERVIEW] });
-    const view = compact({ collections: live }, 'SR');
+  it('a query opens a collapsed Recent while it lasts', () => {
+    localStorage.setItem(collapsedStorageKey(), JSON.stringify([BRANCH_RECENT]));
+    compact({ collections: api({ recent: [OVERVIEW] }) }, 'SR');
     expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
-    view.update({ collections: api() }, 'SR');
-    expect(hint()).toBeNull();
   });
 
   it('hovering never changes the sections', () => {
@@ -293,17 +334,16 @@ describe('compact sections', () => {
     fireEvent.pointerOver(recent);
     fireEvent.pointerLeave(recent);
     expect(topLabels()).toEqual(before);
-    expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('false');
+    expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('without collections the compact tree shows TOOLS and SCREENS and no hint', () => {
+  it('without collections the compact tree shows Browse and Tools', () => {
     compact();
-    expect(topLabels()).toEqual(['Drafts', 'Tools', SCREENS_LABEL]);
-    expect(hint()).toBeNull();
+    expect(topLabels()).toEqual(['Drafts', BROWSE_LABEL, TOOLS_LABEL]);
   });
 });
 
-describe('compact SCREENS folders', () => {
+describe('compact Browse folders', () => {
   it('folds single-child folder chains into breadcrumb rows after the sub-screen filter', () => {
     compact({ collections: api() });
     const bts = document.getElementById(
@@ -326,26 +366,25 @@ describe('compact SCREENS folders', () => {
 });
 
 describe('standard order without the capabilities', () => {
-  it('keeps Pinned, Recent, collections, Tools, All screens and plain folders', () => {
+  it('keeps the same order, Recent expanded with no count, and plain folders', () => {
     standalone({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
     expect(topLabels()).toEqual([
       'Drafts',
-      'Pinned',
-      'Recent',
+      PINNED_LABEL,
+      RECENT_LABEL,
       'Operations',
-      'Tools',
-      ALL_SCREENS_LABEL,
+      BROWSE_LABEL,
+      TOOLS_LABEL,
     ]);
-    expect(ALL_SCREENS_LABEL).toBe('All screens');
+    expect(BROWSE_LABEL).toBe('Browse');
     expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
     expect(rowOf(branchItem(BRANCH_RECENT)).querySelector('.nav-tree__count')).toBeNull();
     expect(screen.getByRole('treeitem', { name: 'bts' })).toBeTruthy();
-    expect(hint()).toBeNull();
   });
 
   it('keeps the empty Pinned placeholder', () => {
     standalone({ collections: api() });
-    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Tools', ALL_SCREENS_LABEL]);
-    expect(screen.getByText(/Pin a screen with/)).toBeTruthy();
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(screen.getByText(PINNED_PLACEHOLDER)).toBeTruthy();
   });
 });

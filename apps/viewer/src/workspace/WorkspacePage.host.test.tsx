@@ -12,7 +12,7 @@
 // and a parent window, stubbed through window.parent's getter, whose
 // postMessage is a spy. ScreenPage is a probe reporting its open screen.
 
-import { createElement, useEffect } from 'react';
+import { Fragment, createElement, useEffect, useMemo } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -62,7 +62,9 @@ vi.hoisted(() => {
 
 vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../pages/ScreenPage.js')>();
+  const { ProbeHead } = await import('../test/headProbe.js');
   function ScreenProbe(props: {
+    tabKey?: string;
     category?: string;
     id?: string;
     onTitle?: (title: string) => void;
@@ -70,8 +72,8 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   }) {
     const name = `${props.category ?? ''}/${props.id ?? ''}`;
     const { onScreen, onTitle } = props;
-    useEffect(() => {
-      onScreen?.({
+    const target = useMemo(
+      () => ({
         category: props.category ?? '',
         id: props.id ?? '',
         title: `Rendered ${props.id ?? ''}`,
@@ -79,12 +81,25 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
         element: null,
         documentUrl: `https://host/doc/${name}.screen.json`,
         reload: () => {},
-      });
-    }, [onScreen, name, props.category, props.id]);
+      }),
+      [name, props.category, props.id]
+    );
+    useEffect(() => {
+      onScreen?.(target);
+    }, [onScreen, target]);
     useEffect(() => {
       onTitle?.(`Rendered ${props.id ?? ''}`);
     }, [onTitle, props.id]);
-    return createElement('div', { 'data-testid': 'screen-probe', 'data-id': props.id });
+    return createElement(
+      Fragment,
+      null,
+      createElement(ProbeHead, {
+        tabKey: props.tabKey,
+        title: `Rendered ${props.id ?? ''}`,
+        screen: target,
+      }),
+      createElement('div', { 'data-testid': 'screen-probe', 'data-id': props.id })
+    );
   }
   return { ...actual, ScreenPage: ScreenProbe };
 });

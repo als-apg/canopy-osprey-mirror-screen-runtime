@@ -6,6 +6,7 @@
 // run at each display mode.
 
 import { expect, test, type Page } from '@playwright/test';
+import { expectZoomMode, zoomControl } from './dockHelpers';
 import { showHoverDetails } from './hoverDetailsFixture';
 
 // These specs are about what a hover label shows: details are on throughout.
@@ -211,7 +212,7 @@ test.describe('areas met on their shape', () => {
     await expect(openScreen(page)).toHaveAttribute('data-screen-id', 'tall-panel');
   });
 
-  test('the frame without a header meets the same shapes', async ({ page }) => {
+  test('the frame without chrome meets the same shapes', async ({ page }) => {
     await page.goto(`${PREFIX}embed/${SCREEN}?_canopyChrome=0`);
     await expect(page.locator(node('outer-band'))).toBeVisible();
     await expect(page.locator('header')).toHaveCount(0);
@@ -251,18 +252,15 @@ test.describe('areas met on their shape, at every display mode', () => {
     const width = async () => Math.round((await openScreen(page).boundingBox())!.width);
 
     // Fit width stops at 200%.
-    await expect(page.getByRole('button', { name: 'Fit width', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    await expectZoomMode(page.getByTestId('page-head'), 'Fit width', true);
     await expect(percent).toHaveText('200%');
     await checkBands(page);
 
-    await page.getByRole('button', { name: 'Fit page', exact: true }).click();
+    await (await zoomControl(page.getByTestId('page-head'), 'Fit page')).click();
     await expect.poll(width).toBeGreaterThan(1500);
     await checkBands(page);
 
-    await page.getByRole('button', { name: '100%', exact: true }).click();
+    await (await zoomControl(page.getByTestId('page-head'), '100%')).click();
     await expect(percent).toHaveText('100%');
     await expect.poll(width).toBe(640);
     await checkBands(page);

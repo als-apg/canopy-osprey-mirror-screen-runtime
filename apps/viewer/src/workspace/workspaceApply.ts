@@ -703,7 +703,8 @@ function withAttr(root: ParentNode, selector: string, attr: string, key: string)
 /**
  * Marks what `touched` names under `root` with TOUCHED_ATTR for `ms`: a
  * tab's strip tab, its tab in a tile bar and the tile bar it shows in, or a
- * zoom's control in that screen's tile bar or its tile's actions slot. A later highlight of the same element restarts its time.
+ * zoom's control in the head of that tab's screen. A later highlight of the
+ * same element restarts its time.
  */
 export function highlightTouched(
   root: ParentNode,
@@ -712,24 +713,16 @@ export function highlightTouched(
 ): Element[] {
   const marked: Element[] = [];
   for (const { key, part } of touched) {
-    const bars = withAttr(root, '.canopy-tile-bar[data-panel-key]', 'data-panel-key', key);
     if (part === 'zoom') {
-      for (const bar of bars) {
-        // The header sits in the tile's actions slot beside its bar (data-tile).
-        const tile = bar.getAttribute('data-tile');
-        const slots =
-          tile === null ? [] : withAttr(root, '.canopy-tile-bar__actions', 'data-tile', tile);
-        const control =
-          bar.querySelector('.screen-header__zoom') ??
-          slots.map((slot) => slot.querySelector('.screen-header__zoom')).find((c) => c !== null) ??
-          null;
+      for (const pane of withAttr(root, '.workspace__screen[data-tab-key]', 'data-tab-key', key)) {
+        const control = pane.querySelector('.page-head__zoom');
         if (control !== null) marked.push(control);
       }
     } else {
       marked.push(
         ...withAttr(root, '.tab-strip [data-tab-key]', 'data-tab-key', key),
         ...withAttr(root, '.canopy-tile-bar__tab[data-tab-key]', 'data-tab-key', key),
-        ...bars
+        ...withAttr(root, '.canopy-tile-bar[data-panel-key]', 'data-panel-key', key)
       );
     }
   }

@@ -2,6 +2,8 @@
 // opens no PV subscription, compiles and subscribes no rule, renders none of
 // its children and expands no embed, while a hidden embed still keeps its
 // index in the instance keys of its siblings (the rule `walkMounted` pins).
+// A node the host hides through `hideNode` is not mounted either, in the
+// screen and in every screen embedded in it.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, waitFor } from '@testing-library/react';
@@ -233,5 +235,87 @@ describe('ScreenRenderer: base-hidden nodes', () => {
     const subscribed = subscribe.mock.calls.map(([name]) => name);
     expect(subscribed).not.toContain('E1:PV');
     expect(subscribed).not.toContain('E2:PV');
+  });
+});
+
+describe('ScreenRenderer: nodes the host hides (hideNode)', () => {
+  const byId =
+    (...ids: string[]) =>
+    (n: WidgetNode) =>
+      ids.includes(n.id);
+
+  it('mounts no node it hides, nor anything under it, and subscribes none of them', () => {
+    const doc = screenOf('notes', [
+      node(
+        'grp',
+        'group',
+        {},
+        { children: [node('inner', 'pv-label', { pv: 'INNER:PV' }, { rules: [COLOR_RULE] })] }
+      ),
+      node('kept', 'pv-label', { pv: 'KEPT:PV' }),
+    ]);
+    const subscribe = vi.spyOn(service, 'subscribe');
+    const { container } = render(wrap(<ScreenRenderer screen={doc} hideNode={byId('grp')} />));
+
+    expect(container.querySelector('[data-node-id="grp"]')).toBeNull();
+    expect(container.querySelector('[data-node-id="inner"]')).toBeNull();
+    expect(container.querySelector('[data-node-id="kept"]')).not.toBeNull();
+    const subscribed = subscribe.mock.calls.map(([name]) => name);
+    expect(subscribed).toContain('KEPT:PV');
+    expect(subscribed).not.toContain('INNER:PV');
+    expect(subscriber.specs).toEqual([]);
+  });
+
+  it('draws the node again when the host stops hiding it, and remounts none of the others', () => {
+    const doc = screenOf('notes', [
+      node('note', 'pv-label', { pv: 'NOTE:PV' }),
+      node('kept', 'pv-label', { pv: 'KEPT:PV' }),
+    ]);
+    const hide = byId('note');
+    const view = render(wrap(<ScreenRenderer screen={doc} hideNode={hide} />));
+    const kept = view.container.querySelector('[data-node-id="kept"]');
+    expect(view.container.querySelector('[data-node-id="note"]')).toBeNull();
+
+    view.rerender(wrap(<ScreenRenderer screen={doc} />));
+    expect(view.container.querySelector('[data-node-id="note"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-node-id="kept"]')).toBe(kept);
+
+    view.rerender(wrap(<ScreenRenderer screen={doc} hideNode={hide} />));
+    expect(view.container.querySelector('[data-node-id="note"]')).toBeNull();
+    expect(view.container.querySelector('[data-node-id="kept"]')).toBe(kept);
+  });
+
+  it('hides nodes of an embedded screen, and an embed it hides keeps its index', async () => {
+    const screens: Record<string, ScreenJSON> = {
+      'e1.screen.json': screenOf('e1', [node('e1-pv', 'pv-label', { pv: 'E1:PV' })]),
+      'e2.screen.json': screenOf('e2', [
+        node('e2-note', 'pv-label', { pv: 'NOTE:PV' }),
+        node('e2-pv', 'pv-label', { pv: 'E2:PV' }),
+      ]),
+    };
+    const resolveScreen = vi.fn(async (ref: string) => screens[ref]!);
+    const top = screenOf('top', [
+      node('E1', 'embedded-display', { file: 'e1.screen.json' }),
+      node('E2', 'embedded-display', { file: 'e2.screen.json' }),
+    ]);
+    const { container } = render(
+      wrap(
+        <ScreenRenderer
+          screen={top}
+          resolveScreen={resolveScreen}
+          hideNode={byId('E1', 'e2-note')}
+        />
+      )
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-node-id="e2-pv"]')).not.toBeNull();
+    });
+    expect(container.querySelector('[data-node-id="e2-note"]')).toBeNull();
+    expect(container.querySelector('[data-node-id="E1"]')).toBeNull();
+    expect(resolveScreen.mock.calls.map(([ref]) => ref)).toEqual(['e2.screen.json']);
+    expect(container.querySelector('[data-node-id="e2-pv"]')?.getAttribute('data-instance')).toBe(
+      '/1:E2'
+    );
   });
 });

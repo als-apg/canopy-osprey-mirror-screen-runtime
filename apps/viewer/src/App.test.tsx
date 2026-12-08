@@ -5,9 +5,10 @@
 // the embed route (screen tree, tabs, the focused screen's tile bar, widget
 // actions under a router basename).
 
+import { zoomChecked, zoomItem } from './test/headZoom.js';
 import { createElement, useEffect } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { LocalPVService, MockPVService } from '@slaclab/canopy-client';
 import { getMode, setMode, subscribe } from '@slaclab/canopy-screen-runtime';
@@ -502,7 +503,7 @@ describe('embed page (/embed/:category/*)', () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it('renders the screen under the screen header, without the /s/ back link', async () => {
+  it('renders the screen under its head, without the /s/ back link', async () => {
     stubResizeObserver();
     spyParent();
     stubVacuum();
@@ -512,17 +513,18 @@ describe('embed page (/embed/:category/*)', () => {
     expect(root.dataset.screenId).toBe('vacuum-system');
     expect(await screen.findByText('Motor XX00:9:M1')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'All screens' })).toBeNull();
-    expect(container.querySelectorAll('header')).toHaveLength(1);
-    expect(screen.getByTestId('screen-header').textContent).toContain('SCREEN');
+    const head = screen.getByTestId('page-head');
+    expect(head.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('.cds--header')).toBeNull();
     expect(screen.queryByText('Page not found')).toBeNull();
   });
 
   it('keeps the chrome on /s/:category/*', async () => {
     stubVacuum();
-    const { container } = renderAt('/s/examples/vacuum-system');
+    renderAt('/s/examples/vacuum-system');
     await screen.findByTestId('screen-root');
-    expect(screen.getByText('All screens')).toBeTruthy();
-    expect(container.querySelector('header')).not.toBeNull();
+    const head = screen.getByTestId('page-head');
+    expect(within(head).getByRole('link', { name: 'All screens' })).toBeTruthy();
   });
 
   it('defaults to dark: Carbon g100 and html[data-theme=dark]', async () => {
@@ -709,6 +711,31 @@ describe('embed page (/embed/:category/*)', () => {
       expect(open).not.toHaveBeenCalled();
     });
 
+    it.each([
+      [
+        'a click with Ctrl held',
+        (go: HTMLElement) => fireEvent.click(go, { ctrlKey: true, detail: 1 }),
+      ],
+      [
+        'a middle click',
+        (go: HTMLElement) =>
+          fireEvent(go, new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 })),
+      ],
+    ])(
+      '%s on a replace link appends a workspace tab and keeps the screen',
+      async (_what, click) => {
+        const open = vi.fn(() => null);
+        vi.stubGlobal('open', open);
+        stubDrafts([{ type: 'open_display', file: 'b.screen.json', target: 'replace' }]);
+        renderUnderBasename('/embed/drafts/a');
+        await screen.findByText('Screen a');
+        click(screen.getByRole('button', { name: 'Go' }));
+        await waitFor(() => expect(tabTitles()).toEqual(['Draft a', 'Draft b']));
+        expect(screen.getAllByRole('tab')[0]!.getAttribute('aria-selected')).toBe('false');
+        expect(open).not.toHaveBeenCalled();
+      }
+    );
+
     it('a miss refetches the manifest, so a screen published since then opens', async () => {
       const routes = stubDrafts(
         [{ type: 'open_display', file: 'b.screen.json', target: 'replace' }],
@@ -865,8 +892,8 @@ describe('embed toolbar and zoom', () => {
   }
 
   const percent = () => screen.getByTestId('zoom-percent').textContent;
-  const pressed = (name: string) =>
-    screen.getByRole('button', { name }).getAttribute('aria-pressed');
+  const fitPage = () => zoomItem('Fit page');
+  const pressed = (name: string) => zoomChecked(name);
   const scaled = (container: HTMLElement) =>
     container.querySelector<HTMLElement>('.viewer-zoom__scaled')!;
   const zoomBox = (container: HTMLElement) => container.querySelector<HTMLElement>('.viewer-zoom')!;
@@ -876,36 +903,52 @@ describe('embed toolbar and zoom', () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it('shows the screen header: label, screen title and id, zoom controls, actions', async () => {
+  it('shows the head in the pane: title and detail, zoom controls, actions', async () => {
     stubWide();
     const { container } = renderEmbedAt('/embed/drafts/wide');
     await screen.findByTestId('screen-root');
 
-    // One tile has no bar; its tabs sit in the strip row and the
-    // header in the row below it, above the dock.
-    const header = await screen.findByTestId('screen-header');
+    // One tile has no bar; its tabs sit in the strip row and the head in
+    // the screen's pane, above the screen.
+    const header = await screen.findByTestId('page-head');
     expect(header.closest('[data-testid="tile-bar"]')).toBeNull();
     expect(screen.queryAllByTestId('tile-bar')).toHaveLength(0);
-    expect(header.closest('[data-testid="workspace-dock"]')).toBeNull();
-    expect(header.closest('.workspace__main')).not.toBeNull();
+    expect(header.closest('.workspace__screen')).not.toBeNull();
     expect(screen.getByRole('tablist', { name: 'Open tabs' })).toBeTruthy();
     // The tree replaces the old list, so there is no back link.
     expect(screen.queryByRole('link', { name: 'All screens' })).toBeNull();
-    expect(header.textContent).toContain('SCREEN');
-    expect(header.textContent).toContain('Wide Panel');
-    expect(header.textContent).toContain('drafts/wide');
-    for (const name of ['Zoom out', 'Zoom in', 'Fit width', 'Fit page', '100%']) {
-      expect(screen.getByRole('button', { name })).toBeTruthy();
+    const title = within(header).getByTestId('page-head-title');
+    expect(title.textContent).toBe('Wide Panel');
+    expect(title.getAttribute('title')).toContain('drafts/wide');
+    for (const name of ['Back', 'Forward']) {
+      expect(within(header).getByRole('button', { name })).toBeTruthy();
     }
+    for (const name of ['Zoom out', 'Zoom in', 'Fit width', 'Fit page', '100%']) {
+      expect(zoomItem(name, header)).toBeTruthy();
+    }
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Zoom' }), { key: 'Escape' });
+    // No action button in the row: Copy link heads More.
+    expect(header.querySelector('[data-screen-action]')).toBeNull();
     await waitFor(() =>
-      expect(
-        Array.from(header.querySelectorAll('[data-screen-action]')).map(
-          (b) => (b as HTMLElement).dataset.screenAction
-        )
-      ).toEqual(['reload', 'download', 'export-png', 'print', 'copy-link'])
+      expect(within(header).getByRole('button', { name: 'More' }).getAttribute('title')).toContain(
+        'Copy link'
+      )
     );
-    // One Carbon header row: the screen header itself.
-    expect(container.querySelectorAll('header')).toHaveLength(1);
+    fireEvent.click(within(header).getByRole('button', { name: 'More' }));
+    const more = screen.getByRole('menu', { name: 'More' });
+    expect(
+      within(more)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent)
+    ).toEqual([
+      'Copy link',
+      'Reload screen',
+      expect.stringMatching(/^Download screen \(/),
+      expect.stringMatching(/^Export PNG \(/),
+      expect.stringMatching(/^Print \(/),
+    ]);
+    // No Carbon header row: the head is the screen's controls.
+    expect(container.querySelector('.cds--header')).toBeNull();
   });
 
   it('copy link copies the workspace URL that reopens the screen with its macros', async () => {
@@ -914,7 +957,8 @@ describe('embed toolbar and zoom', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     renderEmbedAt('/embed/drafts/wide?SECTOR=3');
     await screen.findByTestId('screen-root');
-    const button = await screen.findByRole('button', { name: 'Copy link' });
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+    const button = await screen.findByRole('menuitem', { name: 'Copy link' });
     await act(async () => {
       fireEvent.click(button);
     });
@@ -936,8 +980,9 @@ describe('embed toolbar and zoom', () => {
           (init as RequestInit | undefined)?.cache === 'no-cache'
       ).length;
     expect(fresh()).toBe(0);
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }));
     await act(async () => {
-      fireEvent.click(await screen.findByRole('button', { name: 'Reload screen' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Reload screen' }));
     });
     await waitFor(() => expect(fresh()).toBe(1));
     // A new screen root: the renderer was remounted, its widgets resubscribed.
@@ -971,7 +1016,7 @@ describe('embed toolbar and zoom', () => {
     const { container } = renderEmbedAt('/embed/drafts/wide');
     await screen.findByTestId('screen-root');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fit page' }));
+    fireEvent.click(fitPage());
     expect(percent()).toBe('50%');
     expect(pressed('Fit page')).toBe('true');
     expect(pressed('Fit width')).toBe('false');
@@ -982,7 +1027,7 @@ describe('embed toolbar and zoom', () => {
     expect(main.classList.contains('viewer-content--fit')).toBe(true);
     expect(main.classList.contains('viewer-content--fit-width')).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Fit width' }));
+    fireEvent.click(zoomItem('Fit width'));
     expect(percent()).toBe('150%');
     expect(main.classList.contains('viewer-content--fit-width')).toBe(true);
   });
@@ -1000,12 +1045,12 @@ describe('embed toolbar and zoom', () => {
     expect(zoomBox(container).style.height).toBe('400px');
 
     // Fit page fills the area: 3x in width, 5x in height, the width wins.
-    fireEvent.click(screen.getByRole('button', { name: 'Fit page' }));
+    fireEvent.click(fitPage());
     expect(percent()).toBe('300%');
     expect(zoomBox(container).style.width).toBe('1200px');
     expect(zoomBox(container).style.height).toBe('600px');
 
-    fireEvent.click(screen.getByRole('button', { name: '100%' }));
+    fireEvent.click(zoomItem('100%'));
     expect(percent()).toBe('100%');
     expect(pressed('100%')).toBe('true');
     expect(scaled(container).style.transform).toBe('scale(1)');
@@ -1019,29 +1064,28 @@ describe('embed toolbar and zoom', () => {
     stubWide();
     const { container } = renderEmbedAt('/embed/drafts/wide');
     await screen.findByTestId('screen-root');
-    const fitButton = screen.getByRole('button', { name: 'Fit width' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     expect(percent()).toBe('67%');
-    expect(fitButton.getAttribute('aria-pressed')).toBe('false');
+    expect(zoomChecked('Fit width')).toBe('false');
     expect(container.querySelector('main')!.className).not.toContain('viewer-content--fit');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    fireEvent.click(zoomItem('Zoom out'));
+    fireEvent.click(zoomItem('Zoom out'));
     expect(percent()).toBe('33%');
 
-    fireEvent.click(screen.getByRole('button', { name: '100%' }));
+    fireEvent.click(zoomItem('100%'));
     expect(percent()).toBe('100%');
     expect(scaled(container).style.transform).toBe('scale(1)');
     expect(zoomBox(container).style.width).toBe('400px');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     expect(percent()).toBe('110%');
     expect(zoomBox(container).style.width).toBe('440px');
 
-    fireEvent.click(fitButton);
+    fireEvent.click(zoomItem('Fit width'));
     expect(percent()).toBe('50%');
-    expect(fitButton.getAttribute('aria-pressed')).toBe('true');
+    expect(zoomChecked('Fit width')).toBe('true');
   });
 
   it('widgets stay clickable under a zoom transform', async () => {
@@ -1075,19 +1119,23 @@ describe('embed toolbar and zoom', () => {
     await screen.findByTestId('screen-root');
     expect(percent()).toBe('50%');
     fireEvent.click(screen.getByRole('button', { name: 'Go' }));
-    expect(await screen.findByText('drafts/other')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId('page-head-title').textContent).toBe('Other Panel')
+    );
   });
 
   it('opens another screen at fit width, not at the zoom of the screen it replaces', async () => {
     stubWide();
     renderEmbedAt('/embed/drafts/wide');
     await screen.findByTestId('screen-root');
-    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    fireEvent.click(zoomItem('Zoom in'));
     expect(percent()).toBe('110%');
 
     // Open the other screen from the tree (it replaces the active tab).
     fireEvent.click(await screen.findByText('Other Panel'));
-    expect(await screen.findByText('drafts/other')).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId('page-head-title').textContent).toBe('Other Panel')
+    );
     await screen.findByTestId('screen-root');
     expect(pressed('Fit width')).toBe('true');
   });
@@ -1114,15 +1162,23 @@ describe('embed toolbar and zoom', () => {
     expect(percent()).toBe('100%');
   });
 
-  it('/s/ has the screen header with the actions but no zoom controls', async () => {
+  it('/s/ has the head with the actions but no zoom controls and no history', async () => {
     stubWide();
     const { container } = renderAt('/s/drafts/wide');
     await screen.findByTestId('screen-root');
-    expect(container.querySelector('header')).not.toBeNull();
-    expect(screen.getByText('All screens')).toBeTruthy();
+    const head = screen.getByTestId('page-head');
+    expect(within(head).getByText('All screens')).toBeTruthy();
     expect(screen.queryByTestId('zoom-percent')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'History' })).toBeNull();
     expect(container.querySelector('.viewer-zoom')).toBeNull();
-    await waitFor(() => expect(container.querySelectorAll('[data-screen-action]').length).toBe(5));
+    expect(container.querySelector('[data-screen-action]')).toBeNull();
+    await waitFor(() =>
+      expect(within(head).getByRole('button', { name: 'More' }).getAttribute('title')).toContain(
+        'Copy link'
+      )
+    );
+    fireEvent.click(within(head).getByRole('button', { name: 'More' }));
+    expect(screen.getAllByRole('menuitem')).toHaveLength(5);
   });
 });
 
@@ -1165,10 +1221,10 @@ describe('screen list: embed mode and sub-screens', () => {
     expect(await screen.findByText('Title bts/BTSView')).toBeTruthy();
     expect(screen.getByText('Title vacuum')).toBeTruthy();
     expect(screen.getByRole('navigation', { name: 'Screens' })).toBeTruthy();
-    // With no tab open there is no header, no tile bar and no action: the
+    // With no tab open there is no head, no tile bar and no action: the
     // empty-state text stands in their place.
     expect(screen.getByTestId('workspace-empty').textContent).toContain('No tab open.');
-    expect(screen.queryByTestId('screen-header')).toBeNull();
+    expect(screen.queryByTestId('page-head')).toBeNull();
     expect(container.querySelectorAll('[data-testid="tile-bar"]')).toHaveLength(0);
     expect(container.querySelectorAll('[data-screen-action]')).toHaveLength(0);
     // No back link anywhere: the tree is always there.
@@ -1184,32 +1240,39 @@ describe('screen list: embed mode and sub-screens', () => {
     expect(screen.getByTestId('workspace-empty')).toBeTruthy();
   });
 
+  /** Show sub-screens, an entry of the sidebar's options menu (opened when it is not). */
+  const subScreensItem = () => {
+    if (!screen.queryByRole('menu', { name: 'Screen browser options' })) {
+      fireEvent.click(screen.getByRole('button', { name: 'Screen browser options' }));
+    }
+    return screen.getByRole('menuitemcheckbox', { name: 'Show sub-screens' });
+  };
+
   it('hides sub-screens until "Show sub-screens" is ticked (/embed)', async () => {
     renderList('/embed');
     await screen.findByText('Title bts/BTSView');
     expect(screen.queryByText('Title bts/embedded/_tv')).toBeNull();
     expect(screen.queryByText('Title _sub')).toBeNull();
 
-    const box = screen.getByLabelText('Show sub-screens (2)') as HTMLInputElement;
-    expect(box.checked).toBe(false);
-    fireEvent.click(box);
-    expect(box.checked).toBe(true);
+    expect(subScreensItem().getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(subScreensItem());
+    expect(subScreensItem().getAttribute('aria-checked')).toBe('true');
     expect(screen.getByText('Title bts/embedded/_tv')).toBeTruthy();
     expect(screen.getByText('Title _sub')).toBeTruthy();
 
-    fireEvent.click(box);
+    fireEvent.click(subScreensItem());
     expect(screen.queryByText('Title _sub')).toBeNull();
   });
 
   it('search filters only the visible set', async () => {
     renderList('/embed/');
     await screen.findByText('Title bts/BTSView');
-    const input = screen.getByPlaceholderText('Filter by title or id');
+    const input = screen.getByRole('searchbox', { name: 'Search screens & tools' });
     fireEvent.change(input, { target: { value: 'bts' } });
     expect(screen.getByText('Title bts/BTSView')).toBeTruthy();
     expect(screen.queryByText('Title bts/embedded/_tv')).toBeNull();
 
-    fireEvent.click(screen.getByLabelText('Show sub-screens (2)'));
+    fireEvent.click(subScreensItem());
     expect(screen.getByText('Title bts/embedded/_tv')).toBeTruthy();
     expect(screen.queryByText('Title _sub')).toBeNull();
   });
@@ -1217,12 +1280,12 @@ describe('screen list: embed mode and sub-screens', () => {
   it('remembers the choice across page loads', async () => {
     const first = renderList('/embed/');
     await screen.findByText('Title bts/BTSView');
-    fireEvent.click(screen.getByLabelText('Show sub-screens (2)'));
+    fireEvent.click(subScreensItem());
     first.unmount();
 
     renderList('/embed/');
     expect(await screen.findByText('Title _sub')).toBeTruthy();
-    expect((screen.getByLabelText('Show sub-screens (2)') as HTMLInputElement).checked).toBe(true);
+    expect(subScreensItem().getAttribute('aria-checked')).toBe('true');
   });
 });
 

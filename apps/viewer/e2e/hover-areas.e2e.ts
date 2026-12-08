@@ -8,6 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { canopyDefaultFlat, parseFlatScheme } from '@slaclab/canopy-screen-ir';
 import type { FlatScheme } from '@slaclab/canopy-screen-ir';
+import { expectZoomMode, zoomControl } from './dockHelpers';
 import { showHoverDetails } from './hoverDetailsFixture';
 
 // These specs are about what a hover label shows: details are on throughout.
@@ -123,10 +124,7 @@ test.describe('Fit page fills the tile', () => {
 
   test('a 400 x 200 screen magnifies above 100% at a 2400 x 1300 viewport', async ({ page }) => {
     await page.goto(`${PREFIX}embed/${SCREEN}${await serveAlarm(page, 0)}`);
-    await expect(page.getByRole('button', { name: 'Fit width', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
+    await expectZoomMode(page.getByTestId('page-head'), 'Fit width', true);
     const percent = page.getByTestId('zoom-percent');
     const root = page.locator('[data-testid="screen-root"]');
     // Fit width stops at 200%: the screen is 800 px wide, in the middle of the pane.
@@ -138,7 +136,7 @@ test.describe('Fit page fills the tile', () => {
     const right = pane.x + pane.width - (capped.x + capped.width);
     expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
 
-    await page.getByRole('button', { name: 'Fit page', exact: true }).click();
+    await (await zoomControl(page.getByTestId('page-head'), 'Fit page')).click();
     await expect
       .poll(async () => parseInt((await percent.textContent()) ?? '0', 10))
       .toBeGreaterThan(200);
@@ -152,7 +150,7 @@ test.describe('Fit page fills the tile', () => {
     await expect(page.getByText(LABEL)).toBeVisible();
 
     // 100% is still the authored size.
-    await page.getByRole('button', { name: '100%', exact: true }).click();
+    await (await zoomControl(page.getByTestId('page-head'), '100%')).click();
     await expect(percent).toHaveText('100%');
     await expect.poll(async () => Math.round((await root.boundingBox())!.width)).toBe(400);
   });

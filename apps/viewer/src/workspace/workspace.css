@@ -17,6 +17,17 @@
   color: var(--canopy-text-primary);
 }
 
+/* The chrome layout (sidebar and main area) draws its own right edge: one 1px line from top
+   to bottom. Embedded, the main area's background nearly matches the host's surround, so
+   without it the panel has no visible right edge. A border on the root, outside every child,
+   so no child's background, canvas or scrollbar track covers it and it takes no pointer
+   events from them; it costs the main area 1px of width. Layouts without the chrome
+   (--bare) keep no edge. */
+.workspace:not(.workspace--bare) {
+  box-sizing: border-box;
+  border-right: 1px solid var(--canopy-border);
+}
+
 .workspace--bare {
   flex-direction: column;
 }
@@ -24,11 +35,20 @@
 /* The default width until the operator drags the splitter (paneSplitter.css,
    usePaneSplitter.ts), which then sets flex-basis and max-width inline. */
 .workspace__sidebar {
+  display: flex;
   flex: 0 0 16rem;
+  flex-direction: column;
   min-width: 0;
   max-width: 40%;
   min-height: 0;
   overflow: hidden;
+}
+
+/* The header row on top, the tree below it down to the bottom edge, where
+   the tree's "All screens" row sits. */
+.workspace__sidebar > .screen-tree {
+  flex: 1 1 auto;
+  height: auto;
 }
 
 .workspace__main {
@@ -136,16 +156,39 @@
   margin-top: 0.5rem;
 }
 
-/* The tab strip row: the tabs, then the active tab's strip actions. */
+/* The tab strip row: the tabs, then the showing tool's Save view, the connection badge and
+   the ☰. The row carries the background and its one bottom line (an inset shadow, under
+   everything in it, the tabs drawn by TabStrip.css included), so the line runs unbroken from
+   the row's left edge to its right but where the showing tab covers it. The items after the
+   tabs are centred on the tabs' band (the tab height on the row's bottom edge: a 0.25rem top
+   margin moves a centred item's middle down by half of it), so a label sits on the line of
+   the tab titles. */
 .workspace__strip {
+  --canopy-tab-row-h: var(--canopy-bar-h);
   display: flex;
   flex: none;
-  align-items: stretch;
+  align-items: center;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  block-size: var(--canopy-tab-row-h);
   min-width: 0;
+  padding-inline-end: 0.5rem;
+  background: var(--canopy-bg-panel);
+  box-shadow: inset 0 -1px 0 var(--canopy-border);
 }
 
 .workspace__strip > .tab-strip {
   flex: 1 1 auto;
+  align-self: stretch;
+}
+
+.workspace__strip > :not(.tab-strip) {
+  margin-top: 0.25rem;
+}
+
+/* A tool's Save view in the strip: its status gives way before the tabs do. */
+.workspace__strip > .save-view__action {
+  min-inline-size: 0;
 }
 
 /* The data-connection badge at the end of the strip: a pill with a tone dot. */
@@ -197,7 +240,7 @@
    control of the screen it zoomed. An outline, so no layout moves. */
 .tab-strip [data-agent-touched],
 .canopy-tile-bar[data-agent-touched],
-.screen-header__zoom[data-agent-touched] {
+.page-head__zoom[data-agent-touched] {
   outline: 2px solid var(--canopy-accent);
   outline-offset: -2px;
   animation: workspace-agent-touched 1.5s ease-out forwards;
@@ -216,7 +259,7 @@
 @media (prefers-reduced-motion: reduce) {
   .tab-strip [data-agent-touched],
   .canopy-tile-bar[data-agent-touched],
-  .screen-header__zoom[data-agent-touched] {
+  .page-head__zoom[data-agent-touched] {
     animation: none;
   }
 }

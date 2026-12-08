@@ -311,6 +311,11 @@ export function CarbonPVTextInput({
   // with the arrow keys is written by Enter alone, never by leaving the field.
   const [edit, setEdit] = useState<{ text: string; typed: boolean } | null>(null);
   const draft = edit?.text ?? null;
+  // The text the field showed when it took the focus, kept while the operator
+  // is in it with no draft (as Phoebus does): a new value of the channel does
+  // not replace it, so a select-all and the typing after it act on the text
+  // that was selected. Enter, Escape and leaving the field let it go.
+  const [held, setHeld] = useState<string | null>(null);
   // With `showUnits` the field shows the channel's units after the value; a
   // draft that still ends with them is read without them.
   const units = props.showUnits === true && pv.units ? pv.units : '';
@@ -406,7 +411,11 @@ export function CarbonPVTextInput({
   // (Shift: ten units). Only the draft changes: Enter writes it.
   const nudge = useCallback(
     (direction: 1 | -1, coarse: boolean) => {
-      const shown = draftValue ?? stagedText ?? entryText(pv, props);
+      const heldValue =
+        held !== null && units !== '' && held.endsWith(` ${units}`)
+          ? held.slice(0, -units.length - 1)
+          : held;
+      const shown = draftValue ?? heldValue ?? stagedText ?? entryText(pv, props);
       const parsed = parseNumericEntry(shown);
       if (!parsed.ok) return;
       // A staged value too long for plain decimals is shown with an exponent:
@@ -440,13 +449,17 @@ export function CarbonPVTextInput({
       const text = (parsed.value + direction * step).toFixed(decimals);
       setEdit((prev) => ({ text, typed: prev?.typed ?? false }));
     },
-    [draftValue, stagedText, precision, pv, props]
+    [draftValue, held, units, stagedText, precision, pv, props]
   );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key === 'Enter') commit();
+      if (e.key === 'Enter') {
+        commit();
+        setHeld(null);
+      }
       if (e.key === 'Escape') {
+        setHeld(null);
         // Escape drops the text being entered; with none, the staged value
         // of this screen instance. Not while a run is writing it.
         if (edit === null && staging !== null && scope !== null && !inert.inert) {
@@ -472,6 +485,17 @@ export function CarbonPVTextInput({
     .filter(Boolean)
     .join(' ');
 
+  /** What the field shows with no draft and nothing held. */
+  const shownText =
+    stagedText ??
+    (pv.connected
+      ? units !== ''
+        ? `${entryText(pv, props)} ${units}`
+        : entryText(pv, props)
+      : alarm.blank
+        ? ''
+        : '---');
+
   return (
     <div
       className={className}
@@ -490,21 +514,17 @@ export function CarbonPVTextInput({
         invalid={rejected !== null}
         invalidText={rejected ?? ''}
         size="sm"
-        value={
-          draft ??
-          stagedText ??
-          (pv.connected
-            ? units !== ''
-              ? `${entryText(pv, props)} ${units}`
-              : entryText(pv, props)
-            : alarm.blank
-              ? ''
-              : '---')
-        }
+        value={draft ?? held ?? shownText}
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
           if (!inert.inert) setEdit({ text: e.target.value, typed: true });
         }}
-        onBlur={handleBlur}
+        onFocus={() => {
+          if (!inert.inert) setHeld(shownText);
+        }}
+        onBlur={() => {
+          setHeld(null);
+          handleBlur();
+        }}
         onKeyDown={handleKeyDown}
         disabled={!pv.connected && !!props.pvName}
         readOnly={isEditing || inert.inert}

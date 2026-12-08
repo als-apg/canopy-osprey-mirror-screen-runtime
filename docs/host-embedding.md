@@ -33,12 +33,11 @@ Embedding turns on four capabilities (`HostCapabilities` in
 `apps/viewer/src/workspace/host/hostCapabilities.ts`). A standalone page has
 none of them; a deployment can set its own through `HostCapabilitiesContext`.
 
-| Capability          | Effect                                                                                                                                                                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `headerOwnedByHost` | The viewer draws no header row and no target badge; it contributes its header items to the host (below). Tool frames get `&hostbar=1` in their URL, so they report their actions instead of drawing them.    |
-| `compactSidebar`    | The screen browser's header is one row (search, ⋯, collapse), with no Quick open or Collections button. The tree lists Pinned (only when non-empty), the ticked collections, Tools, Screens and Recent last. |
-| `homeOnFirstOpen`   | A first visit opens the configured home screen, else the first screen of the tree, instead of the data browser.                                                                                              |
-| `firstOpenHint`     | The tree ends in a hint while nothing is pinned or recent.                                                                                                                                                   |
+| Capability          | Effect                                                                                                                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `headerOwnedByHost` | The viewer draws no header row and no target badge; it contributes its header items to the host (below). Tool frames get `&hostbar=1` in their URL, so they report their actions instead of drawing them. |
+| `compactSidebar`    | The folder tree folds single-child folder chains into one row.                                                                                                                                            |
+| `homeOnFirstOpen`   | A first visit opens the configured home screen, else the first screen of the tree, instead of the data browser.                                                                                           |
 
 ## Sections in the screen browser
 
@@ -99,8 +98,8 @@ Every value is rendered as text, never as HTML. An item with neither `href`
 nor `screen` is a row of plain text. An item whose `screen` the library does
 not list opens its `href` instead, or is disabled when it has none.
 
-The sections sit after Drafts and the collections and before Tools, in the order given,
-and are headings of the same tree: they fold and are remembered like the
+The sections sit after Drafts and the collections and before Browse and Tools,
+in the order given, and are headings of the same tree: they fold and are remembered like the
 others, the arrow keys walk through them, and the search filters their items
 by label and detail. A heading carries a refresh button; Refresh is also on
 its menu (right-click, Shift+F10), which is how the keyboard reaches it. A
@@ -173,7 +172,7 @@ Every value is rendered as text. A failed request, or a body of another
 shape, leaves every row a plain "Draft" and shows no error; the branch then
 carries `data-drafts-annotations="failed"`.
 
-An open draft has a strip between the tab strip and the screen: the chip, the
+An open draft has a strip between the screen's head and the screen: the chip, the
 summary, and the link when the item has one. The strip belongs to the
 workspace, not to the screen: an image of the screen (Export PNG, a capture of
 `[data-testid="screen-root"]`, a page opened with `_canopyChrome=0`) does not

@@ -1,22 +1,34 @@
-// The screen action runner, headless. One tile's actions: the hook builds the
-// tile's ScreenActionContext, runs an action with a per-action dedupe, hands
-// that runner to the tile's ShortcutRelay whether or not a bar is mounted, and
-// reports each outcome ("Copied", or "<label> failed: <reason>") either as its
-// own status text (a bar shows it) or through `notify` (a tile with no bar,
-// inside an embedding host: the toast column).
+// The screen action runner. One screen's actions: the hook builds the
+// screen's ScreenActionContext, runs an action with a per-action dedupe,
+// hands that runner to the tab's ShortcutRelay, and reports each outcome
+// ("Copied", or "<label> failed: <reason>") either as its own status text
+// (the head shows it) or through `notify`.
 //
-// ScreenActionBar calls this hook, so the standalone bar and the workspace
-// tile bars share it. The workspace also calls it per screen tile when it is
-// embedded in a host page, where a tile can have no bar: then ⌘S, ⌘I and ⌘P
-// still reach the tile through its relay, and the host header reads the
-// tile's verbs (ScreenVerbView) and runs them through `invoke`.
+// The head of each screen (PageHead.tsx) calls this hook. In the workspace
+// ⌘S, ⌘I and ⌘P reach the focused tab's head through its relay, and a host
+// header reads the tab's verbs (ScreenVerbView) and runs them through
+// `invoke`.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ViewerConfig } from '../config.js';
-import type { ScreenHistory } from '../ScreenHeader.js';
+import type { ScreenHistory } from '../headControls.js';
 import { SCREEN_ACTIONS, availableActions } from './actions.js';
-import type { ShortcutRelay } from './ScreenActionBar.js';
+import { formatShortcut } from './shortcuts.js';
 import type { ScreenAction, ScreenActionContext, ScreenTarget, ZoomView } from './types.js';
+
+/** The native title and accessible name: `Print (⌘P)`. */
+export function actionLabel(action: ScreenAction): string {
+  return action.shortcut ? `${action.label} (${formatShortcut(action.shortcut)})` : action.label;
+}
+
+/**
+ * Where a runner whose shortcuts another component owns is handed over:
+ * `attach` is called with it while the runner is mounted and returns the
+ * detach.
+ */
+export interface ShortcutRelay {
+  attach(run: (action: ScreenAction) => void): () => void;
+}
 
 /** How long a status message stays up. */
 export const STATUS_MS = 2000;
