@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isSubScreen, readShowSubScreens, writeShowSubScreens } from './screenList.js';
+import {
+  getBrowseAllFiles,
+  getShowSubScreens,
+  isSubScreen,
+  readShowSubScreens,
+  resetShowSubScreensStore,
+  setBrowseAllFiles,
+  writeShowSubScreens,
+} from './screenList.js';
 
 describe('isSubScreen', () => {
   it('flags ids with an embedded path segment', () => {
@@ -67,5 +75,33 @@ describe('show-sub-screens preference', () => {
     vi.stubGlobal('localStorage', undefined);
     expect(() => writeShowSubScreens(true)).not.toThrow();
     expect(readShowSubScreens()).toBe(false);
+  });
+});
+
+describe('the "Browse all files" choice', () => {
+  afterEach(() => {
+    resetShowSubScreensStore();
+    vi.unstubAllGlobals();
+  });
+
+  it('defaults to off and is stored apart from the sub-screens choice', () => {
+    const storage = memoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    expect(getBrowseAllFiles()).toBe(false);
+    setBrowseAllFiles(true);
+    expect(getBrowseAllFiles()).toBe(true);
+    expect(getShowSubScreens()).toBe(false);
+    expect(storage.getItem('canopy-viewer:browse-all-files:/')).toBe('1');
+    setBrowseAllFiles(false);
+    expect(storage.getItem('canopy-viewer:browse-all-files:/')).toBeNull();
+  });
+
+  it('holds the choice for the page when the storage refuses it', () => {
+    const blocked = () => {
+      throw new Error('blocked');
+    };
+    vi.stubGlobal('localStorage', { ...memoryStorage(), getItem: blocked, setItem: blocked });
+    setBrowseAllFiles(true);
+    expect(getBrowseAllFiles()).toBe(true);
   });
 });

@@ -6,11 +6,12 @@
 // Embed-host tier (`@embed-host`, the stand-in host of hostFixture.ts on the
 // shell's synthetic sheet). The nested-bar rule: under a host's own tile bar
 // the viewer's bars keep their look, the inner x says what it does ("Close
-// tab", and it does close the tab), and the accent hairline shows only while
-// two or more tiles are open and the frame holds focus. One tile (the same
-// embedded in a host and standalone): its tabs sit in the strip row, there is
-// no tile bar and so no hairline. Two tiles: a bar each, exactly one hairline,
-// and none once focus moves to an input of the host page.
+// tab", and it does close the tab), and the focus mark (the focused bar's
+// `--focused`) shows only while two or more tiles are open and the frame holds
+// focus. One tile (the same embedded in a host and standalone): its tabs sit
+// in the strip row, there is no tile bar and so no focus mark. Two tiles: a bar
+// each, exactly one focus mark, and none once focus moves to an input of the
+// host page.
 // A tab drag that leaves the frame paints nothing in the host page.
 
 import { expect, test, type FrameLocator, type Locator, type Page } from '@playwright/test';
@@ -34,7 +35,7 @@ const FIRST = 'drafts/host-probe';
 const SECOND = 'drafts/e2e-panel';
 
 const TILE_BAR = '[data-testid="tile-bar"]';
-const HAIRLINE = '.canopy-tile-bar--focused';
+const FOCUS_MARK = '.canopy-tile-bar--focused';
 const DOCK_OVERLAY = '.canopy-dock-overlay';
 /** Every element a dockview drop highlight is painted with. */
 const DROP_PAINT = [
@@ -164,11 +165,9 @@ const stripTab = (frame: FrameLocator, key: string): Locator =>
 const tileTab = (frame: FrameLocator, key: string): Locator =>
   frame.locator(`.canopy-tile-bar__tab[data-tab-key="${key}"]`);
 /**
- * A point on the uncovered left end of `key`'s tile-bar tab, 6 px in: the
- * tab's centre lies under the showing screen's header in a narrow tile (see
- * `grip`), where a press would drag the header's link instead. In the
- * nested-docks page a tile is about 265 px wide and only the tab's first
- * letter is left uncovered.
+ * A point on the left end of `key`'s tile-bar tab, 6 px in, clear of its close
+ * button. In the nested-docks page a tile is about 265 px wide and the tab is
+ * squeezed.
  */
 async function tileTabStart(frame: FrameLocator, key: string): Promise<{ x: number; y: number }> {
   const box = await tileTab(frame, key).boundingBox();
@@ -176,13 +175,11 @@ async function tileTabStart(frame: FrameLocator, key: string): Promise<{ x: numb
   return { x: box.x + Math.min(6, box.width / 2), y: box.y + box.height / 2 };
 }
 /**
- * The grip of the tile showing `key`. A press on it focuses that tile. The
- * specs click the grip, not the tab: in the 1200 px frame each tile is about
- * 470 px wide and the showing screen's header (the right header actions,
- * about 410 px) covers the bar's tabs (reported as a viewer layout defect).
+ * The spacer at the free end of the bar of the tile showing `key`. A press on
+ * it focuses that tile.
  */
-const grip = (frame: FrameLocator, key: string): Locator =>
-  bar(frame, key).locator('.canopy-tile-bar__grip');
+const spacer = (frame: FrameLocator, key: string): Locator =>
+  bar(frame, key).locator('.canopy-tile-bar__spacer');
 
 /**
  * The viewer's dock as its root's test surface reads it: the showing keys,
@@ -241,8 +238,8 @@ test.describe('the dock inside a host page', () => {
   test.describe.configure({ timeout: 30_000 });
 
   // Embedded in a host and standalone alike: one tile shows its tabs in the
-  // strip row and has no tile bar, so there is no bar to carry a hairline.
-  test('one tile shows no tile bar and no inner hairline, and its x closes the tab @embed-host', async ({
+  // strip row and has no tile bar, so there is no bar to carry a focus mark.
+  test('one tile shows no tile bar and no inner focus mark, and its x closes the tab @embed-host', async ({
     page,
   }) => {
     await installHost(page, { sheets: 'synthetic' });
@@ -260,11 +257,11 @@ test.describe('the dock inside a host page', () => {
     await expect(frame.locator(TILE_BAR)).toHaveCount(0);
 
     // The frame holds focus (a click on the focused key's tab changes nothing
-    // else), and the one tile is the focused one: still no bar, no line.
+    // else), and the one tile is the focused one: still no bar, no focus mark.
     await stripTab(frame, FIRST).click();
     await expect.poll(() => frame.locator('body').evaluate(() => document.hasFocus())).toBe(true);
     await expect(frame.locator(TILE_BAR)).toHaveCount(0);
-    await expect(frame.locator(HAIRLINE)).toHaveCount(0);
+    await expect(frame.locator(FOCUS_MARK)).toHaveCount(0);
 
     // The strip tab's x says it closes, and it closes the tab: no parked tab
     // stays behind, the tile keeps the other one.
@@ -276,7 +273,7 @@ test.describe('the dock inside a host page', () => {
     await expect(frame.locator(TILE_BAR)).toHaveCount(0);
   });
 
-  test('two tiles show exactly one inner hairline, and none while the frame lacks focus @embed-host', async ({
+  test('two tiles show exactly one inner focus mark, and none while the frame lacks focus @embed-host', async ({
     page,
   }) => {
     await installHost(page, { sheets: 'synthetic' });
@@ -295,23 +292,23 @@ test.describe('the dock inside a host page', () => {
     await expect(frame.locator('.tab-strip')).toHaveCount(0);
 
     // Focus in the frame (a click on the focused key's tab changes nothing
-    // else): one line, on the focused tile's bar.
-    await grip(frame, FIRST).click();
+    // else): one focus mark, on the focused tile's bar.
+    await spacer(frame, FIRST).click();
     await expect.poll(hasFocus).toBe(true);
-    await expect(frame.locator(HAIRLINE)).toHaveCount(1);
+    await expect(frame.locator(FOCUS_MARK)).toHaveCount(1);
     await expect(bar(frame, FIRST)).toHaveClass(/canopy-tile-bar--focused/);
 
-    // Focus in the host page: the frame's document lost it, and the line with it.
+    // Focus in the host page: the frame's document lost it, and the focus mark with it.
     await page.locator('#host-input').focus();
     await expect(page.locator('#host-input')).toBeFocused();
     await expect.poll(hasFocus).toBe(false);
-    await expect(frame.locator(HAIRLINE)).toHaveCount(0);
+    await expect(frame.locator(FOCUS_MARK)).toHaveCount(0);
     await expect(frame.locator(TILE_BAR)).toHaveCount(2);
 
-    // Back in the frame, on the other tile: one line again, on that tile.
-    await grip(frame, SECOND).click();
+    // Back in the frame, on the other tile: one focus mark again, on that tile.
+    await spacer(frame, SECOND).click();
     await expect.poll(hasFocus).toBe(true);
-    await expect(frame.locator(HAIRLINE)).toHaveCount(1);
+    await expect(frame.locator(FOCUS_MARK)).toHaveCount(1);
     await expect(bar(frame, SECOND)).toHaveClass(/canopy-tile-bar--focused/);
 
     // Both inner x buttons say they close the tab (no "tab stays").

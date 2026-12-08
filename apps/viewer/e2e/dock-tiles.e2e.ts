@@ -13,7 +13,7 @@
 // Pinned here:
 //   four layout tasks from 50/30/20 (a bottom row, a tab, a half, a 2x2
 //   grid); every drop type (centre, tab bar, edge, the split line
-//   between two tiles, the dock-edge strip) for every source (tab, tile grip,
+//   between two tiles, the dock-edge strip) for every source (tab, tile spacer,
 //   sidebar row), plus drops on a tab bar, on the toolbar beside the tabs, on
 //   the top strip just below a top-row header and on the tile edge past it; a sash resize followed by an edge split; a tile
 //   too narrow to halve; the highlight equals the result (+-2 px) when the
@@ -268,7 +268,7 @@ test.describe('the four tasks from 50/30/20', () => {
     // A leaves first and gives its space to B; B then halves.
     await dropAndMatch(
       page,
-      { from: 'grip', tile: 't1' },
+      { from: 'tile', tile: 't1' },
       { x: b.x + b.width - 3, y: b.y + b.height / 2 },
       'split',
       A,
@@ -308,7 +308,7 @@ test.describe('the four tasks from 50/30/20', () => {
 /** A drag source of the four-task start: C's tile-bar tab, C's whole tile, or D from the sidebar. */
 const SOURCES: { name: string; src: DragFrom; item: string; rest: string[] }[] = [
   { name: 'a tab', src: { from: 'tab', key: C }, item: C, rest: [B] },
-  { name: 'a tile grip', src: { from: 'grip', tile: 't3' }, item: C, rest: [B] },
+  { name: 'a tile spacer', src: { from: 'tile', tile: 't3' }, item: C, rest: [B] },
   { name: 'a sidebar row', src: { from: 'tree', key: D }, item: D, rest: [B, C] },
 ];
 

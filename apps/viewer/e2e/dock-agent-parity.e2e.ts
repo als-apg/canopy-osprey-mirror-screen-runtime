@@ -517,7 +517,7 @@ test.describe('the agent path gives the person path', () => {
     },
     {
       name: 'a tile',
-      person: { from: 'grip', tile: 't3' },
+      person: { from: 'tile', tile: 't3' },
       agent: (layout) => ({ tile: tileIdOf(layout, C) }),
       item: C,
       rest: [B],

@@ -5,7 +5,7 @@
 // and one result goes back with the post-apply state. ScreenPage is a probe
 // that gives the screen-ready signal on mount; the real dock runs in jsdom.
 
-import { createElement, useEffect } from 'react';
+import { Fragment, createElement, useEffect } from 'react';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -39,7 +39,9 @@ const probe = vi.hoisted(() => {
 
 vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../pages/ScreenPage.js')>();
+  const { ProbeHead } = await import('../test/headProbe.js');
   function ScreenProbe(props: {
+    tabKey?: string;
     category?: string;
     id?: string;
     onTitle?: (title: string) => void;
@@ -54,7 +56,16 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
       probe.ready.push(name);
       onReady?.();
     }, [onReady, name]);
-    return createElement('div', { 'data-testid': 'screen-probe', 'data-id': props.id });
+    return createElement(
+      Fragment,
+      null,
+      createElement(ProbeHead, {
+        tabKey: props.tabKey,
+        title: `Rendered ${props.id ?? ''}`,
+        screen: null,
+      }),
+      createElement('div', { 'data-testid': 'screen-probe', 'data-id': props.id })
+    );
   }
   return { ...actual, ScreenPage: ScreenProbe };
 });
@@ -263,7 +274,7 @@ describe('workspaceApply in the page', () => {
     // Two tiles now: each has its bar, and no strip row is left.
     expect(screen.queryByRole('tablist', { name: 'Open tabs' })).toBeNull();
     expect(barTab('common/magnet').hasAttribute(TOUCHED_ATTR)).toBe(true);
-    const zoomControls = document.querySelectorAll(`.screen-header__zoom[${TOUCHED_ATTR}]`);
+    const zoomControls = document.querySelectorAll(`.page-head__zoom[${TOUCHED_ATTR}]`);
     expect(zoomControls.length).toBe(1);
     // The new screen gave its ready signal.
     expect(probe.ready).toContain('common/magnet');

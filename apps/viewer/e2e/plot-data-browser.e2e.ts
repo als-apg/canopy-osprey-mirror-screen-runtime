@@ -1,4 +1,4 @@
-// "Plot in Data Browser" in a browser: the screen header action lists the
+// "Plot in Data Browser" in a browser: the page head's Plot action lists the
 // screen's PVs, embedded screens included with their macros expanded, in a
 // chooser that preselects the readbacks; Plot opens the data browser with the
 // picked PVs. The fixture (plot-panel) has a readback, a setpoint, a loc://
@@ -6,20 +6,22 @@
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { iconAction } from './dockHelpers';
 
 const PREFIX = '/x/y/';
 const PANEL = `${PREFIX}embed/drafts/plot-panel`;
 
-const action = (page: Page) => page.locator('[data-screen-action="plot-data-browser"]');
+const head = (page: Page) => page.getByTestId('page-head');
+const action = (page: Page) => iconAction(head(page), 'plot-data-browser');
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Plot in Data Browser' });
 const box = (page: Page, pv: string) => dialog(page).getByLabel(pv, { exact: true });
 
 test.describe('plot in data browser', () => {
   test('lists the screen PVs and plots the pick in the data browser @trace', async ({ page }) => {
     await page.goto(PANEL);
-    await expect(page.getByTestId('screen-header-title')).toContainText('Plot Panel');
-    await expect(action(page)).toHaveAccessibleName('Plot in Data Browser');
-    await action(page).click();
+    await expect(head(page).getByTestId('page-head-title')).toContainText('Plot Panel');
+    await expect(await action(page)).toHaveAccessibleName('Plot in Data Browser');
+    await (await action(page)).click();
     await expect(dialog(page)).toBeVisible();
 
     // One group per screen instance, embedded macros expanded; no loc:// local.
@@ -63,7 +65,7 @@ test.describe('plot in data browser', () => {
 
   test('cancel leaves the screen open @trace', async ({ page }) => {
     await page.goto(PANEL);
-    await action(page).click();
+    await (await action(page)).click();
     await expect(box(page, 'E2E:PLOT:CURRENT')).toBeChecked();
     await dialog(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog(page)).toHaveCount(0);

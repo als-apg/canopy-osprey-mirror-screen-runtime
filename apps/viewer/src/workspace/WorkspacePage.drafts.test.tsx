@@ -1,9 +1,10 @@
-// Drafts on the workspace page: the strip above an open draft, in its tile, with what the
+// Drafts on the workspace page: the strip under the head of an open draft, in its tile, with what the
 // embedding host says about it, and the Drafts branch following the listing:
 // a draft that appears is listed without a reload, and the branch's refresh
 // reads the listing and the host's notes again. ScreenPage is a stand-in.
 
-import { createElement } from 'react';
+import { Fragment, createElement } from 'react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -41,7 +42,17 @@ vi.hoisted(() => {
 
 vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../pages/ScreenPage.js')>();
-  return { ...actual, ScreenPage: () => createElement('div', { 'data-testid': 'screen-probe' }) };
+  // The stand-in draws what the workspace puts under the screen's head, then the screen.
+  return {
+    ...actual,
+    ScreenPage: ({ underHead }: { underHead?: ReactNode }) =>
+      createElement(
+        Fragment,
+        null,
+        underHead,
+        createElement('div', { 'data-testid': 'screen-probe' })
+      ),
+  };
 });
 
 const BASE = 'https://host/screens';
@@ -164,7 +175,8 @@ describe('WorkspacePage drafts', () => {
     const link = strip()!.querySelector<HTMLAnchorElement>('[data-draft-link]')!;
     expect(link.textContent).toBe('Open request !41 ↗');
     expect(link.getAttribute('href')).toBe('https://example.org/requests/41');
-    // The strip lies in the draft's own tile, above the screen and not in it.
+    // The strip lies in the draft's own tile, handed to the screen's page to draw
+    // under its head, above the screen and not in it.
     const tile = strip()!.closest('[data-tab-key="drafts/beam-status"]')!;
     expect(tile.querySelector('[data-testid="screen-probe"]')).not.toBeNull();
     expect(strip()!.querySelector('[data-testid="screen-probe"]')).toBeNull();

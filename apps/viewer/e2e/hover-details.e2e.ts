@@ -104,7 +104,7 @@ test.describe('hover details', () => {
     page,
   }) => {
     await open(page, 'embed');
-    await expect(page.getByTestId('screen-header')).toHaveCount(0);
+    await expect(page.getByTestId('workspace')).toHaveClass(/workspace--bare/);
     await expectHover(page, 'plain', null);
     await rightClickEmpty(page);
     await entry(page).click();

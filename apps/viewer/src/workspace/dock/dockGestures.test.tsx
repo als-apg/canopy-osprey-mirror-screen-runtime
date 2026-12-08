@@ -224,8 +224,9 @@ function bar(m: Mounted, id: string): HTMLElement {
   return m.root.querySelector<HTMLElement>(`.canopy-tile-bar[data-tile="${id}"]`)!;
 }
 
-function grip(m: Mounted, id: string): HTMLElement {
-  return bar(m, id).querySelector<HTMLElement>('.canopy-tile-bar__grip')!;
+/** The free end of tile `id`'s bar, where a drag moves the whole tile. */
+function spacer(m: Mounted, id: string): HTMLElement {
+  return bar(m, id).querySelector<HTMLElement>('.canopy-tile-bar__spacer')!;
 }
 
 function barTab(m: Mounted, key: string): HTMLElement {
@@ -298,7 +299,7 @@ describe('dock gestures: drop targets', () => {
   it('names a bar drop a tab insert, the content centre a centre drop and a content edge a split', () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(bar(m, 'A'), dataTransfer, [A_BAR]);
     expect(m.handle.bridge.preview.target).toMatchObject({ tile: 'A', zone: 'tab' });
     hover(content(m, 'A'), dataTransfer, [A_CENTRE]);
@@ -313,9 +314,9 @@ describe('dock gestures: a centre or bar drop adds a tab', () => {
     const m = mount(AB, { bars: true });
     const seen = overlays(m);
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(content(m, 'A'), dataTransfer, [A_CENTRE]);
-    await release(content(m, 'A'), dataTransfer, A_CENTRE, grip(m, 'B'));
+    await release(content(m, 'A'), dataTransfer, A_CENTRE, spacer(m, 'B'));
     expect(seen.every((e) => e.defaultPrevented)).toBe(true);
     expect(drops(m)).toEqual([
       expect.objectContaining({ source: { tile: 'B' }, target: { tile: 'A', zone: 'centre' } }),
@@ -325,9 +326,9 @@ describe('dock gestures: a centre or bar drop adds a tab', () => {
   it("a tile dropped on another tile's bar joins it, its tabs inserted there", async () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(bar(m, 'A'), dataTransfer, [A_BAR]);
-    await release(bar(m, 'A'), dataTransfer, A_BAR, grip(m, 'B'));
+    await release(bar(m, 'A'), dataTransfer, A_BAR, spacer(m, 'B'));
     expect(tabsByTile(m)).toEqual([['demo/a', 'demo/b']]);
     expect(groups(m)).toEqual([['demo/a', 'demo/b']]);
   });
@@ -335,9 +336,9 @@ describe('dock gestures: a centre or bar drop adds a tab', () => {
   it("a tile dropped on another tile's content centre adds its tabs there, leaving one tile", async () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(content(m, 'A'), dataTransfer, [A_CENTRE]);
-    await release(content(m, 'A'), dataTransfer, A_CENTRE, grip(m, 'B'));
+    await release(content(m, 'A'), dataTransfer, A_CENTRE, spacer(m, 'B'));
     expect(tabsByTile(m)).toEqual([['demo/a', 'demo/b']]);
     expect(groups(m)).toHaveLength(1);
     expect(groups(m)[0]!.sort()).toEqual(['demo/a', 'demo/b']);
@@ -374,12 +375,12 @@ describe('dock gestures: the last target wins', () => {
   it('the preview follows the pointer from a centre to an edge; the drop there splits', async () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(content(m, 'A'), dataTransfer, [A_CENTRE]);
     expect(m.handle.bridge.preview.target).toEqual({ tile: 'A', zone: 'centre' });
     hover(content(m, 'A'), dataTransfer, [A_BOTTOM]);
     expect(m.handle.bridge.preview.target).toEqual({ tile: 'A', edge: 'bottom' });
-    await release(content(m, 'A'), dataTransfer, A_BOTTOM, grip(m, 'B'));
+    await release(content(m, 'A'), dataTransfer, A_BOTTOM, spacer(m, 'B'));
     // B under A: two tiles in a column.
     expect(tabsByTile(m)).toEqual([['demo/a'], ['demo/b']]);
     expect(m.handle.state.layout).toMatchObject({ split: 'column' });
@@ -399,9 +400,9 @@ describe('dock gestures: the last target wins', () => {
   it('a tile drag that crosses an edge and is released on the centre adds its tabs', async () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(content(m, 'A'), dataTransfer, [A_BOTTOM, A_CENTRE]);
-    await release(content(m, 'A'), dataTransfer, A_CENTRE, grip(m, 'B'));
+    await release(content(m, 'A'), dataTransfer, A_CENTRE, spacer(m, 'B'));
     expect(tabsByTile(m)).toEqual([['demo/a', 'demo/b']]);
   });
 
@@ -430,7 +431,7 @@ describe('dock gestures: the drop preview', () => {
   it('falls with the drag', async () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(content(m, 'A'), dataTransfer, [A_RIGHT_EDGE]);
     expect(m.handle.bridge.preview.result).not.toBeNull();
     fire(document, 'dragend', dataTransfer);
@@ -443,7 +444,7 @@ describe('dock gestures: the drop preview', () => {
   it("a tile drag previews a tab insert over another tile's bar", () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(bar(m, 'A'), dataTransfer, [A_BAR]);
     expect(m.handle.bridge.preview.target).toMatchObject({ tile: 'A', zone: 'tab' });
     expect(m.handle.bridge.preview.result).not.toBeNull();
@@ -452,7 +453,7 @@ describe('dock gestures: the drop preview', () => {
   it('a tile drag previews a centre drop over a tile centre and a split at its edge', () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(content(m, 'A'), dataTransfer, [A_CENTRE]);
     expect(m.handle.bridge.preview.target).toEqual({ tile: 'A', zone: 'centre' });
     expect(m.handle.bridge.preview.result).not.toBeNull();
@@ -487,9 +488,9 @@ describe('dock gestures: moves', () => {
   it("a tile dragged to another tile's edge moves with its tabs and is focused", async () => {
     const m = mount(ACB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'A'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'A'), 'dragstart', dataTransfer);
     hover(content(m, 'B'), dataTransfer, [B_BOTTOM]);
-    await release(content(m, 'B'), dataTransfer, B_BOTTOM, grip(m, 'A'));
+    await release(content(m, 'B'), dataTransfer, B_BOTTOM, spacer(m, 'A'));
     // A under B, its tabs and showing tab kept.
     expect(tabsByTile(m)).toEqual([['demo/b'], ['demo/a', 'demo/c']]);
     expect(m.handle.state.focusedTile).toBe('A');
@@ -568,9 +569,9 @@ describe('dock gestures: dragging (iframe shield)', () => {
     expect(m.handle.bridge.dragging).toBe(false);
   });
 
-  it('rises on a grip drag start and falls on Escape', async () => {
+  it('rises on a tile drag start from the bar\u2019s free end and falls on Escape', async () => {
     const m = mount(AB, { bars: true });
-    fire(grip(m, 'B'), 'dragstart', transfer());
+    fire(spacer(m, 'B'), 'dragstart', transfer());
     expect(m.handle.bridge.dragging).toBe(true);
     act(() => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -582,10 +583,10 @@ describe('dock gestures: dragging (iframe shield)', () => {
   it('rises at most once per drag and falls once', async () => {
     const m = mount(AB, { bars: true });
     const dataTransfer = transfer();
-    fire(grip(m, 'B'), 'dragstart', dataTransfer);
+    fire(spacer(m, 'B'), 'dragstart', dataTransfer);
     hover(content(m, 'A'), dataTransfer, [A_CENTRE, A_RIGHT_EDGE, A_BOTTOM]);
     fire(content(m, 'A'), 'drop', dataTransfer, A_BOTTOM);
-    fire(grip(m, 'B'), 'dragend', dataTransfer);
+    fire(spacer(m, 'B'), 'dragend', dataTransfer);
     fire(document, 'dragend', dataTransfer);
     await turn();
     expect(m.handle.dragging).toEqual([false, true, false]);

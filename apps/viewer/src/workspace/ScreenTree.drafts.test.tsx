@@ -12,7 +12,7 @@ import type { HostSectionConfig } from '../config.js';
 import { resetShowSubScreensStore } from '../screenList.js';
 import { DRAFT_LINK_LABEL, DRAFT_STATE, useDraftAnnotations } from './draftAnnotations.js';
 import {
-  ALL_SCREENS_LABEL,
+  BROWSE_LABEL,
   BRANCH_DRAFTS,
   DRAFTS_EMPTY,
   DRAFTS_LABEL,
@@ -142,11 +142,11 @@ afterEach(() => {
 });
 
 describe('Drafts: the branch', () => {
-  it('comes first, counts its rows and lists the drafts by title', () => {
+  it('comes first, captioned like the others with no count, and lists the drafts by title', () => {
     render(<Tree />);
-    expect(topLabels()).toEqual([DRAFTS_LABEL, ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual([DRAFTS_LABEL, BROWSE_LABEL]);
     expect(section().id).toBe('screen-tree-' + encodeURIComponent(BRANCH_DRAFTS));
-    expect(section().querySelector('.nav-tree__count')?.textContent).toBe('3');
+    expect(section().querySelector('.nav-tree__count')).toBeNull();
     expect(draftLabels()).toEqual(['Beam status', 'Orbit', 'Vacuum']);
     expect(draftRow('drafts/sr/orbit').getAttribute('data-screen-key')).toBe('drafts/sr/orbit');
   });
@@ -156,9 +156,9 @@ describe('Drafts: the branch', () => {
     expect(topLabels()[0]).toBe(DRAFTS_LABEL);
   });
 
-  it('lists no draft under All screens', () => {
+  it('lists no draft under Browse', () => {
     render(<Tree />);
-    const all = screen.getByRole('treeitem', { name: ALL_SCREENS_LABEL });
+    const all = screen.getByRole('treeitem', { name: BROWSE_LABEL });
     expect(within(all).queryByText('Beam status')).toBeNull();
     expect(within(all).queryByText('Orbit')).toBeNull();
     // Only the library's one category is left there.
@@ -169,10 +169,9 @@ describe('Drafts: the branch', () => {
 
   it('says so when there is no draft', () => {
     render(<Tree screens={[LIBRARY]} />);
-    expect(topLabels()).toEqual([DRAFTS_LABEL, ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual([DRAFTS_LABEL, BROWSE_LABEL]);
     expect(draftLabels()).toEqual([DRAFTS_EMPTY]);
     expect(DRAFTS_EMPTY).toBe('No drafts. A screen you build appears here.');
-    expect(section().querySelector('.nav-tree__count')?.textContent).toBe('0');
     expect(document.querySelector('[data-draft-row]')).toBeNull();
   });
 
@@ -329,7 +328,7 @@ describe('Drafts: chips and host notes', () => {
     const second: HostSectionConfig = { ...NOTES, id: 'other', label: 'Other', url: '/host/other' };
     render(<Tree hostSections={[NOTES, REVIEWS, second]} />);
     await waitFor(() => expect(chip('drafts/beam-status').textContent).toBe('In review'));
-    expect(topLabels()).toEqual([DRAFTS_LABEL, 'Reviews', ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual([DRAFTS_LABEL, 'Reviews', BROWSE_LABEL]);
     expect(document.querySelector('[data-host-section="proposals"]')).toBeNull();
     expect(document.querySelector('[data-host-section="other"]')).toBeNull();
     expect(requests('/host/other')).toBe(0);

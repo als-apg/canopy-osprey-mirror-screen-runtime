@@ -1,12 +1,13 @@
 // The Drafts section in a browser: the draft store's screens come first in
 // the tree, each with a chip; a host entry of config.json that annotates the
 // drafts draws no section and turns the chip, the second line and the link of
-// the drafts it names; the strip above an open draft says the same and stays
-// out of a print and of the chrome-less page a screenshot is taken from. The
+// the drafts it names; the strip under the page head of an open draft says
+// the same and stays out of a print and of the chrome-less page a screenshot is taken from. The
 // config and the host's route are answered here, by the test.
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { pageHead } from './dockHelpers';
 
 const PREFIX = '/x/y/';
 const NOTES_URL = '/host/drafts';
@@ -58,7 +59,7 @@ test.describe('the Drafts section', () => {
     await expect(row(page, PANEL)).toHaveAttribute('data-draft-state', 'draft');
     await expect(row(page, PANEL).locator('.draft-chip')).toHaveText('Draft');
     await expect(row(page, PANEL).locator('[data-draft-link]')).toHaveCount(0);
-    // A draft is listed once: under Drafts, not under All screens.
+    // A draft is listed once: under Drafts, not under Browse.
     await expect(tree(page).locator(`[data-screen-key="${PANEL}"]`)).toHaveCount(1);
 
     await row(page, PANEL).locator('.nav-tree__row').click();
@@ -66,6 +67,10 @@ test.describe('the Drafts section', () => {
     await expect(row(page, PANEL)).toHaveAttribute('aria-selected', 'true');
     await expect(strip(page).locator('.draft-chip')).toHaveText('Draft');
     await expect(strip(page)).toContainText('Only in the draft store.');
+    // The strip sits right under the screen's page head.
+    const head = (await pageHead(page, PANEL).boundingBox())!;
+    const box = (await strip(page).boundingBox())!;
+    expect(Math.abs(box.y - (head.y + head.height))).toBeLessThanOrEqual(1);
   });
 
   test('shows what the host says about a draft, and refreshes on request', async ({
@@ -94,7 +99,7 @@ test.describe('the Drafts section', () => {
     const two = await annotated.locator('.nav-tree__row').boundingBox();
     expect(two!.height).toBeCloseTo(2 * one!.height, 0);
 
-    // The strip above the open draft says the same.
+    // The strip under the open draft's head says the same.
     await expect(strip(page).locator('.draft-chip')).toHaveText('In review');
     await expect(strip(page)).toContainText('Proposed by alice for Panels › diagnostics.');
     await expect(strip(page).locator('[data-draft-link]')).toHaveText('Open request !41 ↗');

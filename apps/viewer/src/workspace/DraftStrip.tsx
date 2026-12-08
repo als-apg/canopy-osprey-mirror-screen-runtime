@@ -1,5 +1,5 @@
-// The strip above an open draft: what the screen is, in one line at the top
-// of its tile, between the tabs and the screen. It shows the draft's chip as
+// The strip above an open draft: what the screen is, in one line under the
+// screen's head (PageHead.tsx), above the screen. It shows the draft's chip as
 // on its row of the Drafts branch (ScreenTree.tsx), one sentence, and, for a
 // draft the embedding host has a page about, a link to that page, opened in a
 // new browser tab cut off from this one.

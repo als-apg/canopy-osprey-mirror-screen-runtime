@@ -47,6 +47,7 @@ import {
   edgePoint,
   layoutKeys,
   layoutShape,
+  newToolTab,
   overlayItem,
   seedDock,
   settled,
@@ -226,8 +227,8 @@ async function anyTab(page: Page, key: string) {
 }
 
 /**
- * A real click on `key`'s tab, 8 px in from its left end: in a narrow tile the
- * showing tab's header controls cover the right part of a tile-bar tab.
+ * A real click on `key`'s tab, 8 px in from its left end, clear of the close
+ * button at its right end.
  */
 async function clickTab(page: Page, key: string): Promise<void> {
   await (await anyTab(page, key)).click({ position: { x: 8, y: 8 } });
@@ -279,17 +280,17 @@ async function tabSource(page: Page, key: string): Promise<DragFrom> {
   return (await stripTab(page, key).count()) > 0 ? { from: 'strip', key } : { from: 'tab', key };
 }
 
-/** Drops `key`'s tab (or, with `grip`, its whole tile) 30 px inside `edge` of the tile showing `target`: a split. */
+/** Drops `key`'s tab (or, with `whole`, its whole tile) 30 px inside `edge` of the tile showing `target`: a split. */
 async function dropAtEdge(
   page: Page,
   key: string,
   target: string,
   edge: Side,
-  grip = false
+  whole = false
 ): Promise<void> {
   const rect = await settledRect(page, target);
-  const src: DragFrom = grip
-    ? { from: 'grip', tile: tileOf(await dockLayout(page), key)!.tile }
+  const src: DragFrom = whole
+    ? { from: 'tile', tile: tileOf(await dockLayout(page), key)!.tile }
     : await tabSource(page, key);
   await dragTo(page, src, edgePoint(rect, edge, 64), 'split');
   await expect(page.locator('.canopy-dock-overlay')).not.toHaveAttribute('data-dragging', 'true');
@@ -480,7 +481,7 @@ test.describe('dock persistence', () => {
     await focusTab(page, PANEL);
     const panelTile = tileOf(await dockLayout(page), PANEL)!.tile;
     const rectsBefore = await settledTiles(page);
-    await tree(page).getByRole('button', { name: 'New Correlation tab' }).click();
+    await newToolTab(page, 'Correlation');
     await expect(tileTab(page, CORRELATION2)).toHaveCount(1);
     await expect
       .poll(async () => tileOf(await dockLayout(page), CORRELATION2)?.tile)
@@ -497,7 +498,7 @@ test.describe('dock persistence', () => {
     await expectShape(page, `row[${order.join(',')}]`);
     await continuity('a fourth tab opened and closed');
 
-    // Move, last before the reload: the data browser's whole tile (its grip)
+    // Move, last before the reload: the data browser's whole tile (from its bar's spacer)
     // dropped below the correlation tile. Soft: this move puts the data
     // browser after the correlation in layout order, and the viewer currently
     // reorders the overlay items to match, which moves the iframe node and

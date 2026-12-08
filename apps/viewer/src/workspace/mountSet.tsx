@@ -164,8 +164,8 @@ export function useScreenReports(): {
  * action runs on this tab whether or not its tile is the focused one.
  *
  * With `draft` (a listed draft, in the workspace's chrome mode) the strip that
- * says what the draft is (DraftStrip.tsx) lies above the screen, inside its
- * tile, with what the host says about it (`draftAnnotation`, `draftSummary`).
+ * says what the draft is (DraftStrip.tsx) lies under the screen's head, above
+ * the screen, inside its tile, with what the host says about it (`draftAnnotation`, `draftSummary`).
  */
 export const MountedScreen = memo(function MountedScreen({
   screensBaseUrl,
@@ -247,7 +247,18 @@ export const MountedScreen = memo(function MountedScreen({
       category={parsed.category}
       id={parsed.id}
       macros={parsed.macros}
+      tabKey={tab}
       onReady={onReady}
+      underHead={
+        draft ? (
+          <DraftStrip
+            screen={`${parsed.category}/${parsed.id}`}
+            annotation={draftAnnotation}
+            draftSummary={draftSummary}
+            showing={showing}
+          />
+        ) : undefined
+      }
       {...reports}
     />
   );
@@ -259,14 +270,6 @@ export const MountedScreen = memo(function MountedScreen({
       aria-hidden={showing ? undefined : true}
       inert={!showing}
     >
-      {draft && (
-        <DraftStrip
-          screen={`${parsed.category}/${parsed.id}`}
-          annotation={draftAnnotation}
-          draftSummary={draftSummary}
-          showing={showing}
-        />
-      )}
       <ActionHostContext.Provider value={host}>
         <WriteToastHostContext.Provider value={toastHost}>
           {zoomStore ? (

@@ -2,26 +2,24 @@
 // verb view per tile state (no screen, Plot in Data Browser only when
 // configured, nav flags, zoom, download); invoke reaching each handler and
 // refusing an unavailable one; outcomes as status text or through notify;
-// the relay hand-over with no bar; the bar path unchanged; and, in the
-// workspace embedded in a host with one tile and no bar mounted, ⌘S / ⌘I / ⌘P
-// reaching the tile with their outcome in the toast column.
+// the relay hand-over; and, in the workspace (embedded in a host or not),
+// ⌘S / ⌘I / ⌘P reaching the focused screen's head with their outcome in its
+// status text.
 
-import { createElement, useEffect } from 'react';
+import { Fragment, createElement, useEffect, useMemo } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { Download, Link } from '@carbon/icons-react';
+import { Download } from '@carbon/icons-react';
 import type { Manifest } from '../api.js';
 import { createBackendBadgeStore } from '../backendBadge.js';
 import { EmbedThemeContext } from '../pages/EmbedPage.js';
-import type { ScreenHistory } from '../ScreenHeader.js';
+import type { ScreenHistory } from '../headControls.js';
 import { ServicesContext } from '../services.js';
 import type { ViewerServices } from '../services.js';
 import { resetHostEmbeddedForTests } from '../workspace/host/hostEmbed.js';
 import { WorkspacePage } from '../workspace/WorkspacePage.js';
 import { ZoomProvider } from '../ZoomContext.js';
-import { ScreenActionBar, ShortcutRelayContext } from './ScreenActionBar.js';
-import type { ShortcutRelay } from './ScreenActionBar.js';
 import type { ScreenAction, ScreenTarget } from './types.js';
 import {
   STATUS_MS,
@@ -29,7 +27,7 @@ import {
   useScreenActions,
   useScreenVerbs,
 } from './useScreenActions.js';
-import type { ScreenActionTile } from './useScreenActions.js';
+import type { ScreenActionTile, ShortcutRelay } from './useScreenActions.js';
 
 const fakes = vi.hoisted(() => {
   // Node 26's unusable global localStorage/sessionStorage shadow jsdom's.
@@ -92,7 +90,9 @@ vi.mock('./actions.js', async (importOriginal) => {
 
 vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../pages/ScreenPage.js')>();
+  const { ProbeHead } = await import('../test/headProbe.js');
   function ScreenProbe(props: {
+    tabKey?: string;
     category?: string;
     id?: string;
     onTitle?: (title: string) => void;
@@ -100,8 +100,8 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   }) {
     const name = `${props.category ?? ''}/${props.id ?? ''}`;
     const { onScreen, onTitle } = props;
-    useEffect(() => {
-      onScreen?.({
+    const target = useMemo(
+      () => ({
         category: props.category ?? '',
         id: props.id ?? '',
         title: `Rendered ${props.id ?? ''}`,
@@ -109,12 +109,25 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
         element: null,
         documentUrl: `https://host/doc/${name}.screen.json`,
         reload: () => {},
-      });
-    }, [onScreen, name, props.category, props.id]);
+      }),
+      [name, props.category, props.id]
+    );
+    useEffect(() => {
+      onScreen?.(target);
+    }, [onScreen, target]);
     useEffect(() => {
       onTitle?.(`Rendered ${props.id ?? ''}`);
     }, [onTitle, props.id]);
-    return createElement('div', { 'data-testid': 'screen-probe', 'data-id': props.id });
+    return createElement(
+      Fragment,
+      null,
+      createElement(ProbeHead, {
+        tabKey: props.tabKey,
+        title: `Rendered ${props.id ?? ''}`,
+        screen: target,
+      }),
+      createElement('div', { 'data-testid': 'screen-probe', 'data-id': props.id })
+    );
   }
   return { ...actual, ScreenPage: ScreenProbe };
 });
@@ -362,62 +375,8 @@ describe('ScreenVerbRegistry', () => {
   });
 });
 
-describe('ScreenActionBar on the hook: the bar path unchanged', () => {
-  it('a click runs the action and its outcome shows in the bar', async () => {
-    const copy = action('copy-link', {
-      label: 'Copy link',
-      icon: Link,
-      run: vi.fn(async () => ({ message: 'Copied' })),
-    });
-    render(
-      <ScreenActionBar ctx={{ screen: target, zoom: { scale: 1, fit: false } }} actions={[copy]} />
-    );
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
-    });
-    expect(copy.run).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('screen-action-status').textContent).toBe('Copied');
-  });
-
-  it('below a relay the bar hands over its runner and binds no listener', async () => {
-    let attached: ((a: ScreenAction) => void) | null = null;
-    const relay: ShortcutRelay = {
-      attach: (run) => {
-        attached = run;
-        return () => {};
-      },
-    };
-    const save = action('save', { label: 'Download screen', shortcut: 's' });
-    render(
-      <ShortcutRelayContext.Provider value={relay}>
-        <ScreenActionBar
-          ctx={{ screen: target, zoom: { scale: 1, fit: false } }}
-          actions={[save]}
-        />
-      </ShortcutRelayContext.Provider>
-    );
-    await act(async () => {
-      fireEvent.keyDown(window, { key: 's', ctrlKey: true });
-    });
-    expect(save.run).not.toHaveBeenCalled();
-    await act(async () => attached?.(save));
-    expect(save.run).toHaveBeenCalledTimes(1);
-  });
-
-  it('standalone the bar binds its own shortcut', async () => {
-    const save = action('save', { label: 'Download screen', shortcut: 's' });
-    render(
-      <ScreenActionBar ctx={{ screen: target, zoom: { scale: 1, fit: false } }} actions={[save]} />
-    );
-    await act(async () => {
-      fireEvent.keyDown(window, { key: 's', ctrlKey: true });
-    });
-    expect(save.run).toHaveBeenCalledTimes(1);
-  });
-});
-
-// The workspace embedded in a host, one docked screen tile: no tile bar, no screen
-// header, so no ScreenActionBar is mounted; the shortcuts still run.
+// The workspace with one docked screen tile: the shortcuts reach the screen's head through
+// its relay, and its outcome shows in the head.
 
 const MANIFEST: Manifest = {
   screens: [
@@ -461,7 +420,7 @@ async function settle(): Promise<void> {
   });
 }
 
-describe('workspace embedded in a host, one tile, no bar: ⌘S ⌘I ⌘P', () => {
+describe('the workspace, one tile: ⌘S ⌘I ⌘P reach the head', () => {
   beforeEach(() => {
     resetHostEmbeddedForTests();
     fakes.download.calls.length = 0;
@@ -491,13 +450,12 @@ describe('workspace embedded in a host, one tile, no bar: ⌘S ⌘I ⌘P', () =>
     }
   });
 
-  it('runs Download screen, Export PNG and Print on the tile and toasts the outcome', async () => {
+  it('embedded in a host, runs Download screen, Export PNG and Print and shows the outcome', async () => {
     renderWorkspace('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
     await settle();
-    // No bar is mounted: no action button and no screen header anywhere.
-    expect(document.querySelector('[data-screen-action]')).toBeNull();
-    expect(document.querySelector('[data-testid="screen-header-title"]')).toBeNull();
+    // The host draws the header; the screen's head is in its pane.
+    expect(screen.getAllByTestId('page-head')).toHaveLength(1);
 
     await act(async () => {
       fireEvent.keyDown(window, { key: 's', ctrlKey: true });
@@ -518,7 +476,7 @@ describe('workspace embedded in a host, one tile, no bar: ⌘S ⌘I ⌘P', () =>
     expect(await screen.findByText('Printed')).toBeTruthy();
   });
 
-  it('standalone, the lone tile keeps its bar, which runs ⌘S with its own status', async () => {
+  it('standalone, the head runs ⌘S with its own status', async () => {
     vi.restoreAllMocks();
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     window.history.replaceState(null, '', '/');
@@ -526,7 +484,7 @@ describe('workspace embedded in a host, one tile, no bar: ⌘S ⌘I ⌘P', () =>
     renderWorkspace('/embed/bts/knob');
     await screen.findByTestId('screen-probe');
     await settle();
-    expect(document.querySelector('[data-screen-action="download"]')).not.toBeNull();
+    expect(screen.getAllByTestId('page-head')).toHaveLength(1);
     await act(async () => {
       fireEvent.keyDown(window, { key: 's', ctrlKey: true });
     });

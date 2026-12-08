@@ -274,13 +274,13 @@ test.describe('the dock zones, the real pointer', () => {
 
   test('a whole tile dropped on its neighbour lands holding the highlight', async ({ page }) => {
     await open(page, TWO);
-    const grip = (await page
-      .locator('[data-testid="tile-bar"][data-tile="t2"] .canopy-tile-bar__grip')
+    const spacer = (await page
+      .locator('[data-testid="tile-bar"][data-tile="t2"] .canopy-tile-bar__spacer')
       .boundingBox())!;
     const content = await contentOf(page, 't1');
     const lit = await hold(
       page,
-      { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 },
+      { x: spacer.x + spacer.width / 2, y: spacer.y + spacer.height / 2 },
       inEdge(content, 'bottom')
     );
     expect(lit?.kind).toBe('split');

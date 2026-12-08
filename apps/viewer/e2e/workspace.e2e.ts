@@ -1,6 +1,6 @@
 // The workspace under /x/y/embed/ (see server.mjs): the screen tree on the
-// left, the tab strip and the docked tiles on the right (the focused screen's
-// tile bar holds the screen header), the URL naming the active tab, the tabs kept in sessionStorage, and the Trace tab: a stub app under
+// left, the tab strip and the docked tiles on the right (each screen's pane
+// holds its page head), the URL naming the active tab, the tabs kept in sessionStorage, and the Trace tab: a stub app under
 // /x/y/trace/ (fixtures/trace-stub) that polls the Mole archiver list under
 // its own probe id, which the server counts per probe.
 //
@@ -10,7 +10,15 @@
 // per run, so parallel workers and retries never share a counter.
 
 import { expect, test, type APIRequestContext, type Frame, type Page } from '@playwright/test';
-import { dockLayout, dragTo, dragToEdge, tileBar, tilesOf } from './dockHelpers';
+import {
+  dockLayout,
+  dragTo,
+  dragToEdge,
+  pageHead,
+  tileBar,
+  tilesOf,
+  sidebarOption,
+} from './dockHelpers';
 
 const PREFIX = '/x/y/';
 // The workspace keeps its tabs under a key scoped to the mount path
@@ -105,10 +113,8 @@ const leaf = (page: Page, key: string) => page.locator(`[data-screen-key="${key}
 const TOP_FOLDERS = ['lines', 'ops'];
 const tabs = (page: Page) => page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab');
 const tab = (page: Page, key: string) => page.locator(`[role="tab"][data-tab-key="${key}"]`);
-/** The screen header, wherever it renders; there is at most one. */
-const titleBar = (page: Page) => page.getByTestId('screen-header');
-/** The screen header in the tile bar of `key` (the focused screen's tile). */
-const headerIn = (page: Page, key: string) => tileBar(page, key).getByTestId('screen-header');
+/** The page heads of the mounted screens; none while no screen is open. */
+const anyHead = (page: Page) => page.getByTestId('page-head');
 /** The shown screen; hidden workspace tabs stay mounted (visibility: hidden). */
 const screenRoot = (page: Page) =>
   page.locator('.viewer-canvas [data-testid="screen-root"]').locator('visible=true');
@@ -141,7 +147,7 @@ test.describe('workspace tree', () => {
 
     const folders = tree(page).locator('li.screen-tree__folder > .nav-tree__row .nav-tree__label');
     // Categories sorted, each nested folder under its category; the drafts
-    // category has no node, its folders sit at All screens' top level beside them.
+    // category has no node, its folders sit at Browse's top level beside them.
     const top = await tree(page)
       .locator('li.screen-tree__screens ~ li.screen-tree__folder[aria-level="2"]')
       .evaluateAll((els) =>
@@ -242,7 +248,8 @@ test.describe('workspace tree', () => {
   }) => {
     await openWorkspace(page);
     await expect(tree(page).getByText('Sub Screen')).toHaveCount(0);
-    await tree(page).getByText('Show sub-screens (1)').click();
+    await (await sidebarOption(page, 'Show sub-screens')).click();
+    await page.keyboard.press('Escape');
     await expect(leaf(page, 'drafts/embedded/_sub')).toBeVisible();
 
     await page.reload();
@@ -270,13 +277,35 @@ test.describe('workspace splitter', () => {
     const handle = splitter(page);
     await expect(handle).toHaveAttribute('aria-orientation', 'vertical');
     expect(await sidebarWidth(page)).toBe(256);
-    // Flush panes: the 5 px track sits between the tree and the content.
+    // Flush panes: the splitter takes no width. Its 6 px hit area lies over the browser's
+    // last 6 px, its boundary line included, and nothing of the content, which starts where
+    // the browser ends. The tree's scroller (and so its scrollbar) ends where it starts.
     const box = (await handle.boundingBox())!;
-    expect(box.width).toBe(5);
+    expect(box.width).toBe(6);
     const mainLeft = await page
       .locator('.workspace__main')
       .evaluate((el) => el.getBoundingClientRect().left);
+    const sidebarRight = await page
+      .locator('.workspace__sidebar')
+      .evaluate((el) => el.getBoundingClientRect().right);
+    expect(mainLeft).toBe(sidebarRight);
     expect(mainLeft).toBe(box.x + box.width);
+    const scrollerRight = await page
+      .locator('.workspace__sidebar .screen-tree__body')
+      .evaluate((el) => el.getBoundingClientRect().right);
+    expect(scrollerRight).toBeLessThanOrEqual(box.x);
+    // Every pixel column of it takes the pointer, also over an empty workspace.
+    const hitsSplitter = () =>
+      handle.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const y = r.top + r.height / 2;
+        const columns = [];
+        for (let x = r.left; x < r.right; x += 1) {
+          columns.push(document.elementFromPoint(x, y) === el);
+        }
+        return columns;
+      });
+    expect(await hitsSplitter()).toEqual(Array(6).fill(true));
 
     await page.mouse.move(box.x + 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -298,6 +327,7 @@ test.describe('workspace splitter', () => {
     await page.reload();
     await expect(splitter(page)).toBeVisible();
     await expect.poll(() => sidebarWidth(page)).toBe(0);
+    expect(await hitsSplitter()).toEqual(Array(6).fill(true));
     await splitter(page).dblclick();
     await expect.poll(() => sidebarWidth(page)).toBe(340);
     await expect(leaf(page, 'drafts/e2e-panel')).toBeVisible();
@@ -337,7 +367,7 @@ test.describe('workspace tabs', () => {
     await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/drafts/label-fit$`));
     await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'label-fit');
     expect(await tabKeys(page)).toEqual(['drafts/label-fit']);
-    await expect(headerIn(page, 'drafts/label-fit')).toContainText('Label Fit');
+    await expect(pageHead(page, 'drafts/label-fit')).toContainText('Label Fit');
   });
 
   test('Open in new tab appends and focuses; an open key is focused @embed', async ({ page }) => {
@@ -389,6 +419,8 @@ test.describe('workspace tabs', () => {
       .toEqual(['drafts/label-fit', 'drafts/wide-panel', 'drafts/plot-panel', 'drafts/e2e-panel']);
 
     // A plain click on a closed screen replaces only the active tab, in place.
+    // An inactive tab shows its close button on hover.
+    await tab(page, 'drafts/label-fit').hover();
     await page.getByRole('button', { name: 'Close Label Fit' }).click();
     await expect
       .poll(() => tabKeys(page))
@@ -407,19 +439,19 @@ test.describe('workspace tabs', () => {
     await leaf(page, 'drafts/e2e-panel').click();
     await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'e2e-panel');
     await expect(
-      headerIn(page, 'drafts/e2e-panel').getByRole('button', { name: 'Back' })
+      pageHead(page, 'drafts/e2e-panel').getByRole('button', { name: 'Back' })
     ).toBeDisabled();
 
     await leaf(page, 'drafts/label-fit').click();
     await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'label-fit');
-    const back = headerIn(page, 'drafts/label-fit').getByRole('button', { name: 'Back' });
+    const back = pageHead(page, 'drafts/label-fit').getByRole('button', { name: 'Back' });
     await expect(back).toBeEnabled();
     await back.click();
     await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'e2e-panel');
     expect(await tabKeys(page)).toEqual(['drafts/e2e-panel']);
     await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/drafts/e2e-panel$`));
 
-    const forward = headerIn(page, 'drafts/e2e-panel').getByRole('button', { name: 'Forward' });
+    const forward = pageHead(page, 'drafts/e2e-panel').getByRole('button', { name: 'Forward' });
     await expect(forward).toBeEnabled();
     await forward.click();
     await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'label-fit');
@@ -475,7 +507,7 @@ test.describe('workspace tabs', () => {
     await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/$`));
     // No tab, no tile: the empty state replaces every bar and the header.
     await expect(page.getByTestId('tile-bar')).toHaveCount(0);
-    await expect(titleBar(page)).toHaveCount(0);
+    await expect(anyHead(page)).toHaveCount(0);
     await expect(page.getByTestId('zoom-percent')).toHaveCount(0);
     expect(await storedTabs(page)).toMatchObject({ keys: [], active: null });
   });
@@ -557,8 +589,8 @@ test.describe('workspace tabs', () => {
       'drafts/macro-panel?DEVICE=B',
     ]);
     await expect(
-      headerIn(page, 'drafts/macro-panel?DEVICE=B').locator('.screen-header__detail')
-    ).toContainText('drafts/macro-panel?DEVICE=B');
+      pageHead(page, 'drafts/macro-panel?DEVICE=B').getByTestId('page-head-title')
+    ).toHaveAttribute('title', /\ndrafts\/macro-panel\?DEVICE=B$/);
     // The URL names the canonical key; reserved parameters are dropped.
     await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/drafts/macro-panel\\?DEVICE=B$`));
 
@@ -639,9 +671,9 @@ test.describe('workspace tabs', () => {
     await expect(label).toHaveText(title);
     await expect(tab(page, 'drafts/xss-title')).toHaveAttribute('title', title);
     await expect(tab(page, 'drafts/xss-title').locator('.tab-strip__title')).toHaveText(title);
-    await expect(
-      headerIn(page, 'drafts/xss-title').getByTestId('screen-header-title')
-    ).toContainText(title);
+    await expect(pageHead(page, 'drafts/xss-title').getByTestId('page-head-title')).toContainText(
+      title
+    );
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
     expect(dialogs).toEqual([]);
   });
@@ -684,18 +716,18 @@ test.describe('workspace data browser default', () => {
     expect(await tabKeys(page)).toEqual(['@trace']);
     await expect(tab(page, '@trace')).toHaveAttribute('aria-selected', 'true');
     await expect(tab(page, '@trace')).toContainText('Data Browser');
-    // The data browser shows Trace's own header in place of the screen header:
-    // its one tile's chrome (the strip row) carries no screen actions.
+    // The data browser shows Trace's own header: its one tile's chrome (the
+    // strip row) carries no screen actions, and no screen head is mounted.
     await expect(tileBar(page, '@trace')).toBeVisible();
     await expect(tileBar(page, '@trace').locator('[data-screen-action]')).toHaveCount(0);
-    await expect(titleBar(page)).toHaveCount(0);
+    await expect(anyHead(page)).toHaveCount(0);
     await expect(traceIframe(page)).toHaveAttribute('data-visible', 'true');
 
-    // The top-level branches (no collections served): Drafts, Tools, then All screens.
+    // The top-level branches (no collections served): Drafts, Browse, then Tools.
     const branches = tree(page).locator(
       '[role="tree"] > [role="treeitem"][aria-level="1"] > .nav-tree__row .nav-tree__label'
     );
-    await expect(branches).toHaveText(['Drafts', 'Tools', 'All screens']);
+    await expect(branches).toHaveText(['Drafts', 'Browse', 'Tools']);
     await expect(leaf(page, '@trace')).toContainText('Data Browser (Trace)');
     await expect(leaf(page, '@trace')).toHaveAttribute('aria-selected', 'true');
   });
@@ -773,14 +805,23 @@ test.describe('workspace routes', () => {
     expect(await tabKeys(page)).toEqual(['drafts/e2e-panel']);
   });
 
-  test('_canopyChrome=0 renders only the screen and stores nothing @embed', async ({ page }) => {
+  test('_canopyChrome=0 renders only the screen and its slim head, and stores nothing @embed', async ({
+    page,
+  }) => {
     await page.goto(`${PREFIX}embed/drafts/e2e-panel?_canopyChrome=0`);
     await expect(screenRoot(page)).toHaveAttribute('data-screen-id', 'e2e-panel');
     await expect(page.getByTestId('workspace')).toHaveClass(/workspace--bare/);
     await expect(page.getByRole('navigation', { name: 'Screens' })).toHaveCount(0);
     await expect(page.getByRole('separator')).toHaveCount(0);
     await expect(page.getByRole('tablist')).toHaveCount(0);
-    await expect(titleBar(page)).toHaveCount(0);
+    // The head keeps the title, the zoom group and More; no history, no screen actions.
+    const bar = anyHead(page);
+    await expect(bar).toHaveCount(1);
+    await expect(bar.getByTestId('page-head-title')).toHaveText('E2E Panel');
+    await expect(bar.getByRole('button', { name: /^Zoom: / })).toBeVisible();
+    await expect(bar.getByRole('group', { name: 'History' })).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: 'Pin' })).toHaveCount(0);
+    await expect(bar.locator('[data-screen-action]')).toHaveCount(0);
     expect(await storedTabs(page)).toBeNull();
     await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/drafts/e2e-panel\\?_canopyChrome=0$`));
   });
@@ -820,7 +861,7 @@ test.describe('workspace Trace tab', () => {
     );
     await expect(tileBar(page, '@trace')).toBeVisible();
     await expect(tileBar(page, '@trace').locator('[data-screen-action]')).toHaveCount(0);
-    await expect(titleBar(page)).toHaveCount(0);
+    await expect(anyHead(page)).toHaveCount(0);
 
     const origin = new URL(baseURL!).origin;
     expect(urls.filter((u) => new URL(u).origin !== origin)).toEqual([]);

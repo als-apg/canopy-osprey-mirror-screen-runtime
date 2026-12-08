@@ -1,6 +1,7 @@
-// ScreenTree builds the All screens rows once per manifest, not once per
-// render: the same node objects reach NavTree until what a row shows changes,
-// while their handlers keep calling the latest render's callbacks.
+// ScreenTree builds the Browse rows once per manifest, not once per render:
+// the same node objects reach NavTree until what a row shows changes (a fold
+// is NavTree's expanded set, not a row), while their handlers keep calling the
+// latest render's callbacks.
 
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ManifestScreen } from '../api.js';
 import type { NavNode, NavTreeProps } from './NavTree.js';
 import { BRANCH_SCREENS, ScreenTree } from './ScreenTree.js';
+import { resetShowSubScreensStore, setBrowseAllFiles } from '../screenList.js';
 import { tabKey } from './tabs.js';
 
 const seen = vi.hoisted(() => {
@@ -51,25 +53,27 @@ const SCREENS: ManifestScreen[] = [
   entry('line/c', 'Gamma'),
 ];
 
-/** The All screens branch's rows as NavTree last got them. */
+/** The Browse branch's rows as NavTree last got them. */
 function screenRows(): readonly NavNode[] {
   const nodes = seen.nodes.at(-1) as readonly NavNode[];
   const branch = nodes.find((node) => node.id === BRANCH_SCREENS);
-  if (!branch?.children) throw new Error('no All screens branch');
+  if (!branch?.children) throw new Error('no Browse branch');
   return branch.children;
 }
 
 beforeEach(() => {
   seen.nodes = [];
   globalThis.localStorage?.clear();
+  resetShowSubScreensStore();
 });
 
 afterEach(() => {
   cleanup();
+  setBrowseAllFiles(false);
 });
 
 describe('ScreenTree row memo', () => {
-  it('hands NavTree the same All screens rows on a render that changes none of them', () => {
+  it('hands NavTree the same Browse rows on a render that changes none of them', () => {
     const view = render(<ScreenTree screens={SCREENS} onOpen={() => {}} activeKey={null} />);
     const first = screenRows();
     const renders = seen.nodes.length;
@@ -94,11 +98,11 @@ describe('ScreenTree row memo', () => {
     expect(screen.getByRole('treeitem', { name: 'Delta' })).toBeTruthy();
   });
 
-  it('builds new rows when a folder is folded', () => {
+  it('keeps the rows when a folder is folded: the fold is not part of a row', () => {
     render(<ScreenTree screens={SCREENS} onOpen={() => {}} />);
     const first = screenRows();
     fireEvent.click(screen.getByText('ring'));
-    expect(screenRows()).not.toBe(first);
+    expect(screenRows()).toBe(first);
     expect(screen.queryByRole('treeitem', { name: 'Alpha' })).toBeNull();
   });
 
@@ -150,7 +154,7 @@ describe("ScreenTree row memo with the library's navigation", () => {
       <ScreenTree screens={SCREENS} navigation={NAVIGATION} onOpen={() => {}} activeKey={null} />
     );
     const first = screenRows();
-    expect(first.map((node) => node.label)).toEqual(['Start here', 'Ring', 'All screens']);
+    expect(first.map((node) => node.label)).toEqual(['Start here', 'Ring']);
     view.rerender(
       <ScreenTree
         screens={SCREENS}
@@ -206,6 +210,7 @@ describe("ScreenTree row memo with the library's navigation", () => {
   });
 
   it('reports each screen once in the rendered keys although it has two rows', () => {
+    setBrowseAllFiles(true);
     const onRenderedKeys = vi.fn();
     render(
       <ScreenTree

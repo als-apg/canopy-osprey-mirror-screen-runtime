@@ -4,7 +4,7 @@
 // The drag. Playwright's mouse never raises HTML5 drag-and-drop, so the
 // gesture runs in the page with a real DataTransfer: `dragstart` on the real
 // source element (whose own handler records the dock source: a strip tab or a
-// tile-bar tab is `{tab}`, a tile's grip is `{tile}`, a screen-browser row is
+// tile-bar tab is `{tab}`, a tile bar's spacer is `{tile}`, a screen-browser row is
 // `{new}`), then, once the overlay's drag shield is up, `dragenter` and a
 // `dragover` every 50 ms at the target point until the drop preview paints,
 // then either `drop` or `dragleave`, and `dragend` on the source last. The
@@ -19,7 +19,7 @@
 // kind in `data-kind`); a tile's rect is its dockview group's box. Nothing here
 // reaches into dockview's internals or React state.
 
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Frame, type Locator, type Page } from '@playwright/test';
 
 export const PREFIX = '/x/y';
 /** sessionStorage key of the open tabs: scoped to the mount (src/storageScope.ts). */
@@ -38,13 +38,14 @@ export type PreviewKind = 'split' | 'tab' | 'strip';
 
 /**
  * Where a drag starts: the key's strip tab (one tile), its tile-bar tab (two
- * or more tiles), its screen-browser row, or a tile's grip (the whole tile).
+ * or more tiles), its screen-browser row, or the spacer at the free end of a
+ * tile's bar (the whole tile).
  */
 export type DragFrom =
   | { from: 'strip'; key: string }
   | { from: 'tab'; key: string }
   | { from: 'tree'; key: string }
-  | { from: 'grip'; tile: string };
+  | { from: 'tile'; tile: string };
 
 export interface Rect {
   x: number;
@@ -201,9 +202,10 @@ export function tileTabBar(page: Page, tile: string): Locator {
 
 /**
  * The header chrome of the tile showing `key`: with two or more tiles, that
- * tile's dockview header (its tab bar and its actions, where the screen header
- * and Save view sit); with one tile, which has no bar, the workspace's
- * strip row and header row, matched only while `key` is the focused tab.
+ * tile's dockview header (its tab bar and its actions, where a tool's Save
+ * view sits); with one tile, which has no bar, the workspace's strip row and
+ * content, matched only while `key` is the focused tab. A screen's own
+ * controls are in its page head (`pageHead`), not here.
  */
 export function tileBar(page: Page, key: string): Locator {
   const k = cssString(key);
@@ -214,6 +216,179 @@ export function tileBar(page: Page, key: string): Locator {
     has: page.locator(`.tab-strip [role="tab"][aria-selected="true"][data-tab-key="${k}"]`),
   });
   return multi.or(single);
+}
+
+/**
+ * The "New <label> tab" button of a tool's row in the screen tree. It is
+ * hidden until the row is hovered or holds the focus, so it is found with
+ * hidden elements included.
+ */
+export function newToolTabButton(page: Page, label: string): Locator {
+  return page
+    .getByRole('navigation', { name: 'Screens' })
+    .getByRole('button', { name: `New ${label} tab`, includeHidden: true });
+}
+
+/** Presses the "New <label> tab" button of a tool's tree row, hovering the row first so the button shows. */
+export async function newToolTab(page: Page, label: string): Promise<void> {
+  const button = newToolTabButton(page, label);
+  await button.locator('xpath=ancestor::*[contains(@class, "nav-tree__row")][1]').hover();
+  await button.click();
+}
+
+/** The page head in the pane of the screen `key`: every mounted screen has its own. */
+export function pageHead(page: Page, key: string): Locator {
+  return page.locator(
+    `.workspace__screen[data-tab-key="${cssString(key)}"] [data-testid="page-head"]`
+  );
+}
+
+/** How a spec reaches a control: a click, or the keyboard, which moves no tile focus by a press. */
+export type Reach = 'click' | 'keyboard';
+
+/** The "More" menu of `head`, opened (by a click, or from the keyboard), and the menu itself. */
+export async function openMore(head: Locator, how: Reach = 'click'): Promise<Locator> {
+  const page = head.page();
+  const more = head.getByRole('button', { name: 'More', exact: true });
+  await expect(more).toBeVisible();
+  if ((await more.getAttribute('aria-expanded')) !== 'true') {
+    if (how === 'keyboard') {
+      await more.focus();
+      await page.keyboard.press('Enter');
+    } else {
+      await more.click();
+    }
+  }
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  const menu = page.getByRole('menu', { name: 'More', exact: true });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** The entry of `head`'s More menu that reload, download, export or print runs: open the menu, click it. */
+export async function menuAction(
+  head: Locator,
+  name: string | RegExp,
+  how: Reach = 'click'
+): Promise<Locator> {
+  const menu = await openMore(head, how);
+  return menu.getByRole('menuitem', { name });
+}
+
+const ICON_LABELS: Record<string, string> = {
+  'plot-data-browser': 'Plot in Data Browser',
+  'copy-link': 'Copy link',
+};
+
+/**
+ * The head's action `id` (`plot-data-browser` or `copy-link`): an entry at the
+ * top of the More menu, which is opened first.
+ */
+export async function iconAction(
+  head: Locator,
+  id: keyof typeof ICON_LABELS,
+  how: Reach = 'click'
+): Promise<Locator> {
+  return (await openMore(head, how)).getByRole('menuitem', { name: ICON_LABELS[id], exact: true });
+}
+
+/** A zoom control of the head: an entry of the zoom chip's menu, or of More when the chip is folded there. */
+export type ZoomControl = 'Zoom out' | 'Zoom in' | 'Fit width' | 'Fit page' | '100%';
+
+/** Whether `head` holds its zoom chip in the More menu (`data-fold` 2 and up). */
+async function zoomInMore(head: Locator): Promise<boolean> {
+  await expect(head).toHaveAttribute('data-fold', /^[0-3]$/);
+  return Number(await head.getAttribute('data-fold')) >= 2;
+}
+
+/** The menu of `head`'s zoom chip, opened (by a click, or from the keyboard). */
+export async function openZoom(head: Locator, how: Reach = 'click'): Promise<Locator> {
+  const page = head.page();
+  const chip = head.getByRole('button', { name: /^Zoom: / });
+  await expect(chip).toBeVisible();
+  if ((await chip.getAttribute('aria-expanded')) !== 'true') {
+    if (how === 'keyboard') {
+      await chip.focus();
+      await page.keyboard.press('Enter');
+    } else {
+      await chip.click();
+    }
+  }
+  // The menu is portaled out of the head; the chip names it (aria-controls).
+  await expect(chip).toHaveAttribute('aria-controls', /.+/);
+  const id = (await chip.getAttribute('aria-controls'))!;
+  const menu = page
+    .locator(`[id="${id}"]`)
+    .and(page.getByRole('menu', { name: 'Zoom', exact: true }));
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/**
+ * The zoom control `name` of `head`, its menu opened first: in the zoom chip's
+ * menu, zoom out and zoom in are menu items that leave the menu open, and Fit
+ * width, Fit page and 100% are menuitemradios. In a head that folds its chip
+ * into More, the steps are entries named "Zoom out · N%" and "Zoom in · N%",
+ * and the three modes are menuitemcheckboxes.
+ */
+export async function zoomControl(
+  head: Locator,
+  name: ZoomControl,
+  how: Reach = 'click'
+): Promise<Locator> {
+  if (!(await zoomInMore(head))) {
+    const menu = await openZoom(head, how);
+    return name === 'Zoom out' || name === 'Zoom in'
+      ? menu.getByRole('menuitem', { name, exact: true })
+      : menu.getByRole('menuitemradio', { name, exact: true });
+  }
+  const menu = await openMore(head, how);
+  if (name === 'Zoom out' || name === 'Zoom in') {
+    return menu.getByRole('menuitem', { name: new RegExp(`^${name} · `) });
+  }
+  return menu.getByRole('menuitemcheckbox', { name, exact: true });
+}
+
+/** The percentage `head` shows for its zoom: its label, or the one the More menu's zoom entries carry. */
+export async function zoomPercent(head: Locator, how: Reach = 'click'): Promise<string> {
+  if (!(await zoomInMore(head)))
+    return (await head.getByTestId('zoom-percent').textContent()) ?? '';
+  const menu = await openMore(head, how);
+  const entry = (await menu.getByRole('menuitem', { name: /^Zoom in · / }).textContent()) ?? '';
+  await head.page().keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  return entry.split(' · ')[1]!.trim();
+}
+
+/** Waits until the head's zoom reads `percent` (e.g. `90%`). */
+export async function expectPercent(
+  head: Locator,
+  percent: string,
+  how: Reach = 'click'
+): Promise<void> {
+  await expect.poll(() => zoomPercent(head, how)).toBe(percent);
+}
+
+/**
+ * Waits until the zoom mode `name` is on (or off): `aria-checked` of its
+ * entry in the zoom chip's menu, or in More when the chip is folded there; the
+ * menu is opened to look and closed again.
+ */
+export async function expectZoomMode(
+  head: Locator,
+  name: 'Fit width' | 'Fit page' | '100%',
+  on: boolean,
+  how: Reach = 'click'
+): Promise<void> {
+  await expect
+    .poll(async () => {
+      const control = await zoomControl(head, name, how);
+      const value = await control.getAttribute('aria-checked');
+      await head.page().keyboard.press('Escape');
+      await expect(head.page().getByRole('menu', { name: /^(More|Zoom)$/ })).toBeHidden();
+      return value;
+    })
+    .toBe(String(on));
 }
 
 /**
@@ -407,8 +582,8 @@ export async function holdDrag(
     async ({ src, point, budgetMs, read }) => {
       const esc = CSS.escape;
       const selector =
-        src.from === 'grip'
-          ? `[data-testid="tile-bar"][data-tile="${esc(src.tile)}"] .canopy-tile-bar__grip`
+        src.from === 'tile'
+          ? `[data-testid="tile-bar"][data-tile="${esc(src.tile)}"] .canopy-tile-bar__spacer`
           : src.from === 'tab'
             ? `.canopy-tile-bar__tab[data-tab-key="${esc(src.key)}"]`
             : src.from === 'tree'
@@ -585,4 +760,31 @@ export async function dragToEdge(
 /** A CSS attribute-string escape for keys (quotes and backslashes). */
 function cssString(value: string): string {
   return value.replace(/["\\]/g, '\\$&');
+}
+
+/**
+ * The sidebar's options menu (⋯ "Screen browser options"), opened, and its
+ * entry `name` (a menuitemcheckbox: Show Pinned, Show Recent, Show
+ * sub-screens, Browse all files).
+ */
+export async function sidebarOption(page: Page, name: string): Promise<Locator> {
+  const menu = page.getByRole('menu', { name: 'Screen browser options' });
+  if (!(await menu.isVisible())) {
+    await page.getByRole('button', { name: 'Screen browser options' }).click();
+  }
+  await expect(menu).toBeVisible();
+  return menu.getByRole('menuitemcheckbox', { name, exact: true });
+}
+
+/**
+ * The sidebar's options menu, opened, and its plain entry `name` (Quick open,
+ * Collections…), which closes the menu when chosen.
+ */
+export async function sidebarEntry(page: Page | Frame, name: string | RegExp): Promise<Locator> {
+  const menu = page.getByRole('menu', { name: 'Screen browser options' });
+  if (!(await menu.isVisible())) {
+    await page.getByRole('button', { name: 'Screen browser options' }).click();
+  }
+  await expect(menu).toBeVisible();
+  return menu.getByRole('menuitem', { name });
 }

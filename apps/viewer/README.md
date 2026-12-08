@@ -26,10 +26,13 @@ paddings.
 
 ## A library's own navigation (`navigation` in `manifest.json`)
 
-The sidebar's Screens section is a folder tree by default: the manifest
-`category` of each screen, then the `/` segments of its id. A manifest may
-carry an optional `navigation` instead, a list of entries shown in the order
-given:
+The sidebar's sections are Pinned, Recent, the ticked collections, Browse
+and Tools, with an **All screens** row at the bottom that searches every
+screen. **Show Pinned** and **Show Recent** in the sidebar's ⋯ menu hide or
+show those two sections; the browser keeps the choice. A hidden section still
+keeps its pins and recent screens, and Quick open still finds them. Browse is a folder tree by default: the manifest `category` of each
+screen, then the `/` segments of its id. A manifest may carry an optional
+`navigation` instead, a list of entries shown in the order given:
 
 ```json
 {
@@ -51,14 +54,88 @@ given:
   its name opens that screen and its chevron expands it. Groups nest up to 8
   deep; one navigation holds at most 2000 entries; a label has at most 120
   characters; no other key is allowed.
-- The folder tree stays reachable in a last group, **All screens**, collapsed
-  until opened, and search finds every screen whether the navigation names it
-  or not.
+- A top-level entry has a chevron and a small icon. The first two top-level
+  entries start open; the other top-level groups start collapsed. Each group
+  below the top level starts open and shows as a small caption over its
+  rows. When all the children of such a group are screens whose labels are
+  the same except for a number at the end (`AR01` to `AR12`, `Sector 1` to
+  `Sector 12`), the group shows them as a grid of numbered boxes. The full
+  label is the tooltip of each box. The sidebar keeps each choice that the
+  operator makes.
+- The folder tree stays reachable: **Browse all files** (in the sidebar's ⋯
+  menu) adds it as a last group, **All
+  screens**, collapsed until opened. While the sidebar search has text, the
+  group is there too, and the search finds every screen whether the
+  navigation names it or not.
 - A screen the navigation names that the manifest does not list is skipped; a
   group left with nothing is not shown. The skipped ids are listed in one
   console warning.
 - An invalid `navigation` is ignored as a whole, with one console warning, and
   the folder tree shows as it does without one.
+
+## Quick open finds a screen by a channel (`channel-index.json`)
+
+Quick open (⌘K or Ctrl+K, or **Quick open** in the sidebar's ⋯ menu) finds
+the open tabs, collections, tools, saved views and screens by their names. A
+folder of the library can also tell it which screens show which channels: a
+file `channel-index.json` beside the screens of that folder, served where
+they are. A screen at `library/screens/<folder>/<path>.screen.json` under the
+screens base has its folder's index at
+`library/screens/<folder>/channel-index.json`.
+
+```json
+{
+  "version": 1,
+  "screens": ["ring/sector-1", "ring/qf1"],
+  "channels": {
+    "SR01C:QF1:Current-I": [1, 0],
+    "SR01C:QF1:Setpoint-SP": [1]
+  }
+}
+```
+
+- `screens` lists paths in the folder, without `.screen.json`. Each channel
+  names one to three of them by their index in `screens`, the best first.
+- The viewer asks for the index of each folder of the library's screens the
+  first time Quick open opens, never at start-up, and keeps it for the page
+  session. A folder without one (404) is left out. So is a file over 16 MB,
+  with more than 500,000 channels or of any other shape; the console then
+  has one note for that folder.
+- A query of three or more characters also searches the channel names: a
+  match anywhere in the name, without regard to case. Up to 20 channels show
+  in a group **Channels** under the other matches: the exact names first,
+  then the names that start with the query, then the rest. Each row is one
+  channel in monospace, with the matched part marked, and the title of the
+  screen it opens: the first of its screens that the manifest lists. Enter
+  or a click opens that screen like a screen match; Shift or ⌘/Ctrl opens it
+  in a new tab.
+- **All screens** at the bottom of the sidebar searches the screens alone,
+  without channels.
+- An index can also tell where each screen of the folder is, in an optional
+  `pages` object. Its key is the path of the screen in the folder, as in
+  `screens`. Its value is a list of three items: the labels of the path of
+  the screen's page below the top page (a list, which can be empty), the
+  label of the screen's own tab (or `null`), and the path of the first tab
+  of the page when the screen is a later tab (else `null`):
+
+  ```json
+  "pages": {
+    "ring/qf1": [["Accumulator ring", "Sector 1"], "Operate", null],
+    "ring/qf1-channels": [["Accumulator ring", "Sector 1"], "Channels", "ring/qf1"]
+  }
+  ```
+
+  With it, a screen row shows those labels, joined by ›, in place of the
+  screen's id, and a query also matches them and each word of the title. A
+  later tab whose first tab the manifest lists has no row: the page shows
+  one time, as its first tab. A channel row shows the same labels after the
+  title of its screen. A `pages` object of a different shape refuses the
+  whole file, as for the other parts. Quick open loads the indexes on its
+  first open also for **All screens**, for these labels.
+
+- Screens that match a query equally well, and the list with no query, are
+  in the order of these labels, with numbers by value (Sector 2 before
+  Sector 10), then by title, then by id.
 
 ## Configuration (`config.json`)
 
@@ -119,9 +196,10 @@ An id resolves to light or dark through `config.themes`, then through its own
 name (`light` or `*-light` is light, anything else dark).
 
 Browser storage (open tabs, dock layout, zoom, hover details, screen-tree
-state, sidebar width) is keyed by the mount path, so two mounts on one origin
-never share a record. A host that serves several users under one mount stamps
-a per-user scope on the framed page's root element,
+state, sidebar width, where the shown screens are) is keyed by the mount path,
+so two mounts on one origin never share a record. A host that serves several
+users under one mount stamps a per-user scope on the framed page's root
+element,
 `<html data-canopy-storage-scope="<scope>">`, and every key gains `--<scope>`;
 a scoped page never reads the unscoped keys. `data-osprey-storage-scope` is
 read as a deprecated alias when `data-canopy-storage-scope` is absent, for one

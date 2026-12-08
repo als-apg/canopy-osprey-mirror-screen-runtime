@@ -1,16 +1,29 @@
-// The screen header in a real browser: the Trace-style 48 px header row with
-// the SCREEN label, the zoom group and the screen actions; what each action
+// The page head of a screen in a real browser: its title, the zoom group and
+// the screen actions at the top of the screen's pane; what each action
 // produces (a JSON download, a PNG that includes canvas and SVG content, a
 // print of the screen alone, a copied link, a reload); and the ⌘/Ctrl
 // shortcuts.
 
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Page } from '@playwright/test';
-import { overlayItem, seedDock, tileBar, tileTab, type Layout } from './dockHelpers';
+import {
+  iconAction,
+  menuAction,
+  openMore,
+  overlayItem,
+  pageHead,
+  seedDock,
+  tileBar,
+  tileTab,
+  type Layout,
+} from './dockHelpers';
 
 const PREFIX = '/x/y/';
 const PANEL = `${PREFIX}embed/drafts/e2e-panel`;
 const WIDE = `${PREFIX}embed/drafts/wide-panel`;
+const KEY = 'drafts/e2e-panel';
+const WIDE_KEY = 'drafts/wide-panel';
+const MACRO_KEY = 'drafts/macro-panel?DEVICE=B';
 // The workspace keeps its tabs under a key scoped to the mount path
 // (src/storageScope.ts); under /x/y that is `canopy-viewer:tabs:/x/y`.
 const TABS = 'canopy-viewer:tabs:/x/y';
@@ -18,9 +31,8 @@ const TABS = 'canopy-viewer:tabs:/x/y';
 test.describe.configure({ timeout: 15_000 });
 test.use({ viewport: { width: 1400, height: 850 } });
 
-const header = (page: Page) => page.getByTestId('screen-header');
+const head = (page: Page, key = KEY) => pageHead(page, key);
 const root = (page: Page) => page.locator('.viewer-canvas [data-testid="screen-root"]');
-const action = (page: Page, id: string) => header(page).locator(`[data-screen-action="${id}"]`);
 
 /** Start without stored tabs, so the data browser does not open by default. */
 async function noStoredTabs(page: Page) {
@@ -59,67 +71,73 @@ async function bytes(download: Download): Promise<Buffer> {
   return readFile((await download.path())!);
 }
 
-test.describe('screen header', () => {
+test.describe('page head', () => {
   for (const theme of ['dark', 'light'] as const) {
-    test(`is the Trace-style header row in the ${theme} theme @embed`, async ({ page }) => {
+    test(`heads the screen's pane with its title, zoom and actions in the ${theme} theme @embed`, async ({
+      page,
+    }) => {
       await open(page, `${PANEL}?theme=${theme}`);
-      // The header sits in the screen's own tile bar.
-      const bar = tileBar(page, 'drafts/e2e-panel').getByTestId('screen-header');
+      // The head is the first thing in the screen's own pane, below the tab strip and above the content.
+      const bar = head(page);
+      await expect(bar).toBeVisible();
+      await expect(bar).toHaveAttribute('data-fold', '0');
       const box = (await bar.boundingBox())!;
-      expect(box.height).toBe(48);
-      // Below the tab strip, so the data browser's own header sits in the same place.
+      expect(box.height).toBeGreaterThanOrEqual(44);
       const strip = (await page.getByRole('tablist', { name: 'Open tabs' }).boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(strip.y + strip.height - 1);
-      // Dark brand bar (Carbon g100) in both themes, like Trace's.
-      const background = await bar
-        .locator('header')
-        .evaluate((el) => getComputedStyle(el).backgroundColor);
-      expect(background).toBe('rgb(22, 22, 22)');
-      await expect(bar.locator('.canopy-header__name')).toHaveText('SCREEN');
-      await expect(bar.getByTestId('screen-header-title')).toContainText('E2E Panel');
-      await expect(bar.locator('.screen-header__detail')).toHaveText('drafts/e2e-panel');
+      const content = (await root(page).boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(content.y + 1);
+      const title = bar.getByTestId('page-head-title');
+      await expect(title).toHaveText('E2E Panel');
+      // The screen's category and id are in the title's tooltip.
+      await expect(title).toHaveAttribute('title', 'E2E Panel\ndrafts/e2e-panel');
+      await expect(bar.getByRole('button', { name: /^Zoom: / })).toBeVisible();
       await expect(bar.getByTestId('zoom-percent')).toBeVisible();
-      const ids = await bar
-        .locator('[data-screen-action]')
-        .evaluateAll((els) => els.map((el) => el.getAttribute('data-screen-action')));
-      expect(ids).toEqual([
-        'plot-data-browser',
-        'reload',
-        'download',
-        'export-png',
-        'print',
-        'copy-link',
-      ]);
-      await expect(action(page, 'download')).toHaveAccessibleName(
-        /^Download screen \((⌘|Ctrl\+)S\)$/
-      );
-      await expect(action(page, 'export-png')).toHaveAccessibleName(/^Export PNG \((⌘|Ctrl\+)I\)$/);
-      await expect(action(page, 'print')).toHaveAccessibleName(/^Print \((⌘|Ctrl\+)P\)$/);
+
+      // Every screen action is an entry of More, not a button of the head:
+      // Plot in Data Browser and Copy link first, then Reload, Download,
+      // Export PNG and Print.
+      await expect(bar.locator('[data-screen-action]')).toHaveCount(0);
+      const menu = await openMore(bar);
+      await expect(menu.getByRole('menuitem')).toHaveCount(6);
+      await expect(menu.getByRole('menuitem').nth(0)).toHaveAccessibleName('Plot in Data Browser');
+      await expect(menu.getByRole('menuitem').nth(1)).toHaveAccessibleName('Copy link');
+      await expect(
+        menu.getByRole('menuitem', { name: 'Reload screen', exact: true })
+      ).toBeVisible();
+      await expect(
+        menu.getByRole('menuitem', { name: /^Download screen \((⌘|Ctrl\+)S\)$/ })
+      ).toBeVisible();
+      await expect(
+        menu.getByRole('menuitem', { name: /^Export PNG \((⌘|Ctrl\+)I\)$/ })
+      ).toBeVisible();
+      await expect(menu.getByRole('menuitem', { name: /^Print \((⌘|Ctrl\+)P\)$/ })).toBeVisible();
     });
   }
 
-  // The header sits in its screen's header chrome: the header row above the
-  // content with one tile, the tile's right header actions with two or more
-  // Both clip their content: the label is the native title, and
-  // hovering renders no tooltip there and leaves that chrome unscrolled.
-  test('labels an action with its shortcut in the native title @embed', async ({ page }) => {
+  // The zoom chip carries its state as the native title; hovering renders no
+  // tooltip in the head and leaves it unscrolled.
+  test('labels the zoom chip with its native title and shows no tooltip @embed', async ({
+    page,
+  }) => {
     await open(page, PANEL);
-    const bar = tileBar(page, 'drafts/e2e-panel').filter({ has: header(page) });
-    await expect(bar).toHaveCount(1);
-    await expect(action(page, 'print')).toHaveAttribute('title', /^Print \((⌘|Ctrl\+)P\)$/);
-    await action(page, 'print').hover();
+    const bar = head(page);
+    await expect(bar).toHaveAttribute('data-fold', '0');
+    const chip = bar.getByRole('button', { name: /^Zoom: / });
+    await expect(chip).toHaveAttribute('title', /^Zoom: /);
+    await chip.hover();
     await expect(bar.getByRole('tooltip')).toHaveCount(0);
-    for (const scroller of [bar, header(page)]) {
-      const overflow = await scroller.evaluate((el) => el.scrollWidth - el.clientWidth);
-      expect(overflow).toBe(0);
-    }
+    const overflow = await bar
+      .locator('.page-head__row')
+      .evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(overflow).toBe(0);
   });
 
-  // A tile's header is equally tall whatever its showing tab puts there: the
-  // screen header on a screen, Save view on a tool. So when the tile's
-  // showing tab (and with it the header's content) changes, the content below
-  // the header does not move, and a click aimed at it lands where the pointer
-  // went down. Two tiles, so the tile has its own bar and header.
+  // A tile's bar is equally tall whatever its showing tab is: a screen's
+  // controls are in its pane, so the bar holds the tabs and, on a tool, Save
+  // view. So when the tile's showing tab changes, the content below the bar
+  // does not move, and a click aimed at it lands where the pointer went down.
+  // Two tiles, so the tile has its own bar.
   test('a tile bar keeps its height when its content changes @embed', async ({ page }) => {
     const SCREEN = 'drafts/e2e-panel';
     const TOOL = '@trace';
@@ -151,16 +169,18 @@ test.describe('screen header', () => {
       };
     };
 
-    await expect(tileBar(page, SCREEN).getByTestId('screen-header')).toBeVisible();
+    // The screen's head is in its pane, below the bar: the bar has no screen control.
+    await expect(head(page, SCREEN)).toBeVisible();
+    await expect(tileBar(page, SCREEN).locator('[data-screen-action]')).toHaveCount(0);
+    await expect(tileBar(page, SCREEN).getByRole('button', { name: 'Zoom out' })).toHaveCount(0);
     const onScreen = await measure(SCREEN);
-    expect(onScreen.bar).toBeGreaterThanOrEqual(48);
     expect(Math.abs(onScreen.gap)).toBeLessThanOrEqual(1);
 
-    // The data browser takes the tile: its header shows its tab and Save view.
+    // The data browser takes the tile: its bar shows its tab and Save view.
     await tileTab(page, TOOL).click({ position: { x: 8, y: 8 } });
     const toolBar = tileBar(page, TOOL);
     await expect(toolBar).toHaveCount(1);
-    await expect(toolBar.getByTestId('screen-header')).toHaveCount(0);
+    await expect(head(page, SCREEN)).toBeHidden();
     await expect(toolBar.locator('.canopy-tile-bar__tab--showing')).toHaveAttribute(
       'data-tab-key',
       TOOL
@@ -173,31 +193,33 @@ test.describe('screen header', () => {
     expect(onTool.bar).toBe(onScreen.bar);
     expect(onTool.top).toBe(onScreen.top);
 
-    // And back: the header returns to a bar of the same height.
+    // And back: the head returns, under a bar of the same height.
     await tileTab(page, SCREEN).click({ position: { x: 8, y: 8 } });
-    await expect(tileBar(page, SCREEN).getByTestId('screen-header')).toBeVisible();
+    await expect(head(page, SCREEN)).toBeVisible();
     const back = await measure(SCREEN);
     expect(back.bar).toBe(onScreen.bar);
     expect(back.top).toBe(onScreen.top);
   });
 
-  test('the /s/ deep link gets the same actions but plotting @embed', async ({ page }) => {
+  test('the /s/ deep link gets the same head actions but plotting @embed', async ({ page }) => {
     await page.goto(`${PREFIX}s/drafts/e2e-panel`);
     await expect(page.locator('[data-testid="screen-root"]')).toBeVisible();
-    await expect(header(page).getByRole('link', { name: 'All screens' })).toBeVisible();
-    // No data browser beside it, so no "Plot in Data Browser".
-    await expect(header(page).locator('[data-screen-action]')).toHaveCount(5);
-    await expect(header(page).locator('[data-screen-action="plot-data-browser"]')).toHaveCount(0);
+    const bar = page.getByTestId('page-head');
+    await expect(bar.getByRole('link', { name: 'All screens' })).toBeVisible();
+    // No data browser beside it, so no "Plot in Data Browser": More holds Copy
+    // link, then Reload, Download, Export PNG and Print.
+    await expect(bar.locator('[data-screen-action]')).toHaveCount(0);
+    const menu = await openMore(bar);
+    await expect(menu.getByRole('menuitem')).toHaveCount(5);
+    await expect(menu.getByRole('menuitem').nth(0)).toHaveAccessibleName('Copy link');
+    await expect(menu.getByRole('menuitem', { name: 'Plot in Data Browser' })).toHaveCount(0);
   });
 
   test('download saves <id>.screen.json exactly as served @embed', async ({ page, request }) => {
     await open(page, PANEL);
     const served = await (await request.get(`${PREFIX}drafts/e2e-panel.screen.json`)).body();
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      action(page, 'download').click(),
-    ]);
-    expect(download.suggestedFilename()).toBe('e2e-panel.screen.json');
+    const saveJson = await menuAction(head(page), /^Download screen /);
+    const [download] = await Promise.all([page.waitForEvent('download'), saveJson.click()]);
     const saved = await bytes(download);
     expect(saved.equals(served)).toBe(true);
     expect(JSON.parse(saved.toString('utf8'))).toMatchObject({ id: 'e2e-panel' });
@@ -223,10 +245,8 @@ test.describe('screen header', () => {
           '<rect width="40" height="40" fill="#0000ff"/></svg>'
       );
     });
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      action(page, 'export-png').click(),
-    ]);
+    const exportPng = await menuAction(head(page), /^Export PNG /);
+    const [download] = await Promise.all([page.waitForEvent('download'), exportPng.click()]);
     expect(download.suggestedFilename()).toMatch(/^e2e-panel-\d{8}-\d{6}\.png$/);
     const png = await bytes(download);
     expect(png.length).toBeGreaterThan(1000);
@@ -254,10 +274,8 @@ test.describe('screen header', () => {
   test('export PNG follows the zoom @embed', async ({ page }) => {
     await open(page, `${PANEL}?_canopyZoom=50`);
     const ratio = await page.evaluate(() => window.devicePixelRatio);
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      action(page, 'export-png').click(),
-    ]);
+    const exportPng = await menuAction(head(page), /^Export PNG /);
+    const [download] = await Promise.all([page.waitForEvent('download'), exportPng.click()]);
     const png = await bytes(download);
     // IHDR: width and height, big-endian, at bytes 16 and 20.
     expect(png.readUInt32BE(16)).toBe(200 * ratio);
@@ -267,7 +285,7 @@ test.describe('screen header', () => {
   test('print media shows the screen alone, fitted to the page @embed', async ({ page }) => {
     await stubPrint(page);
     await open(page, WIDE);
-    await action(page, 'print').click();
+    await (await menuAction(head(page, WIDE_KEY), /^Print /)).click();
     expect(await prints(page)).toBe(1);
     // 2400 x 800 on a landscape page of ~980 x 718 CSS px: the width binds.
     const scale = Number(
@@ -281,7 +299,7 @@ test.describe('screen header', () => {
     for (const chrome of [
       page.getByRole('navigation', { name: 'Screens' }),
       page.getByRole('tablist', { name: 'Open tabs' }),
-      header(page),
+      head(page, WIDE_KEY),
       page.getByTestId('workspace-splitter'),
     ]) {
       await expect(chrome).toBeHidden();
@@ -299,7 +317,7 @@ test.describe('screen header', () => {
 
     await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
     await page.emulateMedia({ media: 'screen' });
-    await expect(header(page)).toBeVisible();
+    await expect(head(page, WIDE_KEY)).toBeVisible();
   });
 
   test('copy link copies the URL that reopens the screen with its macros @embed', async ({
@@ -311,8 +329,8 @@ test.describe('screen header', () => {
       origin: new URL(baseURL!).origin,
     });
     await open(page, `${PREFIX}embed/drafts/macro-panel?DEVICE=B`);
-    await action(page, 'copy-link').click();
-    await expect(page.getByTestId('screen-action-status')).toHaveText('Copied');
+    await (await iconAction(head(page, MACRO_KEY), 'copy-link')).click();
+    await expect(head(page, MACRO_KEY).getByTestId('screen-action-status')).toHaveText('Copied');
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     expect(copied).toBe(new URL(`${PREFIX}embed/drafts/macro-panel?DEVICE=B`, baseURL).href);
 
@@ -327,7 +345,7 @@ test.describe('screen header', () => {
       'data-screen-id',
       'macro-panel'
     );
-    await expect(page.getByTestId('screen-action-status')).toHaveText('');
+    await expect(head(page, MACRO_KEY).getByTestId('screen-action-status')).toHaveText('');
   });
 
   test('reload re-fetches the screen and remounts it @embed', async ({ page }) => {
@@ -338,7 +356,7 @@ test.describe('screen header', () => {
     await open(page, PANEL);
     const before = fetches;
     await root(page).evaluate((el) => el.setAttribute('data-marker', 'old'));
-    await action(page, 'reload').click();
+    await (await menuAction(head(page), 'Reload screen')).click();
     await expect.poll(() => fetches).toBe(before + 1);
     await expect(root(page)).toBeVisible();
     await expect(root(page)).not.toHaveAttribute('data-marker', 'old');

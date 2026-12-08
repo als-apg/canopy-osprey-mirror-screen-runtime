@@ -1,15 +1,14 @@
 // The tile bar and its portal adapters, against a real dockview-core
 // 7.0.2 built in jsdom. Pinned here: one bar per tile however many tabs it holds, mounted
 // as the group's prefix header action with dockview's own tabs hidden; the bar lists the
-// tile's tabs and marks the showing one; a tab click shows it and its × closes it; the tabs
-// and the grip start drags through `dockDragStart`, which records `{tab}`/`{tile}` in module
-// state; the showing tab's controls sit in the right header actions; the bar is a keyboard
+// tile's tabs and marks the showing one; a tab click shows it and its × closes it; a tab
+// starts a `{tab}` drag and the bar's free end (the spacer, the tab list around its tabs) a
+// `{tile}` drag, both through `dockDragStart`, which records them in module state; the showing tab's controls sit in the right header actions; the bar is a keyboard
 // tablist and the tile's one tab stop; its tab rects are measured for hit testing;
 // `tileBarsShown` (bars from two tiles on); portals never leak across a fromJSON rebuild; and the
-// stylesheet is anchored on the bar's own classes.
+// stylesheet is anchored on the bar's own classes and draws its row with no accent.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { useContext, useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import {
@@ -19,27 +18,28 @@ import {
   type IContentRenderer,
 } from 'dockview-core';
 import {
-  TILE_GRIP_TITLE,
+  TAB_MIN_PX,
+  TILE_LIST_PADDING_PX,
+  TILE_MOVE_TITLE,
+  TILE_SPACER_PX,
   TILE_TAB_CLOSE_TITLE,
   TILE_ACTIONS_CAP,
   TILE_BAR_CAP,
-  TILE_HEADER_FIT,
   TILE_TABS_MIN_PX,
   HEADER_ROW,
   TileActions,
-  TileHeaderContext,
   TileBar,
   measureTabRects,
-  revealScrollLeft,
   shareTileHeader,
   tileHeaderCaps,
-  tileBarHairline,
+  tileBarFocused,
   tileBarsShown,
   tileTabId,
   type TileBarProps,
 } from './TileBar.js';
 import {
   DOCK_SOURCE_MIME,
+  HEADER_ROW_LINE,
   TileBarPortals,
   clearDockDrag,
   createTileHeaderActions,
@@ -269,6 +269,30 @@ describe('one bar per tile (header actions on a real dockview)', () => {
         expect(tab.closest('.canopy-tile-bar')).not.toBeNull();
       }
       expect(root.querySelectorAll('[role="tablist"]')).toHaveLength(api.groups.length);
+      // One bottom line along each whole header row, a border its prefix and actions reach
+      // 1px into (so the showing tab covers it), and the bar's host fills the prefix, so the
+      // bar's free end reaches the actions.
+      const rows = root.querySelectorAll<HTMLElement>(HEADER_ROW);
+      expect(rows.length).toBe(api.groups.length);
+      for (const row of rows) {
+        expect(row.style.getPropertyValue('border-bottom')).toBe(HEADER_ROW_LINE);
+        expect(row.style.getPropertyValue('box-shadow')).toBe('');
+        for (const part of row.querySelectorAll<HTMLElement>(
+          ':scope > .dv-pre-actions-container, :scope > .dv-right-actions-container'
+        )) {
+          expect(part.style.getPropertyValue('margin-bottom')).toBe('-1px');
+        }
+        expect(
+          row.querySelectorAll(
+            ':scope > .dv-pre-actions-container, :scope > .dv-right-actions-container'
+          )
+        ).toHaveLength(2);
+        const host = row.querySelector<HTMLElement>(
+          '.canopy-tile-bar-host:not(.canopy-tile-actions-host)'
+        )!;
+        expect(host.style.getPropertyValue('flex')).toBe('1 1 auto');
+        expect(host.style.getPropertyValue('min-width')).toBe('0');
+      }
     };
     check();
     await act(async () => api.getPanel('a2')!.api.setActive());
@@ -355,7 +379,7 @@ describe('one bar per tile (header actions on a real dockview)', () => {
     expect(api.panels.map((p) => p.id).sort()).toEqual(['a', 'a2', 'a3', 'b']);
   });
 
-  it('a tab dragstart records {tab: key}; the grip records {tile: id}; dragend clears', async () => {
+  it('a tab dragstart records {tab: key}; the bar\u2019s free end records {tile: id}; dragend clears', async () => {
     const { root, api } = await twoTiles();
     const tile = groupIdOf(api, 'a');
     const bar = barOf(root, tile);
@@ -373,26 +397,44 @@ describe('one bar per tile (header actions on a real dockview)', () => {
       fireEvent.dragEnd(tab);
       expect(dockDragSource()).toBeNull();
 
-      const grip = bar.querySelector<HTMLElement>('.canopy-tile-bar__grip')!;
-      expect(grip.getAttribute('draggable')).toBe('true');
-      expect(grip.getAttribute('title')).toBe(TILE_GRIP_TITLE);
-      const gripDt = transfer();
-      fireEvent.dragStart(grip, { dataTransfer: gripDt });
+      const spacer = bar.querySelector<HTMLElement>('.canopy-tile-bar__spacer')!;
+      expect(spacer.getAttribute('draggable')).toBe('true');
+      expect(spacer.getAttribute('title')).toBe(TILE_MOVE_TITLE);
+      const spacerDt = transfer();
+      fireEvent.dragStart(spacer, { dataTransfer: spacerDt });
       expect(dockDragSource()).toEqual({ tile });
-      expect(JSON.parse(gripDt.getData(DOCK_SOURCE_MIME))).toEqual({ tile });
-      fireEvent.dragEnd(grip);
+      expect(JSON.parse(spacerDt.getData(DOCK_SOURCE_MIME))).toEqual({ tile });
+      fireEvent.dragEnd(spacer);
       expect(dockDragSource()).toBeNull();
-      expect(started).toEqual([{ tab: 'a2' }, { tile }]);
+
+      // The empty part of the tab list, around its tabs, moves the tile too.
+      const list = bar.querySelector<HTMLElement>('.canopy-tile-bar__tabs')!;
+      expect(list.getAttribute('draggable')).toBe('true');
+      fireEvent.dragStart(list, { dataTransfer: transfer() });
+      expect(dockDragSource()).toEqual({ tile });
+      fireEvent.dragEnd(list);
+      // The × inside a tab is part of the tab's drag.
+      fireEvent.dragStart(tab.querySelector('.canopy-tile-bar__close')!, {
+        dataTransfer: transfer(),
+      });
+      expect(dockDragSource()).toEqual({ tab: 'a2' });
+      fireEvent.dragEnd(tab);
+      expect(started).toEqual([{ tab: 'a2' }, { tile }, { tile }, { tab: 'a2' }]);
     } finally {
       off();
     }
   });
 
-  it('every tile has a grip, also with one tab', async () => {
+  it('every tile has a spacer after its tab list and no grip, also with one tab', async () => {
     const { root } = await twoTiles();
     for (const bar of root.querySelectorAll('.canopy-tile-bar')) {
-      expect(bar.querySelectorAll('.canopy-tile-bar__grip')).toHaveLength(1);
-      expect(bar.firstElementChild!.classList).toContain('canopy-tile-bar__grip');
+      expect(bar.querySelectorAll('.canopy-tile-bar__spacer')).toHaveLength(1);
+      expect(bar.lastElementChild!.classList).toContain('canopy-tile-bar__spacer');
+      expect(bar.querySelector('.canopy-tile-bar__grip')).toBeNull();
+      // The only glyphs are the tabs' ×.
+      for (const svg of bar.querySelectorAll('svg')) {
+        expect(svg.closest('.canopy-tile-bar__close')).not.toBeNull();
+      }
     }
   });
 
@@ -606,10 +648,15 @@ describe('TileBar', () => {
     expect(tabStops(bar.parentElement!)).toEqual([bar]);
   });
 
-  it('defaults to the one tab panelKey/title and has no grip without a tile', () => {
+  it('defaults to the one tab panelKey/title and moves no tile without a tile', () => {
     render(<TileBar panelKey="x" title="X" focused={false} multiTile={false} documentFocused />);
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['X']);
-    expect(document.querySelector('.canopy-tile-bar__grip')).toBeNull();
+    const spacer = document.querySelector('.canopy-tile-bar__spacer')!;
+    expect(spacer.getAttribute('draggable')).toBe('false');
+    expect(spacer.hasAttribute('title')).toBe(false);
+    expect(document.querySelector('.canopy-tile-bar__tabs')!.getAttribute('draggable')).toBe(
+      'false'
+    );
   });
 
   it('the one-tab ×, without onCloseTab, calls onRemove', () => {
@@ -633,7 +680,96 @@ describe('TileBar', () => {
     expect(document.getElementById('canopy-tile-title-j')?.textContent).toBe('Other');
   });
 
-  it('stops pointerdown from its buttons but not from a tab or the grip', () => {
+  describe('a tab\u2019s menu', () => {
+    const labels = async () => {
+      await screen.findAllByRole('menuitem');
+      return screen.getAllByRole('menuitem').map((m) => ({
+        label: m.textContent ?? '',
+        disabled: m.getAttribute('aria-disabled') === 'true',
+      }));
+    };
+
+    it('opens by a right-click on a tab that is not showing, with the page\u2019s items first', async () => {
+      const onCloseTab = vi.fn();
+      const onCloseOthers = vi.fn();
+      const menuItems = vi.fn(() => [{ label: 'Copy link', run: vi.fn() }]);
+      render(
+        <TileBar
+          {...base}
+          onCloseTab={onCloseTab}
+          onCloseOthers={onCloseOthers}
+          onCloseToRight={vi.fn()}
+          menuItems={menuItems}
+        />
+      );
+      const other = screen.getAllByRole('tab')[1]!;
+      expect(other.getAttribute('aria-selected')).toBe('false');
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      act(() => {
+        other.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(true);
+      expect(menuItems).toHaveBeenCalledWith('j');
+      expect(await labels()).toEqual([
+        { label: 'Copy link', disabled: false },
+        { label: 'Close', disabled: false },
+        { label: 'Close others', disabled: false },
+        { label: 'Close to the right', disabled: true },
+      ]);
+      // The menu is not inside the bar.
+      expect(screen.getByTestId('tile-bar').querySelector('[role="menu"]')).toBeNull();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Close others' }));
+      expect(onCloseOthers).toHaveBeenCalledWith('j');
+      act(() => {
+        other.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+      });
+      await labels();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Close' }));
+      expect(onCloseTab).toHaveBeenCalledWith('j');
+    });
+
+    it('disables Close others in a tile of one tab', async () => {
+      render(
+        <TileBar
+          {...base}
+          tabs={[{ key: 'k', title: 'Title' }]}
+          onCloseOthers={vi.fn()}
+          onCloseToRight={vi.fn()}
+        />
+      );
+      fireEvent.contextMenu(screen.getByRole('tab'));
+      expect((await labels()).find((l) => l.label === 'Close others')?.disabled).toBe(true);
+    });
+
+    it('opens from the keyboard on the bar (the showing tab); Escape gives focus back', async () => {
+      const menuItems = vi.fn(() => [{ label: 'Copy link', run: vi.fn() }]);
+      render(<TileBar {...base} menuItems={menuItems} />);
+      const bar = screen.getByTestId('tile-bar');
+      bar.focus();
+      fireEvent.keyDown(bar, { key: 'F10', shiftKey: true });
+      expect(menuItems).toHaveBeenCalledWith('k');
+      await labels();
+      const item = screen.getAllByRole('menuitem')[0]!;
+      item.focus();
+      fireEvent.keyDown(item, { key: 'Escape' });
+      expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+      expect(document.activeElement).toBe(bar);
+    });
+
+    it('a right-click on the bar but not on a tab keeps the browser\u2019s menu', () => {
+      render(<TileBar {...base} menuItems={() => []} />);
+      const spacer = screen.getByTestId('tile-bar').querySelector('.canopy-tile-bar__spacer')!;
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+      act(() => {
+        spacer.dispatchEvent(event);
+      });
+      expect(event.defaultPrevented).toBe(false);
+      expect(screen.queryAllByRole('menuitem')).toHaveLength(0);
+    });
+  });
+
+  it('stops pointerdown from its buttons but not from a tab or the spacer', () => {
     render(
       <div>
         <TileBar {...base} />
@@ -645,7 +781,7 @@ describe('TileBar', () => {
     fireEvent.pointerDown(screen.getAllByTitle(TILE_TAB_CLOSE_TITLE)[0]!);
     expect(native).not.toHaveBeenCalled();
     fireEvent.pointerDown(screen.getAllByRole('tab')[1]!);
-    fireEvent.pointerDown(screen.getByTitle(TILE_GRIP_TITLE));
+    fireEvent.pointerDown(screen.getByTitle(TILE_MOVE_TITLE));
     expect(native).toHaveBeenCalledTimes(2);
   });
 
@@ -670,10 +806,10 @@ describe('TileBar', () => {
   );
 
   it.each(table)(
-    'hairline: focused=%s multiTile=%s documentFocused=%s',
+    'focus mark: focused=%s multiTile=%s documentFocused=%s',
     (focused, multiTile, documentFocused) => {
       const expected = focused && multiTile && documentFocused;
-      expect(tileBarHairline(focused, multiTile, documentFocused)).toBe(expected);
+      expect(tileBarFocused(focused, multiTile, documentFocused)).toBe(expected);
       render(
         <TileBar
           {...base}
@@ -710,25 +846,6 @@ describe('TileBar', () => {
     ]);
     rerender(<TileActions tile="t1" />);
     expect(screen.getByTestId('tile-actions').children).toHaveLength(0);
-  });
-
-  it('TileActions tells its header, and only its header, that it sits in a tile bar', () => {
-    function Probe({ id }: { id: string }) {
-      const fit = useContext(TileHeaderContext);
-      const text = fit === null ? 'standalone' : `${fit.zoomButtonPx}/${fit.triggerPx}`;
-      return <span data-testid={id}>{text}</span>;
-    }
-    render(
-      <>
-        <TileActions tile="t1" header={<Probe id="header" />} menu={<Probe id="menu" />} />
-        <Probe id="outside" />
-      </>
-    );
-    expect(screen.getByTestId('header').textContent).toBe(
-      `${TILE_HEADER_FIT.zoomButtonPx}/${TILE_HEADER_FIT.triggerPx}`
-    );
-    expect(screen.getByTestId('menu').textContent).toBe('standalone');
-    expect(screen.getByTestId('outside').textContent).toBe('standalone');
   });
 
   it('TileActions reports its own panelKey and onFocus when given, without a bar', () => {
@@ -778,8 +895,8 @@ describe('the header row is shared', () => {
     expect(tileHeaderCaps(600, 200, 300)).toEqual({ actions: 400, bar: 300 });
     // Tabs wider than half the row: the actions may take half; the bar gets what they leave.
     expect(tileHeaderCaps(600, 900, 300)).toEqual({ actions: 300, bar: 300 });
-    // One 96 px tab always fits, even past half the row.
-    expect(tileHeaderCaps(227, 121, 114)).toEqual({ actions: 107, bar: 113 });
+    // One 96 px tab with the list's padding and the spacer always fits, even past half the row.
+    expect(tileHeaderCaps(227, 137, 114)).toEqual({ actions: 91, bar: 113 });
     // Short actions leave the tab list everything else.
     expect(tileHeaderCaps(700, 900, 120)).toEqual({ actions: 350, bar: 580 });
     // Whole pixels, never more than the row.
@@ -788,18 +905,7 @@ describe('the header row is shared', () => {
     expect(caps.bar + 241.2).toBeLessThanOrEqual(341.6);
   });
 
-  it('revealScrollLeft keeps the showing tab, × included, inside the list', () => {
-    // Already in view: unchanged.
-    expect(revealScrollLeft(0, 200, 50, 80)).toBe(0);
-    // Right of the view: its right end (the ×) lands on the view's right edge.
-    expect(revealScrollLeft(0, 200, 300, 80)).toBe(180);
-    // Left of the view: its left edge lands on the view's left edge.
-    expect(revealScrollLeft(250, 200, 100, 80)).toBe(100);
-    // Wider than the view: the right end, where the × is, stays in view.
-    expect(revealScrollLeft(0, 60, 100, 97)).toBe(137);
-  });
-
-  it('lists the tabs in one scrolling tab list after the grip', () => {
+  it('lists the tabs in one scrolling tab list, then the spacer', () => {
     render(
       <TileBar
         tile="t1"
@@ -818,8 +924,8 @@ describe('the header row is shared', () => {
     const list = bar.querySelector('.canopy-tile-bar__tabs')!;
     expect(list).not.toBeNull();
     expect([...bar.children].map((c) => c.className)).toEqual([
-      'canopy-tile-bar__grip',
       'canopy-tile-bar__tabs',
+      'canopy-tile-bar__spacer',
     ]);
     expect(
       [...list.querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('data-tab-key'))
@@ -843,13 +949,14 @@ describe('the header row is shared', () => {
     const { rerender } = render(<TileBar {...props} panelKey="a" />);
     const bar = screen.getByTestId('tile-bar');
     const list = bar.querySelector<HTMLElement>('.canopy-tile-bar__tabs')!;
-    size(list, { clientWidth: 100, scrollWidth: 300 });
-    box(list, 20, 100);
+    // Three 100 px tabs after the list's 8 px inset, and its 8 px after the last.
+    size(list, { clientWidth: 150, scrollWidth: 316 });
+    box(list, 20, 150);
     const tabEls = [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
-    // Laid out at 0, 100, 200 in the list's content (minus the current scroll).
+    // Laid out at 8, 108, 208 in the list's content (minus the current scroll).
     tabEls.forEach((t, i) => {
       t.getBoundingClientRect = () => {
-        const left = 20 + i * 100 - list.scrollLeft;
+        const left = 20 + 8 + i * 100 - list.scrollLeft;
         return {
           left,
           right: left + 100,
@@ -865,10 +972,15 @@ describe('the header row is shared', () => {
     // jsdom has no scrollIntoView; a stub records any call (one would scroll the page too).
     const pageScroll = vi.fn();
     Element.prototype.scrollIntoView = pageScroll;
+    // The last tab: the very end, its right flare's room in view.
     rerender(<TileBar {...props} panelKey="c" title="C" />);
-    expect(list.scrollLeft).toBe(200);
+    expect(list.scrollLeft).toBe(316 - 150);
+    // The first tab: the very start, the inset before it (its left flare) in view.
     rerender(<TileBar {...props} panelKey="a" />);
     expect(list.scrollLeft).toBe(0);
+    // A middle tab, 108..208: both flares in view (100..216).
+    rerender(<TileBar {...props} panelKey="b" title="B" />);
+    expect(list.scrollLeft).toBe(216 - 150);
     expect(pageScroll).not.toHaveBeenCalled();
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
@@ -922,16 +1034,16 @@ describe('the header row is shared', () => {
     const list = bar.querySelector<HTMLElement>('.canopy-tile-bar__tabs')!;
     const actions = row.querySelector<HTMLElement>('.canopy-tile-bar__actions')!;
     size(row, { clientWidth: rowWidth });
-    // The grip and padding are 24 px; the tab list is clipped to 50 px. Each tab's title would
-    // take its share of the rest (30 px of chrome around it and the 2 px the share adds),
-    // clamped to 96..220 per tab.
+    // The list's padding and the spacer's least are 40 px; the tab list is clipped to 50 px.
+    // Each tab's title would take its share of the rest (30 px of chrome around it and the 2 px
+    // the share adds), clamped to 96..220 per tab.
     size(bar, { offsetWidth: 74 });
     size(list, { clientWidth: 50, scrollWidth: 50 });
     const shown = [...list.querySelectorAll<HTMLElement>('.canopy-tile-bar__tab')];
     for (const tab of shown) {
       size(tab, { offsetWidth: 40 });
       const title = tab.querySelector<HTMLElement>('.canopy-tile-bar__title')!;
-      size(title, { clientWidth: 10, scrollWidth: (tabsNatural - 24) / shown.length - 32 });
+      size(title, { clientWidth: 10, scrollWidth: (tabsNatural - 40) / shown.length - 32 });
     }
     box(actions, rowWidth - actionsWidth, actionsWidth);
     return { row, bar, actions };
@@ -955,31 +1067,18 @@ describe('the header row is shared', () => {
     expect(bar.style.getPropertyValue(TILE_BAR_CAP)).toBe('300px');
   });
 
-  // The tabs come first: a lone tab keeps its whole width up to what leaves the header its
-  // floor (◀ ▶, the zoom button, "⋯"), and never less than one 96 px tab.
-  it('tileHeaderCaps: a lone tab keeps its width up to what leaves the header its floor', () => {
-    // Plenty of room: the tab list keeps its natural width, the header takes the rest.
-    expect(tileHeaderCaps(1600, 170, 0, 168, true).actions).toBe(1430);
-    // A lone tab may take more than half the row, as long as the floor stays.
-    expect(tileHeaderCaps(335, 170, 0, 160, true).actions).toBe(165);
-    // The floor beats the tab's width, down to the list's minimum.
-    expect(tileHeaderCaps(335, 240, 0, 292, true).actions).toBe(335 - TILE_TABS_MIN_PX);
-    // The minimum: the grip (20 px), the bar's 4 px padding and one 96 px tab.
-    expect(TILE_TABS_MIN_PX).toBe(20 + 4 + 96);
-  });
-
-  it('shareTileHeader adds the actions’ own extras to the header floor it was given', () => {
-    const { bar, actions } = headerRow(300, 200, 800);
-    const slot = actions.querySelector('.canopy-tile-bar__header')!;
-    // The ☰ menu, the gap and the padding: 124 px beside the header slot.
-    box(slot, 800 - 200, 76);
-    // One tab is at most 220 px: the list keeps 244, the header takes the rest.
-    actions.dataset.headerNeed = '168';
-    shareTileHeader(bar);
-    expect(actions.style.getPropertyValue(TILE_ACTIONS_CAP)).toBe('556px');
-    actions.dataset.headerNeed = '600';
-    shareTileHeader(bar);
-    expect(actions.style.getPropertyValue(TILE_ACTIONS_CAP)).toBe(`${800 - TILE_TABS_MIN_PX}px`);
+  // The tabs come first: a lone tab keeps its whole width up to half the row, and never
+  // less than one 96 px tab.
+  it('tileHeaderCaps: a lone tab keeps its width up to half the row', () => {
+    // Plenty of room: the tab list keeps its natural width, the actions take the rest.
+    expect(tileHeaderCaps(1600, 170, 0).actions).toBe(1430);
+    // A narrow row: the tab list takes half of it.
+    expect(tileHeaderCaps(336, 240, 0).actions).toBe(168);
+    // Never less than the list's minimum.
+    expect(tileHeaderCaps(200, 240, 0).actions).toBe(200 - TILE_TABS_MIN_PX);
+    // The minimum: the list's 0.5rem on each side, one 96 px tab and the 24 px spacer.
+    expect(TILE_TABS_MIN_PX).toBe(TILE_LIST_PADDING_PX + TAB_MIN_PX + TILE_SPACER_PX);
+    expect(TILE_TABS_MIN_PX).toBe(16 + 96 + 24);
   });
 
   it('shareTileHeader gives several tabs no more than half the row', () => {
@@ -989,22 +1088,8 @@ describe('the header row is shared', () => {
     ];
     const { bar, actions } = headerRow(700, 300, 800, tabs);
     box(actions.querySelector('.canopy-tile-bar__header')!, 800 - 300, 256);
-    actions.dataset.headerNeed = '168';
     shareTileHeader(bar);
     expect(actions.style.getPropertyValue(TILE_ACTIONS_CAP)).toBe('400px');
-  });
-
-  it('a header reports its need through the tile context, which shares the row again', () => {
-    function Needy({ need }: { need: number }) {
-      const fit = useContext(TileHeaderContext);
-      useLayoutEffect(() => fit?.reportNeed?.(need), [fit, need]);
-      return <span>h</span>;
-    }
-    const { rerender } = render(<TileActions tile="t1" header={<Needy need={310} />} />);
-    const actions = screen.getByTestId('tile-actions');
-    expect(actions.dataset.headerNeed).toBe('310');
-    rerender(<TileActions tile="t1" header={<Needy need={0} />} />);
-    expect(actions.dataset.headerNeed).toBeUndefined();
   });
 
   it('shareTileHeader leaves a bar outside a header row, or an unlaid-out row, alone', () => {
@@ -1021,10 +1106,11 @@ describe('the header row is shared', () => {
 
 describe('TileBar.css', () => {
   const require = createRequire(import.meta.url);
-  const css = readFileSync(require.resolve('./TileBar.css'), 'utf8').replace(
-    /\/\*[\s\S]*?\*\//g,
-    ''
-  );
+  const rawCss = readFileSync(require.resolve('./TileBar.css'), 'utf8');
+  // Comments out, and each `@media` block unwrapped to its rules.
+  const css = readFileSync(require.resolve('./TileBar.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/@media[^{]*\{([\s\S]*?\})\s*\}/g, '$1');
   const rules = css
     .split('}')
     .map((rule) => rule.split('{'))
@@ -1058,10 +1144,11 @@ describe('TileBar.css', () => {
     }
   });
 
-  it('styles the grip, the tabs, the showing tab and the actions', () => {
+  it('styles the spacer, the tabs, the showing tab and the actions, and no grip', () => {
     const selectors = rules.map((r) => r.selector);
+    expect(css).not.toContain('grip');
     for (const name of [
-      '.canopy-tile-bar__grip',
+      '.canopy-tile-bar__spacer',
       '.canopy-tile-bar__tab',
       '.canopy-tile-bar__tab--showing',
       '.canopy-tile-bar__actions',
@@ -1085,29 +1172,6 @@ describe('TileBar.css', () => {
     expect(body('.canopy-tile-bar__actions')).toMatch(
       /max-width\s*:\s*var\(--canopy-tile-actions-cap/
     );
-    // A screen header is given the whole lane, so it can grow back as it widens.
-    expect(body('.canopy-tile-bar__actions:has(.screen-header--tile)')).toMatch(
-      /width\s*:\s*var\(--canopy-tile-actions-cap/
-    );
-  });
-
-  it('a tile header shows no SCREEN label: the tab names the screen', () => {
-    expect(body('.canopy-tile-bar__header .canopy-header__name')).toMatch(/display\s*:\s*none/);
-  });
-
-  it('the "More controls" button in a tile is as wide as TILE_HEADER_FIT counts', () => {
-    const more = body('.canopy-tile-bar__header .screen-header__more');
-    const rem = `${TILE_HEADER_FIT.triggerPx / 16}rem`;
-    expect(more).toMatch(new RegExp(`(^|;)\\s*width\\s*:\\s*${rem}`));
-    expect(more).toMatch(new RegExp(`inline-size\\s*:\\s*${rem}`));
-    expect(more).toMatch(new RegExp(`min-width\\s*:\\s*${rem}`));
-  });
-
-  it('the zoom button in a tile is as wide as TILE_HEADER_FIT counts', () => {
-    const button = body('.canopy-tile-bar__header .screen-header__zoom-menu');
-    const rem = `${TILE_HEADER_FIT.zoomButtonPx / 16}rem`;
-    expect(button).toMatch(new RegExp(`(^|;)\\s*width\\s*:\\s*${rem}`));
-    expect(button).toMatch(new RegExp(`min-width\\s*:\\s*${rem}`));
   });
 
   it('a tab is 96 to 220 px wide, never a letter', () => {
@@ -1116,7 +1180,79 @@ describe('TileBar.css', () => {
     expect(tab).toMatch(/max-width\s*:\s*min\(13\.75rem, 100%\)/);
   });
 
-  it('under the host gate the tabs, icons and accent read the contract, else the standalone lengths', () => {
+  it('the row is bar-h, the tabs 0.25rem less, the actions as high', () => {
+    expect(body('.canopy-tile-bar')).toMatch(/--canopy-tab-row-h\s*:\s*var\(--canopy-bar-h\)/);
+    expect(body('.canopy-tile-bar')).toMatch(
+      /--canopy-tab-h\s*:\s*calc\(var\(--canopy-tab-row-h\) - 0\.25rem\)/
+    );
+    expect(body('.canopy-tile-bar')).toMatch(/height\s*:\s*var\(--canopy-tab-row-h\)/);
+    expect(body('.canopy-tile-bar__tabs')).toMatch(/align-items\s*:\s*flex-end/);
+    expect(body('.canopy-tile-bar__tab')).toMatch(/height\s*:\s*var\(--canopy-tab-h\)/);
+    const actions = body('.canopy-tile-bar__actions');
+    expect(actions).toMatch(/--canopy-tab-row-h\s*:\s*var\(--canopy-bar-h\)/);
+    expect(actions).toMatch(/height\s*:\s*var\(--canopy-tab-row-h\)/);
+    expect(actions).not.toMatch(/min-height/);
+    expect(css).not.toMatch(/3rem/);
+    // Its content is centred on the tabs' band; 0.5rem free at its right end.
+    expect(actions).toMatch(/padding\s*:\s*0\.25rem 0\.5rem 0 0\.25rem/);
+  });
+
+  it('draws no row line on the bar or the actions: the header row carries one', () => {
+    for (const selector of ['.canopy-tile-bar', '.canopy-tile-bar__actions']) {
+      expect(body(selector)).toMatch(/background\s*:\s*transparent/);
+      expect(body(selector)).not.toMatch(/box-shadow|border-bottom/);
+    }
+  });
+
+  it('every tab is drawn alike: the list keeps 0.5rem before the first tab for its flare', () => {
+    expect(body('.canopy-tile-bar__tabs')).toMatch(/padding\s*:\s*0 0\.5rem;/);
+    expect(css).not.toMatch(/:first-child/);
+  });
+
+  it('the title has its own unitless line height, so no descender is cut', () => {
+    const title = body('.canopy-tile-bar__title');
+    expect(title).toMatch(/line-height\s*:\s*1\.4;/);
+    expect(title).toMatch(/overflow\s*:\s*hidden/);
+    expect(title).not.toMatch(/(^|[^-])height\s*:/);
+    expect(body('.canopy-tile-bar__tab')).toMatch(/height\s*:\s*var\(--canopy-tab-h\)/);
+    expect(body('.canopy-tile-bar__tab')).toMatch(/align-items\s*:\s*center/);
+  });
+
+  it('the spacer is at least 1.5rem and shows it can be dragged', () => {
+    const spacer = body('.canopy-tile-bar__spacer');
+    expect(spacer).toMatch(/min-width\s*:\s*1\.5rem/);
+    expect(spacer).toMatch(/cursor\s*:\s*grab/);
+  });
+
+  it('has no accent, in a host either: the showing tab is the page\u2019s colour, joined to it by its flares', () => {
+    expect(css).not.toMatch(/--canopy-accent/);
+    expect(css).not.toMatch(/--canopy-tab-underline/);
+    const showing = body('.canopy-tile-bar__tab--showing');
+    expect(showing).toMatch(/background\s*:\s*var\(--canopy-bg-base\)/);
+    expect(showing).toMatch(/border-color\s*:\s*var\(--canopy-border\)/);
+    expect(body('.canopy-tile-bar__tab')).toMatch(/border-bottom\s*:\s*0/);
+    expect(body('.canopy-tile-bar__tab')).toMatch(
+      /border-radius\s*:\s*var\(--canopy-radius-md\) var\(--canopy-radius-md\) 0 0/
+    );
+    for (const side of ['before', 'after']) {
+      expect(body(`.canopy-tile-bar__tab--showing::${side}`)).toMatch(
+        /radial-gradient\([\s\S]*var\(--canopy-border\)[\s\S]*var\(--canopy-bg-base\)/
+      );
+    }
+    expect(body('.canopy-tile-bar--focused .canopy-tile-bar__tab--showing')).toMatch(
+      /font-weight\s*:\s*600/
+    );
+  });
+
+  it('the \u00d7 keeps its room when hidden and always shows without hover', () => {
+    expect(body('.canopy-tile-bar__close')).toMatch(/visibility\s*:\s*hidden/);
+    expect(body('.canopy-tile-bar__close')).toMatch(/border-radius\s*:\s*50%/);
+    expect(rawCss).toMatch(
+      /@media \(hover: none\)\s*\{\s*\.canopy-tile-bar__close\s*\{\s*visibility\s*:\s*visible/
+    );
+  });
+
+  it('under the host gate the tabs and icons read the contract, else the standalone lengths', () => {
     const GATE = 'html[data-canopy-host]';
     /** The declarations of the rule whose selector, whitespace folded, is `selector`. */
     const gated = (selector: string): string =>
@@ -1125,26 +1261,19 @@ describe('TileBar.css', () => {
     // Only gated rules read these names: a standalone page keeps its own lengths.
     for (const { selector, body: text } of rules) {
       if (selector.startsWith(GATE)) continue;
-      expect(text).not.toMatch(/--canopy-(bar-icon|tab-min-w|tab-max-w|tab-underline)\b/);
+      expect(text).not.toMatch(/--canopy-(bar-icon|tab-min-w|tab-max-w)\b/);
     }
 
     const tab = gated(`${GATE} .canopy-tile-bar__tab`);
     expect(tab).toMatch(/min-width\s*:\s*var\(--canopy-tab-min-w, 6rem\)/);
     expect(tab).toMatch(/max-width\s*:\s*min\(var\(--canopy-tab-max-w, 13\.75rem\), 100%\)/);
 
-    // The icons' own width and height attributes are 12.
-    const icons = gated(`${GATE} .canopy-tile-bar__grip svg, ${GATE} .canopy-tile-bar__close svg`);
+    // The \u00d7 icon's own width and height attributes are 12.
+    const icons = gated(`${GATE} .canopy-tile-bar__close svg`);
     expect(icons).toMatch(/(^|;)\s*width\s*:\s*var\(--canopy-bar-icon, 12px\)/);
     expect(icons).toMatch(/height\s*:\s*var\(--canopy-bar-icon, 12px\)/);
 
-    // The 1px hairline plus a band of the rest: tab-underline in all, 1px without it.
-    expect(gated(`${GATE} .canopy-tile-bar--focused`)).toMatch(/position\s*:\s*relative/);
-    const band = gated(`${GATE} .canopy-tile-bar--focused::after`);
-    expect(band).toMatch(
-      /height\s*:\s*max\(0px, calc\(var\(--canopy-tab-underline, 1px\) - 1px\)\)/
-    );
-    expect(band).toMatch(/background\s*:\s*var\(--canopy-accent\)/);
-    expect(band).toMatch(/bottom\s*:\s*0/);
-    expect(band).toMatch(/pointer-events\s*:\s*none/);
+    // No rule draws a band on the focused bar.
+    expect(gated(`${GATE} .canopy-tile-bar--focused::after`)).toBe('');
   });
 });

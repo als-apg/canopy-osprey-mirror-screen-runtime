@@ -1,5 +1,5 @@
-// Host sections in the Browse tree: one branch per section the embedding host
-// names (config.json `hostSections`), after the collections and before Tools,
+// Host sections in the sidebar tree: one branch per section the embedding host
+// names (config.json `hostSections`), after the collections and before Browse,
 // holding what the section's URL answers. The tree renders it as text, opens
 // a screen item like a member row and a link item in a new browser tab, and a
 // section that cannot be had costs the rest of the tree nothing.
@@ -12,14 +12,13 @@ import type { HostSectionConfig } from '../config.js';
 import { resetShowSubScreensStore } from '../screenList.js';
 import { NOT_IN_LIBRARY, memberKey } from './collections.js';
 import {
-  ALL_SCREENS_LABEL,
+  BROWSE_LABEL,
   HOST_LINK_LABEL,
   HOST_SECTION_EMPTY,
   HOST_SECTION_FAILED,
   HOST_SECTION_LOADING,
   HOST_SECTION_REFRESH,
   RECENT_LABEL,
-  SCREENS_LABEL,
   ScreenTree,
   collapsedStorageKey,
   hostBranchId,
@@ -174,11 +173,11 @@ afterEach(() => {
 describe('host sections: placement', () => {
   it('without sections the tree is as it was and nothing is fetched', () => {
     render(element({}, null));
-    expect(topLabels()).toEqual(['Drafts', 'Tools', ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', BROWSE_LABEL, 'Tools']);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it('standard order: after the collections, before Tools, in the given order', () => {
+  it('after the collections, before Browse and Tools, in the given order', () => {
     render(element({ collections: collectionsApi(), hostSections: [PROPOSALS, REVIEWS] }, null));
     expect(topLabels()).toEqual([
       'Drafts',
@@ -187,21 +186,22 @@ describe('host sections: placement', () => {
       'Operations',
       'Proposals',
       'Reviews',
+      BROWSE_LABEL,
       'Tools',
-      ALL_SCREENS_LABEL,
     ]);
   });
 
-  it('compact order: after the collections, before Tools; Recent stays last', () => {
+  it('the same order under the sidebar header', () => {
     render(element({ collections: collectionsApi(), hostSections: [REVIEWS, PROPOSALS] }, ''));
     expect(topLabels()).toEqual([
       'Drafts',
+      'Pinned',
+      RECENT_LABEL,
       'Operations',
       'Reviews',
       'Proposals',
+      BROWSE_LABEL,
       'Tools',
-      SCREENS_LABEL,
-      RECENT_LABEL,
     ]);
   });
 
@@ -259,7 +259,7 @@ describe('host sections: states', () => {
     await waitFor(() => expect(rows('proposals')).toEqual([HOST_SECTION_FAILED]));
     expect(HOST_SECTION_FAILED).toBe('Could not load');
     await waitFor(() => expect(rows('reviews')).toEqual(['R']));
-    expect(topLabels()).toEqual(['Drafts', 'Proposals', 'Reviews', 'Tools', ALL_SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Drafts', 'Proposals', 'Reviews', BROWSE_LABEL, 'Tools']);
     expect(screen.getByRole('treeitem', { name: 'SR Overview' })).toBeTruthy();
     expect(
       rowOf(branch('proposals')).querySelector(`[aria-label="${HOST_SECTION_REFRESH} Proposals"]`)
@@ -470,8 +470,8 @@ describe('host sections: keyboard, fold and search', () => {
     const view = render(element({ hostSections: [PROPOSALS] }, ''));
     await waitFor(() => expect(rows('proposals')).toHaveLength(3));
     view.rerender(element({ hostSections: [PROPOSALS] }, 'overview'));
-    expect(topLabels()).toEqual(['Proposals', SCREENS_LABEL]);
+    expect(topLabels()).toEqual(['Proposals', BROWSE_LABEL]);
     view.rerender(element({ hostSections: [PROPOSALS] }, 'sr over'));
-    expect(topLabels()).toEqual([SCREENS_LABEL]);
+    expect(topLabels()).toEqual([BROWSE_LABEL]);
   });
 });

@@ -16,7 +16,17 @@
 
 import type { APIRequestContext, Frame, Locator, Page } from '@playwright/test';
 import { expect, test, PREFIX } from './collectionsFixture';
-import { dockedKeys, dockLayout, layoutKeys, layoutShape, seedTabs, stripTab } from './dockHelpers';
+import {
+  dockedKeys,
+  dockLayout,
+  layoutKeys,
+  layoutShape,
+  pageHead,
+  seedTabs,
+  stripTab,
+  sidebarEntry,
+  sidebarOption,
+} from './dockHelpers';
 
 test.describe.configure({ timeout: 20_000 });
 
@@ -68,11 +78,10 @@ const collectionBranch = (page: Page, ref: string) =>
 const allScreens = (page: Page) => branch(page, 'screens');
 const leaf = (page: Page, key: string) =>
   page.locator(`li:is([data-group="screens"], [data-group="drafts"])[data-screen-key="${key}"]`);
-const trigger = (page: Page) => page.getByTestId('collections-popover-trigger');
 const popover = (page: Page) => page.getByRole('group', { name: 'Collections' });
 const palette = (page: Page) => page.getByRole('dialog', { name: 'Quick open' });
 const paletteInput = (page: Page) => page.getByRole('combobox', { name: 'Quick open' });
-const paletteButton = (page: Page) => page.getByRole('button', { name: /^Quick open \(/ });
+const optionsButton = (page: Page) => page.getByRole('button', { name: 'Screen browser options' });
 const treeSearch = (page: Page) => page.locator('#screen-tree-search');
 
 /** The top-level branch labels of the Browse tree, in order. */
@@ -121,8 +130,7 @@ async function openWorkspace(page: Page, query = ''): Promise<void> {
 }
 
 async function openPopover(page: Page): Promise<void> {
-  await trigger(page).click();
-  await expect(trigger(page)).toHaveAttribute('aria-expanded', 'true');
+  await (await sidebarEntry(page, 'Collections\u2026')).click();
   await expect(popover(page).getByRole('checkbox').first()).toBeVisible();
 }
 
@@ -135,9 +143,11 @@ async function setTicked(page: Page, name: string, ticked: boolean): Promise<voi
   else await expect(box).not.toBeChecked();
 }
 
-/** Clicks the chevron of `item`'s own row. */
+/** Clicks the chevron of `item`'s own row (an open section shows it under the pointer). */
 async function toggleBranch(item: Locator): Promise<void> {
-  await item.locator(':scope > .nav-tree__row [data-testid="nav-tree-chevron"]').click();
+  const row = item.locator(':scope > .nav-tree__row');
+  await row.hover();
+  await row.locator('[data-testid="nav-tree-chevron"]').click();
 }
 
 function traceFrame(page: Page): Frame | undefined {
@@ -164,8 +174,6 @@ test.describe('collections popover', () => {
     await page.keyboard.press('Tab');
     await expect(popover(page).getByRole('checkbox', { name: 'Diagnostics' })).toBeFocused();
     await page.keyboard.press('Escape');
-    await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
-    await expect(trigger(page)).toBeFocused();
     await expect(popover(page).getByRole('checkbox')).toHaveCount(0);
   });
 
@@ -196,13 +204,13 @@ test.describe('collections popover', () => {
     // The popover is never persisted: it starts closed after a reload.
     await page.reload();
     await expect(allScreens(page)).toBeVisible();
-    await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(popover(page).getByRole('checkbox')).toHaveCount(0);
     await expect(collectionBranch(page, 'facility:control-assistant')).toHaveCount(0);
   });
 });
 
-test.describe('All screens collapse rule', () => {
-  // All screens is expanded unless the operator collapses it; showing a
+test.describe('Browse collapse rule', () => {
+  // Browse is expanded unless the operator collapses it; showing a
   // collection never collapses it, and a search always shows it.
   test('stays expanded when collections are shown; a manual collapse holds across selection changes and is forgotten on reload', async ({
     page,
@@ -242,7 +250,7 @@ test.describe('All screens collapse rule', () => {
   test.describe('with a facility default', () => {
     test.use({ collectionsMode: 'default' });
 
-    test('the default collection is shown and All screens starts expanded', async ({ page }) => {
+    test('the default collection is shown and Browse starts expanded', async ({ page }) => {
       await openWorkspace(page);
       await expect(collectionBranch(page, 'facility:control-assistant')).toBeVisible();
       await expect(allScreens(page)).toHaveAttribute('aria-expanded', 'true');
@@ -255,28 +263,31 @@ test.describe('All screens collapse rule', () => {
 });
 
 test.describe('Pinned', () => {
-  test('Pinned follows Drafts; pinning with nothing ticked replaces its placeholder', async ({
+  test('Pinned follows Drafts; pinning from the row menu replaces its placeholder', async ({
     page,
     collectionsApi,
   }) => {
     await openWorkspace(page);
-    // Pinned always renders, with an inert placeholder while empty.
-    await expect
-      .poll(() => topBranches(page))
-      .toEqual(['Drafts', 'Pinned', 'Tools', 'All screens']);
-    await expect(tree(page).getByText('Pin a screen with ☆')).toBeVisible();
+    // Pinned always renders after Drafts, with an inert placeholder while empty; Tools follow Browse.
+    await expect.poll(() => topBranches(page)).toEqual(['Drafts', 'Pinned', 'Browse', 'Tools']);
+    await expect(
+      tree(page).getByText('The pin in the head of a screen keeps it here.')
+    ).toBeVisible();
+    // No row carries a star: Pin is on the row's context menu.
     const row = leaf(page, 'drafts/e2e-panel');
     await row.locator(':scope > .nav-tree__row').hover();
-    await row.locator(':scope > .nav-tree__row').getByRole('button', { name: 'Pin' }).click();
+    await expect(row.getByRole('button', { name: 'Pin' })).toHaveCount(0);
+    await row.locator(':scope > .nav-tree__row').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
 
     await expect(branch(page, 'pinned')).toBeVisible();
-    await expect
-      .poll(() => topBranches(page))
-      .toEqual(['Drafts', 'Pinned', 'Tools', 'All screens']);
+    await expect.poll(() => topBranches(page)).toEqual(['Drafts', 'Pinned', 'Browse', 'Tools']);
     await expect(
       page.locator('li[data-group="pinned"][data-member-key="screen:drafts/e2e-panel"]')
     ).toBeVisible();
-    await expect(tree(page).getByText('Pin a screen with ☆')).toHaveCount(0);
+    await expect(
+      tree(page).getByText('The pin in the head of a screen keeps it here.')
+    ).toHaveCount(0);
     await expect
       .poll(async () => (await collectionsState(collectionsApi)).pinned)
       .toEqual([{ screen: 'drafts/e2e-panel' }]);
@@ -285,6 +296,27 @@ test.describe('Pinned', () => {
     // The pin is the store's, so it survives a reload.
     await page.reload();
     await expect(branch(page, 'pinned')).toBeVisible();
+  });
+
+  test('the Pin button in the head of the open screen pins it, and its state follows the pin', async ({
+    page,
+    collectionsApi,
+  }) => {
+    await openWorkspace(page);
+    await leaf(page, 'drafts/e2e-panel').locator(':scope > .nav-tree__row').click();
+    const pin = pageHead(page, 'drafts/e2e-panel').getByRole('button', {
+      name: 'Pin',
+      exact: true,
+    });
+    await expect(pin).toHaveAttribute('aria-pressed', 'false');
+    await pin.click();
+    await expect(pin).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      page.locator('li[data-group="pinned"][data-member-key="screen:drafts/e2e-panel"]')
+    ).toBeVisible();
+    await expect
+      .poll(async () => (await collectionsState(collectionsApi)).pinned)
+      .toEqual([{ screen: 'drafts/e2e-panel' }]);
   });
 });
 
@@ -313,7 +345,7 @@ test.describe('Open all', () => {
     await openPopover(page);
     await page.getByRole('button', { name: 'Open all E2E open' }).click();
     // Open all closes the popover.
-    await expect(trigger(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(popover(page).getByRole('checkbox')).toHaveCount(0);
 
     await expect.poll(() => tabKeys(page)).toHaveLength(3);
     const keys = await tabKeys(page);
@@ -404,7 +436,7 @@ test.describe('quick open', () => {
     page,
   }) => {
     await openWorkspace(page);
-    await paletteButton(page).click();
+    await (await sidebarEntry(page, /^Quick open/)).click();
     await expect(palette(page)).toBeVisible();
     await expect(paletteInput(page)).toBeFocused();
     await paletteInput(page).fill('Gun high');
@@ -415,7 +447,7 @@ test.describe('quick open', () => {
     await expect(member).toContainText('Injector');
     await page.keyboard.press('Escape');
     await expect(palette(page)).toHaveCount(0);
-    await expect(paletteButton(page)).toBeFocused();
+    await expect(optionsButton(page)).toBeFocused();
 
     // Injector is not ticked, so the tree shows none of its members.
     await treeSearch(page).fill('Gun high');
@@ -471,16 +503,18 @@ test.describe('browser keys', () => {
     await openWorkspace(page);
     const read = (key: string) => page.evaluate((k) => localStorage.getItem(k), key);
 
-    // The unscoped values are not read: sub-screens stay hidden, All screens open.
-    const toggle = tree(page).getByRole('checkbox', { name: /^Show sub-screens/ });
-    await expect(toggle).not.toBeChecked();
+    // The unscoped values are not read: sub-screens stay hidden, Browse open.
+    const toggle = await sidebarOption(page, 'Show sub-screens');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(allScreens(page)).toHaveAttribute('aria-expanded', 'true');
     expect(await read(`${SHOW_SUB_SCREENS}:/x/y`)).toBeNull();
 
-    await tree(page)
-      .locator('label', { hasText: /^Show sub-screens/ })
-      .click();
-    await expect(toggle).toBeChecked();
+    await toggle.click();
+    await expect(await sidebarOption(page, 'Show sub-screens')).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    await page.keyboard.press('Escape');
     await expect.poll(() => read(`${SHOW_SUB_SCREENS}:/x/y`)).toBe('1');
 
     const lines = page.locator('li[role="treeitem"].screen-tree__folder', {
@@ -634,7 +668,7 @@ test.describe('delete with Undo', () => {
     const restored = (await listed(collectionsApi)).find((c) => c.ref === 'personal:grid');
     expect(restored?.name).toBe('Ring grid');
 
-    if ((await trigger(page).getAttribute('aria-expanded')) !== 'true') await openPopover(page);
+    if ((await popover(page).getByRole('checkbox').count()) === 0) await openPopover(page);
     await expect(popover(page).getByRole('checkbox', { name: 'Ring grid' })).toBeChecked();
   });
 });
@@ -854,7 +888,7 @@ test.describe('collections popover row', () => {
 });
 
 test.describe('focus exit', () => {
-  test('Shift+Tab from Collections posts canopy-host-focus-exit backward to the embedding page', async ({
+  test('Shift+Tab from the sidebar search posts canopy-host-focus-exit backward to the embedding page', async ({
     page,
   }) => {
     await page.addInitScript(() => {
@@ -869,10 +903,10 @@ test.describe('focus exit', () => {
     const id = `focus-exit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     await page.goto(`${PREFIX}__host.html?probe=${id}`);
     const viewer = page.frameLocator('#viewer');
-    const collections = viewer.getByTestId('collections-popover-trigger');
-    await expect(collections).toBeVisible();
-    await collections.focus();
-    await expect(collections).toBeFocused();
+    const search = viewer.locator('#screen-tree-search');
+    await expect(search).toBeVisible();
+    await search.focus();
+    await expect(search).toBeFocused();
 
     await page.keyboard.press('Shift+Tab');
     await expect

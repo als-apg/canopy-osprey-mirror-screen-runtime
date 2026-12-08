@@ -1,10 +1,12 @@
 // A ScreenPage gives each screen it opens its own display ID ($(DID)): a new
 // screen shown in the same page (a page tab, a link followed in place on /s/)
 // is another open screen and gets a new one; new macros for the same screen
-// keep it.
+// keep it. The notes count expands the screen with the same display ID, so an
+// embed named by $(DID) is counted as drawn.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
+import { resetNotes } from '../notes.js';
 import { MemoryRouter } from 'react-router-dom';
 import { LocalPVService, MockPVService } from '@slaclab/canopy-client';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
@@ -45,7 +47,7 @@ vi.hoisted(() => {
 const BASE = 'http://host/drafts';
 
 const MANIFEST: Manifest = {
-  screens: ['one', 'two'].map((id) => ({
+  screens: ['one', 'two', 'host'].map((id) => ({
     id,
     kind: 'ir',
     title: id,
@@ -75,6 +77,43 @@ function doc(id: string) {
   };
 }
 
+/** A screen that embeds the part named by its display ID. */
+function host() {
+  return {
+    ...doc('host'),
+    root: {
+      id: 'root',
+      type: 'embedded-display',
+      props: { file: 'parts/$(DID).screen.json' },
+      geometry: { x: 0, y: 0, width: 200, height: 50 },
+    },
+  };
+}
+
+/** The part: a label and a note on it. */
+function part(did: string) {
+  const label = (id: string, text: string, comment?: string) => ({
+    id,
+    type: 'text-label',
+    props: { text },
+    geometry: { x: 0, y: 0, width: 200, height: 20 },
+    ...(comment === undefined ? {} : { meta: { comment } }),
+  });
+  return {
+    ...doc(`part-${did}`),
+    root: {
+      id: 'root',
+      type: 'group',
+      props: {},
+      geometry: { x: 0, y: 0, width: 200, height: 50 },
+      children: [label('shown', `part ${did}`), label('note', 'a note', 'item: note')],
+    },
+  };
+}
+
+/** The display IDs whose part was fetched. */
+let partsFetched: string[];
+
 let services: ViewerServices;
 
 beforeAll(() => {
@@ -83,11 +122,20 @@ beforeAll(() => {
 
 beforeEach(() => {
   resetScreenDocuments();
+  resetNotes();
+  partsFetched = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input).slice(BASE.length + 1);
       if (path === 'manifest.json') return new Response(JSON.stringify(MANIFEST), { status: 200 });
+      const did = /\/parts\/(\w+)\.screen\.json$/.exec(path)?.[1];
+      if (did !== undefined) {
+        partsFetched.push(did);
+        return new Response(JSON.stringify(part(did)), { status: 200 });
+      }
+      if (path === 'screens/host.screen.json')
+        return new Response(JSON.stringify(host()), { status: 200 });
       const id = /^screens\/(\w+)\.screen\.json$/.exec(path)?.[1];
       if (id === undefined) return new Response('{}', { status: 404, statusText: 'Not Found' });
       return new Response(JSON.stringify(doc(id)), { status: 200 });
@@ -145,5 +193,14 @@ describe('ScreenPage display ID', () => {
     const third = await shownDid('one', 'b');
     expect(third).not.toBe(first);
     expect(third).not.toBe(second);
+  });
+
+  it('counts the notes of an embed named by the display ID the screen draws it with', async () => {
+    render(page('host', {}));
+    const button = await screen.findByRole('button', { name: /^Notes \(/ });
+    expect(button.textContent).toBe('1');
+    const drawn = (await screen.findByText(/^part \S+$/)).textContent!.split(' ')[1]!;
+    expect(drawn).toMatch(/^WD/);
+    expect(new Set(partsFetched)).toEqual(new Set([drawn]));
   });
 });

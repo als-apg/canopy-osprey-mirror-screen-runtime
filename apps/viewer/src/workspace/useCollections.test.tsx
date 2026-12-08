@@ -25,6 +25,8 @@ import { act, cleanup, render } from '@testing-library/react';
 import { useReducer, useRef } from 'react';
 import { PUSH_SAFETY_POLL_MS, createPushChannel } from '../pushChannel.js';
 import type { ManifestScreen } from '../api.js';
+import { EMPTY_PAGE } from '../pageTabs.js';
+import { learnPage, resetPlaces } from '../screenPlaces.js';
 import { memberKey, renamed, withoutMember } from './collections.js';
 import type { Member } from './collections.js';
 import { EMPTY_TABS, TOO_MANY_FOR_SIDE, stepTabs, tabsReducer } from './tabs.js';
@@ -648,6 +650,32 @@ describe('useCollections recent', () => {
     await flush();
     expect(h.tabs().keys).toContain('library/s3-promo/promotion');
     expect(posted()).toEqual([{ op: 'recent', member: PROMO }]);
+  });
+
+  it('records a later tab of a page as the page\u2019s first tab, and opens the tab itself', async () => {
+    const doc = (id: string) => `library/screens/${id}.screen.json`;
+    learnPage('library/s3-promo/promotion', {
+      ...EMPTY_PAGE,
+      tabs: {
+        tabs: [
+          { label: 'Operate', path: doc('sr/overview') },
+          { label: 'Channels', path: doc('s3-promo/promotion') },
+        ],
+        current: 1,
+      },
+    });
+    try {
+      const h = mount();
+      await flush();
+      await act(async () => {
+        h.api().openMember(PROMO, { newTab: true });
+      });
+      await flush();
+      expect(h.tabs().keys).toContain('library/s3-promo/promotion');
+      expect(posted()).toEqual([{ op: 'recent', member: SR }]);
+    } finally {
+      resetPlaces();
+    }
   });
 
   it('holds a new Recent order back while the pointer is in the branch', async () => {

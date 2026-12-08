@@ -13,7 +13,7 @@
 // and a parent window, stubbed through window.parent's getter. ScreenPage is a
 // probe reporting its open screen, so screen bars carry their actions.
 
-import { createElement, useEffect } from 'react';
+import { Fragment, createElement, useEffect, useMemo } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -60,7 +60,9 @@ const probe = vi.hoisted(() => {
 
 vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../pages/ScreenPage.js')>();
+  const { ProbeHead } = await import('../test/headProbe.js');
   function ScreenProbe(props: {
+    tabKey?: string;
     category?: string;
     id?: string;
     onTitle?: (title: string) => void;
@@ -68,8 +70,8 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
   }) {
     const name = `${props.category ?? ''}/${props.id ?? ''}`;
     const { onScreen, onTitle } = props;
-    useEffect(() => {
-      onScreen?.({
+    const target = useMemo(
+      () => ({
         category: props.category ?? '',
         id: props.id ?? '',
         title: `Rendered ${props.id ?? ''}`,
@@ -77,12 +79,25 @@ vi.mock('../pages/ScreenPage.js', async (importOriginal) => {
         element: null,
         documentUrl: `https://host/doc/${name}.screen.json`,
         reload: () => {},
-      });
-    }, [onScreen, name, props.category, props.id]);
+      }),
+      [name, props.category, props.id]
+    );
+    useEffect(() => {
+      onScreen?.(target);
+    }, [onScreen, target]);
     useEffect(() => {
       onTitle?.(`Rendered ${props.id ?? ''}`);
     }, [onTitle, props.id]);
-    return createElement('div', { 'data-testid': 'screen-probe', 'data-id': props.id });
+    return createElement(
+      Fragment,
+      null,
+      createElement(ProbeHead, {
+        tabKey: props.tabKey,
+        title: `Rendered ${props.id ?? ''}`,
+        screen: target,
+      }),
+      createElement('div', { 'data-testid': 'screen-probe', 'data-id': props.id })
+    );
   }
   return { ...actual, ScreenPage: ScreenProbe };
 });
@@ -273,8 +288,8 @@ const bars = () =>
     (el) => el.dataset.panelKey ?? ''
   );
 
-/** Screen headers in the document (a bar's, or the header row's). */
-const headers = () => document.querySelectorAll('[data-testid="screen-header-title"]').length;
+/** Screen heads in the document, one in each mounted screen's pane. */
+const headers = () => document.querySelectorAll('[data-testid="page-head-title"]').length;
 
 /** Every ☰ in the document. */
 const menus = () => screen.queryAllByRole('button', { name: WINDOW_MENU });
@@ -427,7 +442,7 @@ describe.each([false, true])('the ☰ window menu (host-embedded: %s)', (hosted)
   });
 });
 
-describe('tile bars and screen headers', () => {
+describe('tile bars and screen heads', () => {
   it.each([false, true])('a lone tile has no bar (host-embedded: %s)', async (hosted) => {
     if (hosted) hostEmbed();
     renderAt(`/embed/${KNOB}`);
@@ -435,8 +450,8 @@ describe('tile bars and screen headers', () => {
     await waitFor(() => expect(probe.api).not.toBeNull());
     await settle();
     expect(bars()).toEqual([]);
-    // Standalone the header sits in the row above the content; the host carries it.
-    await waitFor(() => expect(headers()).toBe(hosted ? 0 : 1));
+    // The screen's head is in its pane, embedded in a host or not.
+    await waitFor(() => expect(headers()).toBe(1));
     // The strip tab × is the one close.
     expect(screen.getByRole('button', { name: /^Close / })).toBeTruthy();
   });
@@ -472,23 +487,23 @@ describe('tile bars and screen headers', () => {
   );
 });
 
-describe('one tile: the header row', () => {
-  it('standalone: the strip row stays with its ☰; the header sits above the content', async () => {
+describe('one tile: the strip row and the head', () => {
+  it('standalone: the strip row stays with its ☰; the head sits in the pane', async () => {
     renderAt(`/embed/${KNOB}`);
     await screen.findByTestId('screen-probe');
     await waitFor(() => expect(headers()).toBe(1));
-    const header = document.querySelector('[data-testid="screen-header-title"]')!;
+    const header = document.querySelector('[data-testid="page-head-title"]')!;
     expect(header.closest('.workspace__strip')).toBeNull();
-    expect(header.closest('.workspace__main')).not.toBeNull();
+    expect(header.closest('.workspace__screen')).not.toBeNull();
     expect(strip().lastElementChild?.getAttribute('aria-label')).toBe(WINDOW_MENU);
   });
 
-  it('host-embedded: a lone tile has no header row and no badge', async () => {
+  it('host-embedded: a lone tile has its head in the pane and no badge', async () => {
     hostEmbed();
     renderAt(`/embed/${KNOB}`);
     await screen.findByTestId('screen-probe');
     await settle();
-    expect(headers()).toBe(0);
+    expect(headers()).toBe(1);
     expect(strip().querySelector('.target-badge')).toBeNull();
     expect(strip().querySelector('.tab-strip__reset')).toBeNull();
   });

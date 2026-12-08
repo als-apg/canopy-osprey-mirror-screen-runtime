@@ -150,6 +150,26 @@ describe('dispatchActions', () => {
     expect(ctx.navigate).not.toHaveBeenCalled();
   });
 
+  it('a click that opens beside opens a replace display in a window', async () => {
+    const ctx = makeCtx({ beside: true });
+    await dispatchActions([{ type: 'open_display', file: 'main.bob', target: 'replace' }], ctx);
+    expect(ctx.calls).toEqual(['openWindow /screens/main?P=LI21&DEV=M1']);
+  });
+
+  it('a click that opens beside runs only the displays of its list', async () => {
+    const ctx = makeCtx({ beside: true });
+    await dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'X:A', value: 1 },
+        { type: 'open_display', file: 'main.bob', target: 'replace' },
+        { type: 'close_display' },
+        { type: 'open_webpage', url: 'https://example.org/' },
+      ],
+      ctx
+    );
+    expect(ctx.calls).toEqual(['openWindow /screens/main?P=LI21&DEV=M1']);
+  });
+
   it('supports an async resolveManifest', async () => {
     const ctx = makeCtx({ resolveManifest: vi.fn(async () => '/screens/x') });
     await dispatchActions([{ type: 'open_display', file: 'x.bob', target: 'tab' }], ctx);

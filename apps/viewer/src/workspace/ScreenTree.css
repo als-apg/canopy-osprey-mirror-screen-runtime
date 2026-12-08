@@ -1,6 +1,8 @@
-/* Workspace left panel: search + sub-screen toggle on top, a scrolling tree below. */
+/* Workspace left panel: the search and toggles on top (standalone), a scrolling tree, and the "All screens" row on the bottom edge. */
 
+/* A row of the sidebar is control-h-xs high. */
 .screen-tree {
+  --screen-tree-row-h: var(--canopy-control-h-xs);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -18,42 +20,189 @@
   border-bottom: 1px solid var(--canopy-border);
 }
 
+/* The scroller ends 5 px before the browser's boundary line, so its
+   scrollbar stays clear of the splitter's hit area over the browser's last
+   6 px (paneSplitter.css); the content keeps its 6 px on the right. */
 .screen-tree__body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+  margin-inline-end: 5px;
+  padding: 4px 1px 4px 6px;
 }
 
-/* A top-level branch row (Pinned, Recent, a collection, Tools, All screens):
-   the host contract's `.canopy-section-heading` recipe on the row gives its
-   size, weight and colour at the row's height; every branch, collections
-   included, adds the letter-spaced capitals, and a long name ellipsises (its
-   row's title carries it in full). Every branch after the first is set off by
-   a rule; the tree is a flat list, so a branch says which it is in its set. */
-.screen-tree [role='tree'] > .screen-tree__branch:not([aria-posinset='1']) {
-  border-top: 1px solid var(--canopy-border);
+/* The indents. The tree's levels (aria-level) are 1 a section, 2 a row of a
+   section (a top-level row), 3 its child, 4 and deeper a grandchild; the
+   sidebar sets each level's indent here, never a multiple of the depth.
+   From the sidebar's edge (6 px of scroll padding included): a section
+   caption at 14 px; a top-level row's content at 14 px, its text at 34 px
+   behind an icon and at 52 px behind a chevron and an icon; a child's text
+   at 30 px and a grandchild's at 44 px, a chevron of theirs hanging in the
+   indent before the text, and each level below that 14 px further in (from
+   the treeitem's --nav-tree-depth: 3 at level 4); a group caption and its
+   chip grid at 30 px. A leaf keeps no room for a chevron. */
+.screen-tree .nav-tree {
+  padding: 0;
+}
+
+.screen-tree .nav-tree__item:not(.nav-tree__item--chip) > .nav-tree__row {
+  block-size: var(--screen-tree-row-h);
+  padding-inline: 8px;
+}
+
+.screen-tree .nav-tree__chevron {
+  width: 18px;
+  height: 18px;
+}
+
+.screen-tree .nav-tree__chevron--none {
+  display: none;
+}
+
+.screen-tree .nav-tree__item[aria-level='2'] > .nav-tree__row > .nav-tree__chevron {
+  margin-inline-start: -4px;
+}
+
+.screen-tree .nav-tree__item[aria-level='3']:not(.nav-tree__item--chip) > .nav-tree__row {
+  padding-inline-start: 24px;
+}
+
+.screen-tree
+  .nav-tree__item:not([aria-level='1'], [aria-level='2'], [aria-level='3'], .nav-tree__item--chip)
+  > .nav-tree__row {
+  padding-inline-start: calc(38px + (var(--nav-tree-depth, 3) - 3) * 14px);
+}
+
+.screen-tree .nav-tree__item--branch[aria-level='3']:not(.screen-tree__caption) > .nav-tree__row {
+  padding-inline-start: 6px;
+}
+
+.screen-tree
+  .nav-tree__item--branch:not(
+    [aria-level='1'],
+    [aria-level='2'],
+    [aria-level='3'],
+    .screen-tree__caption
+  )
+  > .nav-tree__row {
+  padding-inline-start: calc(20px + (var(--nav-tree-depth, 3) - 3) * 14px);
+}
+
+.screen-tree
+  .nav-tree__item--branch:not([aria-level='1'], [aria-level='2'], .screen-tree__caption)
+  > .nav-tree__row
+  > .nav-tree__chevron {
+  margin-inline-end: -4px;
+}
+
+/* A section (Pinned, Recent, a collection, Browse, Tools): a small-capitals
+   caption, muted, set off from the section above by space. Its row is a
+   branch for the keyboard; its chevron, after the caption, shows only while
+   the section is collapsed, or under the pointer or the focus. A long name
+   ellipsises (its row's title carries it in full). */
+.screen-tree .nav-tree__item.screen-tree__heading > .nav-tree__row {
+  block-size: calc(0.75 * var(--canopy-control-h-xs));
+  margin: 14px 8px 4px;
+  padding: 0;
+  border-inline-start: 0;
+}
+
+.screen-tree__heading > .nav-tree__row,
+.screen-tree__heading > .nav-tree__row:hover {
+  background: transparent;
+  color: var(--canopy-text-muted);
+}
+
+.screen-tree__heading > .nav-tree__row .nav-tree__chevron,
+.screen-tree__caption > .nav-tree__row .nav-tree__chevron {
+  order: 1;
 }
 
 .screen-tree__heading > .nav-tree__row .nav-tree__label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: calc(var(--canopy-text-sm) - 0.125rem);
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
-/* The Pin star: visible but dim on every member row, full on row hover
-   or keyboard focus, and always full when it marks a pinned row (then it
-   unpins). The pinned marker beside a trailing action is always shown. */
-.screen-tree .nav-tree__action--hover {
-  opacity: 0.35;
+.screen-tree__heading[aria-expanded='true'] > .nav-tree__row .nav-tree__chevron {
+  visibility: hidden;
 }
 
-.screen-tree .nav-tree__row:hover .nav-tree__action--hover,
-.screen-tree .nav-tree__item:focus-visible > .nav-tree__row .nav-tree__action--hover,
-.screen-tree .nav-tree__action--hover:focus-visible,
-.screen-tree .nav-tree__action--persistent {
-  opacity: 1;
+.screen-tree__heading[aria-expanded='true'] > .nav-tree__row:hover .nav-tree__chevron,
+.screen-tree__heading[aria-expanded='true']:focus-visible > .nav-tree__row .nav-tree__chevron {
+  visibility: visible;
+}
+
+/* A collection keeps the colour of its badge and its summary beside the name. */
+.screen-tree__collection > .nav-tree__row,
+.screen-tree__collection > .nav-tree__row:hover {
+  color: var(--canopy-text-secondary);
+}
+
+/* A row of a section is plain text, in the primary colour. */
+.screen-tree .nav-tree__item:not(.screen-tree__heading) > .nav-tree__row {
+  color: var(--canopy-text-primary);
+}
+
+.screen-tree .nav-tree__item:not(.screen-tree__heading) > .nav-tree__row--selected {
+  color: var(--canopy-accent);
+}
+
+/* A navigation group below the top level: a muted caption, its children as
+   plain rows (or chips) beneath it. Its chevron shows like a section's. */
+.screen-tree .nav-tree__item.screen-tree__caption > .nav-tree__row,
+.screen-tree .nav-tree__item.screen-tree__caption > .nav-tree__row:hover {
+  block-size: calc(var(--canopy-control-h-xs) - 0.125rem);
+  color: var(--canopy-text-muted);
+  font-size: calc(var(--canopy-text-sm) - 0.0625rem);
+}
+
+.screen-tree__caption[aria-expanded='true'] > .nav-tree__row .nav-tree__chevron {
+  visibility: hidden;
+}
+
+.screen-tree__caption[aria-expanded='true'] > .nav-tree__row:hover .nav-tree__chevron,
+.screen-tree__caption[aria-expanded='true']:focus-visible > .nav-tree__row .nav-tree__chevron {
+  visibility: visible;
+}
+
+/* The sidebar draws no guide lines: a row's depth is its indent. */
+.screen-tree .nav-tree__guide {
+  display: none;
+}
+
+/* A chip (a numbered screen of a group): secondary until it is the open one.
+   Six to a line from the group caption's text to 8 px before the edge, 4 px
+   apart, 6 px of space after the grid. */
+.screen-tree .nav-tree > .nav-tree__item--chip {
+  --nav-tree-chip-start: 24px;
+  --nav-tree-chip-end: 8px;
+  --nav-tree-chip-gap: 4px;
+  --nav-tree-chip-after: 6px;
+}
+
+.screen-tree .nav-tree__item.screen-tree__chip > .nav-tree__row {
+  color: var(--canopy-text-secondary);
+  font-size: var(--canopy-text-sm);
+}
+
+.screen-tree .nav-tree__item.screen-tree__chip > .nav-tree__row--selected {
+  color: var(--canopy-accent);
+}
+
+/* A tool's '+' shows under the pointer or the focus only. */
+.screen-tree__tool > .nav-tree__row .nav-tree__action {
+  visibility: hidden;
+}
+
+.screen-tree__tool > .nav-tree__row:hover .nav-tree__action,
+.screen-tree__tool:focus-visible > .nav-tree__row .nav-tree__action,
+.screen-tree__tool > .nav-tree__row .nav-tree__action:focus-visible {
+  visibility: visible;
 }
 
 .screen-tree .nav-tree__action--hover svg,
@@ -61,15 +210,63 @@
   fill: currentColor;
 }
 
-.screen-tree .nav-tree__action--persistent,
-.screen-tree .nav-tree__marker {
-  color: var(--canopy-accent);
-}
-
 .screen-tree .nav-tree__marker {
   display: inline-flex;
   flex: none;
   align-items: center;
+}
+
+/* The member rows' × (a personal collection's): on row hover or focus. */
+.screen-tree .nav-tree__action--hover {
+  opacity: 0.35;
+}
+
+.screen-tree .nav-tree__row:hover .nav-tree__action--hover,
+.screen-tree .nav-tree__item:focus-visible > .nav-tree__row .nav-tree__action--hover,
+.screen-tree .nav-tree__action--hover:focus-visible {
+  opacity: 1;
+}
+
+/* The empty Pinned's one line: a muted hint. */
+.screen-tree .nav-tree__item.screen-tree__placeholder > .nav-tree__row,
+.screen-tree .nav-tree__item.screen-tree__placeholder > .nav-tree__row:hover {
+  background: transparent;
+  color: var(--canopy-text-muted);
+  font-size: var(--canopy-text-sm);
+  cursor: default;
+}
+
+/* The footer: "All screens" and their count, on the sidebar's bottom edge. */
+.screen-tree__footer {
+  flex: none;
+  padding: 0.25rem;
+  border-top: 1px solid var(--canopy-border);
+}
+
+.screen-tree__all {
+  inline-size: 100%;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--canopy-radius-md);
+  background: transparent;
+  color: var(--canopy-text-secondary);
+  font-family: var(--canopy-font-ui);
+  text-align: start;
+  cursor: pointer;
+}
+
+.screen-tree__all:hover {
+  background: var(--canopy-hover-tint);
+  color: var(--canopy-text-primary);
+}
+
+.screen-tree__all:focus-visible {
+  outline: 2px solid var(--canopy-focus);
+  outline-offset: -2px;
+}
+
+.screen-tree__all .canopy-row__meta {
+  font-variant-numeric: tabular-nums;
 }
 
 /* The data browser is a tool, not a screen: its glyph carries the accent. */
@@ -89,6 +286,12 @@
 .screen-tree__empty {
   padding: 0.5rem 1rem;
   color: var(--canopy-text-secondary);
+}
+
+/* Recent's "Show N more" / "Show fewer": a muted row. */
+.screen-tree .nav-tree__item.screen-tree__more > .nav-tree__row {
+  color: var(--canopy-text-muted);
+  font-size: var(--canopy-text-sm);
 }
 
 /* A host section (hostSections.ts): an item's detail is secondary text after
@@ -146,4 +349,28 @@
 
 .screen-tree .screen-tree__draft-link svg {
   fill: currentColor;
+}
+
+/* A draft row with the host's detail is two of the sidebar's rows tall,
+   as the window counts it (NavTree.tsx lineStarts). The draft rows are
+   top-level leaves with no icon, so the detail starts where their label
+   does. The empty Drafts sentence takes the height it needs. */
+.screen-tree .nav-tree__item > .nav-tree__row.nav-tree__row--two-line {
+  block-size: calc(2 * var(--screen-tree-row-h));
+  --nav-tree-two-line-pad: calc(
+    (
+        2 * var(--screen-tree-row-h) - 1.25 * var(--canopy-text-md) - 0.125rem - 1.25 *
+          var(--canopy-text-sm)
+      ) /
+      2
+  );
+}
+
+.screen-tree .nav-tree__item[aria-level='2'] > .nav-tree__row .nav-tree__detail {
+  inset-inline-start: 8px;
+}
+
+.screen-tree .nav-tree__item.screen-tree__drafts-empty > .nav-tree__row {
+  block-size: auto;
+  min-block-size: var(--screen-tree-row-h);
 }

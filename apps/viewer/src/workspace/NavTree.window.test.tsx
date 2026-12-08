@@ -7,8 +7,8 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { NavNode } from './NavTree.js';
-import { NavTree } from './NavTree.js';
-import { OVERSCAN_ROWS, WHOLE_UP_TO_ROWS } from './treeWindow.js';
+import { CHIPS_PER_LINE, NavTree, lineStarts } from './NavTree.js';
+import { OVERSCAN_ROWS, WHOLE_UP_TO_ROWS, visibleRows } from './treeWindow.js';
 
 const ROW_PX = 20;
 const VIEWPORT_PX = 200;
@@ -117,9 +117,23 @@ describe('NavTree window', () => {
     tall.px = 3 * ROW_PX;
     const nodes = leaves(7500, (i) => (i === 0 ? { rowClassName: 'tall' } : {}));
     render(<Harness nodes={nodes} />);
-    // By the first row's height the window would hold a third of the rows the viewport shows.
-    expect(items()).toHaveLength(IN_VIEW + OVERSCAN_ROWS);
-    expect(gaps()).toEqual([`${(7500 - IN_VIEW - OVERSCAN_ROWS) * ROW_PX}px`]);
+    // By the first row's height the window would hold a third of the rows the viewport shows;
+    // the tall row itself takes the room of three.
+    expect(items()).toHaveLength(IN_VIEW + OVERSCAN_ROWS - 2);
+    expect(gaps()).toEqual([`${(7500 - IN_VIEW - OVERSCAN_ROWS + 2) * ROW_PX}px`]);
+  });
+
+  it('a taller row scrolled out of view keeps its height in the gap, so nothing below moves', () => {
+    // A section heading one and a half rows tall, as the sidebar draws one.
+    tall.px = 1.5 * ROW_PX;
+    const nodes = leaves(7500, (i) => (i === 0 ? { rowClassName: 'tall' } : {}));
+    // The selected row, far down, holds the tab order, so the heading leaves the DOM.
+    render(<Harness nodes={nodes} selectedId="n4000" />);
+    scrollTo(4000 * ROW_PX);
+    const first = Number(labels()[0]!.replace('Row ', ''));
+    expect(first).toBeGreaterThan(0);
+    // Rows 1 to first - 1 at one row each, and the heading at its own height.
+    expect(gaps()[0]).toBe(`${(first - 1 + 1.5) * ROW_PX}px`);
   });
 
   it('renders a short list whole: every row, no gap', () => {
@@ -330,5 +344,70 @@ describe('NavTree window', () => {
     fireEvent.click(row);
     expect(onIntent).toHaveBeenCalledTimes(1);
     expect(onActivate).toHaveBeenCalledWith({ newTab: false });
+  });
+});
+
+// A node with `chip` is a small box several to a line; the window counts the
+// lines the rows take.
+describe('NavTree chips', () => {
+  const chips = (count: number, parent = 'g'): NavNode[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `${parent}-${i}`,
+      label: `Sector ${i + 1}`,
+      chip: String(i + 1),
+      onActivate: () => {},
+    }));
+  const group = (id: string, children: NavNode[]): NavNode => ({ id, label: id, children });
+
+  it('puts CHIPS_PER_LINE chips of one parent on a line, and every other row on its own', () => {
+    const nodes = [group('g', chips(CHIPS_PER_LINE + 2)), group('h', chips(2, 'h')), ...leaves(1)];
+    const rows = visibleRows(nodes, new Set(['g', 'h']));
+    expect(lineStarts(rows)).toEqual([
+      0, // g
+      1,
+      1,
+      1,
+      1,
+      1,
+      1, // its first line of chips
+      2,
+      2, // the rest
+      3, // h
+      4,
+      4, // its chips
+      5, // a row
+      6, // the number of lines
+    ]);
+  });
+
+  it('draws a chip with its short text, named and titled by its label', () => {
+    render(<Harness nodes={[group('g', chips(3))]} expanded={['g']} selectedId="g-1" />);
+    const chip = screen.getByRole('treeitem', { name: 'Sector 2' });
+    expect(chip.classList.contains('nav-tree__item--chip')).toBe(true);
+    expect(chip.textContent).toBe('2');
+    expect(chip.getAttribute('title')).toBe('Sector 2');
+    expect(chip.getAttribute('aria-selected')).toBe('true');
+    expect(chip.querySelector('.nav-tree__chevron')).toBeNull();
+  });
+
+  it('moves through chips with the arrows like rows', () => {
+    render(<Harness nodes={[group('g', chips(3))]} expanded={['g']} />);
+    const first = screen.getByRole('treeitem', { name: 'Sector 1' });
+    first.focus();
+    fireEvent.keyDown(first, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'Sector 2' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: 'g' }));
+  });
+
+  it('windows by lines: a run of chips takes the room of its lines', () => {
+    const run = 600;
+    const nodes = [group('g', chips(run)), ...leaves(7500)];
+    render(<Harness nodes={nodes} expanded={['g']} />);
+    const lines = IN_VIEW + OVERSCAN_ROWS;
+    // The group's own line, then whole lines of chips.
+    expect(items()).toHaveLength(1 + (lines - 1) * CHIPS_PER_LINE);
+    const total = 1 + run / CHIPS_PER_LINE + 7500;
+    expect(gaps()).toEqual([`${(total - lines) * ROW_PX}px`]);
   });
 });
