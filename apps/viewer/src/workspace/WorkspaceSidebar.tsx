@@ -177,9 +177,9 @@ function SidebarMenu({ collections }: { collections: boolean }) {
           {collections && (
             <MenuItem
               label={COLLECTIONS_ENTRY_LABEL}
-              onClick={() => {
+              onClick={(event) => {
                 setPlace(null);
-                openCollections();
+                openCollections(event.nativeEvent);
               }}
             />
           )}
