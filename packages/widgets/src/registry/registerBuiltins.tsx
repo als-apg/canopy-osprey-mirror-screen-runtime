@@ -30,6 +30,7 @@ import { useFitText } from '../shared/useFitText.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
 import { textFaceStyle } from '../shared/textFace.js';
 import { PhoebusLabel } from './phoebusLabel.js';
+import { PhoebusGroup, phoebusFrameStyle } from './phoebusGroup.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -192,6 +193,22 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
       <TabPages titles={titles} width={layout.width} height={layout.height} props={props}>
         {children}
       </TabPages>
+    );
+  }
+  // A group converted from Phoebus states its frame style: it draws its fill,
+  // frame and title as Phoebus does (phoebusGroup.tsx).
+  const frameStyle = phoebusFrameStyle(props);
+  if (frameStyle !== undefined) {
+    return (
+      <PhoebusGroup
+        layout={layout}
+        props={props}
+        isSelected={isSelected}
+        isEditing={isEditing}
+        style={frameStyle}
+      >
+        {children}
+      </PhoebusGroup>
     );
   }
   // The dashed outline is an EDITOR affordance. At runtime groups are

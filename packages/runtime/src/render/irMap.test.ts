@@ -167,6 +167,33 @@ describe('mapIRWidget contract', () => {
     expect(m?.props).toMatchObject({ label: 'LLRF 1', foregroundColor: '#123456' });
   });
 
+  it('carries the frame, fill and title face of a converted Phoebus group-box into Group', () => {
+    const m = mapIRWidget('group-box', {
+      title: 'Box',
+      frameStyle: 'box',
+      frameInset: 18,
+      backgroundColor: '#bcbcbc',
+      lineColor: '#000000',
+      foregroundColor: '#000000',
+      fontSize: 14,
+      fontFamily: 'Liberation Sans',
+      fontBold: true,
+    });
+    expect(m?.props).toMatchObject({
+      label: 'Box',
+      frameStyle: 'box',
+      frameInset: 18,
+      backgroundColor: '#bcbcbc',
+      lineColor: '#000000',
+      fontSize: 14,
+      fontFamily: 'Liberation Sans',
+      fontBold: true,
+    });
+    expect(irMapManifest()['group-box'].consumes).toEqual(
+      expect.arrayContaining(['frameStyle', 'frameInset', 'backgroundColor', 'lineColor'])
+    );
+  });
+
   it('carries precision and precisionFromPV from pv-text-input into PVTextInput', () => {
     const m = mapIRWidget('pv-text-input', { pv: 'X', precision: 3, precisionFromPV: true });
     expect(m?.type).toBe('PVTextInput');

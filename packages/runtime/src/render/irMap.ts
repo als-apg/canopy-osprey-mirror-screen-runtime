@@ -302,7 +302,8 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     consumes: ['src', 'stretchMode', 'rotation'],
   },
   // Containers degrade to Group: children + z-order survive, chrome does not,
-  // except a group-box's title and frame.
+  // except a group-box's title and frame, and a converted Phoebus group's
+  // fill, frame and title (frameStyle).
   frame: {
     type: 'Group',
     map: (_ir, p) => {
@@ -325,8 +326,27 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       p.layoutMode = 'absolute';
       put(p, 'label', str(ir.title));
       put(p, 'foregroundColor', str(ir.foregroundColor));
+      put(p, 'frameStyle', str(ir.frameStyle));
+      put(p, 'frameInset', num(ir.frameInset));
+      put(p, 'backgroundColor', str(ir.backgroundColor));
+      put(p, 'lineColor', str(ir.lineColor));
+      put(p, 'fontSize', num(ir.fontSize));
+      put(p, 'fontFamily', str(ir.fontFamily));
+      put(p, 'fontBold', bool(ir.fontBold));
+      put(p, 'fontItalic', bool(ir.fontItalic));
     },
-    consumes: ['title', 'foregroundColor'],
+    consumes: [
+      'title',
+      'foregroundColor',
+      'frameStyle',
+      'frameInset',
+      'backgroundColor',
+      'lineColor',
+      'fontSize',
+      'fontFamily',
+      'fontBold',
+      'fontItalic',
+    ],
   },
   'scroll-area': {
     type: 'Group',
