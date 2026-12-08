@@ -53,6 +53,7 @@ import {
 import {
   LED_TEXT_COLOR,
   LedLabel,
+  PhoebusByteLeds,
   ledNoStateStyle,
   ledShapeStyle,
   ledTextColor,
@@ -2023,6 +2024,37 @@ export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRender
     );
   }
 
+  // With `square` set (true or false, as a converted Phoebus LED has) the face
+  // is drawn as Phoebus draws it: outlined inside its edge, the label wrapped at
+  // words and turned black or white where it is about as bright as the fill.
+  if (typeof props.square === 'boolean') {
+    return (
+      <div
+        className="carbon-pv-multi-state-led"
+        data-led-shape={props.square ? 'square' : 'round'}
+        style={{
+          ...ledShapeStyle(
+            layout.width,
+            layout.height,
+            props.square,
+            color,
+            styleProp(props.lineColor)
+          ),
+          ...askedAlarmFrame(props, frameSeverity, profile),
+        }}
+      >
+        {label !== '' && (
+          <LedLabel
+            text={label}
+            color={ledTextColor(styleProp(props.foregroundColor) ?? LED_TEXT_COLOR, color)}
+            fontSize={typeof props.fontSize === 'number' ? props.fontSize : undefined}
+          />
+        )}
+        {reporters}
+      </div>
+    );
+  }
+
   return (
     <div
       className="carbon-pv-multi-state-led"
@@ -2598,6 +2630,34 @@ export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRender
     const bitIndex = bigEndian ? numBits - 1 - i : i;
     return (value >> (startBit + bitIndex)) & 1;
   });
+
+  // With `square` set (true or false, as a converted Phoebus byte monitor has)
+  // the LEDs are laid out as Phoebus lays them out, in a row or, with
+  // `orientation: 'vertical'`, a column, each with its label (`labels[k]`
+  // names bit startBit + k).
+  if (typeof props.square === 'boolean') {
+    const labels = Array.isArray(props.labels) ? (props.labels as unknown[]) : [];
+    const shown = bits.map((_, i) => labels[bigEndian ? numBits - 1 - i : i]);
+    return (
+      <div
+        className="carbon-pv-byte"
+        {...noStateAttr(nostate)}
+        style={{ position: 'relative', width: layout.width, height: layout.height }}
+      >
+        <PhoebusByteLeds
+          width={layout.width}
+          height={layout.height}
+          count={numBits}
+          colors={nostate ? undefined : bits.map((on) => (on ? onColor : offColor))}
+          square={props.square}
+          horizontal={props.orientation !== 'vertical'}
+          labels={shown.map((l) => (typeof l === 'string' ? l : ''))}
+          foreground={styleProp(props.foregroundColor) ?? LED_TEXT_COLOR}
+          fontSize={typeof props.fontSize === 'number' ? props.fontSize : undefined}
+        />
+      </div>
+    );
+  }
 
   return (
     <div

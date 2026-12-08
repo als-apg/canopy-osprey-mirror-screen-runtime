@@ -1,9 +1,10 @@
-// LEDs drawn as Phoebus draws them (BaseLEDRepresentation): an ellipse filling its
-// box, or a rectangle with `square`, filled flat in the state colour and outlined
-// just inside its edge. A label over an LED is centred in the widget's text colour,
-// which turns black or white where it is about as bright as the fill
-// (org.phoebus.ui.javafx.Brightness).
+// LEDs drawn as Phoebus draws them (BaseLEDRepresentation, ByteMonitorRepresentation):
+// an ellipse filling its box, or a rectangle with `square`, filled flat in the state
+// colour and outlined just inside its edge. A label over an LED is centred in the
+// widget's text colour, which turns black or white where it is about as bright as
+// the fill (org.phoebus.ui.javafx.Brightness).
 
+import { Fragment } from 'react';
 import type { CSSProperties } from 'react';
 
 /** The width of Phoebus's LED outline (`.led`), drawn inside the shape. */
@@ -144,4 +145,177 @@ export function stateLabels(
     typeof props.offLabel === 'string' ? props.offLabel : undefined,
     typeof props.onLabel === 'string' ? props.onLabel : undefined,
   ];
+}
+
+/** The gap between a round byte-monitor LED and its label. */
+const BYTE_LABEL_GAP = 4;
+
+/**
+ * A byte monitor's LEDs as Phoebus lays them out: `count` cells sharing the
+ * box's width in a row (`horizontal`), else its height in a column, edge to
+ * edge. A square LED fills its cell; a round one is a circle as wide as a
+ * cell of the row (as tall as one of the column) at the cell's start. A label
+ * sits inside a square LED (turned to read upwards in a row) and beside a round
+ * one (below it, read upwards, in a row; right of it in a column).
+ */
+export function PhoebusByteLeds({
+  width,
+  height,
+  count,
+  colors,
+  square,
+  horizontal,
+  labels,
+  foreground,
+  fontSize,
+}: {
+  width: number;
+  height: number;
+  count: number;
+  /** The fill of each LED in drawing order; undefined: no state, unfilled LEDs. */
+  colors: readonly string[] | undefined;
+  square: boolean;
+  horizontal: boolean;
+  /** The label of each LED in drawing order ('' for none). */
+  labels: readonly string[];
+  foreground: string;
+  fontSize: number | undefined;
+}) {
+  const cellW = horizontal ? width / count : width;
+  const cellH = horizontal ? height : height / count;
+  const diameter = horizontal ? cellW : cellH;
+  return (
+    <>
+      {Array.from({ length: count }, (_, i) => {
+        const x = horizontal ? i * cellW : 0;
+        const y = horizontal ? 0 : i * cellH;
+        const fill = colors?.[i];
+        const w = square ? cellW : diameter;
+        const h = square ? cellH : diameter;
+        const shape =
+          fill === undefined
+            ? ledNoStateStyle(w, h, square)
+            : ledShapeStyle(w, h, square, fill, undefined);
+        const label = labels[i] ?? '';
+        return (
+          <Fragment key={i}>
+            <div
+              data-led-shape={square ? 'square' : 'round'}
+              style={{ ...shape, position: 'absolute', left: x, top: y }}
+            />
+            {label !== '' && (
+              <ByteLabel
+                text={label}
+                color={square && fill !== undefined ? ledTextColor(foreground, fill) : foreground}
+                fontSize={fontSize}
+                box={byteLabelBox(x, y, cellW, cellH, diameter, square, horizontal)}
+              />
+            )}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+interface LabelBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  /** Turned a quarter left about its top left corner, then moved by `shift` along its own x. */
+  turned: boolean;
+  shift: number;
+  justify: 'center' | 'flex-start' | 'flex-end';
+}
+
+/** Where ByteMonitorRepresentation puts the label of the LED in the cell at (x, y). */
+function byteLabelBox(
+  x: number,
+  y: number,
+  cellW: number,
+  cellH: number,
+  diameter: number,
+  square: boolean,
+  horizontal: boolean
+): LabelBox {
+  if (square) {
+    return horizontal
+      ? {
+          left: x,
+          top: y,
+          width: cellH,
+          height: cellW,
+          turned: true,
+          shift: -cellH,
+          justify: 'center',
+        }
+      : {
+          left: x,
+          top: y,
+          width: cellW,
+          height: cellH,
+          turned: false,
+          shift: 0,
+          justify: 'center',
+        };
+  }
+  const room = (horizontal ? cellH : cellW) - diameter - BYTE_LABEL_GAP;
+  return horizontal
+    ? {
+        left: x,
+        top: y + cellH,
+        width: room,
+        height: cellW,
+        turned: true,
+        shift: 0,
+        justify: 'flex-end',
+      }
+    : {
+        left: x + diameter + BYTE_LABEL_GAP,
+        top: y,
+        width: room,
+        height: cellH,
+        turned: false,
+        shift: 0,
+        justify: 'flex-start',
+      };
+}
+
+function ByteLabel({
+  text,
+  color,
+  fontSize,
+  box,
+}: {
+  text: string;
+  color: string;
+  fontSize: number | undefined;
+  box: LabelBox;
+}) {
+  if (box.width <= 0 || box.height <= 0) return null;
+  return (
+    <span
+      className="carbon-led-label"
+      style={{
+        position: 'absolute',
+        left: box.left,
+        top: box.top,
+        width: box.width,
+        height: box.height,
+        transformOrigin: '0 0',
+        transform: box.turned ? `rotate(-90deg) translateX(${box.shift}px)` : undefined,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: box.justify,
+        overflow: 'hidden',
+        whiteSpace: 'nowrap',
+        color,
+        fontSize,
+        pointerEvents: 'none',
+      }}
+    >
+      {text}
+    </span>
+  );
 }
