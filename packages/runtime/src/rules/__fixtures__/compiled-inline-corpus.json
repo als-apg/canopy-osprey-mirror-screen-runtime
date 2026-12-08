@@ -1,7 +1,7 @@
 {
   "collected": {
-    "literals": 73,
-    "compiled": 42,
+    "literals": 74,
+    "compiled": 43,
     "leftOut": 31
   },
   "rules": {
@@ -88,6 +88,21 @@
       "error": "no formulas[] entry declares 'formula://f'"
     },
     "packages/runtime/src/render/enabled.test.tsx#0": {
+      "kind": "ladder",
+      "targetProperty": "enabled",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} == 1) else (-1)",
+        "bindings": {
+          "0": "DEV:BUSY"
+        }
+      },
+      "values": [
+        false
+      ],
+      "default": true
+    },
+    "packages/runtime/src/render/enabled.test.tsx#2": {
       "kind": "ladder",
       "targetProperty": "enabled",
       "spec": {

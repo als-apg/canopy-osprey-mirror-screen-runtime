@@ -221,3 +221,90 @@ describe('enabled written as text', () => {
     expect(wrapperOf('b').style.opacity).toBe(disabled ? '0.4' : '1');
   });
 });
+
+describe('a disabled ancestor', () => {
+  function group(id: string, children: WidgetNode[], extra: Record<string, PropertyValue> = {}) {
+    return {
+      id,
+      type: 'group',
+      props: { ...extra },
+      geometry: { x: 0, y: 0, width: 300, height: 200 },
+      children,
+    } as WidgetNode;
+  }
+
+  it('a disabled group disables every node under it, one that enables itself too', async () => {
+    const put = vi.spyOn(service, 'put');
+    const inner = group('inner', [button('b2', 'Deep', { enabled: true })]);
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([group('g', [button('b1', 'Go'), inner], { enabled: false })])}
+        />
+      </PVServiceProvider>
+    );
+    for (const name of ['Go', 'Deep']) {
+      const btn = screen.getByRole('button', { name });
+      fireEvent.click(btn);
+      expect(btn.getAttribute('aria-disabled')).toBe('true');
+    }
+    await new Promise((r) => setTimeout(r, 0));
+    expect(put).not.toHaveBeenCalled();
+    // The group is drawn faded; what is under it is not faded twice.
+    expect(wrapperOf('g').style.opacity).toBe('0.4');
+    expect(wrapperOf('b1').style.opacity).toBe('1');
+  });
+
+  it('a group a rule disables disables the nodes under it', async () => {
+    const put = vi.spyOn(service, 'put');
+    const stub = new StubSubscriber();
+    const g: WidgetNode = {
+      ...group('g', [button('b1', 'Go')]),
+      rules: [
+        {
+          id: 'r-001',
+          name: 'lock',
+          targetProperty: 'enabled',
+          pvs: [{ name: 'DEV:BUSY', trigger: true }],
+          conditions: [{ expression: '{0} == 1', value: false }],
+          default: true,
+        },
+      ],
+    };
+    render(
+      <PVServiceProvider service={service}>
+        <FormulaSubscriberContext.Provider value={stub}>
+          <ScreenRenderer screen={doc([g])} />
+        </FormulaSubscriberContext.Provider>
+      </PVServiceProvider>
+    );
+    stub.push(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(put).not.toHaveBeenCalled();
+    stub.push(-1);
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('loc://target', 7));
+  });
+
+  it('a disabled embedded display disables the screen it shows', async () => {
+    const put = vi.spyOn(service, 'put');
+    const embedded: WidgetNode = {
+      id: 'e',
+      type: 'embedded-display',
+      props: { file: 'panel.screen.json', enabled: false },
+      geometry: { x: 0, y: 0, width: 300, height: 200 },
+    };
+    const resolveScreen = vi.fn(() => Promise.resolve(doc([button('inner', 'Inside')])));
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc([embedded])} resolveScreen={resolveScreen} />
+      </PVServiceProvider>
+    );
+    const btn = await screen.findByRole('button', { name: 'Inside' });
+    fireEvent.click(btn);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(put).not.toHaveBeenCalled();
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+  });
+});

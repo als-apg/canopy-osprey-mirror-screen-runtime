@@ -54,6 +54,7 @@ import {
   AssetResolverContext,
   CONFIRM_WRITES_PROP,
   DISABLED_REASON,
+  ENABLED_PROP,
   asksToConfirm,
   dialogText,
   isDisabled,
@@ -485,6 +486,13 @@ function positionStyle(
   };
 }
 
+/**
+ * True under a node the screen disables (`enabled` that disables, static or
+ * by a rule): every node below, in its children and in the screen an embed
+ * shows, is disabled too, whatever its own `enabled` says.
+ */
+const AncestorDisabledContext = createContext(false);
+
 function renderChildren(
   node: WidgetNode,
   macros: MacroValues,
@@ -558,6 +566,7 @@ function MountedNodeView({
   const gate = useWriteGate();
   // The screen's staged values, for `apply_staged` / `clear_staged`.
   const staging = useContext(Staging);
+  const ancestorDisabled = useContext(AncestorDisabledContext);
   const writesInert = useWritesInertReason(gate);
   const [hovered, setHovered] = useState(false);
   // The open menu of a click whose actions are alternatives (actionMenu.tsx).
@@ -608,7 +617,13 @@ function MountedNodeView({
   // A formula over many channels that feeds the node, through a rule or a
   // channel: its members summary is the node's hover text.
   const formulaReport = reportOf(rulesLink, useFormulaChannelReport(linkChannels.channels));
-  const effective = applyRuleOutputs(irProps, node.geometry, node.rules, outputs);
+  const ruled = applyRuleOutputs(irProps, node.geometry, node.rules, outputs);
+  // A node the screen disables, or one under such a node.
+  const ownDisabled = isDisabled(ruled.props);
+  const effective =
+    ancestorDisabled && !ownDisabled
+      ? { ...ruled, props: { ...ruled.props, [ENABLED_PROP]: false } }
+      : ruled;
   const deviceHover = useDeviceHover(ownDevice, effective.visible);
   // Hover groups: the node's part in what the pointer is on, anywhere on the
   // screen (hoverGroups.ts).
@@ -655,9 +670,9 @@ function MountedNodeView({
   const nothingStaged = stagedCount === 0 && actions.every(isStagingAction);
   // A scope a run is writing takes no second Apply and no Clear.
   const beingWritten = staging !== null && scopes.some((s) => staging.busy(s));
-  // A node the screen disables (`enabled: false`, static or by a rule) runs
-  // no action, and its widget writes nothing.
-  const disabled = isDisabled(effective.props);
+  // A node the screen disables (`enabled: false`, static or by a rule), or
+  // one under such a node, runs no action, and its widget writes nothing.
+  const disabled = ancestorDisabled || ownDisabled;
   const inertReason = disabled
     ? DISABLED_REASON
     : writesInert !== null && hasMachineWrite(actions, macros)
@@ -904,8 +919,16 @@ function MountedNodeView({
   style.opacity = 1 - transparency / 100;
   // A part of the hovered drawing with no highlight steps back.
   if (hoverGroup.role === 'dimmed') style.opacity *= DIMMED_OPACITY;
-  // A disabled node is drawn faded, as a disabled control is.
-  if (disabled) style.opacity *= DISABLED_OPACITY;
+  // A disabled node is drawn faded, as a disabled control is; what is under
+  // it is faded with it, not twice.
+  if (ownDisabled && !ancestorDisabled) style.opacity *= DISABLED_OPACITY;
+  // The nodes under this one are disabled with it.
+  const scoped = (element: ReactNode): ReactNode =>
+    disabled && !ancestorDisabled ? (
+      <AncestorDisabledContext.Provider value={true}>{element}</AncestorDisabledContext.Provider>
+    ) : (
+      element
+    );
 
   // The IR root container: a chrome-less positioned box; children only.
   // The converter carries the EDM screen background on the canvas so the page
@@ -914,7 +937,7 @@ function MountedNodeView({
     if (typeof effective.props.backgroundColor === 'string') {
       style.backgroundColor = effective.props.backgroundColor;
     }
-    return (
+    return scoped(
       <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         {renderChildren(node, macros, formulas, chain)}
         {hoverLayer}
@@ -939,7 +962,7 @@ function MountedNodeView({
         box={effective.geometry}
       />
     );
-    return (
+    return scoped(
       <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
           {ownDevice !== null ? (
@@ -987,7 +1010,7 @@ function MountedNodeView({
       rendered
     );
 
-  return (
+  return scoped(
     <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
         <WidgetComponent
