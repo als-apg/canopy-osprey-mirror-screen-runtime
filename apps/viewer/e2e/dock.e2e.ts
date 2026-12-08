@@ -399,9 +399,11 @@ test.describe('dock mechanic', () => {
     await selfDrop(whole, await barEnd(page, labelsTile), 'tile on its own bar');
     await selfDrop(whole, border, 'tile on its own border');
 
-    // Shift+drag of a tile bar with the real pointer: no floating tile.
+    // Shift+drag of a tile bar with the real pointer: no floating tile. The
+    // bar's spacer drags the whole tile, so it ends on its own centre (a
+    // self-drop): only a float could change the layout.
     const from = await barEnd(page, labelsTile);
-    const to = centrePoint(await settledRect(page, PANEL));
+    const to = centrePoint(await settledRect(page, LABELS));
     await page.keyboard.down('Shift');
     await page.mouse.move(from.x, from.y);
     await page.mouse.down();

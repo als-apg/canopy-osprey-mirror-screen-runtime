@@ -220,8 +220,9 @@ test('an opening screen shows the bar on its pane until it has settled @embed', 
   const pane = page.locator(`.workspace__screen[data-tab-key="${PANEL_KEY}"]`);
   await expect(bar(pane)).toBeVisible();
   const shape = await barShape(bar(pane));
-  // The panel is a draft: its pane starts with the draft strip, and the bar
-  // lies on the screen's own area, right below it.
+  // The panel is a draft: its pane starts with the page head and the draft
+  // strip under it, and the bar lies on the screen's own area, right below
+  // the strip.
   const screenTop = await pane
     .locator('[data-draft-strip]')
     .evaluate((el) => el.getBoundingClientRect().bottom);

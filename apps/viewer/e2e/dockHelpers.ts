@@ -314,7 +314,12 @@ export async function openZoom(head: Locator, how: Reach = 'click'): Promise<Loc
       await chip.click();
     }
   }
-  const menu = head.getByRole('menu', { name: 'Zoom', exact: true });
+  // The menu is portaled out of the head; the chip names it (aria-controls).
+  await expect(chip).toHaveAttribute('aria-controls', /.+/);
+  const id = (await chip.getAttribute('aria-controls'))!;
+  const menu = page
+    .locator(`[id="${id}"]`)
+    .and(page.getByRole('menu', { name: 'Zoom', exact: true }));
   await expect(menu).toBeVisible();
   return menu;
 }

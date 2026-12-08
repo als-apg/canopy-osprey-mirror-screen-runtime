@@ -402,6 +402,8 @@ test.describe('workspace tabs', () => {
       .toEqual(['drafts/label-fit', 'drafts/wide-panel', 'drafts/plot-panel', 'drafts/e2e-panel']);
 
     // A plain click on a closed screen replaces only the active tab, in place.
+    // An inactive tab shows its close button on hover.
+    await tab(page, 'drafts/label-fit').hover();
     await page.getByRole('button', { name: 'Close Label Fit' }).click();
     await expect
       .poll(() => tabKeys(page))

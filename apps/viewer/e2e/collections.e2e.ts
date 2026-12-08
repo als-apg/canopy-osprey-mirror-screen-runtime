@@ -143,9 +143,11 @@ async function setTicked(page: Page, name: string, ticked: boolean): Promise<voi
   else await expect(box).not.toBeChecked();
 }
 
-/** Clicks the chevron of `item`'s own row. */
+/** Clicks the chevron of `item`'s own row (an open section shows it under the pointer). */
 async function toggleBranch(item: Locator): Promise<void> {
-  await item.locator(':scope > .nav-tree__row [data-testid="nav-tree-chevron"]').click();
+  const row = item.locator(':scope > .nav-tree__row');
+  await row.hover();
+  await row.locator('[data-testid="nav-tree-chevron"]').click();
 }
 
 function traceFrame(page: Page): Frame | undefined {

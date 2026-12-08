@@ -251,10 +251,8 @@ test('canopy:trace-open at the instance cap loads into the most recent waveform 
 
   // Focus instance 3 so the most recently used is not simply the newest,
   // then ask from the data browser.
-  await page
-    .getByRole('tab')
-    .filter({ has: page.getByRole('button', { name: 'Close Waveform 3', exact: true }) })
-    .click();
+  // An inactive tab's close button shows only on hover: find the tab by its key.
+  await page.locator('[role="tab"][data-tab-key="@waveform/3"]').click();
   await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/@waveform/3$`));
   await toolRow(page, '@trace').click();
   await expect(page).toHaveURL(new RegExp(`${PREFIX}embed/@trace$`));

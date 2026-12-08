@@ -144,6 +144,14 @@
       "schemaVersion": "1.0"
     },
     {
+      "id": "paged-panel",
+      "kind": "ir",
+      "title": "Paged Panel",
+      "category": "ops",
+      "path": "ops/paged-panel.screen.json",
+      "schemaVersion": "1.0"
+    },
+    {
       "id": "internal",
       "kind": "ir",
       "title": "Internal Screen",

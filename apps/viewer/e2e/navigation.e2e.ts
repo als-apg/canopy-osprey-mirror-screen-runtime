@@ -151,13 +151,14 @@ test.describe('library navigation', () => {
   test('the filter finds a name typed with other separators @embed', async ({ page }) => {
     await withNavigation(page);
     await openWorkspace(page);
-    const box = tree(page).getByRole('searchbox');
+    const box = page.getByRole('searchbox', { name: 'Search screens' });
     for (const query of ['line_a/a', 'LINE.A:A', 'first_of-line']) {
       await box.fill(query);
       expect(await screenRows(page), query).toContain('First of line A');
     }
     await box.fill('ine_a');
-    expect(await screenRows(page)).not.toContain('First of line A');
+    // No hit leaves Browse out of the tree altogether.
+    await expect(tree(page).getByText('First of line A', { exact: true })).toHaveCount(0);
   });
 
   test('Browse all files appends the folder tree as All screens; search finds a screen the navigation leaves out @embed', async ({
@@ -169,7 +170,7 @@ test.describe('library navigation', () => {
     await expect(item(page, 'All screens')).toHaveCount(0);
 
     // A search appends the folder tree, opened, for as long as it lasts.
-    const box = tree(page).getByRole('searchbox');
+    const box = page.getByRole('searchbox', { name: 'Search screens' });
     await box.fill('alpha b');
     expect(await screenRows(page)).toEqual(['All screens', 'lines', 'line-a', 'Alpha B']);
     await row(page, 'Alpha B').click();
