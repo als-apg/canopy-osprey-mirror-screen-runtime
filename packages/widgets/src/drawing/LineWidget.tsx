@@ -2,6 +2,7 @@
 // render-only runtime widget.
 import { useMemo } from 'react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
+import { useRenderProfile } from '../renderMode.js';
 
 interface Point {
   x: number;
@@ -9,6 +10,7 @@ interface Point {
 }
 
 export function LineWidget({ id, layout, props, isSelected }: WidgetRendererProps) {
+  const { phoebusLook } = useRenderProfile();
   const lineColor = (props.lineColor as string) ?? '#6f6f6f';
   const lineWidth = (props.lineWidth as number) ?? 2;
   const lineStyle = (props.lineStyle as string) ?? 'solid';
@@ -17,8 +19,10 @@ export function LineWidget({ id, layout, props, isSelected }: WidgetRendererProp
   const arrowSize = (props.arrowSize as number) ?? 10;
 
   // Points are stored relative to widget layout (0,0 = top-left of widget bounds)
-  // Default: line from top-left to bottom-right
+  // Default: line from top-left to bottom-right. With the Phoebus look a line
+  // of fewer than two points draws nothing, as a Phoebus polyline draws none.
   const rawPoints = props.points as Point[] | undefined;
+  const noExtent = phoebusLook && (rawPoints === undefined || rawPoints.length < 2);
   const points: Point[] = useMemo(() => {
     if (rawPoints && rawPoints.length >= 2) return rawPoints;
     return [
@@ -50,6 +54,7 @@ export function LineWidget({ id, layout, props, isSelected }: WidgetRendererProp
   const startMarkerId = `arrow-start-${id}`;
   const endMarkerId = `arrow-end-${id}`;
 
+  if (noExtent) return null;
   return (
     <svg
       className={`line-widget ${isSelected ? 'line-widget--selected' : ''}`}
