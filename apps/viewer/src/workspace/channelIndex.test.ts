@@ -154,6 +154,23 @@ describe('loadChannelTables', () => {
     expect(info).toHaveBeenCalledTimes(3);
   });
 
+  it('asks again after a server error or a failed request, and keeps the answer once it loads', async () => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    let down = true;
+    const fetch = vi.fn(async (url: string) => {
+      if (url.includes('/net/') && down) throw new TypeError('Failed to fetch');
+      if (down) return new Response('', { status: 503, statusText: 'Unavailable' });
+      return new Response(JSON.stringify(INDEX));
+    });
+    vi.stubGlobal('fetch', fetch);
+    expect(await loadChannelTables('http://h/d', ['gen', 'net'])).toEqual([]);
+    down = false;
+    const loaded = await loadChannelTables('http://h/d', ['gen', 'net']);
+    expect(loaded.map((t) => t.folder)).toEqual(['gen', 'net']);
+    expect(await loadChannelTables('http://h/d', ['gen', 'net'])).toEqual(loaded);
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
   it('refuses a body over 16 MB, by its length header or as it streams', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     stub((url) => {

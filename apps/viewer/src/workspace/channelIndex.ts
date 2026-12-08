@@ -17,10 +17,12 @@
 //   folders   the first id segment of every `library` screen of the
 //             manifest; one request per folder.
 //   loading   on demand (Quick open asks on its first open), once per URL for
-//             the session: the promise is kept, a failed load included. A
-//             folder without an index (404), a body over 16 MB, more than
-//             500,000 channels or any shape but the one above leaves the
-//             folder out, with one console note for it.
+//             the session: the answer is kept. A folder without an index
+//             (404), a body over 16 MB, more than 500,000 channels or any
+//             shape but the one above leaves the folder out, with one console
+//             note for it; those answers are kept too. A server error or a
+//             failed request leaves the folder out for this ask only: the
+//             next ask fetches it again.
 //   search    a query of CHANNEL_QUERY_MIN or more characters, case-
 //             insensitive, anywhere in the name; exact names first, then
 //             names that start with it, then the rest, each in index order;
@@ -264,43 +266,58 @@ async function boundedText(response: Response, max: number): Promise<string> {
   return new TextDecoder().decode(bytes);
 }
 
+/** One folder's load: its table (null when it cannot be used), and whether to keep the answer. */
+interface TableLoad {
+  table: ChannelTable | null;
+  keep: boolean;
+}
+
 /** Fetches and checks one folder's index; null (with one note) when it cannot be used. */
-async function loadTable(url: string, folder: string): Promise<ChannelTable | null> {
-  const skip = (why: string) => {
+async function loadTable(url: string, folder: string): Promise<TableLoad> {
+  const skip = (why: string, keep = true): TableLoad => {
     console.info(`Quick open: no channel search in library folder "${folder}" (${url}: ${why})`);
-    return null;
+    return { table: null, keep };
   };
+  let response: Response;
   try {
-    const response = await fetch(url);
-    if (response.status === 404) return skip('no channel index');
-    if (!response.ok) return skip(`${response.status} ${response.statusText}`);
+    response = await fetch(url);
+  } catch (error) {
+    return skip(error instanceof Error ? error.message : String(error), false);
+  }
+  if (response.status === 404) return skip('no channel index');
+  if (!response.ok) return skip(`${response.status} ${response.statusText}`, false);
+  try {
     const table = channelTable(
       folder,
       JSON.parse(await boundedText(response, CHANNEL_INDEX_MAX_BYTES))
     );
-    return typeof table === 'string' ? skip(table) : table;
+    return typeof table === 'string' ? skip(table) : { table, keep: true };
   } catch (error) {
     return skip(error instanceof Error ? error.message : String(error));
   }
 }
 
-/** Every load of the session, by URL. */
-const loads = new Map<string, Promise<ChannelTable | null>>();
+/** The loads of the session, by URL: the kept answers and those on the way. */
+const loads = new Map<string, Promise<TableLoad>>();
 
-/** The usable tables of `folders`, each fetched once per session. */
+/** The usable tables of `folders`, each fetched once per session (see loading in the header). */
 export async function loadChannelTables(
   baseUrl: string,
   folders: readonly string[]
 ): Promise<ChannelTable[]> {
   const tables = await Promise.all(
-    folders.map((folder) => {
+    folders.map(async (folder) => {
       const url = channelIndexUrl(baseUrl, folder);
       let load = loads.get(url);
       if (!load) {
-        load = loadTable(url, folder);
-        loads.set(url, load);
+        const started = loadTable(url, folder);
+        load = started;
+        loads.set(url, started);
+        void started.then(({ keep }) => {
+          if (!keep && loads.get(url) === started) loads.delete(url);
+        });
       }
-      return load;
+      return (await load).table;
     })
   );
   return tables.filter((table): table is ChannelTable => table !== null);
