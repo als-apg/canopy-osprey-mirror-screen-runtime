@@ -3,7 +3,15 @@
 // text for every opener of it together.
 
 import { describe, expect, it } from 'vitest';
-import { braceFinder, hasMacro, substituteMacros, substituteOnce } from './macros.js';
+import {
+  braceFinder,
+  hasMacro,
+  substituteMacros,
+  substituteMarked,
+  substituteOnce,
+  VALUE_END,
+  VALUE_START,
+} from './macros.js';
 
 const CLOSER: Readonly<Record<string, string>> = { '(': ')', '{': '}' };
 
@@ -34,7 +42,7 @@ function random(seed: number): () => number {
   };
 }
 
-const ALPHABET = ['$', '(', ')', '{', '}', '\\', 'A', '=', 'x'];
+const ALPHABET = ['$', '(', ')', '{', '}', '\\', 'A', '=', 'x', ' ', VALUE_START, VALUE_END];
 
 function text(next: () => number, length: number): string {
   let out = '';
@@ -97,6 +105,8 @@ describe('braceFinder', () => {
     const deep = '$('.repeat(50_000) + ')'.repeat(50_000);
     expect(braceFinder(deep)(1)).toBe(deep.length - 1);
     expect(substituteMacros(deep, {})).toBe(deep);
+    const defaults = '${x='.repeat(50_000) + 'y' + '}'.repeat(50_000);
+    expect(substituteOnce(defaults, {})).toBe('y');
   });
 });
 
@@ -117,4 +127,192 @@ describe('the macro scan uses the finder', () => {
     expect(hasMacro(`${unclosed}`)).toBe(false);
     expect(hasMacro(`${unclosed} $(B)`)).toBe(true);
   });
+});
+
+// The substitution as it was: the body of every reference that closes sliced
+// out, and a default expanded by a call of its own.
+type Lookup = (name: string) => string | undefined;
+const NAME_RE = /^\w+$/;
+const MARKS = /[\uE000\uE001]/g;
+
+function onceReference(template: string, lookup: Lookup, markedNames = false): string {
+  if (!template.includes('$')) return template;
+  let out = '';
+  let from = 0;
+  let i = template.indexOf('$');
+  while (i >= 0 && i + 1 < template.length) {
+    const end = closingBraceReference(template, i + 1);
+    if (end < 0) {
+      i = template.indexOf('$', i + 1);
+      continue;
+    }
+    const body = template.slice(i + 2, end);
+    const eq = body.indexOf('=');
+    const written = eq > 0 ? body.slice(0, eq) : body;
+    const name = markedNames ? written.replace(MARKS, '') : written;
+    if (!NAME_RE.test(name)) {
+      i = template.indexOf('$', i + 2);
+      continue;
+    }
+    const value = lookup(name);
+    if (value !== undefined || eq > 0) {
+      out +=
+        template.slice(from, i) + (value ?? onceReference(body.slice(eq + 1), lookup, markedNames));
+      from = end + 1;
+    }
+    i = template.indexOf('$', end + 1);
+  }
+  return from === 0 ? template : out + template.slice(from);
+}
+
+function expandReference(template: string, lookup: Lookup): string {
+  if (!template.includes('$')) return template;
+  let text = template;
+  let replaced = 0;
+  let i = text.indexOf('$');
+  while (i >= 0 && i + 1 < text.length) {
+    if (i > 0 && text[i - 1] === '\\') {
+      i = text.indexOf('$', i + 1);
+      continue;
+    }
+    const end = closingBraceReference(text, i + 1);
+    if (end < 0) {
+      i = text.indexOf('$', i + 1);
+      continue;
+    }
+    const body = text.slice(i + 2, end);
+    const eq = body.indexOf('=');
+    const name = eq > 0 ? body.slice(0, eq) : body;
+    const value = NAME_RE.test(name) ? lookup(name) : undefined;
+    if (value === undefined && !(eq > 0 && NAME_RE.test(name))) {
+      i = text.indexOf('$', i + 2);
+      continue;
+    }
+    replaced += 1;
+    if (replaced > 100) return template;
+    text = text.slice(0, i) + (value ?? body.slice(eq + 1)) + text.slice(end + 1);
+    i = text.indexOf('$');
+  }
+  return text.replaceAll('\\$', '$');
+}
+
+const lookupOf =
+  (macros: Record<string, string>): Lookup =>
+  (name) =>
+    Object.hasOwn(macros, name) ? macros[name] : undefined;
+const markedLookup =
+  (macros: Record<string, string>): Lookup =>
+  (name) =>
+    Object.hasOwn(macros, name) ? `${VALUE_START}${macros[name]}${VALUE_END}` : undefined;
+
+describe('the macro scan gives what it gave', () => {
+  it('for generated texts and values, in every pass', () => {
+    for (let seed = 1; seed <= 3000; seed++) {
+      const next = random(seed);
+      const sample = text(next, 1 + Math.floor(next() * 40));
+      const macros: Record<string, string> = {};
+      for (const name of ['A', 'x', 'Ax']) {
+        if (next() < 0.6) macros[name] = text(next, Math.floor(next() * 8));
+      }
+      const what = `seed ${seed}: ${JSON.stringify(sample)} with ${JSON.stringify(macros)}`;
+      expect(substituteMacros(sample, macros), what).toBe(
+        expandReference(sample, lookupOf(macros))
+      );
+      expect(substituteOnce(sample, macros), what).toBe(onceReference(sample, lookupOf(macros)));
+      expect(hasMacro(sample), what).toBe(onceReference(sample, () => '') !== sample);
+      expect(substituteMarked(sample, macros), what).toBe(
+        onceReference(sample, markedLookup(macros), true)
+      );
+      // The marked pass run on its own result, where names hold marks.
+      const marked = substituteMarked(sample, macros);
+      expect(substituteMarked(marked, macros), what).toBe(
+        onceReference(marked, markedLookup(macros), true)
+      );
+    }
+  });
+});
+
+type Replacer = (this: string, search: RegExp | string, by: string) => string;
+
+describe('a pass reads the text a bounded number of times', () => {
+  // Characters the string and pattern methods the scan uses go through:
+  // what `slice` returns, what `indexOf` passes over, what a pattern reads.
+  function reads(run: () => void): number {
+    let count = 0;
+    const proto = String.prototype;
+    const { slice, indexOf, includes, replace, replaceAll } = proto;
+    const { exec, test } = RegExp.prototype;
+    const patched = {
+      slice(this: string, ...args: [number?, number?]) {
+        const out = slice.apply(this, args);
+        count += out.length;
+        return out;
+      },
+      indexOf(this: string, search: string, from = 0) {
+        const at = indexOf.call(this, search, from);
+        count += (at < 0 ? this.length : at) - Math.max(0, from) + 1;
+        return at;
+      },
+      includes(this: string, ...args: [string, number?]) {
+        count += this.length;
+        return includes.apply(this, args);
+      },
+      replace(this: string, search: RegExp | string, by: string) {
+        count += this.length;
+        return (replace as Replacer).call(this, search, by);
+      },
+      replaceAll(this: string, search: RegExp | string, by: string) {
+        count += this.length;
+        return (replaceAll as Replacer).call(this, search, by);
+      },
+    };
+    const reading = (input: string, re: RegExp, before: number, matched: RegExpExecArray | null) =>
+      re.sticky
+        ? (matched?.[0].length ?? 0) + 1
+        : re.global
+          ? Math.max(1, re.lastIndex - before)
+          : input.length;
+    Object.assign(proto, patched);
+    RegExp.prototype.exec = function (this: RegExp, input: string) {
+      const before = this.lastIndex;
+      const matched = exec.call(this, input);
+      count += reading(String(input), this, before, matched);
+      return matched;
+    };
+    RegExp.prototype.test = function (this: RegExp, input: string) {
+      const before = this.lastIndex;
+      const matched = exec.call(this, input);
+      count += reading(String(input), this, before, matched);
+      return matched !== null;
+    };
+    try {
+      run();
+    } finally {
+      Object.assign(proto, { slice, indexOf, includes, replace, replaceAll });
+      RegExp.prototype.exec = exec;
+      RegExp.prototype.test = test;
+    }
+    return count;
+  }
+
+  const shapes: [string, (n: number) => string][] = [
+    ['unclosed openers', (n) => '$('.repeat(n) + ' $(A)'],
+    ['closed nesting', (n) => '$('.repeat(n) + ')'.repeat(n) + ' $(A)'],
+    ['closed nesting of names', (n) => '$(a'.repeat(n) + ')'.repeat(n) + ' $(A)'],
+    ['nested defaults', (n) => '${x='.repeat(n) + 'y' + '}'.repeat(n) + ' $(A)'],
+  ];
+  const passes: [string, (sample: string) => unknown][] = [
+    ['substituteMacros on a cycle', (sample) => substituteMacros(sample, { A: '$(A)' })],
+    ['substituteOnce', (sample) => substituteOnce(sample, { A: 'a' })],
+    ['hasMacro', (sample) => hasMacro(sample)],
+    ['the marked pass', (sample) => substituteMarked(substituteMarked(sample, { A: 'a' }), {})],
+  ];
+
+  for (const [shape, make] of shapes) {
+    it.each(passes)(`%s, ${shape}`, (_pass, run) => {
+      const small = reads(() => run(make(500)));
+      const large = reads(() => run(make(2000)));
+      expect(large / small).toBeLessThan(4.5);
+    });
+  }
 });
