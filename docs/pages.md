@@ -69,9 +69,9 @@ and no second row.
 
 - A click on a tab or on a step of the path opens that screen in place of
   the open one. **Back** returns to the screen before.
-- A click with **Ctrl** or **Cmd** held, or a middle click, opens the
-  screen beside the open screen: in a new workspace tab, or in a window
-  where there is no workspace.
+- A click with **Cmd** held on macOS, **Ctrl** elsewhere, or a middle
+  click, opens the screen beside the open screen: in a new workspace tab,
+  or in a window where there is no workspace.
 - A click on the tab of the open screen does nothing.
 
 ### When the pane is narrow
@@ -165,17 +165,17 @@ a note is part of that note.
 A widget whose action opens a display (`open_display`) is a link. A click
 on it obeys the `target` of the action.
 
-- A click with **Ctrl** or **Cmd** held, or a middle click, opens the
-  display beside the open screen, whatever the `target` is: in a new
-  workspace tab, or in a window where there is no workspace.
+- A click with **Cmd** held on macOS, **Ctrl** elsewhere, or a middle
+  click, opens the display beside the open screen, whatever the `target`
+  is: in a new workspace tab, or in a window where there is no workspace.
 - This click opens the displays of the action list and does nothing else.
   It does not write to a channel and it does not close the open screen.
 - **Enter** or **Space** on a focused widget is a usual click, also with
-  **Ctrl** held.
-- A widget that opens no display takes a click with **Ctrl** or **Cmd**
+  **Cmd** or **Ctrl** held.
+- A widget that opens no display takes a click with **Cmd** or **Ctrl**
   held as a usual click. A middle click on it does nothing.
-- On a widget that shows its actions as a menu, a click with **Ctrl** or
-  **Cmd** held opens the menu, as a usual click does.
+- On a widget that shows its actions as a menu, a click with **Cmd** or
+  **Ctrl** held opens the menu, as a usual click does.
 
 ## For screen authors
 

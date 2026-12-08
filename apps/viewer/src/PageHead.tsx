@@ -17,9 +17,10 @@
 // at the right end, muted, cut short with the whole line in its tooltip.
 //
 // A path link and a tab open their screen in place of the open one, as a
-// link in the screen does, so Back returns to the screen before; with Ctrl or
-// Cmd held, or a middle click, they open it beside the open screen instead (a
-// new workspace tab, or a window where there is no workspace). The tab of the
+// link in the screen does, so Back returns to the screen before; with ⌘ held
+// on macOS, Ctrl elsewhere (openModifier), or a middle click, they open it
+// beside the open screen instead (a new workspace tab, or a window where
+// there is no workspace). The tab of the
 // open screen is marked `aria-current="page"`, and a click on it does
 // nothing. The identifier is text that can be selected and copied; its
 // tooltip names the model stamp when the screen states one.
@@ -67,7 +68,7 @@ import { setNotesShown, useNotesShown } from './notes.js';
 import { pathOf } from './pageTabs.js';
 import type { PageTab, StatedPage } from './pageTabs.js';
 import { EmbedThemeContext } from './pages/EmbedPage.js';
-import { shortcutBindings, useShortcuts } from './screenActions/shortcuts.js';
+import { openModifier, shortcutBindings, useShortcuts } from './screenActions/shortcuts.js';
 import type { ScreenAction, ScreenTarget } from './screenActions/types.js';
 import { actionLabel, useScreenActions } from './screenActions/useScreenActions.js';
 import { formatPercent } from './zoom.js';
@@ -110,7 +111,7 @@ type Go = (path: string, beside: boolean) => void;
 /** Click and middle-click handlers of a link to the screen at `path`. */
 function linkHandlers(go: Go, path: string) {
   return {
-    onClick: (event: MouseEvent) => go(path, event.ctrlKey || event.metaKey),
+    onClick: (event: MouseEvent) => go(path, openModifier(event)),
     onAuxClick: (event: MouseEvent) => {
       if (event.button !== 1) return;
       event.preventDefault();
@@ -709,7 +710,13 @@ export function PageHead({
                           label={step.label}
                           onClick={(event?: { ctrlKey?: boolean; metaKey?: boolean }) => {
                             close();
-                            go(step.path, Boolean(event?.ctrlKey || event?.metaKey));
+                            go(
+                              step.path,
+                              openModifier({
+                                ctrlKey: Boolean(event?.ctrlKey),
+                                metaKey: Boolean(event?.metaKey),
+                              })
+                            );
                           }}
                         />
                       ))

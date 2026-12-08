@@ -124,6 +124,7 @@ import {
   hoverLabelShows,
   isEditable,
 } from './hoverDetails.js';
+import { besideModifier } from './besideClick.js';
 import { PvMenu, pvMenuChannels } from './pvMenu.js';
 import { ComputedMenu, InputsPanel, computedValueOf } from './computedMenu.js';
 import type { ComputedValue } from './computedMenu.js';
@@ -802,8 +803,9 @@ function MountedNodeView({
   const asMenu = clickable && offersMenu(effective.props, actions);
   // A menu stays only while it can run: writes turned off close it.
   if (menuAt !== null && !asMenu) setMenuAt(null);
-  // A link to a display opens beside the screen on a click with Ctrl or Cmd
-  // held, or on a middle click, whatever its target; a node that opens no
+  // A link to a display opens beside the screen on a click with ⌘ held on
+  // macOS, Ctrl elsewhere (besideModifier), or on a middle click, whatever its
+  // target; a node that opens no
   // display takes such a click as a plain one (a middle click does nothing).
   // Enter or Space on a focused widget clicks with no pointer (`detail` 0)
   // and stays a plain click.
@@ -811,7 +813,7 @@ function MountedNodeView({
   if (clickable) {
     onClick = asMenu
       ? (e) => setMenuAt({ x: e.clientX, y: e.clientY })
-      : (e) => run(actions, undefined, opensDisplay && (e.ctrlKey || e.metaKey) && e.detail > 0);
+      : (e) => run(actions, undefined, opensDisplay && besideModifier(e) && e.detail > 0);
   }
   if (clickable && !asMenu && opensDisplay && pointerHandlers !== undefined) {
     pointerHandlers.onAuxClick = (e) => {

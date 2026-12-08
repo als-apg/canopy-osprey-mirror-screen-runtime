@@ -125,16 +125,18 @@ describe('the tabs', () => {
     expect(actions.openWindow).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['Ctrl', { ctrlKey: true }],
-    ['Cmd', { metaKey: true }],
-  ])('opens a tab beside the open screen with %s held', async (_key, modifier) => {
+  // The test platform is not macOS: Ctrl is the modifier, Cmd is not
+  // (openModifier, tested for both platforms in NavTree.test.tsx).
+  it('opens a tab beside the open screen with Ctrl held, and in place with Cmd', async () => {
     const actions = host();
     head(actions);
-    fireEvent.click(button('Channels'), modifier);
+    fireEvent.click(button('Channels'), { ctrlKey: true });
     await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(1));
     expect(actions.openWindow).toHaveBeenCalledWith('/s/drafts/screens/channels/qf1.screen.json');
     expect(actions.navigate).not.toHaveBeenCalled();
+    fireEvent.click(button('Channels'), { metaKey: true });
+    await vi.waitFor(() => expect(actions.navigate).toHaveBeenCalledTimes(1));
+    expect(actions.openWindow).toHaveBeenCalledTimes(1);
   });
 
   it('opens a tab beside the open screen on a middle click', async () => {
@@ -217,16 +219,15 @@ describe('the path and the title', () => {
     expect(screen.getByTestId('page-head-title').textContent).toBe('Quadrupole QF1');
   });
 
-  it('opens a step in place, and beside it with Ctrl, Cmd or a middle click', async () => {
+  it('opens a step in place, and beside it with Ctrl or a middle click', async () => {
     const actions = host();
     head(actions, { page: { ...PAGE, path: PATH } });
     fireEvent.click(button('Accumulator ring'));
     await vi.waitFor(() => expect(actions.navigate).toHaveBeenCalledTimes(1));
     expect(actions.navigate).toHaveBeenCalledWith('/s/drafts/screens/ring/ar.screen.json');
     fireEvent.click(button('Facility overview'), { ctrlKey: true });
-    fireEvent.click(button('Facility overview'), { metaKey: true });
     fireEvent(button('Sector 1'), middleClick());
-    await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(2));
     expect(actions.navigate).toHaveBeenCalledTimes(1);
   });
 

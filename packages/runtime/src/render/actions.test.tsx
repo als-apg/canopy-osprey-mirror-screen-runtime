@@ -220,14 +220,33 @@ describe('widget actions', () => {
     });
 
     it.each([
-      ['Ctrl', { ctrlKey: true }],
-      ['Cmd', { metaKey: true }],
-    ])('a click with %s held opens a replace link beside', async (_key, modifier) => {
+      ['Ctrl', 'Windows', { ctrlKey: true }],
+      ['Cmd', 'MacIntel', { metaKey: true }],
+    ])(
+      'a click with %s held (%s) opens a replace link beside',
+      async (_key, platform, modifier) => {
+        vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+        const host = makeHost();
+        render(wrap(<ScreenRenderer screen={link('replace')} />, host));
+        fireEvent.click(screen.getByRole('button', { name: 'Details' }), {
+          ...pointer,
+          ...modifier,
+        });
+        await waitFor(() => expect(host.openWindow).toHaveBeenCalledWith('/view/details'));
+        expect(host.navigate).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      ['Cmd', 'Linux x86_64', { metaKey: true }],
+      ['Ctrl', 'MacIntel', { ctrlKey: true }],
+    ])('a click with %s held (%s) follows the target', async (_key, platform, modifier) => {
+      vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
       const host = makeHost();
       render(wrap(<ScreenRenderer screen={link('replace')} />, host));
       fireEvent.click(screen.getByRole('button', { name: 'Details' }), { ...pointer, ...modifier });
-      await waitFor(() => expect(host.openWindow).toHaveBeenCalledWith('/view/details'));
-      expect(host.navigate).not.toHaveBeenCalled();
+      await waitFor(() => expect(host.navigate).toHaveBeenCalledWith('/view/details'));
+      expect(host.openWindow).not.toHaveBeenCalled();
     });
 
     it('a middle click opens a replace link beside', async () => {
