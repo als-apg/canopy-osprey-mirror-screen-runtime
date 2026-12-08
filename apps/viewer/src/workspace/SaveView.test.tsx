@@ -179,22 +179,26 @@ describe('SaveView.css', () => {
       .map((rule) => rule.split('{'))
       .find(([head]) => head!.trim() === selector)?.[1] ?? '';
 
-  it('is a quiet compact button: centred icon and label, 1.5rem, text-sm, secondary', () => {
+  it('is a quiet compact button: centred icon and label, control-h-sm, text-sm, secondary', () => {
     expect(selectors.length).toBeGreaterThan(0);
     const button = body('.save-view__button');
     expect(button).toMatch(/display\s*:\s*inline-flex/);
     expect(button).toMatch(/align-items\s*:\s*center/);
     expect(button).toMatch(/gap\s*:\s*0\.25rem/);
-    expect(button).toMatch(/block-size\s*:\s*1\.5rem/);
+    expect(button).toMatch(/block-size\s*:\s*var\(--canopy-control-h-sm\)/);
     // Its label's own unitless line height: no descender is cut.
     expect(button).toMatch(/line-height\s*:\s*1\.4;/);
     expect(button).toMatch(/font-size\s*:\s*var\(--canopy-text-sm\)/);
     expect(button).toMatch(/color\s*:\s*var\(--canopy-text-secondary\)/);
     expect(button).toMatch(/background\s*:\s*transparent/);
+    // Disabled, it fades and keeps its colour.
+    const disabled = body('.save-view__button:disabled');
+    expect(disabled).toMatch(/opacity\s*:\s*0\.5/);
+    expect(disabled).not.toMatch(/color\s*:/);
     const hover = body('.save-view__button:hover:not(:disabled)');
     expect(hover).toMatch(/background\s*:\s*var\(--canopy-hover-tint\)/);
     expect(hover).toMatch(/color\s*:\s*var\(--canopy-text-primary\)/);
-    expect(button).toMatch(/border-radius\s*:\s*0\.375rem/);
+    expect(button).toMatch(/border-radius\s*:\s*var\(--canopy-radius-sm\)/);
     expect(body('.save-view__button svg')).toMatch(/inline-size\s*:\s*1rem/);
   });
 

@@ -386,12 +386,12 @@ describe('TabStrip.css and the strip row', () => {
     return '';
   }
 
-  it('the row is 2rem with its line, the tabs 1.75rem on its bottom edge', () => {
+  it('the row is bar-h with its line, the tabs on its bottom edge', () => {
     for (const [css, selector] of [
       [strip, '.tab-strip'],
       [row, '.workspace__strip'],
     ] as const) {
-      expect(body(css, selector)).toMatch(/--canopy-tab-row-h\s*:\s*2rem/);
+      expect(body(css, selector)).toMatch(/--canopy-tab-row-h\s*:\s*var\(--canopy-bar-h\)/);
       expect(body(css, selector)).toMatch(/block-size\s*:\s*var\(--canopy-tab-row-h\)/);
     }
     // One line along the whole row, under the tabs, the Save view, the badge and the ☰: the

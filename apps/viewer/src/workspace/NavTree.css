@@ -145,7 +145,7 @@
 
 .nav-tree__item--chip > .nav-tree__row {
   justify-content: center;
-  block-size: 1.5rem;
+  block-size: var(--canopy-control-h-xs);
   padding: 0;
   border: 1px solid var(--canopy-border);
   border-radius: var(--canopy-radius-md);

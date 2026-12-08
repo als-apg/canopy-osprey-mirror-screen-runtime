@@ -6,7 +6,7 @@
 // `{tile}` drag, both through `dockDragStart`, which records them in module state; the showing tab's controls sit in the right header actions; the bar is a keyboard
 // tablist and the tile's one tab stop; its tab rects are measured for hit testing;
 // `tileBarsShown` (bars from two tiles on); portals never leak across a fromJSON rebuild; and the
-// stylesheet is anchored on the bar's own classes and draws the 2rem row with no accent.
+// stylesheet is anchored on the bar's own classes and draws its row with no accent.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -1168,14 +1168,16 @@ describe('TileBar.css', () => {
     expect(tab).toMatch(/max-width\s*:\s*min\(13\.75rem, 100%\)/);
   });
 
-  it('the row is 2rem, the tabs 1.75rem on its bottom edge, the actions as high', () => {
-    expect(body('.canopy-tile-bar')).toMatch(/--canopy-tab-row-h\s*:\s*2rem/);
-    expect(body('.canopy-tile-bar')).toMatch(/--canopy-tab-h\s*:\s*1\.75rem/);
+  it('the row is bar-h, the tabs 0.25rem less, the actions as high', () => {
+    expect(body('.canopy-tile-bar')).toMatch(/--canopy-tab-row-h\s*:\s*var\(--canopy-bar-h\)/);
+    expect(body('.canopy-tile-bar')).toMatch(
+      /--canopy-tab-h\s*:\s*calc\(var\(--canopy-tab-row-h\) - 0\.25rem\)/
+    );
     expect(body('.canopy-tile-bar')).toMatch(/height\s*:\s*var\(--canopy-tab-row-h\)/);
     expect(body('.canopy-tile-bar__tabs')).toMatch(/align-items\s*:\s*flex-end/);
     expect(body('.canopy-tile-bar__tab')).toMatch(/height\s*:\s*var\(--canopy-tab-h\)/);
     const actions = body('.canopy-tile-bar__actions');
-    expect(actions).toMatch(/--canopy-tab-row-h\s*:\s*2rem/);
+    expect(actions).toMatch(/--canopy-tab-row-h\s*:\s*var\(--canopy-bar-h\)/);
     expect(actions).toMatch(/height\s*:\s*var\(--canopy-tab-row-h\)/);
     expect(actions).not.toMatch(/min-height/);
     expect(css).not.toMatch(/3rem/);
@@ -1217,7 +1219,9 @@ describe('TileBar.css', () => {
     expect(showing).toMatch(/background\s*:\s*var\(--canopy-bg-base\)/);
     expect(showing).toMatch(/border-color\s*:\s*var\(--canopy-border\)/);
     expect(body('.canopy-tile-bar__tab')).toMatch(/border-bottom\s*:\s*0/);
-    expect(body('.canopy-tile-bar__tab')).toMatch(/border-radius\s*:\s*0\.5rem 0\.5rem 0 0/);
+    expect(body('.canopy-tile-bar__tab')).toMatch(
+      /border-radius\s*:\s*var\(--canopy-radius-md\) var\(--canopy-radius-md\) 0 0/
+    );
     for (const side of ['before', 'after']) {
       expect(body(`.canopy-tile-bar__tab--showing::${side}`)).toMatch(
         /radial-gradient\([\s\S]*var\(--canopy-border\)[\s\S]*var\(--canopy-bg-base\)/

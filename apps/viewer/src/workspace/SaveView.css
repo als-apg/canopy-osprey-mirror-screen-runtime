@@ -16,18 +16,18 @@
   display: none;
 }
 
-/* A quiet compact button that sits in a tab row like a tab title: 1.5rem high, centred on the
+/* A quiet button that sits in a tab row like a tab title: control-h-sm high, centred on the
    row's tab band by its slot, a 1rem icon and the label at the tab titles' size and colour; a
-   hover plate like a tab's. */
+   hover plate like a tab's. Disabled, it fades and keeps its colour. */
 .save-view__button {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
   box-sizing: border-box;
-  block-size: 1.5rem;
+  block-size: var(--canopy-control-h-sm);
   padding: 0 0.375rem;
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: var(--canopy-radius-sm);
   background: transparent;
   color: var(--canopy-text-secondary);
   font-family: inherit;
@@ -43,7 +43,7 @@
 }
 
 .save-view__button:disabled {
-  color: var(--canopy-text-muted);
+  opacity: 0.5;
   cursor: default;
 }
 

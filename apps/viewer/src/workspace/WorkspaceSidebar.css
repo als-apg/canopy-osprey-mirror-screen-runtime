@@ -1,9 +1,9 @@
 /* The screen browser's header (WorkspaceSidebar.tsx): one row, 10 px in
-   from either side. The search field fills the width: 30 px high, bordered,
-   with the radius the host's tokens give, a search glyph, the input and the
-   shortcut as a small key cap at its end. The ⋯ and the collapse chevron sit
-   after it as a borderless group of their own. The row continues the tree's
-   panel below it. */
+   from either side. The search field fills the width: control-h-sm high,
+   bordered, with the radius the host's tokens give, a search glyph, the input and the shortcut as a small
+   key cap at its end. The ⋯ and the collapse chevron sit after it as a
+   borderless group of their own. The row continues the tree's panel below
+   it. */
 
 .workspace__sidebar-header {
   display: flex;
@@ -23,12 +23,14 @@
   gap: 6px;
   min-width: 0;
   box-sizing: border-box;
-  block-size: 30px;
+  block-size: var(--canopy-control-h-sm);
   padding: 0 6px 0 8px;
   border: 1px solid var(--canopy-border);
   border-radius: var(--canopy-radius-md);
   background: var(--canopy-bg-field);
   color: var(--canopy-text-muted);
+  font-family: var(--canopy-font-ui);
+  font-size: var(--canopy-text-md);
 }
 
 .workspace__sidebar-search:hover {

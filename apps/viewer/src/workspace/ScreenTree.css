@@ -1,6 +1,8 @@
 /* Workspace left panel: the search and toggles on top (standalone), a scrolling tree, and the "All screens" row on the bottom edge. */
 
+/* A row of the sidebar is control-h-xs high. */
 .screen-tree {
+  --screen-tree-row-h: var(--canopy-control-h-xs);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -44,7 +46,7 @@
 }
 
 .screen-tree .nav-tree__item:not(.nav-tree__item--chip) > .nav-tree__row {
-  block-size: 28px;
+  block-size: var(--screen-tree-row-h);
   padding-inline: 8px;
 }
 
@@ -348,14 +350,18 @@
   fill: currentColor;
 }
 
-/* A draft row with the host's detail is two of the sidebar's 28 px rows tall,
+/* A draft row with the host's detail is two of the sidebar's rows tall,
    as the window counts it (NavTree.tsx lineStarts). The draft rows are
    top-level leaves with no icon, so the detail starts where their label
    does. The empty Drafts sentence takes the height it needs. */
 .screen-tree .nav-tree__item > .nav-tree__row.nav-tree__row--two-line {
-  block-size: 56px;
+  block-size: calc(2 * var(--screen-tree-row-h));
   --nav-tree-two-line-pad: calc(
-    (56px - 1.25 * var(--canopy-text-md) - 0.125rem - 1.25 * var(--canopy-text-sm)) / 2
+    (
+        2 * var(--screen-tree-row-h) - 1.25 * var(--canopy-text-md) - 0.125rem - 1.25 *
+          var(--canopy-text-sm)
+      ) /
+      2
   );
 }
 
@@ -365,5 +371,5 @@
 
 .screen-tree .nav-tree__item.screen-tree__drafts-empty > .nav-tree__row {
   block-size: auto;
-  min-block-size: 28px;
+  min-block-size: var(--screen-tree-row-h);
 }

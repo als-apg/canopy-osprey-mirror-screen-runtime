@@ -15,16 +15,18 @@
    There is no accent anywhere, in a host either: the showing tab is marked by its shape
    and colour, and the focused tile by its bold title. */
 
-/* The row: 2rem high (--canopy-tab-row-h), the tabs 1.75rem (--canopy-tab-h) standing on its
-   bottom edge with 0.25rem free above them. The bar and the actions are transparent and draw
-   no line: the tile's whole header row (dockview's, which the adapter styles inline, see
-   tabAdapter.tsx hideDockviewTabs) carries the background and one 1px bottom line as an inset
-   shadow from the tile's left edge to its right, painted under the tabs, so the showing tab
-   covers it and reads as one surface with the page below. The same values are set on the
+/* The row: bar-h high (--canopy-tab-row-h), the tabs 0.25rem less (--canopy-tab-h) standing on
+   its bottom edge with 0.25rem free above them. The tabs are rounded by radius-md, the hover
+   plates by radius-sm.
+   The bar and the actions are transparent and draw no line: the tile's whole header row
+   (dockview's, which the adapter styles inline, see tabAdapter.tsx hideDockviewTabs) carries
+   the background and one 1px bottom line as an inset shadow from the tile's left edge to its
+   right, painted under the tabs, so the showing tab covers it and reads as one surface with
+   the page below. The same values are set on the
    actions and on the one-tile strip (TabStrip.css). */
 .canopy-tile-bar {
-  --canopy-tab-row-h: 2rem;
-  --canopy-tab-h: 1.75rem;
+  --canopy-tab-row-h: var(--canopy-bar-h);
+  --canopy-tab-h: calc(var(--canopy-tab-row-h) - 0.25rem);
   display: flex;
   align-items: stretch;
   flex: 1 1 auto;
@@ -92,7 +94,7 @@
   padding: 0 0.375rem 0 0.75rem;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 0.5rem 0.5rem 0 0;
+  border-radius: var(--canopy-radius-md) var(--canopy-radius-md) 0 0;
   color: var(--canopy-text-secondary);
   cursor: grab;
 }
@@ -112,7 +114,7 @@
   content: '';
   position: absolute;
   inset: 0 0 2px;
-  border-radius: 0.375rem;
+  border-radius: var(--canopy-radius-sm);
   background: var(--canopy-hover-tint);
 }
 
@@ -243,13 +245,13 @@ html[data-canopy-host] .canopy-tile-bar__close svg {
 }
 
 /* The right header actions: the showing tool's Save view, then the window menu slot. They
-   are as high as the bar (2rem) whatever they hold, transparent on the header row's
-   background and line, so a tile's header keeps its height when its showing tab changes
-   between a screen, a tool and nothing, and the content below it never moves under the
-   pointer. Their content is centred on the tabs' band (the 1.75rem on the row's bottom edge),
-   so a label sits on the line of the tab titles. */
+   are as high as the bar whatever they hold, transparent on the header row's background and
+   line, so a tile's header keeps its height when its showing tab changes between a screen, a
+   tool and nothing, and the content below it never moves under the pointer. Their content is
+   centred on the tabs' band (the tab height on the row's bottom edge), so a label sits on the
+   line of the tab titles. */
 .canopy-tile-bar__actions {
-  --canopy-tab-row-h: 2rem;
+  --canopy-tab-row-h: var(--canopy-bar-h);
   display: flex;
   align-items: center;
   gap: 0.25rem;
@@ -274,15 +276,11 @@ html[data-canopy-host] .canopy-tile-bar__close svg {
   flex: none;
 }
 
-/* The connection badge beside the ☰ is centred in the 2rem row like it. */
+/* The connection badge beside the ☰ is centred in the row like it. */
 .canopy-tile-bar__menu {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-}
-
-.canopy-tile-bar__menu .target-badge {
-  block-size: var(--canopy-control-h-xs);
 }
 
 /* A tool's Save view outcome beside its button: one line, ellipsized, which may break

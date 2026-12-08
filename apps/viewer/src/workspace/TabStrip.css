@@ -1,18 +1,19 @@
 /* Workspace tab strip: one row of tabs that scrolls horizontally, drawn like a tile's bar
    (dock/TileBar.css). Font and colours come from the host contract variables.
 
-   The row is 2rem high (--canopy-tab-row-h) and the tabs 1.75rem (--canopy-tab-h), standing
-   on its bottom edge with 0.25rem free above them. The strip itself is transparent: the whole
-   strip row (.workspace__strip, workspace.css) carries the background and one bottom line as
-   an inset shadow, painted under the tabs, so the line runs on under the badge and the ☰ and
-   the showing tab covers it and reads as one surface with the page below. The padding keeps
-   the first and the last tab 0.5rem from the ends, room for the showing tab's flares (the
-   row's line runs under it). A vertical wheel scrolls the strip sideways (TabStrip.tsx); there is
-   no scrollbar, which would take height from the row. No accent anywhere. */
+   The row is bar-h high (--canopy-tab-row-h) and the tabs 0.25rem less (--canopy-tab-h),
+   standing on its bottom edge with 0.25rem free above them. The tabs are rounded by radius-md,
+   the hover plates by radius-sm. The strip itself is transparent: the whole strip row
+   (.workspace__strip, workspace.css) carries the background and one bottom line as an inset
+   shadow, painted under the tabs, so the line runs on under the badge and the ☰ and the
+   showing tab covers it and reads as one surface with the page below. The padding keeps the
+   first and the last tab 0.5rem from the ends, room for the showing tab's flares (the row's
+   line runs under it). A vertical wheel scrolls the strip sideways (TabStrip.tsx); there is no
+   scrollbar, which would take height from the row. No accent anywhere. */
 
 .tab-strip {
-  --canopy-tab-row-h: 2rem;
-  --canopy-tab-h: 1.75rem;
+  --canopy-tab-row-h: var(--canopy-bar-h);
+  --canopy-tab-h: calc(var(--canopy-tab-row-h) - 0.25rem);
   display: flex;
   align-items: flex-end;
   min-width: 0;
@@ -75,7 +76,7 @@
   padding: 0 0.375rem 0 0.75rem;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: 0.5rem 0.5rem 0 0;
+  border-radius: var(--canopy-radius-md) var(--canopy-radius-md) 0 0;
   color: var(--canopy-text-secondary);
   cursor: pointer;
   user-select: none;
@@ -101,7 +102,7 @@
   content: '';
   position: absolute;
   inset: 0 0 2px;
-  border-radius: 0.375rem;
+  border-radius: var(--canopy-radius-sm);
   background: var(--canopy-hover-tint);
 }
 
@@ -214,7 +215,7 @@
 }
 
 /* The window menu's ☰ (dock/WindowMenu): at the right end of the strip row
-   with one tile, else in the top-right tile's bar; centred in the 2rem row, on its
+   with one tile, else in the top-right tile's bar; centred in the row, on its
    background and line. */
 .canopy-window-menu {
   flex: none;
@@ -227,7 +228,7 @@
   min-inline-size: 1.75rem;
   padding: 0 0.375rem;
   border: 0;
-  border-radius: 0.375rem;
+  border-radius: var(--canopy-radius-sm);
   background: transparent;
   color: var(--canopy-text-secondary);
   cursor: pointer;

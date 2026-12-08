@@ -160,11 +160,11 @@
    the ☰. The row carries the background and its one bottom line (an inset shadow, under
    everything in it, the tabs drawn by TabStrip.css included), so the line runs unbroken from
    the row's left edge to its right but where the showing tab covers it. The items after the
-   tabs are centred on the tabs' band (the 1.75rem on the row's bottom edge: a 0.25rem top
+   tabs are centred on the tabs' band (the tab height on the row's bottom edge: a 0.25rem top
    margin moves a centred item's middle down by half of it), so a label sits on the line of
    the tab titles. */
 .workspace__strip {
-  --canopy-tab-row-h: 2rem;
+  --canopy-tab-row-h: var(--canopy-bar-h);
   display: flex;
   flex: none;
   align-items: center;
@@ -189,10 +189,6 @@
 /* A tool's Save view in the strip: its status gives way before the tabs do. */
 .workspace__strip > .save-view__action {
   min-inline-size: 0;
-}
-
-.workspace__strip > .target-badge {
-  block-size: var(--canopy-control-h-xs);
 }
 
 /* The data-connection badge at the end of the strip: a pill with a tone dot. */

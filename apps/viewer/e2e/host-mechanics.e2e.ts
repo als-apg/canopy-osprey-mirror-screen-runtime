@@ -357,6 +357,51 @@ test.describe('host stylesheet mechanics', () => {
     await checkRow(page, row, { hosted: true, hostValues: hostFixture.themes[DARK]!.values });
   });
 
+  // The chrome's lengths read the contract names (standalone, the probe table's rows hold them
+  // to the contract's literals); hosted, each follows the host's value.
+  test('hosted, the chrome sizes follow the host size names', async ({ page }) => {
+    await installHost(page, { sheets: 'synthetic' });
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await seedDock(
+      page,
+      { keys: [DRAGGED_KEY, 'drafts/wide-panel', PROBE_KEY], active: PROBE_KEY },
+      DOCK_TILES
+    );
+    await openProbePage(page, DARK);
+    await expect(page.locator(TILE_BAR)).toHaveCount(2);
+    await page.mouse.move(0, 0);
+    await settled(page);
+    const sized: [string, ProbeRow['expect']][] = [
+      ['.screen-tree [data-screen-key] > .nav-tree__row', { height: { contract: 'control-h-xs' } }],
+      [
+        '.workspace__sidebar-search',
+        {
+          height: { contract: 'control-h-sm' },
+          'border-top-left-radius': { contract: 'radius-md' },
+        },
+      ],
+      ['.canopy-tile-bar', { height: { contract: 'bar-h' } }],
+      ['.canopy-tile-bar__actions', { height: { contract: 'bar-h' } }],
+      [
+        '.canopy-tile-bar__tab',
+        {
+          height: { mix: 'calc(var(--canopy-bar-h) - 0.25rem)' },
+          'border-top-left-radius': { contract: 'radius-md' },
+        },
+      ],
+      ['.canopy-window-menu', { 'border-top-left-radius': { contract: 'radius-sm' } }],
+      ['.page-head__icon', { height: { contract: 'control-h-sm' } }],
+      ['.page-head__zoom-chip', { height: { contract: 'control-h-xs' } }],
+    ];
+    for (const [selector, expected] of sized) {
+      await checkRow(
+        page,
+        { app: 'viewer', selector, setup: [], expect: expected },
+        { hosted: true, hostValues: hostFixture.themes[DARK]!.values }
+      );
+    }
+  });
+
   test('the write dialog is visible, its decline differs from its container, its confirm label fits', async ({
     page,
   }) => {
