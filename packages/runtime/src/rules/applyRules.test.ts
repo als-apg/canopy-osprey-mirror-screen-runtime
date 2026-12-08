@@ -88,3 +88,22 @@ describe('applyRuleOutputs', () => {
     warn.mockRestore();
   });
 });
+
+describe('applyRuleOutputs on enabled', () => {
+  const rule = { id: 'r', name: 'lock', targetProperty: 'enabled' } as unknown as Rule;
+  const geometry = { x: 0, y: 0, width: 1, height: 1 };
+  it.each([
+    ['no', 'no'],
+    [' Yes ', ' Yes '],
+    [true, true],
+    [false, false],
+    [1, true],
+    [0, false],
+    [Number.NaN, false],
+    [null, null],
+  ])('passes %j on as %j, whatever the base', (output, expected) => {
+    for (const base of [{ enabled: true }, { enabled: 'yes' }, {}]) {
+      expect(applyRuleOutputs(base, geometry, [rule], [output]).props.enabled).toBe(expected);
+    }
+  });
+});

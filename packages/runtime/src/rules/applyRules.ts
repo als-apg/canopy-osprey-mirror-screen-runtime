@@ -12,6 +12,7 @@
 // corrupting the widget.
 
 import type { Geometry, Rule } from '@slaclab/canopy-screen-ir';
+import { ENABLED_PROP } from '@slaclab/canopy-screen-widgets';
 import type { RuleScalar } from './compileRule.js';
 
 const GEOMETRY_TARGETS = new Set(['x', 'y', 'width', 'height']);
@@ -50,6 +51,17 @@ function coerceToBase(value: RuleScalar, base: unknown): unknown {
   }
   // Structured base (array/object) — a scalar cannot replace it sensibly.
   return undefined;
+}
+
+/**
+ * A rule output for `enabled`, for `isDisabled` to judge as it judges the
+ * base prop: a text (`no`) is kept as text rather than coerced to a boolean,
+ * a number enables unless it is 0 or not finite, and a null (no value) is
+ * kept, which disables.
+ */
+function enabledOutput(value: RuleScalar): unknown {
+  if (typeof value === 'number') return Number.isFinite(value) && value !== 0;
+  return value;
 }
 
 /**
@@ -98,7 +110,8 @@ export function applyRuleOutputs(
       geometry[target as 'x' | 'y' | 'width' | 'height'] = n;
       return;
     }
-    const coerced = coerceToBase(output, baseProps[target]);
+    const coerced =
+      target === ENABLED_PROP ? enabledOutput(output) : coerceToBase(output, baseProps[target]);
     if (coerced === undefined) {
       console.warn(
         `rule '${rule.name}': output ${JSON.stringify(output)} does not fit property '${target}' ` +

@@ -25,17 +25,24 @@ export function ownInertReason(gated: GatedWrite, address: string): string | nul
 /**
  * The node prop a screen sets to `false` to disable a widget (Phoebus
  * `enabled`, also the target of a rule): it writes nothing and runs no
- * action, renders inert and is drawn faded. Absent or any other value leaves
- * the widget as it is.
+ * action, renders inert and is drawn faded. Absent leaves the widget as it
+ * is; see {@link isDisabled} for the values that enable it.
  */
 export const ENABLED_PROP = 'enabled';
 
 /** The reason a disabled widget shows as its hover and description. */
 export const DISABLED_REASON = 'Disabled on this screen';
 
-/** Whether `props` disable the widget (`enabled: false`). */
+/**
+ * Whether `props` disable the widget. An absent `enabled`, `true` and the
+ * texts `true`, `yes` and `1` (trimmed, either case) enable it; every other
+ * value disables it: `false`, `no`, `0`, and a value that reads as neither,
+ * such as a macro left unset (`${EN}`).
+ */
 export function isDisabled(props: Readonly<Record<string, unknown>>): boolean {
-  return props[ENABLED_PROP] === false;
+  const enabled = props[ENABLED_PROP];
+  if (enabled === undefined || enabled === true) return false;
+  return typeof enabled !== 'string' || !/^(true|yes|1)$/i.test(enabled.trim());
 }
 
 /** {@link DISABLED_REASON} when `props` disable the widget, else null. */

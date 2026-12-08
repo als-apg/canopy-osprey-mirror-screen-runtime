@@ -152,3 +152,72 @@ describe('enabled', () => {
     await waitFor(() => expect(put).toHaveBeenCalledWith('loc://target', 7));
   });
 });
+
+describe('enabled written as text', () => {
+  it.each([
+    ['false', { enabled: 'false' }, {}],
+    ['No with spaces', { enabled: ' No ' }, {}],
+    ['0', { enabled: '0' }, {}],
+    ['a macro set to no', { enabled: '${EN}' }, { EN: 'no' }],
+    ['a macro left unset', { enabled: '${EN}' }, {}],
+  ])('`enabled` %s runs nothing and is inert', (_name, extra, macros) => {
+    const put = vi.spyOn(service, 'put');
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([button('b', 'Go', extra as Record<string, PropertyValue>)])}
+          macros={macros}
+        />
+      </PVServiceProvider>
+    );
+    const btn = screen.getByRole('button', { name: 'Go' });
+    fireEvent.click(btn);
+    expect(put).not.toHaveBeenCalled();
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('a macro set to yes leaves the node enabled', async () => {
+    const put = vi.spyOn(service, 'put');
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([button('b', 'Go', { enabled: '${EN}' })])}
+          macros={{ EN: 'yes' }}
+        />
+      </PVServiceProvider>
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('loc://target', 7));
+  });
+
+  it.each([
+    ['no', true],
+    ['NO', true],
+    ['0', true],
+    ['true', false],
+  ])('a rule output %j on a node with `enabled: true` disables: %s', (value, disabled) => {
+    const stub = new StubSubscriber();
+    const node: WidgetNode = {
+      ...button('b', 'Go', { enabled: true }),
+      rules: [
+        {
+          id: 'r-001',
+          name: 'lock',
+          targetProperty: 'enabled',
+          pvs: [{ name: 'DEV:BUSY', trigger: true }],
+          conditions: [{ expression: '{0} == 1', value }],
+          default: true,
+        },
+      ],
+    };
+    render(
+      <PVServiceProvider service={service}>
+        <FormulaSubscriberContext.Provider value={stub}>
+          <ScreenRenderer screen={doc([node])} />
+        </FormulaSubscriberContext.Provider>
+      </PVServiceProvider>
+    );
+    stub.push(0);
+    expect(wrapperOf('b').style.opacity).toBe(disabled ? '0.4' : '1');
+  });
+});
