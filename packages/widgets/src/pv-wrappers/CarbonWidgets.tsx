@@ -364,16 +364,19 @@ const STAGING_UNAVAILABLE = 'this entry stages its value, and staging is not ava
 
 /**
  * The field of a Phoebus text entry (TextEntryRepresentation): it fills the
- * widget's box, with no padding (opibuilder.css `.text_entry`), no border and
- * square corners (its background replaces Modena's bordered one); its value
- * sits by `valign`, MIDDLE unless stated (TextEntryWidget), as the input's
- * own centring places it, pushed to the top or the bottom by the room left
- * under or over one line. Its characters have no added spacing (JavaFX adds
- * none; Carbon's field type style adds 0.16 px), so as many fit as in Phoebus.
+ * widget's box with no padding (opibuilder.css `.text_entry`), and keeps
+ * Modena's text-input frame around its background: a light 1 px ring and
+ * slightly rounded corners, the background inside the ring, so entries
+ * stacked edge to edge stay separate fields (Phoebus: a 2 px seam between
+ * two 30 px entries). Its value sits by `valign`, MIDDLE unless stated
+ * (TextEntryWidget), as the input's own centring places it, pushed to the
+ * top or the bottom by the room left under or over one line. Its characters
+ * have no added spacing (JavaFX adds none; Carbon's field type style adds
+ * 0.16 px), so as many fit as in Phoebus.
  */
 function phoebusEntryStyle(height: number, fontSize: number, valign: unknown): CSSProperties {
   const vertical = verticalAlign(valign, 'middle');
-  const room = Math.max(0, height - phoebusLineHeight(fontSize));
+  const room = Math.max(0, height - 2 * PHOEBUS_ENTRY_RING - phoebusLineHeight(fontSize));
   return {
     height,
     boxSizing: 'border-box',
@@ -381,11 +384,17 @@ function phoebusEntryStyle(height: number, fontSize: number, valign: unknown): C
     paddingRight: 0,
     paddingTop: vertical === 'bottom' ? room : 0,
     paddingBottom: vertical === 'top' ? room : 0,
-    borderWidth: 0,
-    borderRadius: 0,
+    borderWidth: PHOEBUS_ENTRY_RING,
+    borderStyle: 'solid',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    backgroundClip: 'padding-box',
+    borderRadius: 3,
     letterSpacing: 0,
   };
 }
+
+/** The width of the light ring around a Phoebus entry's field (Modena's text-input insets 0, 1). */
+const PHOEBUS_ENTRY_RING = 1;
 
 export function CarbonPVTextInput({
   id,

@@ -140,7 +140,7 @@ describe('pv-text-input under the Phoebus look', () => {
     return container.querySelector('input') as HTMLInputElement;
   }
 
-  it('fills the box with no padding or border, its value placed by align and in the middle', () => {
+  it('fills the box with no padding, its field inside a 1 px ring, its value placed by align and in the middle', () => {
     const el = phoebusInput({ align: 'center', valign: 'middle', backgroundColor: '#80ffff' });
     expect(el.style.height).toBe('20px');
     expect(el.style.textAlign).toBe('center');
@@ -149,17 +149,21 @@ describe('pv-text-input under the Phoebus look', () => {
       '0px',
       '0px',
     ]);
-    expect(el.style.borderWidth).toBe('0px');
+    expect([el.style.borderWidth, el.style.borderStyle, el.style.backgroundClip]).toEqual([
+      '1px',
+      'solid',
+      'padding-box',
+    ]);
     expect(el.style.backgroundColor).toBe('rgb(128, 255, 255)');
   });
 
   it('sits in the middle without valign, and at the top or the bottom with it', () => {
-    // A line of 14 px Liberation Sans is 16.1 px: 3.9 px left in a 20 px box.
+    // A line of 14 px Liberation Sans is 16.1 px: 1.9 px left in a 20 px box inside its 1 px ring.
     expect(phoebusInput({}).style.paddingBottom).toBe('0px');
     cleanup();
-    expect(parseFloat(phoebusInput({ valign: 'top' }).style.paddingBottom)).toBeCloseTo(3.9, 5);
+    expect(parseFloat(phoebusInput({ valign: 'top' }).style.paddingBottom)).toBeCloseTo(1.9, 5);
     cleanup();
-    expect(parseFloat(phoebusInput({ valign: 'bottom' }).style.paddingTop)).toBeCloseTo(3.9, 5);
+    expect(parseFloat(phoebusInput({ valign: 'bottom' }).style.paddingTop)).toBeCloseTo(1.9, 5);
   });
 
   it('adds no spacing between its characters, so as many fit as in Phoebus', () => {
@@ -172,5 +176,32 @@ describe('pv-text-input under the Phoebus look', () => {
     fireEvent.keyDown(el, { key: 'Enter' });
     await flush();
     expect(written()).toEqual([[7]]);
+  });
+});
+
+describe('stacked pv-text-inputs under the Phoebus look', () => {
+  it('stay separate fields: the background ends inside the ring of each', () => {
+    const { container } = render(
+      <PhoebusAlarmContext.Provider value={EDM_ALARM_PALETTE}>
+        <WriteGate.Provider value={gate}>
+          {[0, 30].map((y) => (
+            <Input
+              key={y}
+              id={`e${y}`}
+              type="PVTextInput"
+              layout={{ x: 0, y, width: 50, height: 30 }}
+              isSelected={false}
+              isEditing={false}
+              props={{ pvName: 'DEV:PV1', fontSize: 14, backgroundColor: '#80ffff' }}
+            />
+          ))}
+        </WriteGate.Provider>
+      </PhoebusAlarmContext.Provider>
+    );
+    for (const el of container.querySelectorAll('input')) {
+      expect(el.style.height).toBe('30px');
+      expect(el.style.backgroundClip).toBe('padding-box');
+      expect(el.style.borderWidth).toBe('1px');
+    }
   });
 });
