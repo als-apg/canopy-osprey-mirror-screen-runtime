@@ -289,6 +289,11 @@ function sameWindow(a: RowWindow, b: RowWindow): boolean {
 
 const INDENT_REM = 1;
 
+const NO_SPANS: ReadonlyMap<string, number> = new Map();
+
+/** How far a drawn row's units may be from its nominal ones before they count. */
+const SPAN_TOLERANCE = 0.05;
+
 /** How many chips share a line. */
 export const CHIPS_PER_LINE = 6;
 
@@ -296,9 +301,14 @@ export const CHIPS_PER_LINE = 6;
  * The line each row starts on, in units of one row's height, and at
  * `rows.length` the number of lines: a row takes a line of its own, a row
  * with a detail two, and a chip shares one with up to CHIPS_PER_LINE - 1 chips
- * of the same parent right before it.
+ * of the same parent right before it. A row in `spans` takes the units given
+ * there instead: its height as last drawn (a section heading a host draws
+ * taller than a row), so a gap that stands in for it keeps that height.
  */
-export function lineStarts(rows: readonly TreeRow<NavNode>[]): number[] {
+export function lineStarts(
+  rows: readonly TreeRow<NavNode>[],
+  spans: ReadonlyMap<string, number> = NO_SPANS
+): number[] {
   const lines: number[] = [];
   let next = 0;
   let run = 0;
@@ -311,7 +321,7 @@ export function lineStarts(rows: readonly TreeRow<NavNode>[]): number[] {
       run % CHIPS_PER_LINE !== 0;
     run = row.node.chip !== undefined ? (inRun ? run + 1 : 1) : 0;
     const start = inRun ? lines[index - 1]! : next;
-    if (!inRun) next = start + (row.node.detail !== undefined ? 2 : 1);
+    if (!inRun) next = start + (spans.get(row.node.id) ?? (row.node.detail !== undefined ? 2 : 1));
     lines.push(start);
   });
   lines.push(next);
@@ -342,7 +352,16 @@ export function NavTree({
    * The line each row starts on, in units of one row's height (chips share a
    * line, a row with a detail takes two), and the number of lines.
    */
-  const starts = useMemo(() => lineStarts(rows), [rows]);
+  /** A row's node id by its element id. */
+  const nodeIdByDomId = useMemo(() => {
+    const byDomId = new Map<string, string>();
+    for (const row of rows)
+      byDomId.set(`${idPrefix}${encodeURIComponent(row.node.id)}`, row.node.id);
+    return byDomId;
+  }, [rows, idPrefix]);
+  /** The rows drawn at a height other than their nominal units, in units (see lineStarts). */
+  const [spans, setSpans] = useState<ReadonlyMap<string, number>>(NO_SPANS);
+  const starts = useMemo(() => lineStarts(rows, spans), [rows, spans]);
   const lineCount = starts[count]!;
   /** One row's height as laid out, px. */
   const [rowPx, setRowPx] = useState(DEFAULT_ROW_PX);
@@ -392,6 +411,38 @@ export function NavTree({
       .sort((a, b) => a - b);
     const sample = heights[heights.length >> 1] ?? 0;
     if (sample > 0) setRowPx((prev) => (Math.abs(prev - sample) < 0.01 ? prev : sample));
+    // Each drawn row's height with its margins, in units of that height: a row
+    // that is not its nominal units tall keeps its own in the window's sums.
+    if (sample > 0) {
+      const view = tree.ownerDocument.defaultView;
+      const drawn = new Map<string, number>();
+      for (const row of tree.querySelectorAll<HTMLElement>(
+        ':scope > [role="treeitem"]:not(.nav-tree__item--chip) > .nav-tree__row'
+      )) {
+        const id = nodeIdByDomId.get(row.parentElement!.id);
+        if (id === undefined) continue;
+        const style = view?.getComputedStyle(row);
+        const margins =
+          (parseFloat(style?.marginTop ?? '') || 0) + (parseFloat(style?.marginBottom ?? '') || 0);
+        const units = (row.getBoundingClientRect().height + margins) / sample;
+        const nominal = row.classList.contains('nav-tree__row--two-line') ? 2 : 1;
+        if (units > 0 && Math.abs(units - nominal) > SPAN_TOLERANCE) drawn.set(id, units);
+        else drawn.set(id, NaN);
+      }
+      setSpans((prev) => {
+        let changed = false;
+        const next = new Map(prev);
+        for (const [id, units] of drawn) {
+          if (Number.isNaN(units)) {
+            if (next.delete(id)) changed = true;
+          } else if (Math.abs((prev.get(id) ?? NaN) - units) > 0.01 || !prev.has(id)) {
+            next.set(id, units);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }
     const next = rowsOfUnits(
       starts,
       rowWindow({
@@ -402,7 +453,7 @@ export function NavTree({
       })
     );
     setWin((prev) => (sameWindow(prev, next) ? prev : next));
-  }, [starts, lineCount, rowPx]);
+  }, [starts, lineCount, rowPx, nodeIdByDomId]);
 
   // Measured before the first paint and again whenever the list scrolls, the
   // element that scrolls it is resized (a panel shown again, a splitter moved)

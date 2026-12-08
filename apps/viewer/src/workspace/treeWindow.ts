@@ -14,13 +14,12 @@
 //            wherever they are (the row in the tab order, a row being dragged
 //            or edited), with a gap for every run left out.
 //
-// Rows are taken to be one height (the host's row recipe). A row that is a
-// pixel taller (a branch set off by a rule) shifts what follows by that pixel:
-// the window is a little off, the overscan covers it, nothing is mispositioned.
-// A row of two lines is two rows tall, exactly: a list that holds one is
-// measured in units of one row's height (rowOffsets), the window is found in
-// those units and turned back into rows (rowsOfUnits), and a gap is as tall
-// as the units it stands in for.
+// A list is measured in units of one row's height (rowOffsets): a row of two
+// lines is two units, and a row drawn at a height of its own (a section
+// heading a host draws taller) is the units NavTree last measured for it. The
+// window is found in those units and turned back into rows (rowsOfUnits), and
+// a gap is as tall as the units it stands in for, so a row scrolled out of
+// the DOM leaves the rows after it where they were.
 
 /** A tree node as the row model reads it. */
 export interface TreeNodeLike {

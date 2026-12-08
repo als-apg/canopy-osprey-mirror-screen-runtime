@@ -117,9 +117,23 @@ describe('NavTree window', () => {
     tall.px = 3 * ROW_PX;
     const nodes = leaves(7500, (i) => (i === 0 ? { rowClassName: 'tall' } : {}));
     render(<Harness nodes={nodes} />);
-    // By the first row's height the window would hold a third of the rows the viewport shows.
-    expect(items()).toHaveLength(IN_VIEW + OVERSCAN_ROWS);
-    expect(gaps()).toEqual([`${(7500 - IN_VIEW - OVERSCAN_ROWS) * ROW_PX}px`]);
+    // By the first row's height the window would hold a third of the rows the viewport shows;
+    // the tall row itself takes the room of three.
+    expect(items()).toHaveLength(IN_VIEW + OVERSCAN_ROWS - 2);
+    expect(gaps()).toEqual([`${(7500 - IN_VIEW - OVERSCAN_ROWS + 2) * ROW_PX}px`]);
+  });
+
+  it('a taller row scrolled out of view keeps its height in the gap, so nothing below moves', () => {
+    // A section heading one and a half rows tall, as the sidebar draws one.
+    tall.px = 1.5 * ROW_PX;
+    const nodes = leaves(7500, (i) => (i === 0 ? { rowClassName: 'tall' } : {}));
+    // The selected row, far down, holds the tab order, so the heading leaves the DOM.
+    render(<Harness nodes={nodes} selectedId="n4000" />);
+    scrollTo(4000 * ROW_PX);
+    const first = Number(labels()[0]!.replace('Row ', ''));
+    expect(first).toBeGreaterThan(0);
+    // Rows 1 to first - 1 at one row each, and the heading at its own height.
+    expect(gaps()[0]).toBe(`${(first - 1 + 1.5) * ROW_PX}px`);
   });
 
   it('renders a short list whole: every row, no gap', () => {
