@@ -33,12 +33,17 @@ const host = {
   showError: vi.fn<ActionHost['showError']>(),
 } satisfies ActionHost;
 
-function renderNode(type: string, props: Record<string, unknown>): HTMLElement {
+function renderNode(
+  type: string,
+  props: Record<string, unknown>,
+  rootProps: Record<string, unknown> = {},
+  size: { width: number; height: number } = { width: 30, height: 30 }
+): HTMLElement {
   const node: WidgetNode = {
     id: 'turned',
     type,
     props: props as Record<string, PropertyValue>,
-    geometry: { x: 10, y: 10, width: 30, height: 30 },
+    geometry: { x: 10, y: 10, ...size },
   };
   const screen: ScreenJSON = {
     schemaVersion: '1.0',
@@ -53,7 +58,7 @@ function renderNode(type: string, props: Record<string, unknown>): HTMLElement {
     root: {
       id: 'root',
       type: 'absolute-canvas',
-      props: {},
+      props: rootProps as Record<string, PropertyValue>,
       geometry: { x: 0, y: 0, width: 100, height: 100 },
       children: [node],
     },
@@ -79,5 +84,29 @@ describe('rotation', () => {
     expect(irDrawsOwnRotation('rectangle')).toBe(false);
     const wrapper = renderNode('rectangle', { rotation: 40 });
     expect(wrapper.style.transform).toBe('rotate(40deg)');
+  });
+
+  it('turns a converted Phoebus label once: its text reads up its tall box', () => {
+    const wrapper = renderNode(
+      'text-label',
+      { text: 'LOGIC', rotation: 270 },
+      { phoebusAlarms: { MINOR: '#ffff00', MAJOR: '#ff0000' } },
+      { width: 25, height: 122 }
+    );
+    expect(wrapper.style.transform).toBe('');
+    // The text is laid out in a 122 x 25 box, turned about the label's centre.
+    const turned = wrapper.querySelector<HTMLElement>('[style*="rotate"]')!;
+    expect(turned.style.transform).toBe('rotate(270deg)');
+    expect(turned.style.width).toBe('122px');
+    expect(turned.style.height).toBe('25px');
+  });
+
+  it('turns the whole box of any other label once', () => {
+    const wrapper = renderNode('text-label', { text: 'LOGIC', rotation: 30 });
+    expect(wrapper.style.transform).toBe('');
+    expect(wrapper.querySelectorAll('[style*="rotate"]')).toHaveLength(1);
+    expect(wrapper.querySelector<HTMLElement>('[style*="rotate"]')!.style.transform).toBe(
+      'rotate(30deg)'
+    );
   });
 });

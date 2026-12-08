@@ -422,6 +422,7 @@
     "consumes": [
       "text",
       "label",
+      "rotation",
       "foregroundColor",
       "backgroundColor",
       "borderColor",

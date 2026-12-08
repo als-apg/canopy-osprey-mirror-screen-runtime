@@ -108,8 +108,10 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       put(p, 'text', str(ir.text) ?? str(ir.label));
       if (ir.text !== undefined && ir.label !== undefined) put(p, 'label', ir.label);
       copyAppearance(ir, p);
+      // The label turns itself (a converted Phoebus label lays its text out in the turned box).
+      put(p, 'rotation', num(ir.rotation));
     },
-    consumes: ['text', 'label', ...FOREGROUND],
+    consumes: ['text', 'label', 'rotation', ...FOREGROUND],
   },
   'pv-label': {
     type: 'PVTextDisplay',

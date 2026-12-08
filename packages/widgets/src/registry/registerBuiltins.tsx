@@ -164,6 +164,10 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
         userSelect: 'none',
         overflow: 'hidden',
         boxSizing: 'border-box',
+        // The renderer leaves a label's rotation to it: any other label turns its whole box.
+        ...(typeof props.rotation === 'number' && props.rotation !== 0
+          ? { transform: `rotate(${props.rotation}deg)` }
+          : {}),
       }}
     >
       <span
