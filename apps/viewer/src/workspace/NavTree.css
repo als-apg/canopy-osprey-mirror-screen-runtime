@@ -2,7 +2,9 @@
    `.canopy-row` recipe, which owns its size (text-md at control-h-xs, unitless
    line-height); this sheet adds only the tree's own indent, guides, chevron,
    colours and selection, so the tree follows its host's theme. The selected
-   row is the accent tint with accent text, rounded by the host's radius.
+   row is a 2px accent bar on the accent tint, with accent text, rounded by
+   the host's radius. The bar's room hangs 2px before the row's box, so no
+   row's text moves when it is selected.
    A row's indent comes from its treeitem's --nav-tree-depth (1rem a level);
    a sheet of the tree's user may set its own per aria-level instead. */
 
@@ -37,7 +39,9 @@
 
 .nav-tree__row {
   position: relative;
+  margin-inline-start: -2px;
   padding-inline: calc(var(--nav-tree-depth, 0) * 1rem + 0.25rem) 0.5rem;
+  border-inline-start: 2px solid transparent;
   border-radius: var(--canopy-radius-md);
   color: var(--canopy-text-secondary);
   font-family: var(--canopy-font-ui);
@@ -52,6 +56,7 @@
 
 .nav-tree__row--selected {
   background: var(--canopy-accent-tint);
+  border-inline-start-color: var(--canopy-accent);
   color: var(--canopy-accent);
   font-weight: 600;
 }
@@ -146,6 +151,7 @@
 .nav-tree__item--chip > .nav-tree__row {
   justify-content: center;
   block-size: var(--canopy-control-h-xs);
+  margin-inline-start: 0;
   padding: 0;
   border: 1px solid var(--canopy-border);
   border-radius: var(--canopy-radius-md);
