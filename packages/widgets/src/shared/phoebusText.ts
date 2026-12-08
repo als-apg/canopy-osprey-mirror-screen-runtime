@@ -35,8 +35,11 @@ export function phoebusLineHeight(fontSize: number): number {
 /**
  * The style of a text block in a box `boxHeight` px high: its lines at the
  * Phoebus line height, cut after the last line that fits whole (at least one),
- * and its words wrapped where the box ends when `wrap` is set; a word too long
- * for the box, or a line that does not wrap, is cut at the box's edge.
+ * and its words wrapped where the box ends when `wrap` is set. A wrapping word
+ * too long for the box breaks at the character where the box ends and goes on
+ * on the next line, as JavaFX's text layout breaks a line with no break
+ * opportunity, so a one-line box shows the characters that fit whole; a line
+ * that does not wrap is cut at the box's edge.
  */
 export function phoebusTextBlock(
   boxHeight: number,
@@ -50,6 +53,7 @@ export function phoebusTextBlock(
     maxHeight: lines * line,
     overflow: 'hidden',
     whiteSpace: wrap ? 'pre-wrap' : 'pre',
+    ...(wrap ? { overflowWrap: 'anywhere' as const } : {}),
     textOverflow: 'clip',
     minWidth: 0,
     maxWidth: '100%',

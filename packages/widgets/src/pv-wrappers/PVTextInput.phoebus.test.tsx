@@ -162,6 +162,10 @@ describe('pv-text-input under the Phoebus look', () => {
     expect(parseFloat(phoebusInput({ valign: 'bottom' }).style.paddingTop)).toBeCloseTo(3.9, 5);
   });
 
+  it('adds no spacing between its characters, so as many fit as in Phoebus', () => {
+    expect(phoebusInput({}).style.letterSpacing).toBe('0');
+  });
+
   it('still writes on Enter', async () => {
     const el = phoebusInput({ align: 'center' });
     fireEvent.change(el, { target: { value: '7' } });

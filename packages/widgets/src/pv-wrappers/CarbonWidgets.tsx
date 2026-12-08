@@ -368,7 +368,8 @@ const STAGING_UNAVAILABLE = 'this entry stages its value, and staging is not ava
  * square corners (its background replaces Modena's bordered one); its value
  * sits by `valign`, MIDDLE unless stated (TextEntryWidget), as the input's
  * own centring places it, pushed to the top or the bottom by the room left
- * under or over one line.
+ * under or over one line. Its characters have no added spacing (JavaFX adds
+ * none; Carbon's field type style adds 0.16 px), so as many fit as in Phoebus.
  */
 function phoebusEntryStyle(height: number, fontSize: number, valign: unknown): CSSProperties {
   const vertical = verticalAlign(valign, 'middle');
@@ -382,6 +383,7 @@ function phoebusEntryStyle(height: number, fontSize: number, valign: unknown): C
     paddingBottom: vertical === 'top' ? room : 0,
     borderWidth: 0,
     borderRadius: 0,
+    letterSpacing: 0,
   };
 }
 

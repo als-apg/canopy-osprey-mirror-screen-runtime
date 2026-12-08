@@ -181,6 +181,27 @@ describe('a readout of a converted Phoebus display', () => {
     expect(value.style.maxHeight).toBe('16.1px');
     expect(value.style.overflow).toBe('hidden');
   });
+
+  it('breaks a value too wide for its box at the character, so the box shows what fits whole', () => {
+    // "0.0000" is wider than 41 px at 14 px: Phoebus shows "0.000", its last digit on a hidden line.
+    const container = draw(
+      W.CarbonPVTextDisplay,
+      { pvName: 'DEV:PV1', foregroundColor: '#000000', fontSize: 14, wrapWords: true },
+      { pv: { severity: AlarmSeverity.NO_ALARM, displayValue: '0.0000' } }
+    );
+    const value = container.querySelector('.carbon-pv-display__value') as HTMLElement;
+    expect(value.style.overflowWrap).toBe('anywhere');
+    cleanup();
+    // Without wrapWords the line is cut at the box's edge.
+    const single = draw(
+      W.CarbonPVTextDisplay,
+      { pvName: 'DEV:PV1', foregroundColor: '#000000', fontSize: 14, wrapWords: false },
+      { pv: { severity: AlarmSeverity.NO_ALARM, displayValue: '0.0000' } }
+    );
+    expect(
+      (single.querySelector('.carbon-pv-display__value') as HTMLElement).style.overflowWrap
+    ).toBe('');
+  });
 });
 
 describe('a button of a converted Phoebus display', () => {
