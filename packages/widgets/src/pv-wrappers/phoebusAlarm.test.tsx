@@ -182,3 +182,16 @@ describe('a readout of a converted Phoebus display', () => {
     expect(value.style.overflow).toBe('hidden');
   });
 });
+
+describe('a button of a converted Phoebus display', () => {
+  it('wraps its label at the button, centred, and keeps the lines that fit', () => {
+    const container = draw(W.CarbonPVButton, { label: 'SR Magnet Power Supplies', fontSize: 14 });
+    const button = container.querySelector('button') as HTMLElement;
+    const label = button.querySelector('span') as HTMLElement;
+    expect(label.textContent).toBe('SR Magnet Power Supplies');
+    expect([label.style.whiteSpace, label.style.textAlign]).toEqual(['pre-wrap', 'center']);
+    // 20 px high: one line of 16.1 px.
+    expect(label.style.maxHeight).toBe('16.1px');
+    expect(button.style.padding).toBe('0px 1.4px');
+  });
+});

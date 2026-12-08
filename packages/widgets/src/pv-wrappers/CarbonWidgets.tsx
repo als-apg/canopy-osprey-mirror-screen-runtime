@@ -687,7 +687,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     (onLabel !== undefined && onLabel !== '') ||
     (offLabel !== undefined && offLabel !== '');
   const invisible = props.invisible === true;
-  const fontFamily = faceFamily(props, profile.phoebusLook) ?? 'IBM Plex Sans, sans-serif';
+  const phoebus = profile.phoebusLook;
+  const fontFamily = faceFamily(props, phoebus) ?? 'IBM Plex Sans, sans-serif';
   const fontSize = (props.fontSize as number) ?? 13;
   const foregroundColor = (props.foregroundColor as string) ?? '#ffffff';
   const baseBg = (props.backgroundColor as string) ?? '#0f62fe';
@@ -945,7 +946,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         borderRadius: 2,
         cursor: isEditing ? 'default' : inert.inert ? 'not-allowed' : 'pointer',
         opacity: invisible ? 0.35 : 1,
-        padding: 0,
+        // Phoebus's action_button style: 0.1 em left and right of the label.
+        padding: phoebus ? `0 ${fontSize / 10}px` : 0,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -963,7 +965,16 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       ) : (
         <>
           {led}
-          {label}
+          {phoebus && typeof label === 'string' && label !== '' ? (
+            // A Phoebus button wraps its label at the button and keeps the lines that fit, centred.
+            <span
+              style={{ ...phoebusTextBlock(layout.height, fontSize, true), textAlign: 'center' }}
+            >
+              {label}
+            </span>
+          ) : (
+            label
+          )}
         </>
       )}
       {menuArrow && <MenuArrow size={fontSize} face={backgroundColor} />}
