@@ -64,6 +64,7 @@ import {
   rgbOf,
   stateLabels,
 } from './phoebusLed.js';
+import { PHOEBUS_NOT_ENABLED_OPACITY, PhoebusSwitch } from './phoebusSwitch.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -1671,7 +1672,8 @@ function toggleColorStyle(props: WidgetProps): Record<string, string> {
 /**
  * PVToggle — Carbon Toggle bound to PV. On one bit (`bit`) it shows that bit
  * and writes only it; a `label` is shown before the switch in
- * `foregroundColor` and `fontSize`.
+ * `foregroundColor` and `fontSize`. Under the Phoebus look it is drawn as a
+ * Phoebus slide button: the switch in its off and on colours, the label after it.
  */
 export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
@@ -1698,6 +1700,12 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
         : null)
   );
   const label = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
+  const phoebus = profile.phoebusLook;
+  const disconnected = !pv.connected && !held && !!props.pvName;
+  // Phoebus dims a slide button that cannot write (`.not_enabled`): no channel.
+  // A switch the screen disables is not dimmed here: the renderer fades its
+  // node, or the group that disables it, once.
+  const dimmed = phoebus && disconnected && disabledReason(props) === null;
 
   const handleToggle = useCallback(
     (checked: boolean) => {
@@ -1708,6 +1716,23 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
     [isEditing, inert.inert, gated, bit, current, word]
   );
 
+  const labelNode = label !== undefined && (
+    <span
+      className="carbon-pv-toggle__label"
+      style={{
+        // Phoebus: HBox(6, switch, label).
+        ...(phoebus ? { marginLeft: 6 } : { marginRight: 6 }),
+        whiteSpace: 'nowrap',
+        color: styleProp(props.foregroundColor),
+        fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
+        ...(phoebus ? textFaceStyle(props, true) : {}),
+        ...(dimmed ? { opacity: PHOEBUS_NOT_ENABLED_OPACITY } : {}),
+      }}
+    >
+      {label}
+    </span>
+  );
+
   return (
     <div
       style={{
@@ -1716,37 +1741,40 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
         display: 'flex',
         alignItems: 'center',
         boxSizing: 'border-box',
-        ...toggleColorStyle(props),
+        ...(phoebus ? {} : toggleColorStyle(props)),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
       {...inert.hover}
     >
-      {label !== undefined && (
-        <span
-          className="carbon-pv-toggle__label"
-          style={{
-            marginRight: 6,
-            whiteSpace: 'nowrap',
-            color: styleProp(props.foregroundColor),
-            fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
-          }}
-        >
-          {label}
-        </span>
+      {!phoebus && labelNode}
+      {phoebus ? (
+        <PhoebusSwitch
+          id={`pv-toggle-${id}`}
+          on={isOn}
+          onColor={styleProp(props.onColor)}
+          offColor={styleProp(props.offColor)}
+          disabled={disconnected}
+          readOnly={inert.inert}
+          attrs={inert.attrs}
+          dimmed={dimmed}
+          onToggle={handleToggle}
+        />
+      ) : (
+        <Toggle
+          {...inert.attrs}
+          id={`pv-toggle-${id}`}
+          labelText=""
+          hideLabel
+          size="sm"
+          toggled={isOn}
+          onToggle={handleToggle}
+          labelA={(props.offLabel as string) ?? 'Off'}
+          labelB={(props.onLabel as string) ?? 'On'}
+          disabled={disconnected}
+          readOnly={inert.inert}
+        />
       )}
-      <Toggle
-        {...inert.attrs}
-        id={`pv-toggle-${id}`}
-        labelText=""
-        hideLabel
-        size="sm"
-        toggled={isOn}
-        onToggle={handleToggle}
-        labelA={(props.offLabel as string) ?? 'Off'}
-        labelB={(props.onLabel as string) ?? 'On'}
-        disabled={!pv.connected && !held && !!props.pvName}
-        readOnly={inert.inert}
-      />
+      {phoebus && labelNode}
       {inert.note}
     </div>
   );
