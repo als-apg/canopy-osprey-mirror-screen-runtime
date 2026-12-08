@@ -7,12 +7,17 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import type { WriteGateService } from '../writeGate/types.js';
 
-let pvState: { value: number; lowerLimit?: number; upperLimit?: number };
+let pvState: {
+  value: number | undefined;
+  lowerLimit?: number;
+  upperLimit?: number;
+  connected?: boolean;
+};
 
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: !!address,
+    connected: !!address && pvState.connected !== false,
     value: pvState.value,
     lowerLimit: pvState.lowerLimit,
     upperLimit: pvState.upperLimit,
@@ -76,14 +81,84 @@ const flush = () =>
   });
 
 describe('PVScrollbar', () => {
-  it('steps by the increment with the arrows and the keys, ends with the page keys', async () => {
+  it('steps by the increment with the arrows and the keys, by a page with the page keys', async () => {
     const bar = show({ increment: 2, minValue: 0, maxValue: 51 });
     fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
     fireEvent.click(screen.getByRole('button', { name: 'Decrease' }));
+    fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    fireEvent.keyDown(bar, { key: 'ArrowLeft' });
     fireEvent.keyDown(bar, { key: 'ArrowUp' });
+    fireEvent.keyDown(bar, { key: 'ArrowDown' });
+    fireEvent.keyDown(bar, { key: 'PageDown' });
+    fireEvent.keyDown(bar, { key: 'PageUp' });
+    await flush();
+    // The page is the default bar length, 10; PageUp stops at the maximum.
+    expect(runs.map((r) => r.value)).toEqual([51, 48, 51, 48, 51, 48, 40, 51]);
+  });
+
+  it('on a vertical bar the keys move as the arrows do, the maximum at the bottom', async () => {
+    const bar = show({ orientation: 'vertical', increment: 2, barLength: 5 });
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease' }));
+    fireEvent.keyDown(bar, { key: 'ArrowUp' });
+    fireEvent.keyDown(bar, { key: 'PageUp' });
+    fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
+    fireEvent.keyDown(bar, { key: 'ArrowDown' });
     fireEvent.keyDown(bar, { key: 'PageDown' });
     await flush();
-    expect(runs.map((r) => r.value)).toEqual([51, 48, 51, 0]);
+    expect(runs.map((r) => r.value)).toEqual([48, 48, 45, 52, 52, 55]);
+    expect(screen.getByRole('button', { name: 'Decrease' }).textContent).toBe('▲');
+  });
+
+  it('writes nothing from the keys or the arrows while the value is not known', async () => {
+    for (const state of [{ value: 50, connected: false }, { value: undefined }]) {
+      pvState = state;
+      const bar = show({});
+      for (const key of ['PageUp', 'PageDown', 'ArrowUp', 'ArrowDown'])
+        fireEvent.keyDown(bar, { key });
+      fireEvent.click(screen.getByRole('button', { name: 'Increase' }));
+      cleanup();
+    }
+    await flush();
+    expect(runs).toEqual([]);
+  });
+
+  it('writes nothing when the thumb is let go where it was taken', async () => {
+    pvState = { value: 100 / 3 };
+    const bar = show({ barLength: 10, minValue: 0, maxValue: 100 });
+    const track = bar.querySelector('.carbon-pv-scrollbar__track') as HTMLElement;
+    track.getBoundingClientRect = () => ({ left: 20, top: 0, width: 160, height: 20 }) as DOMRect;
+    // Track 160 px, thumb 16 px, value 33.3: the thumb spans 48 to 64.
+    fireEvent.pointerDown(track, { clientX: 77, clientY: 10 });
+    fireEvent.pointerUp(track, { clientX: 77, clientY: 10 });
+    fireEvent.pointerDown(track, { clientX: 77, clientY: 10 });
+    fireEvent.pointerMove(track, { clientX: 120, clientY: 10 });
+    fireEvent.pointerMove(track, { clientX: 77, clientY: 10 });
+    fireEvent.pointerUp(track, { clientX: 77, clientY: 10 });
+    await flush();
+    expect(runs).toEqual([]);
+  });
+
+  it('writes nothing from a drag when the thumb fills the track', async () => {
+    const bar = show({ barLength: 200, minValue: 0, maxValue: 100 });
+    const track = bar.querySelector('.carbon-pv-scrollbar__track') as HTMLElement;
+    track.getBoundingClientRect = () => ({ left: 20, top: 0, width: 160, height: 20 }) as DOMRect;
+    fireEvent.pointerDown(track, { clientX: 100, clientY: 10 });
+    fireEvent.pointerMove(track, { clientX: 150, clientY: 10 });
+    fireEvent.pointerUp(track, { clientX: 150, clientY: 10 });
+    await flush();
+    expect(runs).toEqual([]);
+  });
+
+  it('reads the pointer in layout pixels inside a scaled embed', async () => {
+    const bar = show({ barLength: 10, minValue: 0, maxValue: 100 });
+    const track = bar.querySelector('.carbon-pv-scrollbar__track') as HTMLElement;
+    // Drawn at half size: the 160 px track is 80 px on screen.
+    track.getBoundingClientRect = () => ({ left: 10, top: 0, width: 80, height: 10 }) as DOMRect;
+    // The thumb spans 72 to 88 layout px, 36 to 44 on screen.
+    fireEvent.pointerDown(track, { clientX: 50, clientY: 5 });
+    fireEvent.pointerUp(track, { clientX: 86, clientY: 5 });
+    await flush();
+    expect(runs.map((r) => r.value)).toEqual([100]);
   });
 
   it('pages by the bar length on a track press away from the thumb', async () => {

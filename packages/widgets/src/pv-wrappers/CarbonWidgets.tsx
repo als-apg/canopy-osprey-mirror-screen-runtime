@@ -1088,8 +1088,10 @@ function scrollbarRange(
  * PVScrollbar — a scrollbar that writes its channel (Phoebus scrollbar): the
  * thumb sits at the value within the range and is `barLength` long; the
  * arrows and the arrow keys write the value plus or minus `increment`, a
- * press on the track a `barLength` page towards the pointer, PageUp/PageDown
- * the range's ends, and a drag the value where it is let go. Writes go through
+ * press on the track and PageUp/PageDown a `barLength` page, and a drag the
+ * value where it is let go, if the pointer moved. The minimum is at the left
+ * or the top, as in Phoebus, and every key moves the thumb the way its arrow
+ * points. Nothing is written while the value is not known. Writes go through
  * the gate; it is inert while disabled or while writes are not accepted.
  */
 export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererProps) {
@@ -1107,7 +1109,7 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   // The value under the pointer while the thumb is dragged; null otherwise.
   const [dragged, setDragged] = useState<number | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const grab = useRef<{ offset: number } | null>(null);
+  const grab = useRef<{ offset: number; from: number } | null>(null);
 
   const clamp = (v: number) => Math.min(max, Math.max(min, v));
   const write = (v: number) => {
@@ -1125,9 +1127,12 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   const shown = dragged ?? (current === undefined ? undefined : clamp(current));
   const at = shown === undefined ? 0 : ((shown - min) / (max - min)) * (track - thumb);
 
+  // In layout pixels: inside a scaled embed the track is drawn at another size.
   const along = (e: React.PointerEvent) => {
     const box = trackRef.current!.getBoundingClientRect();
-    return vertical ? e.clientY - box.top : e.clientX - box.left;
+    const drawn = vertical ? box.height : box.width;
+    const pos = vertical ? e.clientY - box.top : e.clientX - box.left;
+    return drawn > 0 ? (pos * track) / drawn : pos;
   };
   const valueAt = (pos: number) =>
     track > thumb ? clamp(min + (pos / (track - thumb)) * (max - min)) : min;
@@ -1136,7 +1141,9 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
     if (isEditing || inert.inert || current === undefined) return;
     const pos = along(e);
     if (pos >= at && pos <= at + thumb) {
-      grab.current = { offset: pos - at };
+      // A thumb that fills the track has nowhere to go.
+      if (track <= thumb) return;
+      grab.current = { offset: pos - at, from: pos };
       e.currentTarget.setPointerCapture?.(e.pointerId);
       setDragged(clamp(current));
     } else {
@@ -1148,9 +1155,12 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   };
   const onTrackUp = (e: React.PointerEvent) => {
     if (!grab.current) return;
-    const v = valueAt(along(e) - grab.current.offset);
+    const pos = along(e);
+    const { offset, from } = grab.current;
     grab.current = null;
     setDragged(null);
+    if (pos === from) return;
+    const v = valueAt(pos - offset);
     if (v !== current) write(v);
   };
 
@@ -1192,16 +1202,21 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
       {...inert.hover}
       {...inert.attrs}
       onKeyDown={(e) => {
-        const delta =
-          e.key === 'ArrowUp' || e.key === 'ArrowRight'
-            ? step
-            : e.key === 'ArrowDown' || e.key === 'ArrowLeft'
-              ? -step
-              : undefined;
-        if (delta !== undefined) stepBy(delta);
-        else if (e.key === 'PageUp') write(max);
-        else if (e.key === 'PageDown') write(min);
-        else return;
+        // Towards the maximum: right or up, but down on a vertical bar,
+        // whose maximum is at the bottom.
+        const more = vertical ? ['ArrowDown'] : ['ArrowRight', 'ArrowUp'];
+        const less = vertical ? ['ArrowUp'] : ['ArrowLeft', 'ArrowDown'];
+        const delta = more.includes(e.key)
+          ? step
+          : less.includes(e.key)
+            ? -step
+            : e.key === (vertical ? 'PageDown' : 'PageUp')
+              ? page
+              : e.key === (vertical ? 'PageUp' : 'PageDown')
+                ? -page
+                : undefined;
+        if (delta === undefined) return;
+        stepBy(delta);
         e.preventDefault();
       }}
       style={{
