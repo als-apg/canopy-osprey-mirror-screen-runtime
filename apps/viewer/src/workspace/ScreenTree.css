@@ -18,11 +18,15 @@
   border-bottom: 1px solid var(--canopy-border);
 }
 
+/* The scroller ends 5 px before the browser's boundary line, so its
+   scrollbar stays clear of the splitter's hit area over the browser's last
+   6 px (paneSplitter.css); the content keeps its 6 px on the right. */
 .screen-tree__body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 4px 6px;
+  margin-inline-end: 5px;
+  padding: 4px 1px 4px 6px;
 }
 
 /* The indents. The tree's levels (aria-level) are 1 a section, 2 a row of a

@@ -277,11 +277,11 @@ test.describe('workspace splitter', () => {
     const handle = splitter(page);
     await expect(handle).toHaveAttribute('aria-orientation', 'vertical');
     expect(await sidebarWidth(page)).toBe(256);
-    // Flush panes: the splitter takes no width. Its 7 px hit area lies over the browser's
-    // edge, 4 px over the browser and 3 px over the content, which starts where the browser
-    // (and its one boundary line) ends.
+    // Flush panes: the splitter takes no width. Its 6 px hit area lies over the browser's
+    // last 6 px, its boundary line included, and nothing of the content, which starts where
+    // the browser ends. The tree's scroller (and so its scrollbar) ends where it starts.
     const box = (await handle.boundingBox())!;
-    expect(box.width).toBe(7);
+    expect(box.width).toBe(6);
     const mainLeft = await page
       .locator('.workspace__main')
       .evaluate((el) => el.getBoundingClientRect().left);
@@ -289,7 +289,23 @@ test.describe('workspace splitter', () => {
       .locator('.workspace__sidebar')
       .evaluate((el) => el.getBoundingClientRect().right);
     expect(mainLeft).toBe(sidebarRight);
-    expect(mainLeft).toBe(box.x + 4);
+    expect(mainLeft).toBe(box.x + box.width);
+    const scrollerRight = await page
+      .locator('.workspace__sidebar .screen-tree__body')
+      .evaluate((el) => el.getBoundingClientRect().right);
+    expect(scrollerRight).toBeLessThanOrEqual(box.x);
+    // Every pixel column of it takes the pointer, also over an empty workspace.
+    const hitsSplitter = () =>
+      handle.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const y = r.top + r.height / 2;
+        const columns = [];
+        for (let x = r.left; x < r.right; x += 1) {
+          columns.push(document.elementFromPoint(x, y) === el);
+        }
+        return columns;
+      });
+    expect(await hitsSplitter()).toEqual(Array(6).fill(true));
 
     await page.mouse.move(box.x + 2, box.y + box.height / 2);
     await page.mouse.down();
@@ -311,6 +327,7 @@ test.describe('workspace splitter', () => {
     await page.reload();
     await expect(splitter(page)).toBeVisible();
     await expect.poll(() => sidebarWidth(page)).toBe(0);
+    expect(await hitsSplitter()).toEqual(Array(6).fill(true));
     await splitter(page).dblclick();
     await expect.poll(() => sidebarWidth(page)).toBe(340);
     await expect(leaf(page, 'drafts/e2e-panel')).toBeVisible();

@@ -5,17 +5,19 @@
 
    It takes no layout width: the content starts at the browser's edge, and the
    boundary is the one 1px line the browser draws (the tree's and the header's
-   border-right, the rail's when collapsed). The splitter is a 7 px hit area
-   laid over both sides by negative margins (4 px over the browser, 3 px over
-   the content), so its middle is that line; z-index 1 keeps it over the
-   content's positioned parts (a tab, a tile) beside it. On hover, while
-   dragged and with keyboard focus it paints the accent 2 px wide over the
-   line, and its pill shows. Pointer capture makes the small area usable;
-   touch-action: none keeps a touch drag from scrolling the page. */
+   border-right, the rail's when collapsed). The splitter is a 6 px hit area
+   laid by a negative margin over the browser's last 6 px, that line
+   included, and over nothing of the content, so the first tab's edge and
+   whatever the dock draws over an empty workspace stay out of it. The tree
+   keeps its scrollbar out of it too (ScreenTree.css). z-index 1 keeps it over
+   the browser's positioned parts. On hover, while dragged and with keyboard
+   focus it paints the accent 2 px wide over the line's side, and its pill
+   shows. Pointer capture makes the small area usable; touch-action: none
+   keeps a touch drag from scrolling the page. */
 
 .pane-splitter {
-  flex: 0 0 7px;
-  margin-inline: -4px -3px;
+  flex: 0 0 6px;
+  margin-inline: -6px 0;
   position: relative;
   z-index: 1;
   cursor: col-resize;
@@ -27,13 +29,13 @@
   outline: none;
 }
 
-/* The accent over the boundary line: 2 px, the line and the content's first pixel. */
+/* The accent over the boundary line: 2 px, the line and the browser's pixel before it. */
 .pane-splitter::before {
   content: '';
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 3px;
+  right: 0;
   width: 2px;
   background: transparent;
   pointer-events: none;

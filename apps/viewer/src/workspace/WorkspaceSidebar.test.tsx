@@ -610,13 +610,14 @@ describe('paneSplitter.css', () => {
   }
   const px = (value: string) => Number(value.replace('px', ''));
 
-  it('takes no layout width: a 7 px hit area laid over both sides of the line', () => {
+  it('takes no layout width: a 6 px hit area laid over the browser side of the line only', () => {
     const splitter = body('.pane-splitter');
     const basis = /flex\s*:\s*0 0 (\d+)px/.exec(splitter)![1]!;
-    const margins = /margin-inline\s*:\s*(-\d+px) (-\d+px)/.exec(splitter)!;
-    expect(px(basis)).toBe(7);
-    expect(px(basis) + px(margins[1]!) + px(margins[2]!)).toBe(0);
-    // Over the content's positioned parts beside it; a resize cursor.
+    const margins = /margin-inline\s*:\s*(-\d+px) (\d+)/.exec(splitter)!;
+    expect(px(basis)).toBe(6);
+    expect(px(basis) + px(margins[1]!)).toBe(0);
+    expect(Number(margins[2])).toBe(0);
+    // Over the browser's positioned parts beside it; a resize cursor.
     expect(splitter).toMatch(/position\s*:\s*relative/);
     expect(splitter).toMatch(/z-index\s*:\s*1/);
     expect(splitter).toMatch(/cursor\s*:\s*col-resize/);
@@ -626,7 +627,7 @@ describe('paneSplitter.css', () => {
   it('paints the accent 2 px over the line, and the pill, only on hover, drag and focus', () => {
     const accent = body('.pane-splitter::before');
     expect(accent).toMatch(/width\s*:\s*2px/);
-    expect(accent).toMatch(/left\s*:\s*3px/);
+    expect(accent).toMatch(/right\s*:\s*0/);
     expect(accent).toMatch(/background\s*:\s*transparent/);
     expect(
       body(
