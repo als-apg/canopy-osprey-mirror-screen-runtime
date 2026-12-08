@@ -22,6 +22,7 @@ vi.mock('@slaclab/canopy-react', () => ({
 }));
 
 const { CarbonPVSlider, sliderScaleMarks } = await import('./CarbonWidgets.js');
+const { phoebusSliderMetrics } = await import('./phoebusSlider.js');
 
 afterEach(cleanup);
 
@@ -109,5 +110,91 @@ describe('a slider with showScale', () => {
     const { container } = slider({ minValue: 0, maxValue: 0 }, null);
     const thumb = container.querySelector('[role="slider"]') as HTMLElement;
     expect(thumb.getAttribute('aria-valuemax')).toBe('0');
+  });
+});
+
+describe('a slider under the Phoebus look', () => {
+  function phoebusSlider(props: Record<string, unknown>, width = 271, height = 68) {
+    const Slider = CarbonPVSlider as React.FC<WidgetRendererProps>;
+    return render(
+      <RenderModeContext.Provider value="edm">
+        <PhoebusAlarmContext.Provider value={PALETTE}>
+          <Slider
+            {...base}
+            layout={{ x: 0, y: 0, width, height }}
+            props={{ pvName: 'DEV:SP', ...props }}
+          />
+        </PhoebusAlarmContext.Provider>
+      </RenderModeContext.Provider>
+    ).container;
+  }
+  const part = (c: HTMLElement, name: string) =>
+    c.querySelector(`[data-slider-${name}]`) as HTMLElement;
+
+  it('sizes its thumb and track from its height and runs the track half a thumb in from each side', () => {
+    // 68 px high: a thumb of 2 x 10.88 px and a track of 2 x 6.8 px, rounded up.
+    expect(phoebusSliderMetrics(68)).toMatchObject({
+      thumb: 22,
+      track: 14,
+      trackTop: 4,
+      majorTick: 8,
+    });
+    // The sizes stop at their least: 7.6 px of thumb and 3.3 px of track padding.
+    expect(phoebusSliderMetrics(30)).toMatchObject({ thumb: 16, track: 7 });
+    const c = phoebusSlider({ minValue: 0, maxValue: 100 });
+    expect(part(c, 'track').style.left).toBe('8px');
+    expect(part(c, 'track').style.width).toBe('255px');
+  });
+
+  it('draws its thumb where the value is, over the track of the widget less a thumb', () => {
+    const c = phoebusSlider({ minValue: 0, maxValue: 100 });
+    // 30 of 0 to 100 over 271 - 22 px.
+    expect(parseFloat(part(c, 'thumb').style.left)).toBeCloseTo(74.7, 5);
+    // The Carbon slider over the track takes the pointer and the keys.
+    const input = c.querySelector('.carbon-pv-slider__input') as HTMLElement;
+    expect(input.style.width).toBe('249px');
+    expect(input.querySelector('[role="slider"]')!.getAttribute('aria-valuenow')).toBe('30');
+  });
+
+  it('leaves a transparent slider unfilled and fills one that is not', () => {
+    const clear = phoebusSlider({ backgroundColor: '#bbbbbb', transparent: true });
+    expect((clear.firstElementChild as HTMLElement).style.backgroundColor).toBe('');
+    cleanup();
+    const filled = phoebusSlider({ backgroundColor: '#bbbbbb' });
+    expect((filled.firstElementChild as HTMLElement).style.backgroundColor).toBe(
+      'rgb(187, 187, 187)'
+    );
+  });
+
+  it('draws its scale under the track, from the thumb centre at the lower limit', () => {
+    const c = phoebusSlider({ minValue: 0, maxValue: 100, showScale: true, fontSize: 8 });
+    const scale = part(c, 'scale');
+    // 2 px under a 14 px track that starts 4 px down.
+    expect(scale.style.top).toBe('20px');
+    expect(scale.style.fontSize).toBe('8px');
+    expect(scale.textContent).toBe('020406080');
+  });
+
+  it('is not dimmed again when the screen disables it: the renderer fades the node', () => {
+    const c = phoebusSlider({ minValue: 0, maxValue: 100, enabled: false });
+    // The unseen Carbon slider over the track is at opacity 0 in either case.
+    const faded = Array.from(c.querySelectorAll<HTMLElement>('*')).filter(
+      (el) => el.style.opacity !== '' && el.style.opacity !== '0'
+    );
+    expect(faded).toEqual([]);
+  });
+});
+
+describe('sliderScaleMarks at the end of the axis', () => {
+  it('leaves out the tick of a limit whose position comes out past the end, as the JavaFX axis does', () => {
+    // 100 x (249 / 100) is a hair more than 249.
+    expect(sliderScaleMarks(0, 100, 249, 8, 271).major.map((m) => m.label)).toEqual([
+      '0',
+      '20',
+      '40',
+      '60',
+      '80',
+    ]);
+    expect(sliderScaleMarks(0, 30825, 178, 14, 194).major.map((m) => m.label)).toContain('30825');
   });
 });

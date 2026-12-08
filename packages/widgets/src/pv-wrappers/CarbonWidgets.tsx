@@ -65,6 +65,7 @@ import {
   stateLabels,
 } from './phoebusLed.js';
 import { PHOEBUS_NOT_ENABLED_OPACITY, PhoebusSwitch } from './phoebusSwitch.js';
+import { PhoebusSliderFace, phoebusSliderMetrics } from './phoebusSlider.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -1052,20 +1053,26 @@ function scaleText(value: number): string {
  * The scale of a horizontal Phoebus slider over `min` to `max` along `width` px,
  * at `fontSize` (ScaledSliderRepresentation and the JavaFX slider it draws): the
  * major tick unit is the nice step nearest `major_tick_step_hint` (40 px) of the
- * range; labels sit at the lower limit and every unit after it, and at the upper
- * limit, a label that would overlap the one before it left out (the upper limit's
- * always kept); nine minor ticks at most between two major ones, one per unit of
- * the default increment of 1. Positions are px from the left edge.
+ * range over `span` px (the widget's width; the axis may be shorter); labels sit
+ * at the lower limit and every unit after it, and at the upper limit, a label
+ * that would overlap the one before it left out (the upper limit's always kept);
+ * nine minor ticks at most between two major ones, one per unit of the default
+ * increment of 1. Positions are px from the left edge, as the JavaFX axis
+ * places them (the value times the axis's scale, width / range); a major tick
+ * past the axis's end, rounded up, is not drawn (Axis.updateTickMark), so a
+ * limit whose position comes out a hair past the end loses its tick and label.
  */
 export function sliderScaleMarks(
   min: number,
   max: number,
   width: number,
-  fontSize = 14
+  fontSize = 14,
+  span = width
 ): { major: { pos: number; label: string }[]; minor: number[] } {
   if (!(max > min) || !(width > 0)) return { major: [], minor: [] };
-  const pos = (v: number) => ((v - min) / (max - min)) * width;
-  const unit = sliderNiceStep((SLIDER_TICK_HINT_PX / width) * (max - min));
+  const scale = width / (max - min);
+  const pos = (v: number) => (v - min) * scale;
+  const unit = sliderNiceStep((SLIDER_TICK_HINT_PX / span) * (max - min));
   const values: number[] = [];
   for (let k = 0; min + k * unit < max - unit * 1e-9; k++)
     values.push(Number((min + k * unit).toPrecision(12)));
@@ -1091,7 +1098,7 @@ export function sliderScaleMarks(
       }
     }
   }
-  return { major, minor };
+  return { major: major.filter((tick) => tick.pos <= Math.ceil(width)), minor };
 }
 
 /** The scale under a Phoebus slider: tick marks and their labels, in the slider's foreground. */
@@ -1166,7 +1173,9 @@ function sliderScaleHeight(fontSize: number): number {
  * PVSlider — Carbon Slider bound to PV. A converted Phoebus slider with `showScale`
  * draws its scale of round values under the track (horizontal only), and with the
  * Phoebus look limits that are no range show 0 to 100, as Phoebus does, and the
- * slider cannot be moved, as it could not move over them before.
+ * slider cannot be moved, as it could not move over them before. Under the
+ * Phoebus look a horizontal slider is drawn as Phoebus draws it (PhoebusSliderFace);
+ * the Carbon slider lies unseen over its track and takes the pointer and the keys.
  */
 export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
@@ -1242,6 +1251,79 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
       {...(scale ? { formatLabel: () => '' } : {})}
     />
   );
+  const [focused, setFocused] = useState(false);
+
+  if (profile.phoebusLook && props.orientation !== 'vertical') {
+    const metrics = phoebusSliderMetrics(layout.height);
+    const length = Math.max(0, layout.width - metrics.thumb);
+    const fraction = Math.min(Math.max(((local ?? value) - min) / (max - min), 0), 1);
+    const ink = styleProp(props.foregroundColor) ?? '#000000';
+    // Phoebus dims a slider that cannot write (`.not_enabled`): no channel. A
+    // slider the screen disables is not dimmed here: the renderer fades its
+    // node, or the group that disables it, once.
+    const dimmed = !pv.connected && !!props.pvName && disabledReason(props) === null;
+    return (
+      <div
+        className={`carbon-pv-slider ${isSelected ? 'carbon-pv-slider--selected' : ''}`}
+        {...noStateAttr(nostate)}
+        {...inert.attrs}
+        {...(inert.inert ? { tabIndex: 0 } : {})}
+        style={{
+          position: 'relative',
+          display: 'block',
+          padding: 0,
+          width: layout.width,
+          height: layout.height,
+          color: ink,
+          // A transparent slider (a scaled slider's default) is not filled.
+          backgroundColor:
+            props.transparent === true ? undefined : styleProp(props.backgroundColor),
+          ...askedAlarmFrame(props, pv.severity, profile),
+        }}
+        onKeyUp={handleKeyUp}
+      >
+        {inert.note}
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            ...(dimmed ? { opacity: PHOEBUS_NOT_ENABLED_OPACITY } : {}),
+          }}
+        >
+          <PhoebusSliderFace
+            width={layout.width}
+            metrics={metrics}
+            fraction={nostate ? null : Number.isNaN(fraction) ? 0 : fraction}
+            ink={ink}
+            focused={focused}
+            marks={
+              scale && !nostate ? sliderScaleMarks(min, max, length, fontSize, layout.width) : null
+            }
+            fontSize={fontSize}
+            fontFamily={faceFamily(props, true)}
+          >
+            {!nostate && (
+              <div
+                className="carbon-pv-slider__input"
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                style={{
+                  position: 'absolute',
+                  left: metrics.thumb / 2,
+                  top: 0,
+                  width: length,
+                  height: metrics.lane,
+                  opacity: 0,
+                }}
+              >
+                {slider}
+              </div>
+            )}
+          </PhoebusSliderFace>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

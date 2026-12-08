@@ -160,6 +160,27 @@
   font-size: 0.625rem;
 }
 
+/* A converted Phoebus slider draws its own track and thumb; the Carbon slider
+   lies unseen over the track as its input and spans it exactly, so a press
+   lands on the value drawn under it. */
+.carbon-pv-slider__input .cds--form-item,
+.carbon-pv-slider__input .cds--slider-container {
+  block-size: 100%;
+}
+.carbon-pv-slider__input .cds--slider-container {
+  gap: 0;
+}
+.carbon-pv-slider__input .cds--label,
+.carbon-pv-slider__input .cds--slider__range-label {
+  display: none;
+}
+.carbon-pv-slider__input .cds--slider {
+  block-size: 100%;
+  padding: 0;
+  min-inline-size: 0;
+  max-inline-size: none;
+}
+
 /* ── PV Progress Bar ──────────────────────────────────────────────────────── */
 
 .carbon-pv-progress {
