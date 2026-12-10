@@ -257,8 +257,9 @@ async function openDisplay(
 
 /**
  * Why `action` cannot run here, naming what it would do, or null when it can.
- * The runtime runs no host command (`execute`) and opens no local file
- * (`open_file`); a node shows this before the click, a click shows it again.
+ * The runtime runs no host command (`execute`), no script (`run_script`)
+ * and opens no local file (`open_file`); a node shows this before the click,
+ * a click shows it again.
  */
 export function unavailableReason(action: RuntimeAction, macros: MacroValues): string | null {
   switch (action.type) {
@@ -268,6 +269,10 @@ export function unavailableReason(action: RuntimeAction, macros: MacroValues): s
     }
     case 'open_file':
       return `Opens ${substituteMacros(action.file, macros)}; not available here`;
+    case 'run_script':
+      return action.file === undefined || action.file.trim() === ''
+        ? 'Runs a script; not available here'
+        : `Runs the script ${substituteMacros(action.file, macros)}; not available here`;
     default:
       return null;
   }
@@ -627,6 +632,7 @@ export async function dispatchActions(
       }
       case 'execute':
       case 'open_file':
+      case 'run_script':
         ctx.showError(unavailableReason(action, ctx.macros)!);
         break;
     }
