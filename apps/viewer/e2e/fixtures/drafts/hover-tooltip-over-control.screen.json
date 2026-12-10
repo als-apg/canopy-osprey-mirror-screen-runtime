@@ -1,0 +1,121 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "hover-tooltip-over-control",
+  "metadata": {
+    "title": "Hover Tooltip Over Control",
+    "source": {
+      "type": "hand-authored"
+    },
+    "size": {
+      "width": 400,
+      "height": 200
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "root",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 400,
+      "height": 200
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 400,
+      "height": 200
+    },
+    "children": [
+      {
+        "id": "control",
+        "type": "rectangle",
+        "props": {
+          "fill": true,
+          "fillColor": "#8d8d8d",
+          "lineWidth": 0,
+          "actions": [
+            {
+              "type": "open_display",
+              "file": "e2e-panel.screen.json",
+              "target": "replace"
+            }
+          ]
+        },
+        "geometry": {
+          "x": 40,
+          "y": 40,
+          "width": 160,
+          "height": 60
+        }
+      },
+      {
+        "id": "tip",
+        "type": "text-label",
+        "props": {
+          "text": "Covering label",
+          "hoverLabel": "Covering tip",
+          "hoverLabelAlways": true
+        },
+        "geometry": {
+          "x": 40,
+          "y": 40,
+          "width": 160,
+          "height": 60
+        }
+      },
+      {
+        "id": "frame",
+        "type": "rectangle",
+        "props": {
+          "fill": false,
+          "lineWidth": 1,
+          "hoverGroups": ["frame"]
+        },
+        "geometry": {
+          "x": 220,
+          "y": 40,
+          "width": 140,
+          "height": 60
+        }
+      },
+      {
+        "id": "frame-control",
+        "type": "rectangle",
+        "props": {
+          "fill": true,
+          "fillColor": "#8d8d8d",
+          "lineWidth": 0,
+          "actions": [
+            {
+              "type": "open_display",
+              "file": "e2e-panel.screen.json",
+              "target": "replace"
+            }
+          ]
+        },
+        "geometry": {
+          "x": 230,
+          "y": 50,
+          "width": 120,
+          "height": 40
+        }
+      },
+      {
+        "id": "frame-over",
+        "type": "rectangle",
+        "props": {
+          "fill": false,
+          "lineWidth": 1,
+          "hoverGroups": ["frame"]
+        },
+        "geometry": {
+          "x": 225,
+          "y": 45,
+          "width": 130,
+          "height": 50
+        }
+      }
+    ]
+  }
+}

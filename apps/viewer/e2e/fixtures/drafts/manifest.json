@@ -262,6 +262,14 @@
       "category": "drafts",
       "path": "write-button.screen.json",
       "schemaVersion": "1.0"
+    },
+    {
+      "id": "hover-tooltip-over-control",
+      "kind": "ir",
+      "title": "Hover Tooltip Over Control",
+      "category": "drafts",
+      "path": "hover-tooltip-over-control.screen.json",
+      "schemaVersion": "1.0"
     }
   ]
 }
