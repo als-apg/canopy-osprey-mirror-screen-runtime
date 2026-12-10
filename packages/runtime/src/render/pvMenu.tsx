@@ -17,7 +17,7 @@ import { SchemeContext } from '../theme/schemeContext.js';
 import { nodeChannelSources, pvRoleOf } from './collectPVs.js';
 import { useHoverDetailsEntry } from './hoverDetails.js';
 import { CHECK_MARK, HOST, HostPortal } from './popupMenu.js';
-import type { MenuAnchor } from './popupMenu.js';
+import type { MenuAnchor, MenuItem } from './popupMenu.js';
 
 const ACCENT = 'var(--canopy-host-accent, var(--cds-interactive, #0f62fe))';
 const ON_ACCENT = 'var(--canopy-host-on-accent, var(--cds-text-on-color, #ffffff))';
@@ -183,6 +183,17 @@ interface Entry {
   readonly keep?: boolean;
   /** A setting the entry switches: shown with a check mark while true. */
   readonly checked?: boolean;
+  /** Why the entry cannot run now, shown as its title. */
+  readonly reason?: string;
+}
+
+/** The node's own rows (its menu actions) as the entries of a menu's first group. */
+export function leadEntries(lead: readonly MenuItem[] | undefined): Entry[] {
+  return (lead ?? []).map((item) =>
+    item.disabled === undefined
+      ? { label: item.label, run: item.run }
+      : { label: item.label, run: undefined, reason: item.disabled }
+  );
 }
 
 /** Every item of an open menu that can run, in order: what the arrow keys step through. */
@@ -235,6 +246,8 @@ export function PvMenu(props: {
   host: PvMenuHost;
   /** The channels of the device the node belongs to, in plot order. */
   deviceChannels?: (() => readonly string[]) | undefined;
+  /** The node's own rows, first in the menu. */
+  lead?: readonly MenuItem[];
   close: () => void;
 }) {
   return (
@@ -244,7 +257,14 @@ export function PvMenu(props: {
   );
 }
 
-function MenuBody({ anchor, channels, host, deviceChannels, close }: Parameters<typeof PvMenu>[0]) {
+function MenuBody({
+  anchor,
+  channels,
+  host,
+  deviceChannels,
+  lead,
+  close,
+}: Parameters<typeof PvMenu>[0]) {
   const ref = useRef<HTMLDivElement>(null);
   const flat = useContext(SchemeContext);
   const [at, setAt] = useState(0);
@@ -306,6 +326,7 @@ function MenuBody({ anchor, channels, host, deviceChannels, close }: Parameters<
   const hoverDetails = useHoverDetailsEntry();
 
   const groups: Entry[][] = [
+    leadEntries(lead),
     [
       { label: 'Copy PV name', run: () => copyText(channel.name) },
       { label: 'Copy value', run: pv.connected ? () => copyText(copied) : undefined },
@@ -496,6 +517,7 @@ function MenuBody({ anchor, channels, host, deviceChannels, close }: Parameters<
                   role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
                   aria-checked={entry.checked}
                   disabled={entry.run === undefined}
+                  title={entry.reason}
                   style={itemStyle(entry.label, entry.run !== undefined)}
                   onMouseEnter={() => setHover(entry.label)}
                   onMouseLeave={() => setHover(null)}

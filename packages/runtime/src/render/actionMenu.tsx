@@ -4,6 +4,9 @@
 // actions as a menu (a Phoebus action button without execute_as_one): a click
 // then opens a menu of them (popupMenu.tsx) and only the action picked runs.
 // Without the prop a click runs every action in order.
+//
+// `props.actionsOn: 'menu'` moves the list off the click: each action is a
+// row at the top of the node's right-click menu, and a click runs nothing.
 
 import type { MacroValues } from '@slaclab/canopy-screen-ir';
 import type { RuntimeAction } from '../actions/staged.js';
@@ -20,6 +23,11 @@ export function offersMenu(
   actions: readonly RuntimeAction[]
 ): boolean {
   return props.actionsAsMenu === true && actions.length >= 2;
+}
+
+/** Whether the node offers its actions in its right-click menu rather than on a click. */
+export function actionsOnMenu(props: Readonly<Record<string, unknown>>): boolean {
+  return props.actionsOn === 'menu';
 }
 
 /** The name a menu shows for `action`: its description, else what it does. */

@@ -128,15 +128,16 @@ import {
   useDeviceHover,
   useRegisterDeviceChannels,
 } from './device.js';
-import { actionName, offersMenu } from './actionMenu.js';
+import { actionName, actionsOnMenu, offersMenu } from './actionMenu.js';
 import { PopupMenu } from './popupMenu.js';
-import type { MenuAnchor } from './popupMenu.js';
+import type { MenuAnchor, MenuItem } from './popupMenu.js';
 import {
   HoverDetailsContext,
   ScreenMenu,
   ScreenMenuStore,
   hoverLabelShows,
   isEditable,
+  useHoverDetailsEntry,
 } from './hoverDetails.js';
 import { besideModifier } from './besideClick.js';
 import { PvMenu, pvMenuChannels } from './pvMenu.js';
@@ -599,6 +600,11 @@ function MountedNodeView({
   const closeComputedMenu = useCallback(() => setComputedMenu(null), []);
   const [inputsOf, setInputsOf] = useState<ComputedValue | null>(null);
   const closeInputs = useCallback(() => setInputsOf(null), []);
+  // The open right-click menu of a node that offers its actions there and has
+  // no channel menu to put them in.
+  const [rowsAt, setRowsAt] = useState<MenuAnchor | null>(null);
+  const closeRows = useCallback(() => setRowsAt(null), []);
+  const hoverDetailsEntry = useHoverDetailsEntry();
   // Device link: an authored `device` makes the node a link target; the
   // node's channels register under it, or under the device of the embedded
   // tile it sits in.
@@ -664,6 +670,7 @@ function MountedNodeView({
     // A menu left open would come back with the node.
     if (menuAt !== null) setMenuAt(null);
     if (pvMenu !== null) setPvMenu(null);
+    if (rowsAt !== null) setRowsAt(null);
     return null;
   }
 
@@ -676,6 +683,8 @@ function MountedNodeView({
   // writes: no click handler, so nothing in it runs (no navigation, no
   // toast); the reason is its hover and reaches the widget for its button.
   const actions = readNodeActions(effective.props);
+  // Actions offered in the right-click menu (`actionsOn: 'menu'`): a click runs none.
+  const onMenu = actions.length > 0 && actionsOnMenu(effective.props);
   // The values staged in the scopes of the node's staging actions, or null
   // on a node with none. A node whose every action is a staging action can do
   // nothing while that is zero: it is inert, as under a gate that refuses.
@@ -689,7 +698,7 @@ function MountedNodeView({
   // A node the screen disables (`enabled: false`, static or by a rule), or
   // one under such a node, runs no action, and its widget writes nothing.
   const disabled = ancestorDisabled || ownDisabled;
-  const inertReason = disabled
+  const actionsInert = disabled
     ? DISABLED_REASON
     : writesInert !== null && hasMachineWrite(actions, macros)
       ? writesInert
@@ -698,6 +707,8 @@ function MountedNodeView({
         : nothingStaged
           ? NOTHING_STAGED
           : null;
+  // Menu actions leave the node and its widget alone unless the node is disabled.
+  const inertReason = onMenu && !disabled ? null : actionsInert;
   // The hover says what failed, else the members summary. It does not make
   // the node take the pointer: a shape that takes none shows no hover.
   const { problem, vectorInputs } = formulaReport;
@@ -725,14 +736,14 @@ function MountedNodeView({
   if ((actions.length > 0 || grouped) && hitShape === null) style.pointerEvents = 'auto';
   // A clickable node: pointer cursor, and a highlight layer while hovered.
   // The link cue outranks the hover outline, which outranks the resting one.
-  const clickable = actions.length > 0 && inertReason === null;
+  const clickable = actions.length > 0 && !onMenu && inertReason === null;
   // A node with a hover label and nothing to click shows the label alone
   // while the pointer is on it (a tooltip), without the clickable highlight,
   // when hover labels show (the host's hover details setting, or the node's
   // `hoverLabelAlways`); else it takes no pointer. Containers and shape-hit
   // nodes keep passing the pointer through.
   const tooltipOnly =
-    actions.length === 0 &&
+    (actions.length === 0 || onMenu) &&
     !grouped &&
     nodeHitShape(node.type, effective.props) === null &&
     !(node.children && node.children.length > 0) &&
@@ -770,7 +781,7 @@ function MountedNodeView({
         onAuxClick?: (e: MouseEvent<HTMLDivElement>) => void;
       }
     | undefined;
-  if (clickable || tooltipOnly || deviceHover !== null || grouped) {
+  if (clickable || tooltipOnly || deviceHover !== null || grouped || onMenu) {
     pointerHandlers = {
       onMouseEnter: () => {
         if ((clickable || tooltipOnly) && !grouped) setHovered(true);
@@ -786,7 +797,15 @@ function MountedNodeView({
   }
   // A right click on a node with machine channels opens their menu; on any
   // other node of a device, the device's, where the host can plot. With
-  // Shift the browser's own menu opens (a text field's copy and paste).
+  // Shift the browser's own menu opens (a text field's copy and paste). A
+  // node's menu actions are the first rows of its menu; with no channel to
+  // offer, they open a menu of their own.
+  const openRows = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setRowsAt({ x: e.clientX, y: e.clientY });
+  };
   if (linkChannels.channels.length > 0) {
     pointerHandlers ??= { onMouseEnter: () => {}, onMouseLeave: () => {} };
     pointerHandlers.onContextMenu = (e) => {
@@ -801,7 +820,10 @@ function MountedNodeView({
       }
       // No machine channel of its own: a value the screen computes from some.
       const value = computedValueOf(node.type, baseProps, formulas, macros);
-      if (value === null) return;
+      if (value === null) {
+        if (onMenu) openRows(e);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       if (value.inputs.length === 1) {
@@ -811,6 +833,8 @@ function MountedNodeView({
         });
       } else setComputedMenu({ at, value });
     };
+  } else if (pointerHandlers !== undefined && onMenu) {
+    pointerHandlers.onContextMenu = openRows;
   } else if (pointerHandlers !== undefined && deviceHover !== null && host.plotPVs !== undefined) {
     pointerHandlers.onContextMenu = (e) => {
       if (e.shiftKey) return;
@@ -852,6 +876,15 @@ function MountedNodeView({
       host.showError(err instanceof Error ? err.message : String(err));
     });
   };
+  // The rows of menu actions: each runs alone, through the click's path.
+  const menuRows: MenuItem[] = onMenu
+    ? actions.map((action) => {
+        const name = actionName(action, macros);
+        return actionsInert === null
+          ? { label: name, run: () => run([action], name) }
+          : { label: name, run: () => {}, disabled: actionsInert };
+      })
+    : [];
   // Alternatives (props.actionsAsMenu): the click opens a menu, the pick runs.
   const asMenu = clickable && offersMenu(effective.props, actions);
   // A menu stays only while it can run: writes turned off close it.
@@ -924,6 +957,7 @@ function MountedNodeView({
           channels={pvMenu.channels}
           host={host}
           deviceChannels={deviceHover?.channels}
+          lead={menuRows}
           close={closePvMenu}
         />
       )}
@@ -933,10 +967,26 @@ function MountedNodeView({
           value={computedMenu.value}
           host={host}
           openInputs={() => setInputsOf(computedMenu.value)}
+          lead={menuRows}
           close={closeComputedMenu}
         />
       )}
       {inputsOf !== null && <InputsPanel value={inputsOf} host={host} close={closeInputs} />}
+      {rowsAt !== null && onMenu && (
+        <PopupMenu
+          anchor={rowsAt}
+          close={closeRows}
+          items={[
+            ...menuRows,
+            ...(deviceHover !== null &&
+            host.plotPVs !== undefined &&
+            deviceHover.channels().length > 0
+              ? [{ label: 'Plot history', run: () => host.plotPVs!(deviceHover.channels()) }]
+              : []),
+            ...(hoverDetailsEntry !== null ? [hoverDetailsEntry] : []),
+          ]}
+        />
+      )}
       {menuAt !== null && asMenu && (
         <PopupMenu
           anchor={menuAt}

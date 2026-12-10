@@ -15,7 +15,7 @@ import { SchemeContext } from '../theme/schemeContext.js';
 import { nodeChannelSources } from './collectPVs.js';
 import { useHoverDetailsEntry } from './hoverDetails.js';
 import { CHECK_MARK, HOST, HostPortal } from './popupMenu.js';
-import type { MenuAnchor } from './popupMenu.js';
+import type { MenuAnchor, MenuItem } from './popupMenu.js';
 import {
   EDGE,
   HEAD,
@@ -32,6 +32,7 @@ import {
   copyText,
   valueText,
 } from './pvMenu.js';
+import { leadEntries } from './pvMenu.js';
 import type { PvMenuHost } from './pvMenu.js';
 
 /** A value a node shows that the screen computes. */
@@ -113,6 +114,8 @@ interface Entry {
   readonly run: (() => void) | undefined;
   /** A setting the entry switches: shown with a check mark while true. */
   readonly checked?: boolean;
+  /** Why the entry cannot run now, shown as its title. */
+  readonly reason?: string;
 }
 
 export function ComputedMenu(props: {
@@ -120,6 +123,8 @@ export function ComputedMenu(props: {
   value: ComputedValue;
   host: PvMenuHost;
   openInputs: () => void;
+  /** The node's own rows, first in the menu. */
+  lead?: readonly MenuItem[];
   close: () => void;
 }) {
   return (
@@ -134,6 +139,7 @@ function ComputedBody({
   value,
   host,
   openInputs,
+  lead,
   close,
 }: Parameters<typeof ComputedMenu>[0]) {
   const ref = useRef<HTMLDivElement>(null);
@@ -178,6 +184,7 @@ function ComputedBody({
   const severity = SEVERITY[pv.connected ? Math.min(Math.max(pv.severity, 0), 3) : 4]!;
   const hoverDetails = useHoverDetailsEntry();
   const groups: Entry[][] = [
+    leadEntries(lead),
     [
       { label: 'Copy value', run: pv.connected ? () => copyText(shown) : undefined },
       { label: 'Copy formula', run: () => copyText(value.expression) },
@@ -248,6 +255,7 @@ function ComputedBody({
               role={entry.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
               aria-checked={entry.checked}
               disabled={entry.run === undefined}
+              title={entry.reason}
               style={{
                 ...ITEM,
                 background:

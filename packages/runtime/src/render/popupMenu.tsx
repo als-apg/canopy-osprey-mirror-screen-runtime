@@ -34,6 +34,8 @@ export interface MenuItem {
   readonly run: () => void;
   /** A setting the item switches: shown with a check mark while true. */
   readonly checked?: boolean;
+  /** Why the item cannot run now: it is shown faded, with this as its title. */
+  readonly disabled?: string;
 }
 
 /** The check mark of a menu item whose setting is on. */
@@ -121,7 +123,13 @@ function MenuBody({
           type="button"
           role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
           aria-checked={item.checked}
-          style={{ ...ITEM_STYLE, background: hover === i ? HOST.hover : 'transparent' }}
+          disabled={item.disabled !== undefined}
+          title={item.disabled}
+          style={{
+            ...ITEM_STYLE,
+            background: hover === i && item.disabled === undefined ? HOST.hover : 'transparent',
+            ...(item.disabled === undefined ? {} : { opacity: 0.45, cursor: 'default' }),
+          }}
           onMouseEnter={() => setHover(i)}
           onMouseLeave={() => setHover(null)}
           onClick={(e) => {
