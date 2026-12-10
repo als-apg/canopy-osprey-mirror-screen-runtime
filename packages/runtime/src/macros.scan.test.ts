@@ -189,7 +189,7 @@ function expandReference(template: string, lookup: Lookup): string {
       continue;
     }
     replaced += 1;
-    if (replaced > 100) return template;
+    if (replaced > 100) return template.replaceAll('\\$', '$');
     text = text.slice(0, i) + (value ?? body.slice(eq + 1)) + text.slice(end + 1);
     i = text.indexOf('$');
   }

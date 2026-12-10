@@ -65,6 +65,11 @@ describe('substituteMacros', () => {
     expect(substituteMacros('$(M0)', { ...chain(100), M100: 'end' })).toBe('$(M0)');
   });
 
+  it('un-escapes a text that never resolves when it gives it back', () => {
+    expect(substituteMacros('\\$(M) $(A)', { A: '$(A)x', M: 'm' })).toBe('$(M) $(A)');
+    expect(substituteMacros('cost \\$5 $(A)', { A: '$(A)x' })).toBe('cost $5 $(A)');
+  });
+
   it('takes the default of ${NAME=text} / $(NAME=text) only when NAME has no value', () => {
     expect(substituteMacros('${P=DEV:1}:X', {})).toBe('DEV:1:X');
     expect(substituteMacros('$(P=DEV:1):X', {})).toBe('DEV:1:X');
