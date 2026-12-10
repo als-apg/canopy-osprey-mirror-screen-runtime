@@ -70,6 +70,15 @@ describe('substituteMacros', () => {
     expect(substituteMacros('cost \\$5 $(A)', { A: '$(A)x' })).toBe('cost $5 $(A)');
   });
 
+  it('gives a text back as written when a replacement grows it by more than 4096 characters', () => {
+    // The growth is counted against the template: 4096 more characters resolve, 4097 do not.
+    expect(substituteMacros('$(A)', { A: 'a'.repeat(4100) })).toBe('a'.repeat(4100));
+    expect(substituteMacros('$(A)', { A: 'a'.repeat(4101) })).toBe('$(A)');
+    expect(substituteMacros('\\$x $(A)', { A: 'a'.repeat(4101) })).toBe('$x $(A)');
+    // A text that grows step by step stops at the step that crosses the bound.
+    expect(substituteMacros('$(A)$(A)$(A)', { A: 'a'.repeat(2000) })).toBe('$(A)$(A)$(A)');
+  });
+
   it('takes the default of ${NAME=text} / $(NAME=text) only when NAME has no value', () => {
     expect(substituteMacros('${P=DEV:1}:X', {})).toBe('DEV:1:X');
     expect(substituteMacros('$(P=DEV:1):X', {})).toBe('DEV:1:X');
@@ -154,6 +163,11 @@ describe('substituteDeep / substituteProps', () => {
   });
 });
 
+/** `M0` is `x`, each later name two uses of the one before it: `M<k>` doubles to 2^k characters. */
+function doublingList(n: number): [string, string][] {
+  return Array.from({ length: n }, (_, k) => [`M${k}`, k === 0 ? 'x' : `$(M${k - 1})$(M${k - 1})`]);
+}
+
 function screenWithMacros(): ScreenJSON {
   return {
     schemaVersion: '1.0',
@@ -223,6 +237,16 @@ describe('resolveScreenMacros', () => {
     expect(substituteMacros('${S}', macros)).toBe('m');
     // With no M, the use keeps the reference the escape left.
     expect(substituteMacros('${S}', resolveScreenMacros(screen))).toBe('$(M)');
+  });
+
+  it('stops a chain of doubling defaults at the one that grows past the bound', () => {
+    const screen = screenDeclaring(
+      doublingList(20).map(([name, value]) => ({ name, default: value }))
+    );
+    const out = resolveScreenMacros(screen);
+    expect(out.M12).toBe('x'.repeat(4096));
+    expect(out.M13).toBe('$(M12)$(M12)');
+    expect(out.M19).toBe('$(M18)$(M18)');
   });
 
   it('terminates on a self-reference, leaving it verbatim', () => {
@@ -304,6 +328,15 @@ describe('childMacros', () => {
     expect(childMacros({ P: 'DEV' }, { P: '${P}:SUB' })).toEqual({ P: 'DEV:SUB' });
     expect(childMacros({}, { VIS: '$(VIS=false)' })).toEqual({ VIS: 'false' });
     expect(childMacros({ VIS: 'true' }, { VIS: '$(VIS=false)' })).toEqual({ VIS: 'true' });
+  });
+
+  it('stops a doubling list at the name that grows past the bound', () => {
+    const out = childMacros({}, Object.fromEntries(doublingList(20)));
+    expect(out.M12).toBe('x'.repeat(4096));
+    expect(out.M13).toBe('$(M12)$(M12)');
+    expect(out.M19).toBe('$(M18)$(M18)');
+    // What a use of a stopped name gives is bounded the same way.
+    expect(substituteMacros('$(M13)', out)).toBe('$(M13)');
   });
 
   it('ends on a cycle in the list', () => {

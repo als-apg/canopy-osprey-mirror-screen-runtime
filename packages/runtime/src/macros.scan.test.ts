@@ -191,6 +191,7 @@ function expandReference(template: string, lookup: Lookup): string {
     replaced += 1;
     if (replaced > 100) return template.replaceAll('\\$', '$');
     text = text.slice(0, i) + (value ?? body.slice(eq + 1)) + text.slice(end + 1);
+    if (text.length - template.length > 4096) return template.replaceAll('\\$', '$');
     i = text.indexOf('$');
   }
   return text.replaceAll('\\$', '$');
