@@ -35,12 +35,12 @@
 //
 // Channels: a query of three or more characters also searches the channel
 // indexes of the library's folders (channelIndex.ts), fetched the first time
-// the dialog opens, never before. Up to 20 channels follow the other entries
+// the dialog opens, never before, and parsed and searched in a worker, so
+// neither holds up typing. Up to 20 channels follow the other entries
 // in a group of their own, "Channels": each its name in monospace with the
 // matched part marked, and the title of the screen it opens; Enter and a
-// click open that screen like a screen entry, modifiers included. The search
-// runs in a task after the render that took the keystroke, so typing never
-// waits for it; the group keeps the previous hits until the new ones are in.
+// click open that screen like a screen entry, modifiers included. The group
+// keeps the previous hits until the new ones are in.
 // The screens-only scope has no channel group.
 //
 // Where: an index may also say where each screen of its folder is (its
@@ -79,15 +79,10 @@ import {
 } from '../screenActions/shortcuts.js';
 import { getShowSubScreens } from '../screenList.js';
 import { focusTilePanel } from './dock/useTileFocus.js';
-import {
-  CHANNEL_QUERY_MIN,
-  libraryFolders,
-  libraryResolver,
-  loadChannelTables,
-  pageLookup,
-  searchChannels,
-} from './channelIndex.js';
-import type { ChannelHit, ChannelTable, PageLookup } from './channelIndex.js';
+import { CHANNEL_QUERY_MIN, libraryFolders, libraryResolver, pageLookup } from './channelIndex.js';
+import type { ChannelHit, PageLookup } from './channelIndex.js';
+import { loadChannelIndexes, searchChannelIndexes } from './channelIndexClient.js';
+import type { LoadedFolder } from './channelIndexClient.js';
 import { rankEntries, searchable } from './match.js';
 import type { TabStripTab } from './TabStrip.js';
 import type { Collection, CollectionsApi } from './useCollections.js';
@@ -456,19 +451,19 @@ export function QuickOpen({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // The library's channel indexes: asked for on the first open, kept by
-  // channelIndex.ts for the session.
+  // The library's channel indexes: asked for on the first open, kept by the
+  // channel index worker for the session.
   const indexed = open && screensBaseUrl !== undefined;
   const channelSearch = indexed && scope === 'all';
   const folders = useMemo(
     () => (indexed && screens ? libraryFolders(screens).join('\n') : ''),
     [indexed, screens]
   );
-  const [tables, setTables] = useState<readonly ChannelTable[]>([]);
+  const [tables, setTables] = useState<readonly LoadedFolder[]>([]);
   useEffect(() => {
     if (folders === '' || screensBaseUrl === undefined) return;
     let live = true;
-    void loadChannelTables(screensBaseUrl, folders.split('\n')).then((loaded) => {
+    void loadChannelIndexes(screensBaseUrl, folders.split('\n')).then((loaded) => {
       if (live) setTables(loaded);
     });
     return () => {
@@ -504,14 +499,14 @@ export function QuickOpen({
   const [found, setFound] = useState<readonly QuickOpenEntry[]>(NO_CHANNELS);
   useEffect(() => {
     if (!searching) return;
-    // A task of its own, after the render that took the keystroke.
-    const timer = setTimeout(() => {
-      setFound(
-        searchChannels(tables, channelQuery, resolve).map((hit) => channelEntry(hit, pages))
-      );
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [searching, tables, channelQuery, resolve, pages]);
+    let live = true;
+    void searchChannelIndexes(tables, channelQuery, screens ?? []).then((hits) => {
+      if (live) setFound(hits.map((hit) => channelEntry(hit, pages)));
+    });
+    return () => {
+      live = false;
+    };
+  }, [searching, tables, channelQuery, screens, pages]);
   const channels = searching ? found : NO_CHANNELS;
   const options = useMemo(
     () => (channels.length === 0 ? listed : [...listed, ...channels]),
