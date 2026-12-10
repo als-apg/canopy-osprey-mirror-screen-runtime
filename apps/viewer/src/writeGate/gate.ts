@@ -82,6 +82,12 @@
 //                 screen's title, sentence, button word and kind, the
 //                 widget's label). None of it decides whether a dialog opens
 //                 or what is sent.
+//   bit writes    a write on one bit (`bit`: the bit and the state asked for
+//                 at the click) is sent as the word the channel holds when it
+//                 is sent (`currentValue`) with that bit set or cleared; the
+//                 dialog shows that word live (`sends`). While the channel
+//                 holds no 32-bit word the write is refused there
+//                 (BIT_VALUE_UNKNOWN) and the run stops.
 //   serialising   multi-write runs (more than one write, or a tail) run one
 //                 at a time per screen; a single write goes straight to the
 //                 SDK, whose per-PV slot coalesces it.
@@ -100,6 +106,7 @@
 // dispatchActions keep them on the instance router.
 
 import { WRITE_OUTCOME_COALESCED_TOAST, clientOutcome } from '@slaclab/canopy-client';
+import { BIT_VALUE_UNKNOWN, valueToSend } from '@slaclab/canopy-screen-widgets';
 import type {
   HareHeartbeatState,
   HareWrites,
@@ -156,6 +163,12 @@ export interface WriteBackend {
   targetNotice?(): WriteTargetNotice;
   /** The control limits the channel states, or null where it states none. */
   controlLimits?(pv: string): ControlLimits | null;
+  /**
+   * The channel's value now, or undefined while it has none (not connected,
+   * no value yet): the word a write on one bit changes when it is sent. A
+   * backend without it has no word, and a write on one bit is not sent.
+   */
+  currentValue?(pv: string): unknown;
   /** The write statement; a backend without it makes none (every socket reads legacy). */
   writes?(): WritesStatement;
   /** Statement changes (a new statement, a close clearing it). Returns an unsubscribe. */
@@ -204,16 +217,6 @@ export interface ControlLimits {
  * none: both bounds are numbers and the low one is below the high one (a
  * channel with no limits set reads 0 and 0).
  */
-
-/** What `w` sends: its `valueAtSend()`, computed now, else its `value`. */
-function valueToSend(w: WriteRequest): WriteValue {
-  if (w.valueAtSend === undefined) return w.value;
-  try {
-    return w.valueAtSend();
-  } catch {
-    return w.value;
-  }
-}
 
 export function statedLimits(
   meta: { controlLow?: number | null; controlHigh?: number | null } | null | undefined
@@ -277,6 +280,12 @@ export interface ScreenWriteGate extends WriteGateService {
   isBusy(): boolean;
   /** The control limits `pv` states, or null: for the dialog's limits row. */
   controlLimits(pv: string): ControlLimits | null;
+  /**
+   * What `write` sends if it is sent now (`valueToSend` over the channel's
+   * value now), or null when it would not be sent: a write on one bit while
+   * the channel holds no 32-bit word. The send computes it the same way.
+   */
+  sends(write: WriteRequest): WriteValue | null;
   /** Answer the open dialog `id` (a stale id is ignored). */
   confirm(id: number): void;
   decline(id: number): void;
@@ -722,17 +731,31 @@ export function createWriteGate(
     } catch {
       reason = 'could not be checked';
     }
-    return reason === null
-      ? null
-      : {
-          outcome: 'refused',
-          // The row a local service gives a write it refuses itself.
-          row: 'connector-refused',
-          code: null,
-          status: null,
-          detail: reason,
-          coalesced: false,
-        };
+    return reason === null ? null : refusedHere(reason);
+  }
+
+  /** A write this gate refuses itself, with `reason` for the summary. */
+  function refusedHere(reason: string): WriteOutcome {
+    return {
+      outcome: 'refused',
+      // The row a local service gives a write it refuses itself.
+      row: 'connector-refused',
+      code: null,
+      status: null,
+      detail: reason,
+      coalesced: false,
+    };
+  }
+
+  /** What `w` sends if it is sent now; null for a bit write with no word to change. */
+  function sends(w: WriteRequest): WriteValue | null {
+    let current: unknown;
+    try {
+      current = backend.currentValue?.(w.pv);
+    } catch {
+      current = undefined;
+    }
+    return valueToSend(w, current);
   }
 
   async function send(
@@ -763,13 +786,23 @@ export function createWriteGate(
         faulted = true;
         return false;
       }
+      // The value is computed now: a write on one bit sets or clears its bit
+      // in the word the channel holds at this moment, or is not sent.
+      const value = sends(w);
+      if (value === null) {
+        const unknown = refusedHere(BIT_VALUE_UNKNOWN);
+        outcomes.push(unknown);
+        prev = unknown;
+        faulted = true;
+        return false;
+      }
       const options: SubmitOptions = { origin: { ...origin }, binding };
       if (confirmed) options.confirmed = true;
       // A backend that throws is one write of unknown outcome: the outcomes
       // already known stay known, and the stop rule decides what follows.
       let o: WriteOutcome;
       try {
-        o = localOutcome(await backend.submit(w.pv, valueToSend(w), options));
+        o = localOutcome(await backend.submit(w.pv, value, options));
       } catch {
         o = localOutcome(clientOutcome('client-unknown'));
         faulted = true;
@@ -996,6 +1029,7 @@ export function createWriteGate(
     },
     getSnapshot: () => state,
     isBusy: () => busy,
+    sends,
     controlLimits(pv) {
       try {
         return backend.controlLimits?.(pv) ?? null;

@@ -1,5 +1,6 @@
-// The toggle on one bit (`bit`) shows that bit and writes the current word with
-// only that bit changed, and nothing while the word is not known; its `label`
+// The toggle on one bit (`bit`) shows that bit and writes only it (the gate
+// sends the channel's word with that bit changed), and nothing while the word
+// is not known; its `label`
 // and switch colours show when set. Without them it is drawn as before.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,7 @@ vi.mock('@slaclab/canopy-react', () => ({
 const { CarbonPVToggle } = await import('./CarbonWidgets.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
 const { BIT_VALUE_UNKNOWN } = await import('./bits.js');
+const { valueToSend } = await import('../writeGate/types.js');
 const Toggle = CarbonPVToggle as React.FC<WidgetRendererProps>;
 
 let runs: WriteRequest[][] = [];
@@ -76,7 +78,8 @@ describe('PVToggle on one bit', () => {
     expect(sw.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(sw);
     await flush();
-    expect(runs.map((w) => w.map((r) => r.value))).toEqual([[0b1101]]);
+    expect(runs).toEqual([[{ pv: 'W', bit: { index: 2, on: true } }]]);
+    expect(valueToSend(runs[0]![0]!, pvState.value)).toBe(0b1101);
   });
 
   it('clears only its bit when switched off', async () => {
@@ -85,7 +88,8 @@ describe('PVToggle on one bit', () => {
     expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('switch'));
     await flush();
-    expect(runs.map((w) => w.map((r) => r.value))).toEqual([[0b1001]]);
+    expect(runs).toEqual([[{ pv: 'W', bit: { index: 2, on: false } }]]);
+    expect(valueToSend(runs[0]![0]!, pvState.value)).toBe(0b1001);
   });
 
   it('writes nothing while the word is not a whole number', async () => {

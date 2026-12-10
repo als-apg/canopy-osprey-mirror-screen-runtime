@@ -2,14 +2,11 @@
 // for a control, the only bit it changes. Pure, so reading and the
 // read-modify-write are tested without rendering.
 
-/** Why a control on one bit writes nothing: it has no current word to change one bit of. */
-export const BIT_VALUE_UNKNOWN = 'The current value is not known, so one bit of it cannot be set';
-
 /**
- * Why a write on one bit was not sent: the channel's word changed between the
- * click that computed it and the confirmation of its dialog.
+ * Why a control on one bit writes nothing: it has no current word to change one
+ * bit of (at the click, or when the write would be sent).
  */
-export const BIT_WORD_CHANGED = 'The value changed before the write was confirmed';
+export const BIT_VALUE_UNKNOWN = 'The current value is not known, so one bit of it cannot be set';
 
 /** Why a control on one bit writes nothing: its `bit` is set but is not a bit. */
 export const BIT_NOT_VALID = 'The bit this control sets is not a whole number from 0 to 31';
@@ -87,10 +84,4 @@ export function withBit(current: unknown, bit: number, on: boolean): number | nu
   if (w === null) return null;
   const mask = (1 << bit) >>> 0;
   return written(w, on ? w.bits | mask : w.bits & ~mask);
-}
-
-/** `current` with `bit` flipped, or null when `current` is no 32-bit word. */
-export function flippedBit(current: unknown, bit: number): number | null {
-  const w = word(current);
-  return w === null ? null : written(w, w.bits ^ (1 << bit));
 }

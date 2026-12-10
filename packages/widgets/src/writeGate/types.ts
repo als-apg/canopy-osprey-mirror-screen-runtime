@@ -5,16 +5,33 @@
 // adapts `submit()` to `WriteGateService`; nothing in this package calls it.
 
 import type { WriteOutcome } from '@slaclab/canopy-client';
+import { withBit } from '../pv-wrappers/bits.js';
 
 export type { WriteOutcome, WriteOutcomeKind } from '@slaclab/canopy-client';
 
 /** A value a widget writes to a PV. */
 export type WriteValue = number | string | boolean;
 
+/**
+ * One bit of a channel's word, set (`on`) or cleared: the write of a control
+ * on one bit. The rest of the word is the channel's when the write is sent
+ * (`valueToSend`), so the other bits are never written back stale; the bit's
+ * state is the one the operator asked for at the click.
+ */
+export interface BitTarget {
+  /** The bit, 0 to 31. */
+  readonly index: number;
+  readonly on: boolean;
+}
+
+/** What one write sends: a value, or one bit of the channel's word. */
+export type WriteContent =
+  | { value: WriteValue; bit?: undefined }
+  | { bit: BitTarget; value?: undefined };
+
 /** One write of a run. */
-export interface WriteRequest {
+export type WriteRequest = WriteContent & {
   pv: string;
-  value: WriteValue;
   /**
    * The text the operator typed when `value` was parsed from it (a text
    * entry's draft), for the confirmation dialog to show beside the value. It
@@ -35,19 +52,22 @@ export interface WriteRequest {
    */
   release?: boolean;
   /**
-   * The value to send, computed when the write is sent, for a write whose
-   * value depends on the channel's value then (the release of a button on one
-   * bit restores only its bit in the word the channel holds at release). The
-   * dialog shows `value`; `value` is sent when this is absent or throws.
-   */
-  valueAtSend?: () => WriteValue;
-  /**
    * Seconds the gate waits before it sends this write, counted from when the
    * write before it resolved. A write that is not sent (the run stopped) is
    * not waited for, and the run's `check` is asked after the wait. For a
    * press that states a pause between two of its writes.
    */
   waitBefore?: number;
+};
+
+/**
+ * What `write` sends when the channel holds `current`: its `value`, or for a
+ * write on one bit the 32-bit word `current` with that bit set or cleared
+ * (signed as `current` is). Null when `current` is no 32-bit word (no value
+ * yet, disconnected, text, out of range): a bit write is then not sent.
+ */
+export function valueToSend(write: WriteContent, current: unknown): WriteValue | null {
+  return write.bit === undefined ? write.value : withBit(current, write.bit.index, write.bit.on);
 }
 
 /**
