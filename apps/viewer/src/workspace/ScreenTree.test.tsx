@@ -142,6 +142,28 @@ describe('ScreenTree structure', () => {
     expect(childItems(treeItem('examples'))).toContain(treeItem('Vacuum System'));
   });
 
+  it('orders folders and titles by their numbers, not character by character', () => {
+    render(
+      <ScreenTree
+        screens={[
+          entry('ring', 'sector10/main', 'Sector 10 main'),
+          entry('ring', 'sector2/main', 'Sector 2 main'),
+          entry('ring', 'sector1/main', 'Sector 1 main'),
+          entry('ring', 'ar10', 'AR10'),
+          entry('ring', 'ar2', 'AR2'),
+          entry('ring', 'ar1', 'AR1'),
+        ]}
+        onOpen={() => {}}
+      />
+    );
+    const order = labels();
+    const at = (label: string) => order.indexOf(label);
+    expect(at('sector1')).toBeLessThan(at('sector2'));
+    expect(at('sector2')).toBeLessThan(at('sector10'));
+    expect(at('AR1')).toBeLessThan(at('AR2'));
+    expect(at('AR2')).toBeLessThan(at('AR10'));
+  });
+
   it('drops @-categories with one warning, even across re-renders', () => {
     const { rerender } = render(<ScreenTree screens={SCREENS} onOpen={() => {}} />);
     rerender(<ScreenTree screens={[...SCREENS]} onOpen={() => {}} />);
