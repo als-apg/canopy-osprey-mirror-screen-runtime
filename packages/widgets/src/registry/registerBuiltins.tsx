@@ -108,6 +108,7 @@ function EllipseWidget({ layout, props, isSelected, children }: WidgetRendererPr
 }
 
 const FLEX_ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' } as const;
+const FLEX_VERTICAL = { top: 'flex-start', middle: 'center', bottom: 'flex-end' } as const;
 
 function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
   const text = (props.text as string) ?? 'Label';
@@ -115,6 +116,13 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
   // IR `align` (EDM/Qt label alignment; absent = left) positions the text
   // block and aligns its lines; `fontFamily` when the IR carries one.
   const align = props.align === 'center' || props.align === 'right' ? props.align : 'left';
+  // IR `verticalAlign` (absent = middle) places the block in the box's
+  // height; `wordWrap` breaks its lines at the box's width (Phoebus labels).
+  const vertical =
+    props.verticalAlign === 'top' || props.verticalAlign === 'bottom'
+      ? props.verticalAlign
+      : 'middle';
+  const wrap = props.wordWrap === true;
   const fontFamily =
     typeof props.fontFamily === 'string' && props.fontFamily !== '' ? props.fontFamily : undefined;
   const maxFontSize = (props.fontSize as number) ?? 14;
@@ -134,7 +142,7 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
         color: props.foregroundColor,
         backgroundColor: (props.backgroundColor as string) ?? 'transparent',
         display: 'flex',
-        alignItems: 'center',
+        alignItems: FLEX_VERTICAL[vertical],
         justifyContent: FLEX_ALIGN[align],
         // Render-mode text metrics (edm: flush like EDM's static text).
         padding: `0 ${textInset ?? 4}px`,
@@ -151,9 +159,9 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
           fontFamily,
           ...textFace(props),
           textAlign: align,
-          // Authored line breaks are content (EDM draws one line per '\n',
-          // the block vertically centred); lines themselves never wrap.
-          whiteSpace: 'pre',
+          // Authored line breaks are content (EDM draws one line per '\n');
+          // lines wrap at the box only with wordWrap.
+          whiteSpace: wrap ? 'pre-wrap' : 'pre',
           // Clipped across only. The inherited line box is as high as the
           // font size, lower than the font's ascent plus descent, so a clip
           // at the line box cuts the foot of g, p and y. The widget's box
