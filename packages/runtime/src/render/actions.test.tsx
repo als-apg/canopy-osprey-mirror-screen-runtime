@@ -98,6 +98,18 @@ describe('widget actions', () => {
     expect(put.mock.calls[1]).toEqual(['X:B', 'on']);
   });
 
+  it('a click on a button with a readback writes its action, never the readback', async () => {
+    const put = vi.spyOn(service, 'put');
+    const node = button('b1', 'Reset', [{ type: 'write_pv', pvName: 'X:RESET', value: 1 }]);
+    const screenJson = doc('top', [{ ...node, props: { ...node.props, readbackPV: 'X:STATE' } }]);
+    render(wrap(<ScreenRenderer screen={screenJson} />));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+
+    await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    expect(put.mock.calls[0]).toEqual(['X:RESET', 1]);
+  });
+
   describe('props.actionsAsMenu', () => {
     const onOff = [
       { type: 'write_pv', pvName: 'X:HV_ON:SP', value: '1', description: 'ON' },

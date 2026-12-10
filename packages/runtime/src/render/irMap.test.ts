@@ -205,6 +205,13 @@ describe('mapIRWidget contract', () => {
     expect(mapIRWidget('regular-button', { label: 'Go' })?.props).not.toHaveProperty('transparent');
   });
 
+  it('carries a regular-button readback channel and its alarm border', () => {
+    const m = mapIRWidget('regular-button', { label: 'Reset', readbackPV: 'X', alarmBorder: true });
+    expect(m?.props).toMatchObject({ label: 'Reset', readbackPV: 'X', alarmSensitiveBorder: true });
+    expect(m?.props).not.toHaveProperty('controlPV');
+    expect(irMapManifest()['regular-button'].consumes).toContain('readbackPV');
+  });
+
   it('maps xy-plot onto XYPlot, carrying curves and axes', () => {
     const curves = [
       {

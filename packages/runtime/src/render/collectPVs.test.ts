@@ -125,6 +125,19 @@ describe('collectScreenPVs on one screen', () => {
     ]);
   });
 
+  it("lists a regular-button's readback as status, never its actions' channels", async () => {
+    const screen = doc('top', [
+      w('regular-button', {
+        label: 'Reset',
+        readbackPV: 'GTL:STATE',
+        actions: [{ type: 'write_pv', pvName: 'GTL:RESET', value: '1' }],
+      }),
+    ]);
+    expect((await collectScreenPVs(screen))[0]!.pvs).toEqual([
+      { name: 'GTL:STATE', role: 'status' },
+    ]);
+  });
+
   it('skips loc://, unresolved macros, blanks, actions and unknown widgets', async () => {
     const screen = doc('top', [
       w('pv-label', { pv: 'loc://tab<VDouble>(0)' }),

@@ -163,6 +163,7 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'pv-led': 'status',
   'pv-multi-state-led': 'status',
   'pv-byte-led': 'status',
+  'regular-button': 'status',
 };
 
 /** The role a widget of IR type `type` gives its channels. */

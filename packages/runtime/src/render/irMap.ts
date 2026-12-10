@@ -189,8 +189,10 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       put(p, 'pressValue', ir.pressValue);
       put(p, 'releaseValue', ir.releaseValue);
       put(p, 'transparent', bool(ir.transparent));
+      // A channel it shows state and alarm of; a click never writes it.
+      put(p, 'readbackPV', str(ir.readbackPV));
     },
-    consumes: ['label', 'pressValue', 'releaseValue', 'transparent'],
+    consumes: ['label', 'pressValue', 'releaseValue', 'transparent', 'readbackPV'],
   },
   'related-display-button': {
     type: 'PVButton',

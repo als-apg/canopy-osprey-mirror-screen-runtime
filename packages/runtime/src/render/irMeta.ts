@@ -148,7 +148,7 @@ export const IR_DESCRIPTIONS: Record<string, string> = {
   'pv-toggle': 'On/off toggle bound to a PV.',
   'qwidget-container': 'Generic container holding child widgets.',
   rectangle: 'Rectangle shape.',
-  'regular-button': 'Push button without a PV.',
+  'regular-button': 'Push button that runs its actions; an optional readback PV shows its state.',
   'related-display-button': 'Button that opens a related display.',
   'scroll-area': 'Scrollable area holding child widgets.',
   'shell-command-button': 'Button that runs a shell command.',
