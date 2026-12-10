@@ -600,7 +600,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     (onLabel !== undefined && onLabel !== '') ||
     (offLabel !== undefined && offLabel !== '');
   const invisible = props.invisible === true;
-  const fontFamily = (props.fontFamily as string) || 'IBM Plex Sans, sans-serif';
+  const fontFamily =
+    (props.fontFamily as string) || 'var(--canopy-font-screen, IBM Plex Sans, sans-serif)';
   const fontSize = (props.fontSize as number) ?? 13;
   const foregroundColor = (props.foregroundColor as string) ?? '#ffffff';
   const baseBg = (props.backgroundColor as string) ?? '#0f62fe';

@@ -58,8 +58,9 @@
   flex-shrink: 0;
 }
 
+/* --canopy-font-screen: the face a converted screen draws in (unset on a native screen). */
 .carbon-pv-display__value {
-  font-family: var(--canopy-font-mono);
+  font-family: var(--canopy-font-screen, var(--canopy-font-mono));
   color: var(--canopy-text-primary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -71,7 +72,7 @@
 
 /* Static caption (channel-less PyDMLabel): prose, no ellipsis — useFitText shrinks to fit. */
 .carbon-pv-display__value--static {
-  font-family: var(--canopy-font-ui);
+  font-family: var(--canopy-font-screen, var(--canopy-font-ui));
   text-align: left;
   text-overflow: clip;
 }
@@ -101,7 +102,7 @@
 }
 .carbon-pv-input .cds--text-input {
   height: 100%;
-  font-family: var(--canopy-font-mono);
+  font-family: var(--canopy-font-screen, var(--canopy-font-mono));
   font-size: 0.8125rem;
 }
 

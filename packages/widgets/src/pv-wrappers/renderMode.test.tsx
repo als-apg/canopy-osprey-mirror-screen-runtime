@@ -93,6 +93,10 @@ describe('render mode API', () => {
       [AlarmSeverity.DISCONNECTED]: '#ffffff',
     });
   });
+  it('edm draws a converted screen in Liberation Sans; carbon keeps the house font', () => {
+    expect(RENDER_PROFILES.edm.screenFont).toBe('"Liberation Sans", Arial, Helvetica, sans-serif');
+    expect(RENDER_PROFILES.carbon.screenFont).toBeNull();
+  });
 });
 
 describe('edm mode (default) — PVTextDisplay', () => {
