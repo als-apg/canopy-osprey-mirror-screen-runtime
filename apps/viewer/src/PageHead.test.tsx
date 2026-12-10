@@ -231,6 +231,24 @@ describe('the path and the title', () => {
     expect(actions.navigate).toHaveBeenCalledTimes(1);
   });
 
+  it('opens only the last of two steps clicked in place while the first is looked up', async () => {
+    const actions = host();
+    const lookups = new Map<string, (url: string) => void>();
+    actions.resolveManifest.mockImplementation(
+      (file: string) => new Promise((resolve) => lookups.set(file, resolve))
+    );
+    head(actions, { page: { ...PAGE, path: PATH } });
+    fireEvent.click(button('Facility overview'));
+    fireEvent.click(button('Accumulator ring'));
+    // A step opened beside is not cancelled by a later click.
+    fireEvent.click(button('Sector 1'), { ctrlKey: true });
+    await act(async () => lookups.get(PATH[1]!.path)!('/s/ring'));
+    await act(async () => lookups.get(PATH[2]!.path)!('/s/sector'));
+    await act(async () => lookups.get(PATH[0]!.path)!('/s/home'));
+    expect(actions.navigate.mock.calls).toEqual([['/s/ring']]);
+    expect(actions.openWindow.mock.calls).toEqual([['/s/sector']]);
+  });
+
   it('names the screen’s detail in the title’s tooltip', () => {
     head(host(), { detail: 'drafts/card/qf1?SECTOR=1' });
     expect(screen.getByTestId('page-head-title').getAttribute('title')).toBe(

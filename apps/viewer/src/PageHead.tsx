@@ -555,6 +555,20 @@ function useFold(row: RefObject<HTMLDivElement | null>, content: string): Fold {
   return fold;
 }
 
+/** Tickets of which only the last taken holds. */
+class Latest {
+  private last = 0;
+
+  take(): number {
+    this.last += 1;
+    return this.last;
+  }
+
+  holds(ticket: number): boolean {
+    return ticket === this.last;
+  }
+}
+
 export interface PageHeadProps {
   /** What the screen states about its page (EMPTY_PAGE when nothing). */
   page: StatedPage;
@@ -644,9 +658,14 @@ export function PageHead({
   ]);
   const fold = useFold(row, content);
 
+  // Only the last step or tab opened in place opens: an earlier one whose
+  // look-up ends later is dropped. One opened beside is never dropped.
+  const [inPlace] = useState(() => new Latest());
   const go: Go = (target, beside) => {
+    const ticket = beside ? null : inPlace.take();
     void (async () => {
       const url = await host.resolveManifest(target);
+      if (ticket !== null && !inPlace.holds(ticket)) return;
       if (url === null || url === undefined) {
         host.showError(`No screen for ${target}`);
         return;
