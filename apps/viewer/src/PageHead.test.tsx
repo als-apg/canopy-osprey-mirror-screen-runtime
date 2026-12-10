@@ -147,6 +147,30 @@ describe('the tabs', () => {
     expect(actions.navigate).not.toHaveBeenCalled();
   });
 
+  it('keeps the focus on the tab row when the screen it opens has a head of its own', async () => {
+    const actions = host();
+    const opened = { ...PAGE, tabs: { ...PAGE.tabs!, current: 1 } };
+    const view = head(actions);
+    // The workspace mounts another page, and its head, for the screen opened.
+    actions.navigate.mockImplementation(() =>
+      view.rerender(
+        <ActionHostContext.Provider value={actions}>
+          <PageHead key="opened" page={opened} title="Quadrupole QF1" />
+        </ActionHostContext.Provider>
+      )
+    );
+    button('Channels').focus();
+    fireEvent.click(button('Channels'));
+    await vi.waitFor(() => expect(actions.navigate).toHaveBeenCalledTimes(1));
+    expect(button('Channels').getAttribute('aria-current')).toBe('page');
+    expect(document.activeElement).toBe(button('Channels'));
+
+    // Only the screen a tab click opened takes the focus.
+    cleanup();
+    head(host(), { page: opened });
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('does nothing on a click on the open screen’s own tab', async () => {
     const actions = host();
     head(actions);

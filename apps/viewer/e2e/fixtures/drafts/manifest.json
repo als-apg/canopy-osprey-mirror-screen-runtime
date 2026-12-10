@@ -270,6 +270,22 @@
       "category": "drafts",
       "path": "hover-tooltip-over-control.screen.json",
       "schemaVersion": "1.0"
+    },
+    {
+      "id": "tabbed-a",
+      "kind": "ir",
+      "title": "Tabbed Page",
+      "category": "drafts",
+      "path": "tabbed-a.screen.json",
+      "schemaVersion": "1.1"
+    },
+    {
+      "id": "tabbed-b",
+      "kind": "ir",
+      "title": "Tabbed Page",
+      "category": "drafts",
+      "path": "tabbed-b.screen.json",
+      "schemaVersion": "1.1"
     }
   ]
 }

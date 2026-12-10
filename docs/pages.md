@@ -86,6 +86,8 @@ The head keeps all its controls. When the first row is too short:
 4. The title is cut short.
 
 The tabs scroll sideways, and the tab of the open screen stays in view.
+After a click on a tab, the keyboard focus is on the tab of the screen
+that opened, so Tab and Shift+Tab go on from the row of tabs.
 
 ### Other places
 

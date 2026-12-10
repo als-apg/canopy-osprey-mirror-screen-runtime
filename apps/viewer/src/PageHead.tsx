@@ -108,6 +108,13 @@ export type Fold = 0 | 1 | 2 | 3;
 
 type Go = (path: string, beside: boolean) => void;
 
+/**
+ * The screen a page tab click opened in place, until a head shows it as its
+ * open tab: the workspace mounts a new head for it, and that head takes the
+ * focus the clicked tab had.
+ */
+let tabFocus: string | null = null;
+
 /** Click and middle-click handlers of a link to the screen at `path`. */
 function linkHandlers(go: Go, path: string) {
   return {
@@ -615,9 +622,14 @@ export function PageHead({
   const host = useContext(ActionHostContext);
   const row = useRef<HTMLDivElement | null>(null);
   const openTab = useRef<HTMLButtonElement | null>(null);
-  // The open screen's tab stays in view when the tabs are wider than the pane.
+  // The open screen's tab stays in view when the tabs are wider than the pane,
+  // and has the focus when a tab click opened its screen.
   useLayoutEffect(() => {
     openTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (tabs !== null && tabFocus !== null && tabs.tabs[tabs.current]?.path === tabFocus) {
+      tabFocus = null;
+      openTab.current?.focus();
+    }
   }, [tabs]);
 
   const { available, run, status, view, invoke } = useScreenActions({
@@ -661,7 +673,7 @@ export function PageHead({
   // Only the last step or tab opened in place opens: an earlier one whose
   // look-up ends later is dropped. One opened beside is never dropped.
   const [inPlace] = useState(() => new Latest());
-  const go: Go = (target, beside) => {
+  const go = (target: string, beside: boolean, fromTab = false) => {
     const ticket = beside ? null : inPlace.take();
     void (async () => {
       const url = await host.resolveManifest(target);
@@ -671,7 +683,10 @@ export function PageHead({
         return;
       }
       if (beside) host.openWindow(url);
-      else host.navigate(url);
+      else {
+        tabFocus = fromTab ? target : null;
+        host.navigate(url);
+      }
     })().catch((err: unknown) => {
       host.showError(err instanceof Error ? err.message : String(err));
     });
@@ -897,7 +912,10 @@ export function PageHead({
             <nav className="page-head__tabs" aria-label="Views of this page">
               {tabs.tabs.map((entry, index) => {
                 const current = index === tabs.current;
-                const handlers = linkHandlers(go, entry.path);
+                const handlers = linkHandlers(
+                  (target, beside) => go(target, beside, true),
+                  entry.path
+                );
                 return (
                   <button
                     key={entry.label}
