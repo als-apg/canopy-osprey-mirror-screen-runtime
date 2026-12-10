@@ -694,13 +694,21 @@ export function ScreenPage({
       ? statedPage
       : heldPage(screensBaseUrl, listed?.path ?? listedDocumentPath({ category, id }));
   // The PVs as rendered: same document, macros and embed resolver (whose
-  // fetches the renderer already made, so collecting costs no requests).
+  // fetches the renderer already made, so collecting costs no requests), and
+  // without the notes while they are hidden.
+  const notesShown = useNotesShown();
   const collectPVs = useMemo(
     () =>
       ready
-        ? () => collectScreenPVs(ready.screen, { macros, resolveScreen, displayId })
+        ? () =>
+            collectScreenPVs(ready.screen, {
+              macros,
+              resolveScreen,
+              displayId,
+              ...(notesShown ? {} : { hideNode: isNote }),
+            })
         : undefined,
-    [ready, macros, resolveScreen, displayId]
+    [ready, macros, resolveScreen, displayId, notesShown]
   );
   // Notes on the data (notes.ts): how many the open screen has, its embeds
   // included, counted once its document is here; drawn only while shown.
@@ -719,7 +727,6 @@ export function ScreenPage({
     };
   }, [ready, macros, resolveScreen, displayId]);
   const noteCount = notes !== null && notes.of === ready ? notes.count : 0;
-  const notesShown = useNotesShown();
   const target = useMemo<ScreenTarget | null>(
     () =>
       ready && category !== undefined && id !== undefined

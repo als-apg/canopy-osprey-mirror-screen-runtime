@@ -146,7 +146,10 @@ inferred, how a fact was obtained, or a legend for such marks.
   again.
 - The choice is for all screens. It stays when you open a different screen
   or tab. When you reload the viewer, the notes are hidden again.
-- A print shows the notes only when they are shown on the screen.
+- A print shows the notes only when they are shown on the screen, and
+  **Plot in Data Browser** lists the channels of the notes only then.
+- A note inside another note, or in a screen that a note embeds, is part of
+  that note and is not counted again.
 - A screen with no notes has no **Notes** button.
 
 A screen generator marks a node as a note with the text `item: note` in the
