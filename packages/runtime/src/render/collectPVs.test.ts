@@ -822,6 +822,10 @@ describe('the channel helpers', () => {
       ['an index that closes the name', '$(P$(I))/x.json', { I: ')/..', P: 'p' }],
       ['an escaped reference a value un-escapes', '${A}/x.json', { A: '\\$(B)', B: '..' }],
       ['a backslash a value puts before a reference', '${A}$(B)/x.json', { A: '\\', B: 'b' }],
+      // A value that supplies a default's `=`: refused even when the default is harmless.
+      ['an index that opens a default', '$(P$(I))/x.json', { I: '=..' }],
+      ['an index that opens a default, name set', '$(P$(I))/x.json', { I: '=a', P: '..' }],
+      ['an index whose default ends inside the value', '$(P$(I))/x.json', { I: '=a' }],
     ])('refuses %s', (_name, template, macros) => {
       expect(embed(template, macros)).toBeUndefined();
     });
@@ -838,6 +842,7 @@ describe('the channel helpers', () => {
     it('takes a nested name with a plain value', () => {
       expect(embed('$(P$(I))/x.json', { I: '1', P1: 'lib' })).toBe('lib/x.json');
       expect(embed('../${P${I}}/x.json', { I: '2', P2: 'a/b' })).toBe('../a/b/x.json');
+      expect(embed('$(P$(I))/x.json', { I: '=a', P: 'b' })).toBe('b/x.json');
     });
   });
 

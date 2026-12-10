@@ -392,6 +392,8 @@ function plainMacroValues(marked: string): boolean {
       fromValue = true;
     } else if (c === VALUE_END) {
       depth -= 1;
+      // A value that supplies a default's `=` splits its marks; refused on
+      // purpose, even when the default it opens is harmless.
       if (depth < 0) return false;
       if (depth === 0) {
         const value = marked.slice(valueStart + 1, i).replace(/[\uE000\uE001]/g, '');
