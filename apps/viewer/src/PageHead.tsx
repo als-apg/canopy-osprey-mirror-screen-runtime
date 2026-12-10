@@ -524,8 +524,10 @@ export function foldFor(width: number, w: Widths): Fold {
 /**
  * How far the row folds. The widths are measured while nothing is folded and
  * kept while something is, so the row unfolds once it is wide enough again;
- * a new `content` unfolds it to measure afresh. A resize of the row or of any
- * of its parts checks again; ResizeObserver also reports once on observe.
+ * a new `content` (every input that adds a part or changes its width) unfolds
+ * it to measure afresh and observes the parts it has now. A resize of the row
+ * or of any of its parts checks again; ResizeObserver also reports once on
+ * observe.
  */
 function useFold(row: RefObject<HTMLDivElement | null>, content: string): Fold {
   const [fold, setFold] = useState<Fold>(0);
@@ -625,7 +627,21 @@ export function PageHead({
     [registry, tabKey]
   );
 
-  const content = [title, id, ...path.map((step) => step.label)].join('\n');
+  const pin = controls?.pin;
+  // Every input that adds a part to the row or changes a part's width (the
+  // status text is left out: it may change at any time and is not measured).
+  const content = JSON.stringify([
+    title,
+    id,
+    path.map((step) => step.label),
+    notes,
+    available.map((action) => action.id),
+    pin !== undefined,
+    controls?.history !== undefined,
+    zoom === undefined ? null : formatPercent(zoom.scale),
+    lead !== undefined,
+    trail !== undefined,
+  ]);
   const fold = useFold(row, content);
 
   const go: Go = (target, beside) => {
@@ -646,7 +662,6 @@ export function PageHead({
     ids.flatMap((actionId) => available.filter((action) => action.id === actionId));
   const menuActions = byId(MENU_ACTIONS);
   const iconActions = byId(ICON_ACTIONS);
-  const pin = controls?.pin;
   const pathFolded = fold >= 1 && path.length > 1;
   const zoomFolded = fold >= 2;
   const pinFolded = fold >= 3;

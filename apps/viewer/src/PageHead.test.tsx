@@ -458,6 +458,83 @@ describe('folding a narrow row', () => {
     expect(foldFor(410, w)).toBe(2);
     expect(foldFor(409, w)).toBe(3);
   });
+
+  // jsdom lays nothing out: each part gets a width by its class, and a
+  // ResizeObserver reports every element once when it is observed, as a
+  // browser's does.
+  const PART_PX: Record<string, number> = {
+    'page-head__steps': 200,
+    'page-head__zoom': 60,
+    'page-head__pin': 30,
+    'page-head__notes': 50,
+  };
+  const ROW_PX = 230;
+
+  function laidOut() {
+    const offset = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('page-head__row')) return ROW_PX;
+        if (this.matches('.page-head__step:last-of-type')) return 40;
+        const part = Object.keys(PART_PX).find((name) => this.classList.contains(name));
+        return part === undefined ? 0 : PART_PX[part]!;
+      });
+    const client = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('page-head__row') ? ROW_PX : 0;
+      });
+    class Observer {
+      private readonly report: () => void;
+      constructor(report: () => void) {
+        this.report = report;
+      }
+      observe() {
+        queueMicrotask(() => this.report());
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', Observer);
+    return () => {
+      offset.mockRestore();
+      client.mockRestore();
+      vi.unstubAllGlobals();
+    };
+  }
+
+  it('folds further when a part appears while it is folded', async () => {
+    const restore = laidOut();
+    try {
+      const props = (notes: number): PageHeadProps => ({
+        page: { ...PAGE, path: PATH },
+        title: 'Quadrupole QF1',
+        zoom: zoom(),
+        controls: { relay: null, pin: { pinned: false, toggle: vi.fn() } },
+        notes,
+      });
+      const view = render(
+        <ActionHostContext.Provider value={host()}>
+          <PageHead {...props(0)} />
+        </ActionHostContext.Provider>
+      );
+      const fold = () => screen.getByTestId('page-head').getAttribute('data-fold');
+      // 96 (the title) + 80 (the short path) + 30 (Pin) fit 230; the zoom chip does not.
+      await act(async () => {});
+      expect(fold()).toBe('2');
+
+      // The Notes button (50) leaves no room for Pin.
+      view.rerender(
+        <ActionHostContext.Provider value={host()}>
+          <PageHead {...props(3)} />
+        </ActionHostContext.Provider>
+      );
+      await act(async () => {});
+      await act(async () => {});
+      expect(fold()).toBe('3');
+    } finally {
+      restore();
+    }
+  });
 });
 
 describe('with controls', () => {
