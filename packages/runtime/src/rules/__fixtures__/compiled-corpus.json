@@ -3223,6 +3223,21 @@
     ],
     "default": "#000000"
   },
+  "packages/runtime/src/render/__fixtures__/expand-cases.json/cases/14/docs/grp/top/root/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "group",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 1) else (-1)",
+      "bindings": {
+        "0": "SW:STATE"
+      }
+    },
+    "values": [
+      "Open"
+    ],
+    "default": "Closed"
+  },
   "packages/runtime/src/render/__fixtures__/expand-vectors.json/cases/10/docs/ch/top/formulas/0": {
     "kind": "scalar",
     "expression": "{a}+{b}",
@@ -3357,6 +3372,21 @@
       "#ff0000"
     ],
     "default": "#000000"
+  },
+  "packages/runtime/src/render/__fixtures__/expand-vectors.json/cases/14/docs/grp/top/root/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "group",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 1) else (-1)",
+      "bindings": {
+        "0": "SW:STATE"
+      }
+    },
+    "values": [
+      "Open"
+    ],
+    "default": "Closed"
   },
   "packages/runtime/test/fixtures/formula-driven.screen.json/formulas/0": {
     "kind": "scalar",
