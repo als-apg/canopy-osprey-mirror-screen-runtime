@@ -91,7 +91,12 @@ import type { ViewerConfig } from '../config.js';
 import { ErrorPanel, ScreenErrorBoundary } from '../ErrorPanel.js';
 import { InvalidScreenNotice } from '../InvalidScreenNotice.js';
 import { LOADING_TEXT_DELAY_MS, LoadingStatus } from '../LoadingBar.js';
-import { macrosFromSearch, RENDER_QUERY_PARAM } from '../macros.js';
+import {
+  macrosFromSearch,
+  RENDER_QUERY_PARAM,
+  type MacroIntake,
+  type MacroRefusal,
+} from '../macros.js';
 import type { PageHeadControls, ScreenZoom } from '../headControls.js';
 import { countNotes, isNote, useNotesShown } from '../notes.js';
 import { PageHead } from '../PageHead.js';
@@ -166,6 +171,8 @@ function screenDetail({ category, id, macros }: ScreenTarget): string {
   const query = new URLSearchParams(macros as Record<string, string>).toString();
   return query ? `${category}/${id}?${query}` : `${category}/${id}`;
 }
+
+const NO_MACROS: Record<string, string> = {};
 
 /** How long no embed may be in flight before a ready screen counts as settled. */
 export const EMBED_QUIET_MS = 50;
@@ -258,14 +265,25 @@ function judged(entry: ManifestScreen, screen: ScreenJSON): LoadState {
   return { status: 'ready', entry, screen, problems: validate(screen) };
 }
 
+/** The error a page shows for URL macros the intake refused (macros.ts). */
+function refusedState(refusal: MacroRefusal): LoadState {
+  return {
+    status: 'error',
+    title: refusal.name === null ? 'Macros not accepted' : 'Macro value not accepted',
+    detail: refusal.detail,
+  };
+}
+
 function useScreenDocument(
   screensBaseUrl: string,
   category: string | undefined,
   id: string | undefined,
-  reloads: number
+  reloads: number,
+  refused: LoadState | null
 ): { state: LoadState; generation: number; wanted: string; answered: string | null } {
   // The result is tagged with the request it answered; a route change makes
   // it stale, so "loading" is derived instead of reset inside the effect.
+  // Refused macros load nothing: the refusal is the page's state.
   const key = `${screensBaseUrl}|${category}|${id}`;
   const [loaded, setLoaded] = useState<{
     key: string;
@@ -274,7 +292,8 @@ function useScreenDocument(
     /** The entry the load used, when the workspace's manifest named it. */
     kept: string | null;
   } | null>(null);
-  const current: LoadState = loaded && loaded.key === key ? loaded.state : { status: 'loading' };
+  const current: LoadState =
+    refused ?? (loaded && loaded.key === key ? loaded.state : { status: 'loading' });
 
   // Drafts only (a static site's entries carry no rev and are never polled):
   // a rev change of the open document or of an entry beside it bumps the
@@ -298,7 +317,8 @@ function useScreenDocument(
   // error, so it would stay: the load is tried once more when the manifest
   // then names the screen differently, or no longer at all.
   const [retry, setRetry] = useState({ count: 0, over: '' });
-  const failedOn = loaded && loaded.key === key && current.status === 'error' ? loaded.kept : null;
+  const failedOn =
+    !refused && loaded && loaded.key === key && current.status === 'error' ? loaded.kept : null;
   const namedNow =
     keptNow === null
       ? null
@@ -310,7 +330,9 @@ function useScreenDocument(
   }
   const retries = retry.count;
 
+  const isRefused = refused !== null;
   useEffect(() => {
+    if (isRefused) return;
     let cancelled = false;
     // Set when the body came from a fetch nothing ties to the entry's rev.
     // The entry in use when the workspace's manifest named it.
@@ -390,14 +412,18 @@ function useScreenDocument(
     return () => {
       cancelled = true;
     };
-  }, [screensBaseUrl, category, id, key, generation, reloads, retries]);
+  }, [screensBaseUrl, category, id, key, generation, reloads, retries, isRefused]);
 
   return {
     state: current,
     generation,
     wanted: loadId(key, reloads),
     // The load the state on screen answered; a draft's live reload keeps it.
-    answered: loaded && loaded.key === key ? loadId(key, loaded.reloads) : null,
+    answered: isRefused
+      ? loadId(key, reloads)
+      : loaded && loaded.key === key
+        ? loadId(key, loaded.reloads)
+        : null,
   };
 }
 
@@ -465,11 +491,21 @@ export function ScreenPage({
   // the count), so every widget resubscribes its PVs.
   const [reloads, setReloads] = useState(0);
   const reload = useCallback(() => setReloads((n) => n + 1), []);
+  // Every ?NAME=value query parameter is a macro value, except the viewer's
+  // reserved parameters, and only within the hub's rule (see macros.ts): a URL
+  // that breaks it shows the refusal and loads nothing.
+  const intake = useMemo<MacroIntake>(
+    () => (macrosProp ? { ok: true, macros: macrosProp } : macrosFromSearch(searchParams)),
+    [macrosProp, searchParams]
+  );
+  const macros = intake.ok ? intake.macros : NO_MACROS;
+  const refused = useMemo(() => (intake.ok ? null : refusedState(intake.refusal)), [intake]);
   const { state, generation, wanted, answered } = useScreenDocument(
     screensBaseUrl,
     category,
     id,
-    reloads
+    reloads,
+    refused
   );
 
   // loc:// locals are screen-scoped (EDM window-local lifetime): every screen
@@ -523,12 +559,6 @@ export function ScreenPage({
   }, [gates, writeGate]);
   const [noticeColumn, setNoticeColumn] = useState<HTMLDivElement | null>(null);
 
-  // Every ?NAME=value query parameter is a macro value, except the viewer's
-  // reserved parameters (see macros.ts).
-  const macros = useMemo(
-    () => macrosProp ?? macrosFromSearch(searchParams),
-    [macrosProp, searchParams]
-  );
   // The screen's `$(DID)`: one per open screen, the same in the PV list. A new
   // screen in the same page (a page tab or a link followed in place on /s/)
   // is another open screen and gets a new one, as it gets a new scope.

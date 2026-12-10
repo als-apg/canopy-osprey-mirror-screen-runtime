@@ -102,7 +102,7 @@ import type { ListedScreen } from '../api.js';
 import { isTraceQuery } from '../config.js';
 import { isSubScreen } from '../screenList.js';
 import { memberKey, type Member, type MemberKey, type ScreenMember } from './collections.js';
-import { macrosFromSearch } from '../macros.js';
+import { isMacroParam, macrosFromSearch } from '../macros.js';
 import { storageKey } from '../storageScope.js';
 import {
   DEFAULT_TOOL,
@@ -369,12 +369,14 @@ export type ParsedTabKey =
       query: string;
     };
 
+// A query whose macros the intake refuses still gets its canonical form, so
+// the key names what was asked for; parseTabKey refuses that key.
 function canonicalQuery(search: URLSearchParams | string): string {
   const params = typeof search === 'string' ? new URLSearchParams(search) : search;
-  const macros = macrosFromSearch(params);
-  const names = Object.keys(macros).sort();
+  const macros: Record<string, string> = {};
+  for (const [name, value] of params.entries()) if (isMacroParam(name)) macros[name] = value;
   const out = new URLSearchParams();
-  for (const name of names) out.append(name, macros[name]);
+  for (const name of Object.keys(macros).sort()) out.append(name, macros[name]!);
   return out.toString();
 }
 
@@ -407,13 +409,10 @@ export function parseTabKey(key: string): ParsedTabKey | null {
   const category = path.slice(0, slash);
   const id = path.slice(slash + 1);
   if (id === '') return null;
-  return {
-    kind: 'screen',
-    category,
-    id,
-    macros: macrosFromSearch(new URLSearchParams(query)),
-    query,
-  };
+  // A key whose macros the hub would refuse names no tab (macros.ts).
+  const intake = macrosFromSearch(new URLSearchParams(query));
+  if (!intake.ok) return null;
+  return { kind: 'screen', category, id, macros: intake.macros, query };
 }
 
 /** The open instances of `tool`, in strip order. */

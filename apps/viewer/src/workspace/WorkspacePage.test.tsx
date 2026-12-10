@@ -490,6 +490,12 @@ describe('keyForUrl / urlForKey', () => {
     expect(keyForUrl('/embed/%E0%A4%A/x')).toBeNull();
   });
 
+  it('names no tab for a screen URL whose macros the hub would refuse', () => {
+    expect(keyForUrl('/embed/bts/knob?P=' + 'a'.repeat(64))).toBe('bts/knob?P=' + 'a'.repeat(64));
+    expect(keyForUrl('/embed/bts/knob?P=' + 'a'.repeat(65))).toBeNull();
+    expect(keyForUrl('/s/bts/knob?P=a%20b')).toBeNull();
+  });
+
   it('round-trips through urlForKey', () => {
     for (const key of ['bts/knob', 'cbx fel/CBXFEL/Landing?A=1&B=2', '@trace']) {
       expect(keyForUrl(urlForKey(key))).toBe(key);

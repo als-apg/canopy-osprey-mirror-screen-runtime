@@ -166,6 +166,14 @@ describe('tabKey', () => {
     expect(parseTabKey('/a')).toBeNull();
   });
 
+  it('parseTabKey rejects a screen key whose macros the hub would refuse', () => {
+    expect(parseTabKey('bts/a?P=' + 'a'.repeat(64))).not.toBeNull();
+    expect(parseTabKey('bts/a?P=' + 'a'.repeat(65))).toBeNull();
+    expect(parseTabKey('bts/a?P=a%20b')).toBeNull();
+    const many = Array.from({ length: 17 }, (_, i) => `M${String(i).padStart(2, '0')}=v`);
+    expect(parseTabKey(`bts/a?${many.join('&')}`)).toBeNull();
+  });
+
   it('parseTabKey rejects unregistered and malformed tool keys', () => {
     expect(parseTabKey('@nope')).toBeNull();
     expect(parseTabKey('@trace/0')).toBeNull();
