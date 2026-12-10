@@ -14,7 +14,6 @@ import {
   dispatchActions,
   isOpenableUrl,
   openDisplayTarget,
-  resetActionWarnings,
   type ActionContext,
 } from './dispatch.js';
 import { topScreenMacros } from '../macros.js';
@@ -35,8 +34,6 @@ function screenWith(macros: MacroDeclaration[]): ScreenJSON {
     },
   } as ScreenJSON;
 }
-
-const EXECUTE_NOT_AVAILABLE = "'execute' actions are not available here";
 
 function makeCtx(overrides: Partial<ActionContext> = {}): ActionContext & {
   calls: string[];
@@ -72,7 +69,6 @@ describe('dispatchActions', () => {
   let warn: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    resetActionWarnings();
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
@@ -347,28 +343,34 @@ describe('dispatchActions', () => {
     }
   });
 
-  it('open_file only warns, once', async () => {
+  it('open_file shows "not available here", naming the file, and opens nothing', async () => {
     const ctx = makeCtx();
-    const actions: Action[] = [
-      { type: 'open_file', file: 'a.txt' },
-      { type: 'open_file', file: 'b.txt' },
-    ];
-    await dispatchActions(actions, ctx);
-    await dispatchActions(actions, ctx);
-    expect(ctx.calls).toEqual([]);
-    expect(warn).toHaveBeenCalledTimes(1);
+    await dispatchActions(
+      [
+        { type: 'open_file', file: '$(P)/a.plt' },
+        { type: 'open_file', file: 'b.txt' },
+      ],
+      ctx
+    );
+    expect(ctx.calls).toEqual([
+      'error Opens LI21/a.plt; not available here',
+      'error Opens b.txt; not available here',
+    ]);
   });
 
-  it('execute shows "not available here" and sends nothing', async () => {
+  it('execute shows "not available here", naming the command, and sends nothing', async () => {
     const ctx = makeCtx();
     await dispatchActions(
       [
         { type: 'execute', command: 'rm -rf /' },
-        { type: 'execute', command: 'ls' },
+        { type: 'execute', command: 'ls $(DEV)' },
       ],
       ctx
     );
-    expect(ctx.calls).toEqual([`error ${EXECUTE_NOT_AVAILABLE}`, `error ${EXECUTE_NOT_AVAILABLE}`]);
+    expect(ctx.calls).toEqual([
+      'error Runs rm -rf /; not available here',
+      'error Runs ls M1; not available here',
+    ]);
   });
 
   it('runs mixed actions in declaration order', async () => {
@@ -420,10 +422,6 @@ function fakeGate(calls: string[], answer: 'declined' | WriteOutcome[]) {
 }
 
 describe('dispatchActions with a write gate', () => {
-  beforeEach(() => {
-    resetActionWarnings();
-  });
-
   it("gathers a click's machine write_pv actions into one gate run, never put", async () => {
     const ctx = makeCtx();
     const { gate, runs } = fakeGate(ctx.calls, [outcome('confirmed'), outcome('confirmed')]);
@@ -1037,10 +1035,6 @@ describe('queue_plan', () => {
 });
 
 describe('apply_staged and clear_staged', () => {
-  beforeEach(() => {
-    resetActionWarnings();
-  });
-
   function stagedView() {
     const staging = createStagingStore();
     for (const pv of ['A', 'B', 'C']) staging.attach('view', pv);
