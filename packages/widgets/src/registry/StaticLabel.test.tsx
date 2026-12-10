@@ -1,5 +1,5 @@
-// StaticLabel (IR text-label) honours the IR's alignment, font family,
-// colours and authored line breaks.
+// StaticLabel (IR text-label) honours the IR's alignment, font family, weight
+// and slant, colours and authored line breaks.
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
@@ -56,6 +56,18 @@ describe('StaticLabel', () => {
     expect(text.style.fontFamily).toBe('Courier');
     expect(box.style.color).toBe('rgb(45, 45, 45)');
     expect(box.style.backgroundColor).toBe('rgb(218, 218, 218)');
+  });
+
+  it('draws the weight and slant the screen states', () => {
+    const { text } = renderLabel({ text: 'Value', fontWeight: 'bold', fontStyle: 'italic' });
+    expect(text.style.fontWeight).toBe('bold');
+    expect(text.style.fontStyle).toBe('italic');
+  });
+
+  it('sets no weight or slant when the screen states none', () => {
+    const { text } = renderLabel({ text: 'Value' });
+    expect(text.style.fontWeight).toBe('');
+    expect(text.style.fontStyle).toBe('');
   });
 
   it('keeps authored line breaks (EDM draws one line per newline)', () => {

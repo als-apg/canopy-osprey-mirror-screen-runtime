@@ -27,6 +27,7 @@ import { XYPlot } from '../charts/XYPlot.js';
 import { PVArrayPlot } from '../charts/PVArrayPlot.js';
 import { StripChart } from '../charts/StripChart.js';
 import { useFitText } from '../shared/useFitText.js';
+import { textFace } from '../shared/textFace.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
@@ -148,6 +149,7 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
         style={{
           fontSize,
           fontFamily,
+          ...textFace(props),
           textAlign: align,
           // Authored line breaks are content (EDM draws one line per '\n',
           // the block vertically centred); lines themselves never wrap.
