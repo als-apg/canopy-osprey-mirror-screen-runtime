@@ -854,6 +854,23 @@ describe('the channel helpers', () => {
     });
   });
 
+  it("an embed's group lists only that group's channels, the base group with its macros", async () => {
+    const symbol = doc('symbol', [
+      w('group', { name: 'Closed' }, { children: [w('pv-label', { pv: 'CLOSED:PV' })] }),
+      w('group', { name: 'Open' }, { children: [w('pv-label', { pv: 'OPEN:PV' })] }),
+    ]);
+    const top = doc('top', [w('embedded-display', { file: 'symbol.screen.json', group: '$(G)' })]);
+    const groups = await collectScreenPVs(top, {
+      macros: { G: 'Open' },
+      resolveScreen: async () => symbol,
+    });
+    expect(groups.flatMap((g) => g.pvs.map((pv) => pv.name))).toEqual(['OPEN:PV']);
+
+    const none = doc('top', [w('embedded-display', { file: 'symbol.screen.json', group: 'Nope' })]);
+    const all = await collectScreenPVs(none, { resolveScreen: async () => symbol });
+    expect(all.flatMap((g) => g.pvs.map((pv) => pv.name))).toEqual(['CLOSED:PV', 'OPEN:PV']);
+  });
+
   it('embedOrder reserves the index of a base-hidden embed and takes none under a hidden node', () => {
     const e1 = w('embedded-display', { file: 'e1.screen.json', visible: false });
     const noFile = w('embedded-display', { file: '', visible: false });

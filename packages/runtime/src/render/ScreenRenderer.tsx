@@ -116,6 +116,7 @@ import { getMode, subscribe as subscribeMode } from '../theme/modeStore.js';
 import { useSchemeStyleSheet } from '../theme/schemeStyleSheet.js';
 import { rebaseThroughEmbed, resolveAgainstChain } from './resolveRef.js';
 import { embedFit, embedResize } from './embedFit.js';
+import { selectGroup } from './embedGroup.js';
 import type { EmbedResize } from './embedFit.js';
 import {
   DeviceMenu,
@@ -1044,6 +1045,7 @@ function MountedNodeView({
         authored={embedFile(node, effective.props, macros)}
         nodeMacros={embedNodeMacros(effective.props)}
         parentMacros={macros}
+        group={effective.props.group}
         resize={resize}
         box={effective.geometry}
       />
@@ -1129,6 +1131,7 @@ function EmbeddedScreenNode({
   authored,
   nodeMacros,
   parentMacros,
+  group,
   resize,
   box,
 }: {
@@ -1137,6 +1140,8 @@ function EmbeddedScreenNode({
   authored: string | undefined;
   nodeMacros: Record<string, string> | undefined;
   parentMacros: MacroValues;
+  /** The `group` prop: the one group of the screen to show (embedGroup.ts). */
+  group: unknown;
   /** How the embedded screen fits the widget; undefined draws it as `crop`. */
   resize: EmbedResize | undefined;
   /** The widget's box. */
@@ -1213,6 +1218,7 @@ function EmbeddedScreenNode({
       nodeMacros={nodeMacros}
       parentMacros={parentMacros}
       embed={embed}
+      group={group}
       resize={resize}
       box={box}
     />
@@ -1220,13 +1226,14 @@ function EmbeddedScreenNode({
 }
 
 function EmbeddedScreenView({
-  screen,
+  screen: loaded,
   screenRef,
   instanceKey,
   authoredRef,
   nodeMacros,
   parentMacros,
   embed,
+  group,
   resize,
   box,
 }: {
@@ -1237,9 +1244,11 @@ function EmbeddedScreenView({
   nodeMacros: Record<string, string> | undefined;
   parentMacros: MacroValues;
   embed: EmbedContextValue;
+  group: unknown;
   resize: EmbedResize | undefined;
   box: { width: number; height: number };
 }) {
+  const screen = useMemo(() => selectGroup(loaded, group), [loaded, group]);
   // Parent macros ⊕ node overrides (values resolved against the parent),
   // with the child's own declared defaults as the weakest layer. Memoized on
   // the serialized node macros — the props bag is re-built by the parent's
