@@ -5,6 +5,7 @@
 // adapts `submit()` to `WriteGateService`; nothing in this package calls it.
 
 import type { WriteOutcome } from '@slaclab/canopy-client';
+import type { WritePasswordHash } from './writePassword.js';
 
 export type { WriteOutcome, WriteOutcomeKind } from '@slaclab/canopy-client';
 
@@ -177,6 +178,20 @@ export interface WriteGateService {
    * Sends nothing.
    */
   said?(text: string): void;
+  /**
+   * Ask the operator for a node's password before its write or its click's
+   * actions (writePassword.ts): true once the typed text hashes to
+   * `request.hash`, false when the prompt was cancelled or the password could
+   * not be checked. The typed text is never sent or kept. A gate without it
+   * cannot ask, and a node with a password then writes nothing.
+   */
+  askPassword?(request: PasswordRequest): Promise<boolean>;
+}
+
+/** What a password prompt asks for: the node's hash, and what its dialog says. */
+export interface PasswordRequest {
+  hash: WritePasswordHash;
+  dialog?: WriteDialogText;
 }
 
 /**

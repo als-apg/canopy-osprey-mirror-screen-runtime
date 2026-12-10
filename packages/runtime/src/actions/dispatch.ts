@@ -73,11 +73,12 @@ import type {
   WriteDialogText,
   WriteGateService,
   WriteOutcome,
+  WritePassword,
   WriteRequest,
   WriteRunOptions,
   WriteRunResult,
 } from '@slaclab/canopy-screen-widgets';
-import { exactNumberText } from '@slaclab/canopy-screen-widgets';
+import { exactNumberText, passwordGranted } from '@slaclab/canopy-screen-widgets';
 import { isGateBypass } from '../channels.js';
 import { childMacros, DISPLAY_ID_MACRO, DISPLAY_NAME_MACRO, substituteMacros } from '../macros.js';
 import type { RuntimeAction } from './staged.js';
@@ -162,6 +163,12 @@ export interface ActionContext {
    * and its label). Read only by a gate that opens the dialog; it opens none.
    */
   readonly dialog?: WriteDialogText;
+  /**
+   * The node's write password (its `writePasswordHash`): asked for once
+   * before the click's actions run, all of them; none run when it is not
+   * given or cannot be asked for here.
+   */
+  readonly password?: WritePassword;
   /**
    * The screen's staged values, read by `apply_staged` and `clear_staged`;
    * with none, both do nothing.
@@ -537,6 +544,8 @@ export async function dispatchActions(
   actions: readonly RuntimeAction[],
   ctx: ActionContext
 ): Promise<void> {
+  const refused = (text: string) => void refuse(ctx, text);
+  if (!(await passwordGranted(ctx.gate ?? null, ctx.password, ctx.dialog, refused))) return;
   if (ctx.beside === true) {
     for (const action of actions)
       if (action.type === 'open_display') await openDisplay(action, ctx);

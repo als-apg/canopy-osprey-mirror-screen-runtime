@@ -33,6 +33,13 @@
 // delivers the rest of that key press to the button that now holds focus;
 // Cancel ignores an Enter it did not see go down, so the key that opened the
 // dialog cannot answer it.
+// The password prompt (a node with a write password, asked before its write
+// or its click's actions): data-testid `canopy-password-dialog`, its title
+// `canopy-password-title`, the field `canopy-password-input`, the buttons
+// `canopy-password-submit` / `canopy-password-cancel`, and
+// `canopy-password-wrong` after a wrong entry. The field is uncontrolled: the
+// typed text is read once at submit, handed to the gate and cleared; it is in
+// no React state and no attribute.
 // Each toast sits in a `canopy-write-toasts__item` wrapper that holds it (the
 // gate's holdToast/releaseToast) while hovered or focused.
 //
@@ -61,6 +68,7 @@ import {
   ModalBody,
   ModalFooter,
   ModalHeader,
+  TextInput,
   ToastNotification,
 } from '@carbon/react';
 import type { PVData, PVWriteOrigin } from '@slaclab/canopy-client';
@@ -84,7 +92,13 @@ import {
   writtenText,
 } from './dialogWords.js';
 import { createWriteGate } from './gate.js';
-import type { ScreenWriteGate, WriteBackend, WriteDialogState, WriteToastState } from './gate.js';
+import type {
+  PasswordPromptState,
+  ScreenWriteGate,
+  WriteBackend,
+  WriteDialogState,
+  WriteToastState,
+} from './gate.js';
 import { TOASTS_STYLE, useWriteToastHost } from './toastHost.js';
 import './WriteGateView.css';
 
@@ -443,6 +457,70 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
   );
 }
 
+/** The password prompt of `gate`: the node's title or label, its sentence, one field. */
+function PasswordDialog({ gate, prompt }: { gate: ScreenWriteGate; prompt: PasswordPromptState }) {
+  const field = useRef<HTMLInputElement>(null);
+  const say = prompt.say;
+  const label = say?.label?.trim();
+  const title = say?.title ?? (label ? `Password for ${label}` : 'Password');
+  const submit = () => {
+    const input = field.current;
+    if (input === null) return;
+    const typed = input.value;
+    input.value = '';
+    gate.enterPassword(prompt.id, typed);
+  };
+  return (
+    <ComposedModal
+      open
+      size="xs"
+      className="canopy-write-dialog"
+      data-testid="canopy-password-dialog"
+      preventCloseOnClickOutside
+      onClose={() => {
+        gate.cancelPassword(prompt.id);
+        return false;
+      }}
+    >
+      <ModalHeader title={<span data-testid="canopy-password-title">{title}</span>} />
+      <ModalBody>
+        {say?.text !== undefined && <p className="canopy-write-dialog__text">{say.text}</p>}
+        <TextInput
+          id={`canopy-password-${prompt.id}`}
+          ref={field}
+          type="password"
+          autoComplete="off"
+          labelText="Password"
+          data-testid="canopy-password-input"
+          data-modal-primary-focus
+          invalid={prompt.wrong}
+          invalidText={
+            <span data-testid="canopy-password-wrong">Wrong password; nothing written</span>
+          }
+          onKeyDown={(e: React.KeyboardEvent) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            submit();
+          }}
+        />
+      </ModalBody>
+      <ModalFooter>
+        <Button
+          kind="secondary"
+          size="sm"
+          data-testid="canopy-password-cancel"
+          onClick={() => gate.cancelPassword(prompt.id)}
+        >
+          Cancel
+        </Button>
+        <Button kind="primary" size="sm" data-testid="canopy-password-submit" onClick={submit}>
+          Continue
+        </Button>
+      </ModalFooter>
+    </ComposedModal>
+  );
+}
+
 /** The dialog and toasts of `gate` (nothing when null). */
 export function WriteGateView({ gate }: { gate: ScreenWriteGate | null }) {
   const source = gate ?? NO_GATE;
@@ -516,6 +594,9 @@ export function WriteGateView({ gate }: { gate: ScreenWriteGate | null }) {
   }
   return (
     <>
+      {state.password && (
+        <PasswordDialog key={state.password.id} gate={gate} prompt={state.password} />
+      )}
       {dialog && <WriteDialog key={dialog.id} gate={gate} dialog={dialog} />}
       {toasts}
     </>

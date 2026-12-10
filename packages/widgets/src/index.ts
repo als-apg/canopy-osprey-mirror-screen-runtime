@@ -67,6 +67,15 @@ export {
 } from './writeGate/useGatedWrite.js';
 export { allConfirmed } from './writeGate/types.js';
 export {
+  PASSWORD_NO_PROMPT,
+  PASSWORD_UNREADABLE,
+  WRITE_PASSWORD_PROP,
+  checkPassword,
+  passwordGranted,
+  writePasswordOf,
+} from './writeGate/writePassword.js';
+export type { WritePassword, WritePasswordHash } from './writeGate/writePassword.js';
+export {
   STAGE_PROP,
   Staging,
   createStagingStore,
@@ -94,6 +103,7 @@ export type {
   PlanResult,
   WriteRunResult,
   WriteGateService,
+  PasswordRequest,
 } from './writeGate/types.js';
 export type {
   WritableHandle,

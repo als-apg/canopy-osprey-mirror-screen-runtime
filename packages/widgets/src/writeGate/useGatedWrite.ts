@@ -18,10 +18,17 @@
 // node's `confirmTitle`, `confirmText`, `confirmVerb` and `confirmKind`, the
 // widget's label and whether the run sets a value or is a press). It is read
 // only by a gate that opens the dialog; it never opens one.
+//
+// A node with a write password (`writePasswordHash`, writePassword.ts) asks
+// for it before every write, a local channel's included; a write whose
+// password is not given sends nothing. A momentary press asked for it is one
+// [press, release] run, as with the dialog: the pointer is up by then.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWriteGate, useWritesState } from './WriteGate.js';
 import { WRITES_LIVE, allConfirmed } from './types.js';
+import { passwordGranted, writePasswordOf } from './writePassword.js';
+import type { WritePassword } from './writePassword.js';
 import type {
   WriteDialogText,
   WriteGateService,
@@ -139,6 +146,8 @@ export interface GatedWriteOptions {
   confirm?: boolean;
   /** What the dialog says when one opens (it opens none). */
   dialog?: WriteDialogText;
+  /** The node's write password, asked for before every write. */
+  password?: WritePassword;
 }
 
 /**
@@ -212,8 +221,16 @@ export function gatedWriteOptions(
 ): GatedWriteOptions {
   const asks = asksToConfirm(props[CONFIRM_WRITES_PROP]);
   const dialog = dialogText(props, about);
-  if (dialog === undefined) return asks ? ASKS : ASKS_NOTHING;
-  return asks ? { confirm: true, dialog } : { dialog };
+  const password = writePasswordOf(props);
+  const options: GatedWriteOptions =
+    dialog === undefined
+      ? asks
+        ? ASKS
+        : ASKS_NOTHING
+      : asks
+        ? { confirm: true, dialog }
+        : { dialog };
+  return password === undefined ? options : { ...options, password };
 }
 
 const ASKS: GatedWriteOptions = Object.freeze({ confirm: true });
@@ -237,14 +254,15 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
   const gate = useWriteGate();
   const asks = options?.confirm === true;
   const dialog = options?.dialog;
+  const password = options?.password;
   const statement = useWritesState();
   const writes = gateFor(gate, handle.address) === null ? WRITES_LIVE : statement;
   const [resetKey, setResetKey] = useState(0);
 
   // The gate and handle of the latest commit, read by the stable callbacks.
-  const latest = useRef({ gate, handle, asks, dialog });
+  const latest = useRef({ gate, handle, asks, dialog, password });
   useLayoutEffect(() => {
-    latest.current = { gate, handle, asks, dialog };
+    latest.current = { gate, handle, asks, dialog, password };
   });
 
   const mounted = useRef(false);
@@ -263,10 +281,22 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
     if (!allConfirmed(result) && mounted.current) setResetKey((k) => k + 1);
   }, []);
 
+  /** Whether the node's password, if it has one, was given; settles a refusal. */
+  const granted = useCallback(async (): Promise<boolean> => {
+    const { gate, password, dialog } = latest.current;
+    const refuse = (text: string) =>
+      gate?.refused !== undefined ? gate.refused(text) : console.warn(`[canopy] ${text}`);
+    if (await passwordGranted(gate, password, dialog, refuse)) return true;
+    settle('declined');
+    return false;
+  }, [settle]);
+
   const write = useCallback(
     async (value: WriteValue, options?: WriteOptions): Promise<GatedWriteResult> => {
-      const { gate, handle: h, asks, dialog } = latest.current;
+      const { gate, handle: h, asks, dialog, password } = latest.current;
       if (!h.address) return 'skipped';
+      // Only a node with a password waits here: the others write in the event.
+      if (password !== undefined && !(await granted())) return 'declined';
       const g = gateFor(gate, h.address);
       if (g === null) {
         h.put(value);
@@ -279,7 +309,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       settle(result);
       return result;
     },
-    [settle]
+    [settle, granted]
   );
 
   const press = useCallback(
@@ -290,15 +320,21 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       options?: PressOptions
     ): Promise<GatedWriteResult> => {
       if (endHold.current) return 'skipped'; // one run per click
-      const { gate, handle: h, asks, dialog } = latest.current;
+      const { gate, handle: h, asks, dialog, password } = latest.current;
       const pv = h.address;
       if (!pv) return 'skipped';
+      if (password !== undefined && !(await granted())) return 'declined';
       const g = gateFor(gate, pv);
       const releaseAt = options?.releaseAt;
       const releaseWrite: WriteRequest = { pv, value: releaseValue, release: true };
       if (releaseAt !== undefined) releaseWrite.valueAtSend = releaseAt;
 
-      if (g !== null && (asks || g.confirmWrites())) {
+      if (g === null && password !== undefined) {
+        h.put(pressValue);
+        h.put(releaseAt?.() ?? releaseValue);
+        return 'passthrough';
+      }
+      if (g !== null && (asks || password !== undefined || g.confirmWrites())) {
         const result = await runGate(
           g,
           [{ pv, value: pressValue }, releaseWrite],
@@ -347,7 +383,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       settle(result);
       return result;
     },
-    [settle]
+    [settle, granted]
   );
 
   const { disabled, reason } = writes;

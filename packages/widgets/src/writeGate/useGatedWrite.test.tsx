@@ -639,3 +639,119 @@ describe('useWritesState', () => {
     expect(result.current).toBe(LOCKED);
   });
 });
+
+describe('useGatedWrite with a write password', () => {
+  const HASH = {
+    algorithm: 'sha-256',
+    salt: '012bc6799943663ba590f80a501991b8',
+    digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+  };
+  const guarded = gatedWriteOptions({ writePasswordHash: HASH, confirmWrites: true });
+
+  /** fakeGate plus a password prompt answering `answer`, and what it was asked and refused. */
+  function passwordGate(answer: boolean | undefined) {
+    const { gate, runs } = fakeGate('confirmed');
+    const asked: unknown[] = [];
+    const refused: string[] = [];
+    gate.refused = (text) => void refused.push(text);
+    if (answer !== undefined) {
+      gate.askPassword = async (request) => {
+        asked.push(request);
+        return answer;
+      };
+    }
+    return { gate, runs, asked, refused };
+  }
+
+  it('reads the hash from the node props', () => {
+    expect(guarded.password).toEqual(HASH);
+    expect(gatedWriteOptions({ writePasswordHash: 'x' }).password).toBe('unreadable');
+    expect(gatedWriteOptions({}).password).toBeUndefined();
+  });
+
+  it('asks before the run, then runs as any write (the confirm option kept)', async () => {
+    const { gate, runs, asked } = passwordGate(true);
+    const { h } = handle('SIM:X');
+    const { result } = renderHook(() => useGatedWrite(h, guarded), { wrapper: withGate(gate) });
+    await act(async () => {
+      await result.current.write(1);
+    });
+    expect(asked).toEqual([{ hash: HASH }]);
+    expect(runs).toHaveLength(1);
+    expect(runs[0]!.confirm).toBe(true);
+  });
+
+  it('a cancelled prompt sends nothing and steps the reset key', async () => {
+    const { gate, runs } = passwordGate(false);
+    const { h } = handle('SIM:X');
+    const { result } = renderHook(() => useGatedWrite(h, guarded), { wrapper: withGate(gate) });
+    let r: unknown;
+    await act(async () => {
+      r = await result.current.write(1);
+    });
+    expect(r).toBe('declined');
+    expect(runs).toEqual([]);
+    expect(result.current.resetKey).toBe(1);
+  });
+
+  it('a local channel asks too, then writes through the handle', async () => {
+    const { gate, asked } = passwordGate(true);
+    const { h, puts } = handle('loc://x');
+    const { result } = renderHook(() => useGatedWrite(h, guarded), { wrapper: withGate(gate) });
+    await act(async () => {
+      await result.current.write(2);
+    });
+    expect(asked).toHaveLength(1);
+    expect(puts).toEqual([2]);
+  });
+
+  it('writes nothing where no prompt can ask: no provider, or a gate without one', async () => {
+    const bare = handle('SIM:X');
+    const alone = renderHook(() => useGatedWrite(bare.h, guarded));
+    await act(async () => {
+      await alone.result.current.write(1);
+    });
+    expect(bare.puts).toEqual([]);
+    const { gate, runs, refused } = passwordGate(undefined);
+    const { h } = handle('SIM:X');
+    const { result } = renderHook(() => useGatedWrite(h, guarded), { wrapper: withGate(gate) });
+    await act(async () => {
+      await result.current.write(1);
+    });
+    expect(runs).toEqual([]);
+    expect(refused).toHaveLength(1);
+  });
+
+  it('a press asks once, then is one [press, release] run', async () => {
+    const { gate, runs, asked } = passwordGate(true);
+    const { h } = handle('SIM:X');
+    const options = gatedWriteOptions({ writePasswordHash: HASH });
+    const { result } = renderHook(() => useGatedWrite(h, options), { wrapper: withGate(gate) });
+    await act(async () => {
+      await result.current.press(1, 0, 1);
+    });
+    expect(asked).toHaveLength(1);
+    expect(runs.map((r) => r.writes.map((w) => w.value))).toEqual([[1, 0]]);
+  });
+
+  it('a press on a local channel asks, then writes press and release', async () => {
+    const { gate } = passwordGate(true);
+    const { h, puts } = handle('loc://x');
+    const options = gatedWriteOptions({ writePasswordHash: HASH });
+    const { result } = renderHook(() => useGatedWrite(h, options), { wrapper: withGate(gate) });
+    await act(async () => {
+      await result.current.press(1, 0, 1);
+    });
+    expect(puts).toEqual([1, 0]);
+  });
+
+  it('a cancelled press sends nothing', async () => {
+    const { gate, runs } = passwordGate(false);
+    const { h } = handle('SIM:X');
+    const { result } = renderHook(() => useGatedWrite(h, guarded), { wrapper: withGate(gate) });
+    await act(async () => {
+      await result.current.press(1, 0, 1);
+    });
+    expect(runs).toEqual([]);
+  });
+});

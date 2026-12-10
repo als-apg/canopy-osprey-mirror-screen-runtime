@@ -262,7 +262,7 @@ describe('gate.run — the dialog', () => {
     gate.decline(gate.getSnapshot().dialog!.id);
     expect(await p).toBe('declined');
     expect(f.sent).toEqual([]);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
   });
 
   it('opens no dialog without a heartbeat or with the link down: "target changed", nothing sent', async () => {
@@ -388,7 +388,7 @@ describe('gate.run — a run that asks for the dialog', () => {
     gate.decline(gate.getSnapshot().dialog!.id);
     expect(await p).toBe('declined');
     expect(f.sent).toEqual([]);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
   });
 
   it('is still refused while the write state is inert: no dialog, nothing sent', async () => {
@@ -692,7 +692,7 @@ describe('gate.run — one dialog slot', () => {
     expect(await p1).toBe('declined');
     expect(await p2).toBe('declined');
     expect(f.sent).toEqual([]);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
     expect(f.listeners.size).toBe(0);
     expect(await gate.run([w('C', 3)])).toBe('declined');
   });
@@ -886,7 +886,7 @@ describe('gate.run — never rejects', () => {
     const f = fakeBackend();
     const gate = createWriteGate(f.backend, ORIGIN);
     expect(await gate.run([])).toEqual([]);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
   });
 
   it('carries the latest origin', async () => {
@@ -1240,7 +1240,7 @@ describe('gate toasts — leaving, holding, stacking', () => {
     expect(vi.getTimerCount()).toBe(1);
     gate.dispose();
     expect(vi.getTimerCount()).toBe(0);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
   });
 });
 
@@ -2076,5 +2076,87 @@ describe('gate.run — an open dialog and the write statement', () => {
       vi.advanceTimersByTime(1);
       expect(texts(gate)).toEqual([`${TARGET_CHANGED} (0 of 2 written)`]);
     });
+  });
+});
+
+describe('gate.askPassword', () => {
+  // salt + "1234", as in the spec's conformance example.
+  const HASH = {
+    algorithm: 'sha-256',
+    salt: '012bc6799943663ba590f80a501991b8',
+    digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+  };
+  const SAY = { label: 'Reboot', action: 'press' } as const;
+
+  it('opens the prompt with what the node says, and grants on the right password', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH, dialog: SAY });
+    const prompt = gate.getSnapshot().password!;
+    expect(prompt).toMatchObject({ say: SAY, wrong: false });
+    expect(gate.isBusy()).toBe(true);
+    gate.enterPassword(prompt.id, '1234');
+    expect(await answer).toBe(true);
+    expect(gate.getSnapshot().password).toBeNull();
+    expect(gate.isBusy()).toBe(false);
+    expect(f.sent).toEqual([]);
+  });
+
+  it('keeps the prompt open on a wrong password and says so, then grants the right one', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH });
+    const id = gate.getSnapshot().password!.id;
+    gate.enterPassword(id, '4321');
+    expect(gate.getSnapshot().password).toMatchObject({ id, wrong: true });
+    gate.enterPassword(id, '1234');
+    expect(await answer).toBe(true);
+  });
+
+  it('answers false on cancel, and nothing for a stale id', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH });
+    const id = gate.getSnapshot().password!.id;
+    gate.enterPassword(id + 1, '1234');
+    gate.cancelPassword(id + 1);
+    expect(gate.getSnapshot().password).not.toBeNull();
+    gate.cancelPassword(id);
+    expect(await answer).toBe(false);
+    expect(gate.getSnapshot().password).toBeNull();
+    expect(gate.getSnapshot().toasts).toEqual([]);
+  });
+
+  it('opens one prompt at a time: a second ask while one is open is refused', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const first = gate.askPassword({ hash: HASH });
+    expect(await gate.askPassword({ hash: HASH })).toBe(false);
+    gate.enterPassword(gate.getSnapshot().password!.id, '1234');
+    expect(await first).toBe(true);
+  });
+
+  it('answers false, and says so, when the text cannot be hashed', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH });
+    vi.stubGlobal('TextEncoder', undefined);
+    try {
+      gate.enterPassword(gate.getSnapshot().password!.id, '1234');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await answer).toBe(false);
+    expect(gate.getSnapshot().toasts.map((t) => t.outcome)).toEqual(['refused']);
+  });
+
+  it('answers false on dispose, and asks nothing once disposed', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH });
+    gate.dispose();
+    expect(await answer).toBe(false);
+    expect(gate.getSnapshot().password).toBeNull();
+    expect(await gate.askPassword({ hash: HASH })).toBe(false);
   });
 });

@@ -65,6 +65,7 @@ import {
   createStagingStore,
   useWriteGate,
   widgetRegistry,
+  writePasswordOf,
 } from '@slaclab/canopy-screen-widgets';
 import type {
   RenderMode,
@@ -829,6 +830,7 @@ function MountedNodeView({
       label: label ?? effective.props.label ?? effective.props.text,
       action: 'press',
     });
+    const password = writePasswordOf(effective.props);
     void dispatchActions(chosen, {
       ...host,
       macros,
@@ -846,6 +848,8 @@ function MountedNodeView({
       confirm: asksToConfirm(effective.props[CONFIRM_WRITES_PROP]),
       // What the node says in that dialog, and its label for a built title.
       ...(dialog === undefined ? {} : { dialog }),
+      // The node's password, asked for before the click's actions.
+      ...(password === undefined ? {} : { password }),
       staging,
       ...(beside ? { beside } : {}),
     }).catch((err: unknown) => {
