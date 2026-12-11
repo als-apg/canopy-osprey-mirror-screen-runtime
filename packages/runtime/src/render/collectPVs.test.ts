@@ -403,6 +403,34 @@ describe('expandScreen: the nodes the renderer mounts', () => {
     expect(names(groups)).toEqual([[], ['E3:PV']]);
   });
 
+  it('leaves out what the host hides, its subtree and its embeds, and keeps the keys', async () => {
+    const e1 = w('embedded-display', { file: 'e1.screen.json' });
+    const e2 = w('embedded-display', { file: 'e2.screen.json' });
+    const inner = w('pv-label', { pv: 'NOTE:INNER' });
+    const note = w('group', {}, { children: [w('pv-label', { pv: 'NOTE:OWN' }), e1, inner] });
+    const shown = w('pv-label', { pv: 'SHOWN' });
+    const top = doc('top', [note, shown, e2]);
+    const screens = {
+      'e1.screen.json': doc('e1', [w('pv-label', { pv: 'E1:PV' })]),
+      'e2.screen.json': doc('e2', [w('pv-label', { pv: 'E2:PV' })]),
+    };
+    const all = await expandScreen(top, { resolveScreen: resolver(screens) });
+    const resolveScreen = resolver(screens);
+    const hiding = await expandScreen(top, {
+      resolveScreen,
+      hideNode: (node) => node === note || node === inner,
+    });
+
+    expect(resolveScreen.mock.calls.map(([ref]) => ref)).toEqual(['e2.screen.json']);
+    expect(names(hiding.groups)).toEqual([['SHOWN'], ['E2:PV']]);
+    // A later embed keeps the key it has with nothing hidden, as the renderer's.
+    expect(all.groups.map((g) => g.key)).toEqual(['', `/0:${e1.id}`, `/1:${e2.id}`]);
+    expect(hiding.groups.map((g) => g.key)).toEqual(['', `/1:${e2.id}`]);
+    // The outermost hidden nodes only.
+    expect(hiding.hidden.map((n) => n.nodeId)).toEqual([note.id]);
+    expect(all.hidden).toEqual([]);
+  });
+
   it('does not descend into embeds, unknown widgets or unmapped types, and drops their PVs', async () => {
     const top = doc('top', [
       w('embedded-display', { file: '' }, { children: [w('pv-label', { pv: 'UNDER:EMBED' })] }),
@@ -822,6 +850,10 @@ describe('the channel helpers', () => {
       ['an index that closes the name', '$(P$(I))/x.json', { I: ')/..', P: 'p' }],
       ['an escaped reference a value un-escapes', '${A}/x.json', { A: '\\$(B)', B: '..' }],
       ['a backslash a value puts before a reference', '${A}$(B)/x.json', { A: '\\', B: 'b' }],
+      // A value that supplies a default's `=`: refused even when the default is harmless.
+      ['an index that opens a default', '$(P$(I))/x.json', { I: '=..' }],
+      ['an index that opens a default, name set', '$(P$(I))/x.json', { I: '=a', P: '..' }],
+      ['an index whose default ends inside the value', '$(P$(I))/x.json', { I: '=a' }],
     ])('refuses %s', (_name, template, macros) => {
       expect(embed(template, macros)).toBeUndefined();
     });
@@ -838,6 +870,7 @@ describe('the channel helpers', () => {
     it('takes a nested name with a plain value', () => {
       expect(embed('$(P$(I))/x.json', { I: '1', P1: 'lib' })).toBe('lib/x.json');
       expect(embed('../${P${I}}/x.json', { I: '2', P2: 'a/b' })).toBe('../a/b/x.json');
+      expect(embed('$(P$(I))/x.json', { I: '=a', P: 'b' })).toBe('b/x.json');
     });
   });
 

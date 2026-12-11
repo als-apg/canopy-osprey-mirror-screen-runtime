@@ -40,7 +40,7 @@ vi.hoisted(() => {
   }
 });
 
-import { resetChannelTables } from './channelIndex.js';
+import { resetChannelIndex } from './channelIndexClient.js';
 import {
   CHANNELS_GROUP_LABEL,
   QUICK_OPEN_CAP,
@@ -613,7 +613,7 @@ describe('channels', () => {
   const hits = () => within(group()!).getAllByRole('option');
 
   afterEach(() => {
-    resetChannelTables();
+    resetChannelIndex();
     vi.unstubAllGlobals();
   });
 

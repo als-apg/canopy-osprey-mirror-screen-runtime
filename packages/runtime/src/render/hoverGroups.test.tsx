@@ -15,6 +15,7 @@ import { nodeChannels } from './collectPVs.js';
 import { hoverLabelLines } from './hover.js';
 import { HoverGroupStore, hoverDimGroupOf, hoverGroupsOf } from './hoverGroups.js';
 import { ScreenRenderer } from './ScreenRenderer.js';
+import { pointAt, pointerOff, pointerOn } from '../../test/pointer.js';
 
 /** A PVService whose values the test sets; it records who is subscribed. */
 class StubService implements PVService {
@@ -239,28 +240,28 @@ describe('hover groups', () => {
     const { wrapper, level, container } = renderDoc(coilScreen());
     expect(container.querySelector('[data-canopy-hover]')).toBeNull();
 
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     for (const id of ['shape', 'round', 'box', 'stroke', 'row']) {
       expect(level(id), id).toBe('strong');
     }
     expect(level('elsewhere')).toBeNull();
     expect(level('plain')).toBeNull();
 
-    fireEvent.mouseLeave(wrapper('box'));
+    pointerOff(wrapper('box'));
     expect(container.querySelector('[data-canopy-hover]')).toBeNull();
   });
 
   it('give the nodes of a wider group the lighter highlight', () => {
     const { wrapper, layer, level } = renderDoc(coilScreen());
-    fireEvent.mouseEnter(wrapper('row'));
+    pointerOn(wrapper('row'));
     expect(level('other-coil')).toBe('related');
     const related = layer('other-coil')!.querySelector<SVGElement>('svg')!;
     expect(Number(related.style.opacity)).toBeLessThan(1);
     const strong = layer('shape')!.querySelector<SVGElement>('svg')!;
     expect(strong.style.opacity).toBe('');
     // The other way round, coil 1 is the related one.
-    fireEvent.mouseLeave(wrapper('row'));
-    fireEvent.mouseEnter(wrapper('other-coil'));
+    pointerOff(wrapper('row'));
+    pointerOn(wrapper('other-coil'));
     expect(level('other-coil')).toBe('strong');
     expect(level('box')).toBe('related');
     expect(Number(layer('box')!.style.opacity)).toBeLessThan(1);
@@ -270,7 +271,7 @@ describe('hover groups', () => {
 
   it('draw each member in its own form: shape, ellipse, box', () => {
     const { wrapper, layer } = renderDoc(coilScreen());
-    fireEvent.mouseEnter(wrapper('row'));
+    pointerOn(wrapper('row'));
     expect(layer('shape')!.dataset.canopyHover).toBe('shape');
     expect(layer('shape')!.querySelector('[data-canopy-hover-fill]')!.getAttribute('points')).toBe(
       '0,0 60,0 0,40'
@@ -285,23 +286,23 @@ describe('hover groups', () => {
 
   it('show one label: that of the node the pointer is on', () => {
     const { wrapper, container } = renderDoc(coilScreen());
-    fireEvent.mouseEnter(wrapper('row'));
+    pointerOn(wrapper('row'));
     expect(container.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(1);
     expect(screen.getByText('Row of coil 1')).not.toBeNull();
     // 'Coil 1' is the row's own text; the shape's label of that name is not shown.
     expect(screen.getAllByText('Coil 1')).toHaveLength(1);
     expect(screen.queryByText('Coil 2')).toBeNull();
 
-    fireEvent.mouseLeave(wrapper('row'));
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOff(wrapper('row'));
+    pointerOn(wrapper('box'));
     // The hovered node has no label: none is shown.
     expect(container.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(0);
   });
 
-  it('take the pointer without actions, with no pointer cursor', () => {
+  it('take no pointer without actions, and no pointer cursor: found by position', () => {
     const { wrapper } = renderDoc(coilScreen());
-    expect(wrapper('box').style.pointerEvents).toBe('auto');
-    expect(wrapper('row').style.pointerEvents).toBe('auto');
+    expect(wrapper('box').style.pointerEvents).toBe('none');
+    expect(wrapper('row').style.pointerEvents).toBe('none');
     expect(wrapper('box').style.cursor).toBe('');
     // A polygon met on its shape leaves its box alone and draws its target.
     expect(wrapper('shape').style.pointerEvents).toBe('none');
@@ -320,12 +321,27 @@ describe('hover groups', () => {
       host
     );
     expect(wrapper('box').style.cursor).toBe('pointer');
-    fireEvent.mouseEnter(wrapper('row'));
+    pointerOn(wrapper('row'));
     expect(level('box')).toBe('strong');
     fireEvent.click(wrapper('row'));
     expect(host.navigate).not.toHaveBeenCalled();
     fireEvent.click(wrapper('box'));
     await vi.waitFor(() => expect(host.navigate).toHaveBeenCalledTimes(1));
+  });
+
+  it('leave the pointer to a control drawn under a member with nothing to click', () => {
+    const BOX = { x: 10, y: 10, width: 60, height: 40 };
+    const { wrapper, level } = renderDoc([
+      { ...node('button', 'rectangle', { actions: OPEN_DETAIL }), geometry: BOX },
+      { ...node('frame', 'rectangle', { hoverGroups: ['coil-1'] }), geometry: BOX },
+      node('row', 'text-label', { text: 'Coil 1', hoverGroups: ['coil-1'] }),
+    ]);
+    expect(wrapper('frame').style.pointerEvents).toBe('none');
+    expect(wrapper('button').style.pointerEvents).toBe('auto');
+    // Where the browser meets the button, the frame in front of it still hovers.
+    pointAt([wrapper('button'), wrapper('frame')], wrapper('button'));
+    expect(level('frame')).toBe('strong');
+    expect(level('row')).toBe('strong');
   });
 
   it('reach into an embedded screen, and out of it', async () => {
@@ -336,10 +352,10 @@ describe('hover groups', () => {
     await vi.waitFor(() =>
       expect(container.querySelector('[data-node-id="inner"]')).not.toBeNull()
     );
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(level('inner')).toBe('strong');
-    fireEvent.mouseLeave(wrapper('box'));
-    fireEvent.mouseEnter(wrapper('inner'));
+    pointerOff(wrapper('box'));
+    pointerOn(wrapper('inner'));
     expect(level('box')).toBe('strong');
   });
 
@@ -348,13 +364,13 @@ describe('hover groups', () => {
       node('a', 'rectangle', { hoverGroups: ['${DEV}:coil'] }),
       node('b', 'rectangle', { hoverGroups: ['DEV:1:coil'] }),
     ]);
-    fireEvent.mouseEnter(wrapper('a'));
+    pointerOn(wrapper('a'));
     expect(level('b')).toBe('strong');
   });
 
   it('let go of a hovered node that hides', () => {
     const { wrapper, level, rerender } = renderDoc(coilScreen());
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(level('row')).toBe('strong');
     const children = coilScreen().filter((child) => child.id !== 'box');
     rerender(
@@ -372,11 +388,11 @@ describe('hover groups', () => {
       node('area', 'rectangle', { actions: OPEN_DETAIL, hoverLabel: 'Open' }),
       node('member', 'rectangle', { hoverGroups: ['coil-1'] }),
     ]);
-    fireEvent.mouseEnter(wrapper('area'));
+    pointerOn(wrapper('area'));
     expect(container.querySelectorAll('[data-canopy-hover]')).toHaveLength(1);
     expect(layer('area')!.dataset.canopyHoverLevel).toBe('strong');
     expect(layer('area')!.style.opacity).toBe('');
-    fireEvent.mouseLeave(wrapper('area'));
+    pointerOff(wrapper('area'));
     expect(layer('area')).toBeNull();
   });
 });
@@ -391,7 +407,7 @@ describe('hoverDimGroup', () => {
     ]);
     expect(wrapper('elsewhere').style.opacity).toBe('1');
 
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     // No highlight: dimmed, with or without groups of its own.
     for (const id of ['elsewhere', 'plain']) {
       expect(dimmed(wrapper(id)), id).toBe(true);
@@ -405,14 +421,14 @@ describe('hoverDimGroup', () => {
     // Another drawing stays as it is.
     expect(dimmed(wrapper('other-drawing'))).toBe(false);
 
-    fireEvent.mouseLeave(wrapper('box'));
+    pointerOff(wrapper('box'));
     expect(dimmed(wrapper('elsewhere'))).toBe(false);
     expect(wrapper('elsewhere').style.opacity).toBe('1');
   });
 
   it('is off without the prop', () => {
     const { wrapper } = renderDoc(coilScreen());
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(dimmed(wrapper('elsewhere'))).toBe(false);
     expect(dimmed(wrapper('plain'))).toBe(false);
   });
@@ -423,7 +439,7 @@ describe('hoverDimGroup', () => {
       node('faint', 'rectangle', { opacity: 50, hoverDimGroup: 'magnet' }),
     ]);
     expect(wrapper('faint').style.opacity).toBe('0.5');
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     const opacity = Number(wrapper('faint').style.opacity);
     expect(opacity).toBeGreaterThan(0);
     expect(opacity).toBeLessThan(0.5);
@@ -434,7 +450,7 @@ describe('hoverDimGroup', () => {
       node('area', 'rectangle', { actions: OPEN_DETAIL, hoverDimGroup: 'magnet' }),
       node('part', 'rectangle', { hoverDimGroup: 'magnet' }),
     ]);
-    fireEvent.mouseEnter(wrapper('area'));
+    pointerOn(wrapper('area'));
     expect(dimmed(wrapper('part'))).toBe(false);
   });
 });
@@ -484,7 +500,7 @@ describe('hoverLabelLines', () => {
       }),
     ]);
     expect(lines(container)).toEqual([]);
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(container.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(1);
     expect(screen.getByText('Coil 1')).not.toBeNull();
     expect(lines(container)).toEqual([
@@ -506,7 +522,7 @@ describe('hoverLabelLines', () => {
         hoverLabelLines: [{ label: 'Current', pv: 'DEV:1:Current', precision: 2 }],
       }),
     ]);
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(lines(container)).toEqual(['Current: 1.00 A']);
     service.set('DEV:1:Current', { value: 2.5, displayValue: '2.5 A', units: 'A' });
     expect(lines(container)).toEqual(['Current: 2.50 A']);
@@ -523,7 +539,7 @@ describe('hoverLabelLines', () => {
         ],
       }),
     ]);
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(lines(container)).toEqual(['Current: ---', 'Never seen: ---']);
     const value = container.querySelector<HTMLElement>('[data-pv="DEV:1:Current"]')!;
     expect(value.dataset.pvNostate).toBe('true');
@@ -546,17 +562,17 @@ describe('hoverLabelLines', () => {
     expect(wrapper('box').hasAttribute('data-pv-state')).toBe(false);
 
     // A member is highlighted without the label: still nothing.
-    fireEvent.mouseEnter(wrapper('row'));
+    pointerOn(wrapper('row'));
     expect(service.subscribed()).toEqual([]);
-    fireEvent.mouseLeave(wrapper('row'));
+    pointerOff(wrapper('row'));
 
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(service.subscribed().sort()).toEqual([
       'DEV:1:Current',
       'DEV:1:State',
       'DEV:1:Temperature',
     ]);
-    fireEvent.mouseLeave(wrapper('box'));
+    pointerOff(wrapper('box'));
     expect(service.subscribed()).toEqual([]);
   });
 
@@ -574,7 +590,7 @@ describe('hoverLabelLines', () => {
         hoverLabelLines: [{ label: 'Current', pv: 'DEV:1:Current' }],
       }),
     ]);
-    fireEvent.mouseEnter(wrapper('area'));
+    pointerOn(wrapper('area'));
     expect(lines(container)).toEqual(['Current: 4 A']);
     expect(
       container.querySelector('[data-canopy-hover-labels] [data-canopy-hover-label]')
@@ -605,9 +621,9 @@ describe('hoverLabelLines', () => {
     ]);
     expect(lines(container)).toEqual([]);
     expect(service.subscribed()).toEqual([]);
-    fireEvent.mouseEnter(wrapper('plain'));
+    pointerOn(wrapper('plain'));
     expect(lines(container)).toHaveLength(LINES.length);
-    fireEvent.mouseLeave(wrapper('plain'));
+    pointerOff(wrapper('plain'));
     expect(lines(container)).toEqual([]);
     expect(service.subscribed()).toEqual([]);
   });

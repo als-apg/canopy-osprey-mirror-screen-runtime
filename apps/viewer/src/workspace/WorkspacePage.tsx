@@ -185,6 +185,7 @@ import {
   toolUrlOf,
   toolUrlOutcome,
   urlForKey,
+  urlMacroRefusal,
 } from './workspaceUrl.js';
 import { createDock } from './dock/createDock.js';
 import { DockOverlay, DockOverlayItem } from './dock/DockOverlay.js';
@@ -400,6 +401,14 @@ function latchedZoom(value: 'width' | 'fit' | number): ZoomState {
 
 const NO_BINDINGS: ReadonlyMap<string, ScreenAction> = new Map();
 
+/** Warns when `url` is a screen URL whose macros are refused; true when it is. */
+function warnRefusedMacros(url: string): boolean {
+  const refusal = urlMacroRefusal(url);
+  if (refusal === null) return false;
+  console.warn(`Workspace: macros not accepted (${refusal.detail}); ignoring ${url}.`);
+  return true;
+}
+
 export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -567,8 +576,13 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   }, [chrome, writeUrl]);
 
   // A URL the workspace did not write (a link, a host navigation) opens its
-  // tab; a tool instance that cannot open warns and restores the URL.
+  // tab; a tool instance that cannot open, or a screen URL whose macros the
+  // hub would refuse (macros.ts), warns and restores the URL.
   const lastUrlKey = useRef(urlKey);
+  useEffect(() => {
+    warnRefusedMacros(here);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Recent's choke point, set once the collections hook exists (below).
   const recordUrlOpen = useRef<(key: string) => void>(() => {});
   useEffect(() => {
@@ -587,7 +601,10 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       if (urlKey !== state.active && ownWrites.current.length === 0) restoreUrl();
       return;
     }
-    if (urlKey === null) return;
+    if (urlKey === null) {
+      if (warnRefusedMacros(here)) restoreUrl();
+      return;
+    }
     // An outside navigation (a link, a host or agent open) is history (Recent).
     recordUrlOpen.current(urlKey);
     if (urlKey === state.active) return;

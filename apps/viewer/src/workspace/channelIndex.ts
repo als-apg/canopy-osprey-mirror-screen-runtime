@@ -17,13 +17,15 @@
 //   folders   the first id segment of every `library` screen of the
 //             manifest; one request per folder.
 //   loading   on demand (Quick open asks on its first open), once per URL for
-//             the session: the answer is kept. A folder without an index
+//             the session, in a worker (channelIndexWorker.ts, reached through
+//             channelIndexClient.ts), so neither the download nor the parse
+//             holds up the page: the answer is kept. A folder without an index
 //             (404), a body over 16 MB, more than 500,000 channels or any
 //             shape but the one above leaves the folder out, with one console
 //             note for it; those answers are kept too. A server error or a
 //             failed request leaves the folder out for this ask only: the
 //             next ask fetches it again.
-//   search    a query of CHANNEL_QUERY_MIN or more characters, case-
+//   search    in the worker too: a query of CHANNEL_QUERY_MIN or more characters, case-
 //             insensitive, anywhere in the name; exact names first, then
 //             names that start with it, then the rest, each in index order;
 //             at most `cap` hits. Each folder's names are one lower-cased
@@ -80,16 +82,25 @@ export interface ChannelTable {
 }
 
 /** A channel that matched: its name, the matched span and the screen it opens. */
-export interface ChannelHit {
+export interface ChannelHit<S = ListedScreen> {
   folder: string;
   channel: string;
   /** [start, end) of the match in `channel`; null when it cannot be placed. */
   match: readonly [number, number] | null;
-  screen: ListedScreen;
+  screen: S;
 }
 
 /** Finds a screen of `folder` by its path in the folder; undefined when not listed. */
-export type ResolveChannelScreen = (folder: string, path: string) => ListedScreen | undefined;
+export type ResolveChannelScreen<S = ListedScreen> = (
+  folder: string,
+  path: string
+) => S | undefined;
+
+/** One folder's `pages`, as the page lookup reads them. */
+export interface FolderPages {
+  folder: string;
+  pages: ReadonlyMap<string, IndexedPage>;
+}
 
 /** The library folders the manifest's screens are in, sorted. */
 export function libraryFolders(screens: readonly ListedScreen[]): string[] {
@@ -107,12 +118,20 @@ export function channelIndexUrl(baseUrl: string, folder: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/${LIBRARY}/screens/${encodeURIComponent(folder)}/${CHANNEL_INDEX_FILE}`;
 }
 
+/** Whether a channel hit may open `screen`: a library screen the viewer renders. */
+function openable(screen: ListedScreen): boolean {
+  return screen.category === LIBRARY && screen.kind === 'ir';
+}
+
+/** The ids of the manifest's library screens a channel hit may open. */
+export function libraryScreenIds(screens: readonly ListedScreen[]): string[] {
+  return screens.filter(openable).map((screen) => screen.id);
+}
+
 /** A lookup of the manifest's library screens by folder and path. */
 export function libraryResolver(screens: readonly ListedScreen[]): ResolveChannelScreen {
   const byId = new Map<string, ListedScreen>();
-  for (const screen of screens) {
-    if (screen.category === LIBRARY && screen.kind === 'ir') byId.set(screen.id, screen);
-  }
+  for (const screen of screens) if (openable(screen)) byId.set(screen.id, screen);
   return (folder, path) => byId.get(`${folder}/${path}`);
 }
 
@@ -215,7 +234,7 @@ export type PageLookup = (screen: ListedScreen) => ScreenPageInfo | undefined;
 
 /** The page lookup of `tables` (see `pages` in the header). */
 export function pageLookup(
-  tables: readonly ChannelTable[],
+  tables: readonly FolderPages[],
   resolve: ResolveChannelScreen
 ): PageLookup {
   const byFolder = new Map(tables.map((table) => [table.folder, table]));
@@ -234,112 +253,18 @@ export function pageLookup(
   };
 }
 
-/** The body of `response` as text, refused past `max` bytes. */
-async function boundedText(response: Response, max: number): Promise<string> {
-  const declared = Number(response.headers.get('Content-Length'));
-  if (Number.isFinite(declared) && declared > max) throw new Error(`over ${max} bytes`);
-  const body = response.body;
-  if (!body) {
-    const text = await response.text();
-    if (text.length > max) throw new Error(`over ${max} bytes`);
-    return text;
-  }
-  const reader = body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel();
-      throw new Error(`over ${max} bytes`);
-    }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
-}
-
-/** One folder's load: its table (null when it cannot be used), and whether to keep the answer. */
-interface TableLoad {
-  table: ChannelTable | null;
-  keep: boolean;
-}
-
-/** Fetches and checks one folder's index; null (with one note) when it cannot be used. */
-async function loadTable(url: string, folder: string): Promise<TableLoad> {
-  const skip = (why: string, keep = true): TableLoad => {
-    console.info(`Quick open: no channel search in library folder "${folder}" (${url}: ${why})`);
-    return { table: null, keep };
-  };
-  let response: Response;
-  try {
-    response = await fetch(url);
-  } catch (error) {
-    return skip(error instanceof Error ? error.message : String(error), false);
-  }
-  if (response.status === 404) return skip('no channel index');
-  if (!response.ok) return skip(`${response.status} ${response.statusText}`, false);
-  try {
-    const table = channelTable(
-      folder,
-      JSON.parse(await boundedText(response, CHANNEL_INDEX_MAX_BYTES))
-    );
-    return typeof table === 'string' ? skip(table) : { table, keep: true };
-  } catch (error) {
-    return skip(error instanceof Error ? error.message : String(error));
-  }
-}
-
-/** The loads of the session, by URL: the kept answers and those on the way. */
-const loads = new Map<string, Promise<TableLoad>>();
-
-/** The usable tables of `folders`, each fetched once per session (see loading in the header). */
-export async function loadChannelTables(
-  baseUrl: string,
-  folders: readonly string[]
-): Promise<ChannelTable[]> {
-  const tables = await Promise.all(
-    folders.map(async (folder) => {
-      const url = channelIndexUrl(baseUrl, folder);
-      let load = loads.get(url);
-      if (!load) {
-        const started = loadTable(url, folder);
-        load = started;
-        loads.set(url, started);
-        void started.then(({ keep }) => {
-          if (!keep && loads.get(url) === started) loads.delete(url);
-        });
-      }
-      return (await load).table;
-    })
-  );
-  return tables.filter((table): table is ChannelTable => table !== null);
-}
-
-/** Forgets every load (tests). */
-export function resetChannelTables(): void {
-  loads.clear();
-}
-
 /** The channel hits of `query` over `tables` (see the header). */
-export function searchChannels(
+export function searchChannels<S = ListedScreen>(
   tables: readonly ChannelTable[],
   query: string,
-  resolve: ResolveChannelScreen,
+  resolve: ResolveChannelScreen<S>,
   cap: number = CHANNEL_HITS_CAP
-): ChannelHit[] {
+): ChannelHit<S>[] {
   const q = query.trim().toLowerCase();
   if (q.length < CHANNEL_QUERY_MIN || q.includes('\n')) return [];
-  const exact: ChannelHit[] = [];
-  const prefix: ChannelHit[] = [];
-  const inside: ChannelHit[] = [];
+  const exact: ChannelHit<S>[] = [];
+  const prefix: ChannelHit<S>[] = [];
+  const inside: ChannelHit<S>[] = [];
   for (const table of tables) {
     const { text, starts, names, targets, screens, folder } = table;
     let channel = 0;
@@ -353,7 +278,7 @@ export function searchChannels(
       from = start + length + 1;
       const bucket = at > start ? inside : q.length === length ? exact : prefix;
       if (bucket.length >= cap) continue;
-      let screen: ListedScreen | undefined;
+      let screen: S | undefined;
       for (const index of targets[channel]!) {
         screen = resolve(folder, screens[index]!);
         if (screen) break;

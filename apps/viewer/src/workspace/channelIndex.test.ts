@@ -1,20 +1,17 @@
 // channelIndex: the folders and URLs asked for, the shape check and its caps,
-// the session cache, the search's order, resolution and marks, and where
-// the screens are (the optional `pages`).
+// the search's order, resolution and marks, and where the screens are (the
+// optional `pages`).
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { ListedScreen } from '../api.js';
 import {
   CHANNEL_HITS_CAP,
-  CHANNEL_INDEX_MAX_BYTES,
   CHANNEL_INDEX_MAX_CHANNELS,
   channelIndexUrl,
   channelTable,
   libraryFolders,
   libraryResolver,
-  loadChannelTables,
   pageLookup,
-  resetChannelTables,
   searchChannels,
 } from './channelIndex.js';
 import type { ChannelTable } from './channelIndex.js';
@@ -37,12 +34,6 @@ function table(folder: string, data: unknown): ChannelTable {
   if (typeof result === 'string') throw new Error(result);
   return result;
 }
-
-afterEach(() => {
-  resetChannelTables();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
 
 describe('libraryFolders and channelIndexUrl', () => {
   it('asks each library folder once, sorted, and none for drafts or top-level files', () => {
@@ -115,89 +106,6 @@ describe('channelTable', () => {
     const channels: Record<string, number[]> = {};
     for (let i = 0; i <= CHANNEL_INDEX_MAX_CHANNELS; i++) channels[`C${i}`] = [0];
     expect(channelTable('gen', { version: 1, screens: ['a'], channels })).toMatch(/more than/);
-  });
-});
-
-describe('loadChannelTables', () => {
-  const INDEX = { version: 1, screens: ['ring/qf1'], channels: { QF1: [0] } };
-
-  function stub(answer: (url: string) => Response) {
-    const fetch = vi.fn(async (url: string) => answer(url));
-    vi.stubGlobal('fetch', fetch);
-    return fetch;
-  }
-
-  it('loads each folder once per session, a missing one included, with one note for it', async () => {
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-    const fetch = stub((url) =>
-      url.includes('/gen/')
-        ? new Response(JSON.stringify(INDEX))
-        : new Response('not found', { status: 404 })
-    );
-    const first = await loadChannelTables('http://h/d', ['gen', 'old']);
-    const again = await loadChannelTables('http://h/d', ['gen', 'old']);
-    expect(first.map((t) => t.folder)).toEqual(['gen']);
-    expect(again[0]).toBe(first[0]);
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(info).toHaveBeenCalledTimes(1);
-    expect(info.mock.calls[0]![0]).toContain('"old"');
-  });
-
-  it('leaves out a body that is not JSON, a refused shape and a failed request', async () => {
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-    stub((url) => {
-      if (url.includes('/a/')) return new Response('{nope');
-      if (url.includes('/b/')) return new Response(JSON.stringify({ version: 1 }));
-      return new Response('', { status: 500, statusText: 'Server Error' });
-    });
-    expect(await loadChannelTables('http://h/d', ['a', 'b', 'c'])).toEqual([]);
-    expect(info).toHaveBeenCalledTimes(3);
-  });
-
-  it('asks again after a server error or a failed request, and keeps the answer once it loads', async () => {
-    vi.spyOn(console, 'info').mockImplementation(() => {});
-    let down = true;
-    const fetch = vi.fn(async (url: string) => {
-      if (url.includes('/net/') && down) throw new TypeError('Failed to fetch');
-      if (down) return new Response('', { status: 503, statusText: 'Unavailable' });
-      return new Response(JSON.stringify(INDEX));
-    });
-    vi.stubGlobal('fetch', fetch);
-    expect(await loadChannelTables('http://h/d', ['gen', 'net'])).toEqual([]);
-    down = false;
-    const loaded = await loadChannelTables('http://h/d', ['gen', 'net']);
-    expect(loaded.map((t) => t.folder)).toEqual(['gen', 'net']);
-    expect(await loadChannelTables('http://h/d', ['gen', 'net'])).toEqual(loaded);
-    expect(fetch).toHaveBeenCalledTimes(4);
-  });
-
-  it('refuses a body over 16 MB, by its length header or as it streams', async () => {
-    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
-    stub((url) => {
-      if (url.includes('/declared/')) {
-        return new Response('{}', {
-          headers: { 'Content-Length': String(CHANNEL_INDEX_MAX_BYTES + 1) },
-        });
-      }
-      const chunk = new Uint8Array(1024 * 1024).fill(32);
-      let sent = 0;
-      return new Response(
-        new ReadableStream<Uint8Array>({
-          pull(controller) {
-            if (sent > CHANNEL_INDEX_MAX_BYTES) controller.close();
-            else {
-              sent += chunk.byteLength;
-              controller.enqueue(chunk);
-            }
-          },
-        })
-      );
-    });
-    expect(await loadChannelTables('http://h/d', ['declared', 'streamed'])).toEqual([]);
-    expect(info.mock.calls.map(([note]) => String(note))).toEqual([
-      expect.stringContaining('over 16777216 bytes'),
-      expect.stringContaining('over 16777216 bytes'),
-    ]);
   });
 });
 

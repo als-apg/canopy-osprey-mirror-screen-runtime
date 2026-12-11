@@ -106,6 +106,45 @@ describe('learnPage', () => {
   });
 });
 
+describe('several browser tabs', () => {
+  const KEY = () => storageKey(PLACES_STORAGE_NAME);
+  const row = (screen: string, label: string) => [screen, ['Facility overview', label], null];
+
+  it("keeps the other tab's places when it saves its own", () => {
+    learnPage('library/gen/mine', { ...EMPTY_PAGE, path: PATH });
+    // The other tab, loaded before this one learned, writes its own record.
+    localStorage.setItem(KEY(), JSON.stringify([row('library/gen/theirs', 'SR02')]));
+    learnPage('library/gen/new', { ...EMPTY_PAGE, path: PATH });
+    const screens = (JSON.parse(localStorage.getItem(KEY())!) as unknown[][]).map((r) => r[0]);
+    expect(screens).toEqual(['library/gen/theirs', 'library/gen/new']);
+    expect(screenPlace('library/gen/theirs')?.path).toEqual(['Facility overview', 'SR02']);
+  });
+
+  it("reads the other tab's places when it stores them, and tells the subscribers", () => {
+    const listener = vi.fn();
+    const stop = subscribePlaces(listener);
+    expect(screenPlace('library/gen/theirs')).toBeNull();
+    localStorage.setItem(KEY(), JSON.stringify([row('library/gen/theirs', 'SR02')]));
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY() }));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(screenPlace('library/gen/theirs')?.path).toEqual(['Facility overview', 'SR02']);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'something-else' }));
+    expect(listener).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('keeps for this page view what the storage refused, over what it holds', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota');
+    });
+    learnPage('library/gen/a', { ...EMPTY_PAGE, path: PATH });
+    learnPage('library/gen/b', { ...EMPTY_PAGE, path: PATH });
+    expect(screenPlace('library/gen/a')).not.toBeNull();
+    expect(screenPlace('library/gen/b')).not.toBeNull();
+    setItem.mockRestore();
+  });
+});
+
 describe('context and tooltip', () => {
   const place = { path: ['Facility overview', 'Accumulator ring', 'AR01'], first: null };
 
