@@ -79,6 +79,13 @@ The dialog reads from top to bottom:
      reads `not connected`.
    - A momentary button's press and release are one write on the `writes`
      row: `1 · then 0 (release)`.
+   - A control on one bit of a word (`bit`) writes that bit: `bit 3 → 1 ·
+     word 13`. The bit's new state is the one asked for at the click. The
+     word is the channel's live value with that bit changed: it follows the
+     channel while the dialog is open, and the confirm sends the word the
+     channel holds at that moment. A bit someone else changed meanwhile is not
+     flipped back. While the channel holds no word (not connected, no value)
+     the row says `word not known: not sent`, and the confirm sends nothing.
 5. **Cancel** and the **confirm button**, which says the action.
 
 ### Wording it from the screen

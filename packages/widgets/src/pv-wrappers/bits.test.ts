@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bitIsSet, bitNotValid, flippedBit, widgetBit, withBit } from './bits.js';
+import { bitIsSet, bitNotValid, widgetBit, withBit } from './bits.js';
 
 describe('bits', () => {
   it('reads a whole bit from 0 to 31 only', () => {
@@ -27,16 +27,13 @@ describe('bits', () => {
     expect(withBit(0b1010, 0, true)).toBe(0b1011);
     expect(withBit(0b1010, 3, false)).toBe(0b0010);
     expect(withBit(0b1010, 1, true)).toBe(0b1010);
-    expect(flippedBit(0b1010, 2)).toBe(0b1110);
     expect(withBit(0, 31, true)).toBe(2 ** 31);
     expect(withBit(undefined, 0, true)).toBeNull();
     expect(withBit('on', 0, true)).toBeNull();
-    expect(flippedBit(1.5, 0)).toBeNull();
   });
 
   it('keeps a signed word signed when it changes one bit', () => {
     expect(withBit(-2, 0, true)).toBe(-1);
-    expect(flippedBit(-2, 0)).toBe(-1);
     expect(withBit(-1, 31, false)).toBe(2 ** 31 - 1);
     expect(withBit(-(2 ** 31), 0, true)).toBe(-(2 ** 31) + 1);
     expect(withBit(2 ** 32 - 1, 0, false)).toBe(2 ** 32 - 2);
@@ -45,7 +42,6 @@ describe('bits', () => {
   it('refuses a word that is not a whole number from -2^31 to 2^32 - 1', () => {
     for (const value of [2 ** 32, -(2 ** 31) - 1, 2 ** 53, Number.MAX_SAFE_INTEGER + 1, Infinity])
       expect(withBit(value, 0, true)).toBeNull();
-    expect(flippedBit(2 ** 32, 0)).toBeNull();
     expect(bitIsSet(2 ** 32 + 1, 0)).toBe(false);
   });
 

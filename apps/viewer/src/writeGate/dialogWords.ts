@@ -19,9 +19,19 @@
 // A press and its release on one channel (a momentary button under a dialog)
 // count as one change. A label longer than VERB_LABEL_MAX is not used as the
 // button's word.
+//
+// A write on one bit says the bit and its new state ("bit 3 → 1"; a set
+// value's title "Set bit 3 of <label or channel> to 1?") and, beside it, the
+// word it sends: computed from the channel's live value, so it follows the
+// channel while the dialog is open (`wordNote`).
 
 import type { PVData } from '@slaclab/canopy-client';
-import type { WriteDialogText, WriteRequest } from '@slaclab/canopy-screen-widgets';
+import type {
+  BitTarget,
+  WriteDialogText,
+  WriteRequest,
+  WriteValue,
+} from '@slaclab/canopy-screen-widgets';
 import type { ControlLimits } from './gate.js';
 
 /** What "now" says for a channel that has no live value. */
@@ -34,7 +44,7 @@ export const NO_CHANGE = 'no change';
 export const VERB_LABEL_MAX = 24;
 
 /** A value as it is written: text in quotes, anything else as it prints. */
-export function formatValue(value: WriteRequest['value']): string {
+export function formatValue(value: WriteValue): string {
   return typeof value === 'string' ? JSON.stringify(value) : String(value);
 }
 
@@ -63,14 +73,32 @@ export function unitOf(data: PVData | undefined): string {
  * value, a number with the channel's `unit`.
  */
 export function writtenText(w: WriteRequest, unit: string): string {
+  if (w.bit !== undefined) return bitText(w.bit);
   if (w.chosen !== undefined) return w.chosen;
   const value = formatValue(w.value);
   return typeof w.value === 'number' && unit !== '' ? `${value} ${unit}` : value;
 }
 
+/** A write on one bit: the bit and the state it is set to, "bit 3 → 1". */
+export function bitText(bit: BitTarget): string {
+  return `bit ${bit.index} → ${bit.on ? 1 : 0}`;
+}
+
+/**
+ * Beside a write on one bit: the word it sends if it is sent now (`sends`, the
+ * gate's computation over the channel's live value), or that it is not sent
+ * while the channel holds no word to change.
+ */
+export function wordNote(sends: WriteValue | null): string {
+  return sends === null ? WORD_NOT_KNOWN : `word ${formatValue(sends)}`;
+}
+
+/** What `wordNote` says while the channel holds no word. */
+export const WORD_NOT_KNOWN = 'word not known: not sent';
+
 /** The text a value was typed as, when it reads differently from the value. */
 export function enteredNote(w: WriteRequest): string | null {
-  if (w.chosen !== undefined) return null;
+  if (w.chosen !== undefined || w.value === undefined) return null;
   const entered = w.entered?.trim();
   if (entered === undefined || entered === formatValue(w.value)) return null;
   return `(entered ${JSON.stringify(entered)})`;
@@ -175,6 +203,10 @@ export function dialogTitle(
   if (n === 0) return 'Write?';
   if (n !== 1) return `Apply ${n} changes?`;
   const w = writes[0]!;
+  if (w.bit !== undefined) {
+    const of = say?.action === 'set' ? (say.label ?? w.pv) : w.pv;
+    return `Set bit ${w.bit.index} of ${of} to ${w.bit.on ? 1 : 0}?`;
+  }
   const value = writtenText(w, unit(w.pv));
   if (say?.action === 'set') return `Set ${say.label ?? w.pv} to ${value}?`;
   if (say?.action === 'apply') return `Set ${w.pv} to ${value}?`;

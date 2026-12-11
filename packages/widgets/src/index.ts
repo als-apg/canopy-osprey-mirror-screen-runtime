@@ -65,7 +65,8 @@ export {
   gatedWriteOptions,
   useGatedWrite,
 } from './writeGate/useGatedWrite.js';
-export { allConfirmed } from './writeGate/types.js';
+export { allConfirmed, valueToSend } from './writeGate/types.js';
+export { BIT_VALUE_UNKNOWN } from './pv-wrappers/bits.js';
 export {
   STAGE_PROP,
   Staging,
@@ -84,6 +85,8 @@ export {
   isDisabled,
 } from './writeGate/inert.js';
 export type {
+  BitTarget,
+  WriteContent,
   WriteValue,
   WriteOutcomeKind,
   WriteOutcome,
@@ -96,6 +99,7 @@ export type {
   WriteGateService,
 } from './writeGate/types.js';
 export type {
+  WriteWhat,
   WritableHandle,
   GatedWrite,
   GatedWriteOptions,

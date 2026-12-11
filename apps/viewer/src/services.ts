@@ -240,6 +240,12 @@ export function createServices(
       // configured; it does not say what kind of target it is.
       targetNotice: () => backend.getSnapshot().notice,
       controlLimits: (pv) => statedLimits(hare.getMeta(pv)),
+      // The value the page holds for the channel, as its widgets and the
+      // dialog's "now" row read it.
+      currentValue: (pv) => {
+        const data = hare.getSnapshot(pv);
+        return data?.connected ? data.value : undefined;
+      },
       writes: () => ({ writes: backend.getSnapshot().writes, seen: writesSeen }),
       onWrites: (listener) => backend.subscribe(listener),
       // The plan queue exists only where the config names its route.
