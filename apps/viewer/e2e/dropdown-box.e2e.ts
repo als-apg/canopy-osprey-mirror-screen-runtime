@@ -40,9 +40,14 @@ function panel() {
           geometry: at(10, 10, 120, 20),
         },
         {
+          // A control: a label takes no pointer, so only a control under the
+          // field shows whether the field covers it.
           id: 'below',
-          type: 'text-label',
-          props: { text: 'row below' },
+          type: 'regular-button',
+          props: {
+            label: 'row below',
+            actions: [{ type: 'write_pv', pvName: 'loc://below', value: 1 }],
+          },
           geometry: at(10, 30, 120, 20),
         },
       ],
@@ -74,7 +79,7 @@ test('a 20 px drop-down fills its box in its own font and covers nothing below @
     .evaluate((el) => getComputedStyle(el).fontSize);
   expect(fontSize).toBe('11px');
 
-  // A point near the top of the row below belongs to that row, not the field.
+  // A point near the top of the control below belongs to it, not the field.
   const below = (await node(page, 'below').boundingBox())!;
   const hit = await page.evaluate(
     ([x, y]) =>
