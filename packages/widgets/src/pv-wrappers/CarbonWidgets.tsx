@@ -1958,6 +1958,23 @@ function dropdownColorStyle(props: WidgetProps): CSSProperties {
   return style as CSSProperties;
 }
 
+/**
+ * A dropdown's box: the authored size, and the font its field and list draw
+ * in (`fontSize`, else Phoebus's 14 px; `fontFamily` when stated). The
+ * `carbon-pv-dropdown` class fits Carbon's field to this box.
+ */
+function dropdownBoxStyle(
+  props: WidgetProps,
+  layout: WidgetRendererProps['layout']
+): CSSProperties {
+  return {
+    width: layout.width,
+    height: layout.height,
+    fontSize: typeof props.fontSize === 'number' ? props.fontSize : PHOEBUS_FONT_SIZE,
+    fontFamily: styleProp(props.fontFamily),
+  };
+}
+
 /** A dropdown over the items the screen states. */
 function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
@@ -1972,9 +1989,9 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   return (
     <div
       ref={boxRef}
+      className="carbon-pv-dropdown"
       style={{
-        width: layout.width,
-        height: layout.height,
+        ...dropdownBoxStyle(props, layout),
         ...dropdownColorStyle(props),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
@@ -2033,9 +2050,9 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   return (
     <div
       ref={boxRef}
+      className="carbon-pv-dropdown"
       style={{
-        width: layout.width,
-        height: layout.height,
+        ...dropdownBoxStyle(props, layout),
         ...dropdownColorStyle(props),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}

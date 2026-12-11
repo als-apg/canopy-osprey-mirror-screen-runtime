@@ -185,20 +185,6 @@ export interface ActionContext {
   readonly beside?: boolean;
 }
 
-// Action kinds the runtime refuses to run; each is warned about once.
-const warned = new Set<string>();
-
-/** Reset the once-per-kind warning memory (tests). */
-export function resetActionWarnings(): void {
-  warned.clear();
-}
-
-function warnOnce(kind: string): void {
-  if (warned.has(kind)) return;
-  warned.add(kind);
-  console.warn(`[canopy-screen-runtime] '${kind}' actions are not supported and were ignored`);
-}
-
 function withQuery(url: string, macros: Readonly<Record<string, string>>): string {
   const query = new URLSearchParams(Object.entries(macros)).toString();
   if (query === '') return url;
@@ -269,8 +255,23 @@ async function openDisplay(
   else ctx.navigate(url);
 }
 
-/** Shown for an `execute` action: the viewer runs no host commands. */
-const EXECUTE_NOT_AVAILABLE = "'execute' actions are not available here";
+/**
+ * Why `action` cannot run here, naming what it would do, or null when it can.
+ * The runtime runs no host command (`execute`) and opens no local file
+ * (`open_file`); a node shows this before the click, a click shows it again.
+ */
+export function unavailableReason(action: RuntimeAction, macros: MacroValues): string | null {
+  switch (action.type) {
+    case 'execute': {
+      const command = substituteMacros(action.command, macros).trim();
+      return `Runs ${command === '' ? 'a command' : command}; not available here`;
+    }
+    case 'open_file':
+      return `Opens ${substituteMacros(action.file, macros)}; not available here`;
+    default:
+      return null;
+  }
+}
 
 /**
  * A write that does not go through the gate: a local channel (loc://,
@@ -625,10 +626,8 @@ export async function dispatchActions(
         break;
       }
       case 'execute':
-        ctx.showError(EXECUTE_NOT_AVAILABLE);
-        break;
       case 'open_file':
-        warnOnce(action.type);
+        ctx.showError(unavailableReason(action, ctx.macros)!);
         break;
     }
   }

@@ -105,6 +105,30 @@
   font-size: 0.8125rem;
 }
 
+/* ── PV Dropdown ─────────────────────────────────────────────────────────── */
+
+/* Carbon's field fills the authored box, however small, and draws in the box's font; the open list keeps Carbon's item height. */
+.carbon-pv-dropdown .cds--list-box__wrapper,
+.carbon-pv-dropdown .cds--dropdown,
+.carbon-pv-dropdown .cds--list-box {
+  block-size: 100%;
+  max-block-size: none;
+}
+.carbon-pv-dropdown .cds--list-box__field {
+  block-size: 100%;
+  padding-inline: 0.3em calc(0.3em + 16px);
+}
+.carbon-pv-dropdown .cds--list-box__menu-icon {
+  block-size: 100%;
+  inline-size: 16px;
+  inset-inline-end: 0.2em;
+}
+.carbon-pv-dropdown .cds--list-box__label,
+.carbon-pv-dropdown .cds--list-box__menu-item {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
 /* A staged value (typed, not yet written): italic, with a bar on the field's left edge. */
 .carbon-pv-input--staged .cds--text-input {
   font-style: italic;

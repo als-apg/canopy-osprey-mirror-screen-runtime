@@ -87,7 +87,7 @@ import {
 import { applyRuleOutputs } from '../rules/applyRules.js';
 import { useWidgetRulesState } from '../rules/useWidgetRules.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
-import { dispatchActions } from '../actions/dispatch.js';
+import { dispatchActions, unavailableReason } from '../actions/dispatch.js';
 import { usePVLinkState } from '../pv/usePVLinkState.js';
 import type { PVLinkState } from '../pv/usePVLinkState.js';
 import { combineLinkStates, drawsCue, nodeLinkChannels, ruleLinkState } from './linkState.js';
@@ -723,6 +723,10 @@ function MountedNodeView({
   // A node the screen disables (`enabled: false`, static or by a rule), or
   // one under such a node, runs no action, and its widget writes nothing.
   const disabled = ancestorDisabled || ownDisabled;
+  // What of the node's actions cannot run here (a host command, a local
+  // file), one line each. A node with nothing else to do is inert.
+  const unavailable = actions.flatMap((action) => unavailableReason(action, macros) ?? []);
+  const nothingRuns = actions.length > 0 && unavailable.length === actions.length;
   const inertReason = disabled
     ? DISABLED_REASON
     : writesInert !== null && hasMachineWrite(actions, macros)
@@ -731,7 +735,9 @@ function MountedNodeView({
         ? STAGED_BEING_WRITTEN
         : nothingStaged
           ? NOTHING_STAGED
-          : null;
+          : nothingRuns
+            ? unavailable.join('\n')
+            : null;
   // The hover says what failed, else the members summary. It does not make
   // the node take the pointer: a shape that takes none shows no hover.
   const { problem, vectorInputs } = formulaReport;
@@ -746,6 +752,9 @@ function MountedNodeView({
   if (inertReason !== null) {
     attrs['aria-disabled'] = 'true';
     attrs.title = inertReason;
+  } else if (unavailable.length > 0 && attrs.title === undefined) {
+    // The rest runs; the hover says what will not.
+    attrs.title = unavailable.join('\n');
   }
   let onClick: ((e: MouseEvent<HTMLDivElement>) => void) | undefined;
   // A polygon met on its shape (`hitArea: 'shape'`) leaves its box to what
@@ -978,6 +987,7 @@ function MountedNodeView({
           items={actions.map((action) => ({
             label: actionName(action, macros),
             run: () => run([action], actionName(action, macros)),
+            unavailable: unavailableReason(action, macros),
           }))}
         />
       )}
