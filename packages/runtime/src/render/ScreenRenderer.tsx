@@ -63,8 +63,10 @@ import {
   Staging,
   WRITES_INERT_PROP,
   createStagingStore,
+  passwordUnavailable,
   useWriteGate,
   widgetRegistry,
+  writePasswordOf,
 } from '@slaclab/canopy-screen-widgets';
 import type {
   RenderMode,
@@ -727,6 +729,9 @@ function MountedNodeView({
   // file), one line each. A node with nothing else to do is inert.
   const unavailable = actions.flatMap((action) => unavailableReason(action, macros) ?? []);
   const nothingRuns = actions.length > 0 && unavailable.length === actions.length;
+  // A node whose password cannot be asked for here runs none of its actions.
+  const password = writePasswordOf(effective.props);
+  const passwordReason = actions.length > 0 ? passwordUnavailable(gate, password) : null;
   const inertReason = disabled
     ? DISABLED_REASON
     : writesInert !== null && hasMachineWrite(actions, macros)
@@ -735,9 +740,11 @@ function MountedNodeView({
         ? STAGED_BEING_WRITTEN
         : nothingStaged
           ? NOTHING_STAGED
-          : nothingRuns
-            ? unavailable.join('\n')
-            : null;
+          : passwordReason !== null
+            ? passwordReason
+            : nothingRuns
+              ? unavailable.join('\n')
+              : null;
   // The hover says what failed, else the members summary. It does not make
   // the node take the pointer: a shape that takes none shows no hover.
   const { problem, vectorInputs } = formulaReport;
@@ -889,6 +896,8 @@ function MountedNodeView({
       confirm: asksToConfirm(effective.props[CONFIRM_WRITES_PROP]),
       // What the node says in that dialog, and its label for a built title.
       ...(dialog === undefined ? {} : { dialog }),
+      // The node's password, asked for before the click's actions.
+      ...(password === undefined ? {} : { password }),
       staging,
       ...(beside ? { beside } : {}),
     }).catch((err: unknown) => {

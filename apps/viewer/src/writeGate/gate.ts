@@ -75,6 +75,15 @@
 //                 answers whether it took the plan; one toast says so
 //                 ("queued: <plan>", or the queue's reason). A queue that
 //                 does not answer leaves it unknown, and the toast says that.
+//   askPassword   a node's write password (writePassword.ts in the widgets),
+//                 asked for before its write or its click's actions: one
+//                 prompt at a time (an ask while one is open answers false).
+//                 The typed text is hashed here, compared and dropped; it is
+//                 never sent, kept or shown. A wrong one keeps the prompt open
+//                 and says so; Cancel answers false; text that cannot be
+//                 hashed closes it with one toast and answers false. A right
+//                 one answers true and nothing more: the write that follows
+//                 goes through run() as any other. The prompt counts as busy.
 //   dialogs       one slot per gate: further runs queue FIFO, never stacked.
 //                 The dialog state carries what the view words it with: the
 //                 target's name, its kind and notice where the backend states
@@ -99,8 +108,9 @@
 //                 momentary press included) from its start to its end; the
 //                 transitions are reported to the window's guard.
 //   dispose()     drops queued runs and an open dialog (resolved 'declined',
-//                 nothing sent, nothing shown); runs already sending finish
-//                 without a toast.
+//                 nothing sent, nothing shown) and an open password prompt
+//                 (answered false); runs already sending finish without a
+//                 toast.
 //
 // Local channels (loc://, formula://) never reach a gate: the widgets' hook and
 // dispatchActions keep them on the instance router.
@@ -114,7 +124,9 @@ import type {
   SubmitOptions,
   WriteOutcome as SdkWriteOutcome,
 } from '@slaclab/canopy-client';
+import { checkPassword } from '@slaclab/canopy-screen-widgets';
 import type {
+  PasswordRequest,
   WriteDialogText,
   WriteGateService,
   WriteOutcome,
@@ -243,6 +255,18 @@ export interface WriteDialogState {
   readonly say: WriteDialogText | null;
 }
 
+/** The open password prompt. */
+export interface PasswordPromptState {
+  readonly id: number;
+  /** What the node says in its dialog, or null. */
+  readonly say: WriteDialogText | null;
+  /** The last entry was not the password: the prompt stays open and says so. */
+  readonly wrong: boolean;
+}
+
+/** Shown when the typed text cannot be hashed here. */
+export const PASSWORD_UNCHECKED = 'the password could not be checked here; nothing written';
+
 /**
  * One summary toast. `outcome` is 'confirmed' for "written", 'coalesced' for a
  * coalesce stop, 'guarded' for a run the input guard refused.
@@ -267,6 +291,7 @@ export const CLOSE_TOAST_BOUND_MS = 30000;
 
 export interface WriteGateState {
   readonly dialog: WriteDialogState | null;
+  readonly password: PasswordPromptState | null;
   readonly toasts: readonly WriteToastState[];
 }
 
@@ -289,6 +314,10 @@ export interface ScreenWriteGate extends WriteGateService {
   /** Answer the open dialog `id` (a stale id is ignored). */
   confirm(id: number): void;
   decline(id: number): void;
+  askPassword(request: PasswordRequest): Promise<boolean>;
+  /** Check `typed` against the open prompt `id` (a stale id is ignored). */
+  enterPassword(id: number, typed: string): void;
+  cancelPassword(id: number): void;
   dismissToast(id: number): void;
   /** Keep toast `id` until released: the pointer is over it, or it has focus. */
   holdToast(id: number): void;
@@ -430,7 +459,11 @@ function stateWord(writes: HareWrites | null | undefined): string {
 /** The words under which writes are accepted: `asked` asks first. */
 const LIVE_WORDS: ReadonlySet<string> = new Set(['on', 'asked']);
 
-const EMPTY: WriteGateState = Object.freeze({ dialog: null, toasts: Object.freeze([]) });
+const EMPTY: WriteGateState = Object.freeze({
+  dialog: null,
+  password: null,
+  toasts: Object.freeze([]),
+});
 
 const LIVE: WritesState = Object.freeze({ disabled: false, reason: null });
 
@@ -457,6 +490,11 @@ export function createWriteGate(
   const listeners = new Set<() => void>();
   const queue: QueuedDialog[] = [];
   let open: OpenDialog | null = null;
+  let prompt: {
+    id: number;
+    hash: PasswordRequest['hash'];
+    resolve(granted: boolean): void;
+  } | null = null;
   let unwatch: (() => void) | null = null;
   let deferred: Deferral | null = null;
   // Tail of the per-screen chain of multi-write runs.
@@ -472,7 +510,7 @@ export function createWriteGate(
   const self = {};
 
   function updateBusy(): void {
-    const next = holds > 0 || open !== null || queue.length > 0;
+    const next = holds > 0 || open !== null || queue.length > 0 || prompt !== null;
     if (next === busy) return;
     busy = next;
     guard.reportBusy(self, busy);
@@ -613,6 +651,15 @@ export function createWriteGate(
     }
     d.resolve(answer);
     pump();
+  }
+
+  function closePrompt(granted: boolean): void {
+    const p = prompt;
+    if (p === null) return;
+    prompt = null;
+    if (active) setState({ ...state, password: null });
+    updateBusy();
+    p.resolve(granted);
   }
 
   function pump(): void {
@@ -1045,6 +1092,30 @@ export function createWriteGate(
     decline(id) {
       if (open !== null && open.id === id) closeDialog({ kind: 'declined' });
     },
+    askPassword({ hash, dialog }) {
+      if (!active || prompt !== null) return Promise.resolve(false);
+      return new Promise<boolean>((resolve) => {
+        const id = nextId++;
+        prompt = { id, hash, resolve };
+        setState({ ...state, password: { id, say: dialog ?? null, wrong: false } });
+        updateBusy();
+      });
+    },
+    enterPassword(id, typed) {
+      const p = prompt;
+      if (p === null || p.id !== id) return;
+      const checked = checkPassword(p.hash, typed);
+      if (checked === 'right') closePrompt(true);
+      else if (checked === 'wrong') {
+        setState({ ...state, password: { ...state.password!, wrong: true } });
+      } else {
+        closePrompt(false);
+        toast({ outcome: 'refused', text: PASSWORD_UNCHECKED });
+      }
+    },
+    cancelPassword(id) {
+      if (prompt !== null && prompt.id === id) closePrompt(false);
+    },
     dismissToast(id) {
       removeToast(id);
     },
@@ -1065,6 +1136,7 @@ export function createWriteGate(
       active = false;
       for (const q of queue.splice(0)) q.resolve({ kind: 'dropped' });
       closeDialog({ kind: 'dropped' });
+      closePrompt(false);
       dropDeferral();
       for (const id of [...timers.keys()]) clearToastTimer(id);
       setState(EMPTY);

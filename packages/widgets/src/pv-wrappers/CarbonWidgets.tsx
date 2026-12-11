@@ -390,8 +390,16 @@ export function CarbonPVTextInput({
       value = isNaN(numVal) ? draftValue : numVal;
     }
     if (stages) {
-      // Staged or nothing: an entry that stages never writes.
-      if (scope !== null) staging?.set(scope, { pv: pv.address, value, entered: draftValue });
+      // Staged or nothing: an entry that stages never writes. Its password is
+      // asked for before the value is staged, as it is before a write.
+      if (scope !== null && staging !== null) {
+        const staged = { pv: pv.address, value, entered: draftValue };
+        if (gated.askPassword === null) staging.set(scope, staged);
+        else
+          void gated.askPassword().then((given) => {
+            if (given) staging.set(scope, staged);
+          });
+      }
     } else if (entered === undefined) void gated.write(value);
     else void gated.write(value, { entered });
     setEdit(null);

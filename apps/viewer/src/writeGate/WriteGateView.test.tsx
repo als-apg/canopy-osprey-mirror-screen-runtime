@@ -1617,3 +1617,111 @@ describe('pinLiveToasts', () => {
     expect(pinLiveToasts(['a', 'b'], ['a', 'b', 'c'], [], isScreen)).toEqual(['a', 'b']);
   });
 });
+
+describe('the password prompt', () => {
+  // salt + "1234", as in the spec's conformance example.
+  const HASH = {
+    algorithm: 'sha-256',
+    salt: '012bc6799943663ba590f80a501991b8',
+    digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+  };
+  const prompts = () => document.querySelectorAll('[data-testid="canopy-password-dialog"]');
+  const press = () => fireEvent.click(document.querySelector('button') as HTMLButtonElement);
+  async function enter(text: string) {
+    fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: text } });
+    fireEvent.click(screen.getByTestId('canopy-password-submit'));
+    await flush();
+  }
+
+  it('asks before the write; a wrong password writes nothing and says so', async () => {
+    confirm = false;
+    renderWidget(W.CarbonPVButton, {
+      controlPV: 'SIM:REBOOT',
+      pressValue: 1,
+      label: 'Reboot',
+      writePasswordHash: HASH,
+    });
+    press();
+    await flush();
+    expect(prompts()).toHaveLength(1);
+    expect(screen.getByTestId('canopy-password-title').textContent).toBe('Password for Reboot');
+    await enter('4321');
+    expect(prompts()).toHaveLength(1);
+    expect(screen.getByTestId('canopy-password-wrong').textContent).toBe(
+      'Wrong password; nothing written'
+    );
+    expect(sent).toEqual([]);
+    await enter('1234');
+    expect(prompts()).toHaveLength(0);
+    expect(sent).toEqual([['SIM:REBOOT', 1]]);
+    expect(document.body.innerHTML).not.toContain('1234');
+  });
+
+  it('a right password goes on to the confirmation dialog, which still decides', async () => {
+    confirm = true;
+    renderWidget(W.CarbonPVButton, {
+      controlPV: 'SIM:REBOOT',
+      pressValue: 1,
+      writePasswordHash: HASH,
+    });
+    press();
+    await flush();
+    await enter('1234');
+    expect(dialogs()).toHaveLength(1);
+    expect(sent).toEqual([]);
+    await answer('canopy-write-decline');
+    expect(sent).toEqual([]);
+  });
+
+  it('Cancel writes nothing and opens no dialog', async () => {
+    confirm = true;
+    renderWidget(W.CarbonPVButton, {
+      controlPV: 'SIM:REBOOT',
+      pressValue: 1,
+      writePasswordHash: HASH,
+    });
+    press();
+    await flush();
+    fireEvent.click(screen.getByTestId('canopy-password-cancel'));
+    await flush();
+    expect(prompts()).toHaveLength(0);
+    expect(dialogs()).toHaveLength(0);
+    expect(sent).toEqual([]);
+  });
+
+  it('asks again at the next press: a right password holds for one write', async () => {
+    confirm = false;
+    renderWidget(W.CarbonPVButton, {
+      controlPV: 'SIM:REBOOT',
+      pressValue: 1,
+      writePasswordHash: HASH,
+    });
+    press();
+    await flush();
+    await enter('1234');
+    press();
+    await flush();
+    expect(prompts()).toHaveLength(1);
+    expect((screen.getByTestId('canopy-password-input') as HTMLInputElement).value).toBe('');
+  });
+});
+
+it('the password prompt takes Enter in its field as Continue', async () => {
+  confirm = false;
+  renderWidget(W.CarbonPVButton, {
+    controlPV: 'SIM:REBOOT',
+    pressValue: 1,
+    writePasswordHash: {
+      algorithm: 'sha-256',
+      salt: '012bc6799943663ba590f80a501991b8',
+      digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+    },
+  });
+  fireEvent.click(document.querySelector('button') as HTMLButtonElement);
+  await flush();
+  const input = screen.getByTestId('canopy-password-input');
+  fireEvent.change(input, { target: { value: '1234' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await flush();
+  expect(sent).toEqual([['SIM:REBOOT', 1]]);
+});

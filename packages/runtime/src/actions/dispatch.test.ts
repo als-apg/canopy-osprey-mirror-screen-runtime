@@ -1490,3 +1490,84 @@ describe('apply_staged and clear_staged', () => {
     expect(ctx.calls).toEqual(['close']);
   });
 });
+
+describe('dispatchActions with a write password', () => {
+  const HASH = {
+    algorithm: 'sha-256',
+    salt: '012bc6799943663ba590f80a501991b8',
+    digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+  };
+  const ACTIONS: Action[] = [
+    { type: 'write_pv', pvName: '$(P):RESET', value: 1 },
+    { type: 'open_display', file: 'main.bob', target: 'replace' },
+  ];
+
+  /** A recording gate with a password prompt answering `answer` (none when undefined). */
+  function passwordGate(calls: string[], answer: boolean | undefined) {
+    const { gate, runs, options } = fakeGate(calls, [outcome('confirmed')]);
+    const refused: string[] = [];
+    gate.refused = (text) => void refused.push(text);
+    if (answer !== undefined) {
+      gate.askPassword = async (request) => {
+        calls.push(`ask ${request.hash.digest.slice(0, 8)} ${request.dialog?.label ?? ''}`);
+        return answer;
+      };
+    }
+    return { gate, runs, options, refused };
+  }
+
+  it('asks once before the click, then runs every action as without one', async () => {
+    const ctx = makeCtx();
+    const { gate, options } = passwordGate(ctx.calls, true);
+    await dispatchActions(ACTIONS, {
+      ...ctx,
+      gate,
+      confirm: true,
+      dialog: { label: 'Reboot' },
+      password: HASH,
+    });
+    expect(ctx.calls).toEqual([
+      'ask 83dec332 Reboot',
+      'run LI21:RESET=1',
+      'navigate /screens/main?P=LI21&DEV=M1',
+    ]);
+    expect(options[0]).toMatchObject({ confirm: true, dialog: { label: 'Reboot' } });
+  });
+
+  it('runs nothing, not even a display action, when the prompt is cancelled', async () => {
+    const ctx = makeCtx();
+    const { gate, runs } = passwordGate(ctx.calls, false);
+    await dispatchActions(ACTIONS, { ...ctx, gate, password: HASH });
+    expect(runs).toEqual([]);
+    expect(ctx.calls).toEqual(['ask 83dec332 ']);
+  });
+
+  it('asks before opening beside the screen too', async () => {
+    const ctx = makeCtx();
+    const { gate } = passwordGate(ctx.calls, false);
+    await dispatchActions(ACTIONS, { ...ctx, gate, password: HASH, beside: true });
+    expect(ctx.calls).toEqual(['ask 83dec332 ']);
+  });
+
+  it('runs nothing where no prompt can ask (no gate, or one without a prompt)', async () => {
+    const bare = makeCtx();
+    await dispatchActions(ACTIONS, { ...bare, password: HASH });
+    expect(bare.pvService.put).not.toHaveBeenCalled();
+    expect(bare.navigate).not.toHaveBeenCalled();
+    expect(bare.showError).toHaveBeenCalledTimes(1);
+    const ctx = makeCtx();
+    const { gate, runs, refused } = passwordGate(ctx.calls, undefined);
+    await dispatchActions(ACTIONS, { ...ctx, gate, password: HASH });
+    expect(runs).toEqual([]);
+    expect(refused).toHaveLength(1);
+  });
+
+  it('runs nothing for a password it cannot check, without asking', async () => {
+    const ctx = makeCtx();
+    const { gate, runs, refused } = passwordGate(ctx.calls, true);
+    await dispatchActions(ACTIONS, { ...ctx, gate, password: 'unreadable' });
+    expect(runs).toEqual([]);
+    expect(ctx.calls).toEqual([]);
+    expect(refused).toHaveLength(1);
+  });
+});

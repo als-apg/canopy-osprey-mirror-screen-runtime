@@ -8,7 +8,11 @@ import type { ReactNode } from 'react';
 import { MockPVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
 import { WriteGate, registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
-import type { WriteGateService, WriteRequest } from '@slaclab/canopy-screen-widgets';
+import type {
+  PasswordRequest,
+  WriteGateService,
+  WriteRequest,
+} from '@slaclab/canopy-screen-widgets';
 import type { PropertyValue, ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
 import { ScreenRenderer } from './ScreenRenderer.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
@@ -172,6 +176,44 @@ describe('widget actions', () => {
     ]);
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
     expect(put.mock.calls[0][0]).toBe('loc://L');
+  });
+
+  it("asks for the node's password before its click, with the node's label, then runs it", async () => {
+    const runs: WriteRequest[][] = [];
+    const asked: PasswordRequest[] = [];
+    const gate: WriteGateService = {
+      confirmWrites: () => false,
+      run: async (writes) => {
+        runs.push([...writes]);
+        return [];
+      },
+      askPassword: async (request) => {
+        asked.push(request);
+        return true;
+      },
+    };
+    const hash = {
+      algorithm: 'sha-256',
+      salt: '012bc6799943663ba590f80a501991b8',
+      digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+    };
+    const plain = button('b1', 'Reboot', [{ type: 'write_pv', pvName: 'SYS:REBOOT', value: 1 }]);
+    const node: WidgetNode = {
+      ...plain,
+      props: { ...plain.props, writePasswordHash: hash as unknown as PropertyValue },
+    };
+    render(
+      wrap(
+        <WriteGate.Provider value={gate}>
+          <ScreenRenderer screen={doc('top', [node])} />
+        </WriteGate.Provider>
+      )
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reboot' }));
+
+    await waitFor(() => expect(runs).toHaveLength(1));
+    expect(asked).toEqual([{ hash, dialog: { label: 'Reboot', action: 'press' } }]);
   });
 
   it('resolves open_display files against the declaring embedded document', async () => {

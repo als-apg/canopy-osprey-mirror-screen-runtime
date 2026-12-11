@@ -24,11 +24,20 @@
 // the channel's value when the write is sent (`valueToSend`), by the gate for
 // a machine channel and here for a write through the handle. While the
 // channel holds no 32-bit word then, nothing is sent.
+//
+// A node with a write password (`writePasswordHash`, writePassword.ts) asks
+// for it before every write, a local channel's included; a write whose
+// password is not given sends nothing. A momentary press asked for it is one
+// [press, release] run, as with the dialog: the pointer is up by then. Where
+// the password cannot be asked for or checked, the widget is inert and says
+// why (`passwordUnavailable`).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWriteGate, useWritesState } from './WriteGate.js';
 import { bitWord } from '../pv-wrappers/bits.js';
 import { WRITES_LIVE, allConfirmed, valueToSend } from './types.js';
+import { passwordGranted, passwordUnavailable, writePasswordOf } from './writePassword.js';
+import type { WritePassword } from './writePassword.js';
 import type {
   BitTarget,
   WriteContent,
@@ -87,7 +96,16 @@ export interface GatedWrite {
    * lostpointercapture — or when the widget unmounts.
    */
   press(press: WriteWhat, release: WriteWhat, pointerId?: number): Promise<GatedWriteResult>;
-  /** True while the machine does not accept this write: the widget renders inert. */
+  /**
+   * Ask for the node's password, as a write does, before an act that writes
+   * later (an entry staging its value): true when it was given. Null when the
+   * node has no password. Writes nothing.
+   */
+  askPassword: (() => Promise<boolean>) | null;
+  /**
+   * True while the machine does not accept this write, or the node's password
+   * cannot be asked for here: the widget renders inert.
+   */
   disabled: boolean;
   /** Why it is disabled (its description and hover); null while not disabled. */
   reason: string | null;
@@ -130,6 +148,8 @@ export interface GatedWriteOptions {
   confirm?: boolean;
   /** What the dialog says when one opens (it opens none). */
   dialog?: WriteDialogText;
+  /** The node's write password, asked for before every write. */
+  password?: WritePassword;
 }
 
 /**
@@ -203,8 +223,16 @@ export function gatedWriteOptions(
 ): GatedWriteOptions {
   const asks = asksToConfirm(props[CONFIRM_WRITES_PROP]);
   const dialog = dialogText(props, about);
-  if (dialog === undefined) return asks ? ASKS : ASKS_NOTHING;
-  return asks ? { confirm: true, dialog } : { dialog };
+  const password = writePasswordOf(props);
+  const options: GatedWriteOptions =
+    dialog === undefined
+      ? asks
+        ? ASKS
+        : ASKS_NOTHING
+      : asks
+        ? { confirm: true, dialog }
+        : { dialog };
+  return password === undefined ? options : { ...options, password };
 }
 
 const ASKS: GatedWriteOptions = Object.freeze({ confirm: true });
@@ -239,14 +267,15 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
   const gate = useWriteGate();
   const asks = options?.confirm === true;
   const dialog = options?.dialog;
+  const password = options?.password;
   const statement = useWritesState();
   const writes = gateFor(gate, handle.address) === null ? WRITES_LIVE : statement;
   const [resetKey, setResetKey] = useState(0);
 
   // The gate and handle of the latest commit, read by the stable callbacks.
-  const latest = useRef({ gate, handle, asks, dialog });
+  const latest = useRef({ gate, handle, asks, dialog, password });
   useLayoutEffect(() => {
-    latest.current = { gate, handle, asks, dialog };
+    latest.current = { gate, handle, asks, dialog, password };
   });
 
   const mounted = useRef(false);
@@ -265,10 +294,22 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
     if (!allConfirmed(result) && mounted.current) setResetKey((k) => k + 1);
   }, []);
 
+  /** Whether the node's password, if it has one, was given; settles a refusal. */
+  const granted = useCallback(async (): Promise<boolean> => {
+    const { gate, password, dialog } = latest.current;
+    const refuse = (text: string) =>
+      gate?.refused !== undefined ? gate.refused(text) : console.warn(`[canopy] ${text}`);
+    if (await passwordGranted(gate, password, dialog, refuse)) return true;
+    settle('declined');
+    return false;
+  }, [settle]);
+
   const write = useCallback(
     async (value: WriteWhat, options?: WriteOptions): Promise<GatedWriteResult> => {
-      const { gate, handle: h, asks, dialog } = latest.current;
+      const { gate, handle: h, asks, dialog, password } = latest.current;
       if (!h.address) return 'skipped';
+      // Only a node with a password waits here: the others write in the event.
+      if (password !== undefined && !(await granted())) return 'declined';
       const g = gateFor(gate, h.address);
       if (g === null) {
         const now = handleValue(h, content(value));
@@ -283,7 +324,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       settle(result);
       return result;
     },
-    [settle]
+    [settle, granted]
   );
 
   const press = useCallback(
@@ -293,14 +334,28 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       pointerId?: number
     ): Promise<GatedWriteResult> => {
       if (endHold.current) return 'skipped'; // one run per click
-      const { gate, handle: h, asks, dialog } = latest.current;
+      const { gate, handle: h, asks, dialog, password } = latest.current;
       const pv = h.address;
       if (!pv) return 'skipped';
+      if (password !== undefined && !(await granted())) return 'declined';
       const g = gateFor(gate, pv);
       const pressWrite: WriteRequest = { pv, ...content(pressValue) };
       const releaseWrite: WriteRequest = { pv, ...content(releaseValue), release: true };
 
-      if (g !== null && (asks || g.confirmWrites())) {
+      // Asked for a password, the pointer is up by now: through the handle
+      // the press and its release go at once, each computed when it is sent.
+      if (g === null && password !== undefined) {
+        const now = handleValue(h, pressWrite);
+        if (now === null) return 'skipped';
+        h.put(now);
+        const after = handleValue(
+          latest.current.handle.address === pv ? latest.current.handle : h,
+          releaseWrite
+        );
+        if (after !== null) h.put(after);
+        return 'passthrough';
+      }
+      if (g !== null && (asks || password !== undefined || g.confirmWrites())) {
         const result = await runGate(g, [pressWrite, releaseWrite], runOptions(asks, dialog));
         settle(result);
         return result;
@@ -350,12 +405,18 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       settle(result);
       return result;
     },
-    [settle]
+    [settle, granted]
   );
 
-  const { disabled, reason } = writes;
+  const askPassword = password === undefined ? null : granted;
+
+  // A password that cannot be asked for here makes the widget inert, as a gate
+  // that refuses does (unavailable.ts words both).
+  const unavailable = writes.disabled ? null : passwordUnavailable(gate, password);
+  const disabled = writes.disabled || unavailable !== null;
+  const reason = unavailable ?? writes.reason;
   return useMemo(
-    () => ({ resetKey, write, press, disabled, reason }),
-    [resetKey, write, press, disabled, reason]
+    () => ({ resetKey, write, press, askPassword, disabled, reason }),
+    [resetKey, write, press, askPassword, disabled, reason]
   );
 }
