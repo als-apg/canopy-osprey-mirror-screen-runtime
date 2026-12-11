@@ -46,6 +46,10 @@ export function actionName(action: RuntimeAction, macros: MacroValues): string {
       return `Open ${substituteMacros(action.url, macros)}`;
     case 'execute':
       return `Run ${action.command}`;
+    case 'run_script':
+      return action.file === undefined || action.file.trim() === ''
+        ? 'Run a script'
+        : `Run ${substituteMacros(action.file, macros)}`;
     case 'close_display':
       return 'Close';
     case 'queue_plan':

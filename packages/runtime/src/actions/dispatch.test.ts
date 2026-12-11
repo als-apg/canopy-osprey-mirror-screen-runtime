@@ -373,6 +373,21 @@ describe('dispatchActions', () => {
     ]);
   });
 
+  it('run_script shows "not available here", naming the script file, and runs nothing', async () => {
+    const ctx = makeCtx();
+    await dispatchActions(
+      [
+        { type: 'run_script', file: 'scripts/$(DEV).py', description: 'Reset' },
+        { type: 'run_script', description: 'Jython' },
+      ],
+      ctx
+    );
+    expect(ctx.calls).toEqual([
+      'error Runs the script scripts/M1.py; not available here',
+      'error Runs a script; not available here',
+    ]);
+  });
+
   it('runs mixed actions in declaration order', async () => {
     const ctx = makeCtx();
     await dispatchActions(

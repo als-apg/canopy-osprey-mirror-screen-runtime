@@ -21,7 +21,8 @@
 //
 // Presentation: `renderMode` (edm | carbon) is provided to every widget —
 // embedded screens included — through the widget set's RenderModeContext;
-// without the prop an enclosing provider (or the 'edm' default) applies.
+// without the prop an enclosing provider (or the 'edm' default) applies. A
+// converted Phoebus or EDM screen draws its text in the profile's screen font.
 
 import {
   Component,
@@ -59,6 +60,7 @@ import {
   dialogText,
   isDisabled,
   PVServiceContext,
+  RENDER_PROFILES,
   RenderModeContext,
   Staging,
   WRITES_INERT_PROP,
@@ -238,6 +240,8 @@ interface EmbedContextValue {
    * never shifts a key): node -> its index in the child instance key.
    */
   embedIndex: ReadonlyMap<WidgetNode, number>;
+  /** The face this screen instance draws in (`screenFontOf`); null = the house fonts. */
+  screenFont: string | null;
 }
 
 const NO_EMBEDS: ReadonlyMap<WidgetNode, number> = new Map();
@@ -249,7 +253,31 @@ const EmbedContext = createContext<EmbedContextValue>({
   maxDepth: 8,
   instanceKey: '',
   embedIndex: NO_EMBEDS,
+  screenFont: null,
 });
+
+/** Source types whose screens draw in the profile's screen font. */
+const CONVERTED_SOURCES: ReadonlySet<string> = new Set(['bob-converter', 'edl-converter']);
+
+/** The face a screen draws in: the profile's screen font if it was converted from Phoebus or EDM. */
+function screenFontOf(screen: ScreenJSON, mode: RenderMode): string | null {
+  return CONVERTED_SOURCES.has(screen.metadata.source.type)
+    ? RENDER_PROFILES[mode].screenFont
+    : null;
+}
+
+/**
+ * A screen's font where it differs from the one around it: the face, and the
+ * `--canopy-font-screen` the widgets that set their own face (readouts,
+ * entries, buttons) draw in; a native screen inside a converted one returns
+ * to the house font.
+ */
+function screenFontStyle(own: string | null, around: string | null): CSSProperties {
+  if (own === around) return {};
+  return own === null
+    ? ({ '--canopy-font-screen': 'initial', fontFamily: 'var(--canopy-font-ui)' } as CSSProperties)
+    : ({ '--canopy-font-screen': own, fontFamily: own } as CSSProperties);
+}
 
 /** The host's `hideNode`, for every node of the screen and its embeds. */
 const HideNodeContext = createContext<((node: WidgetNode) => boolean) | undefined>(undefined);
@@ -1317,6 +1345,7 @@ function EmbeddedScreenView({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- nodeMacrosKey stands in for nodeMacros
     [screen, parentMacros, nodeMacrosKey]
   );
+  const screenFont = screenFontOf(screen, useContext(RenderModeContext));
   const childEmbed = useMemo<EmbedContextValue>(
     () => ({
       resolveScreen: embed.resolveScreen,
@@ -1327,8 +1356,9 @@ function EmbeddedScreenView({
       maxDepth: embed.maxDepth,
       instanceKey,
       embedIndex: embedIndexOf(screen, macros),
+      screenFont,
     }),
-    [embed, screenRef, authoredRef, instanceKey, screen, macros]
+    [embed, screenRef, authoredRef, instanceKey, screen, macros, screenFont]
   );
   // Asset refs inside this document are relative to it: fold only this
   // embed's own link and hand the result to the parent's resolver, so nested
@@ -1356,7 +1386,7 @@ function EmbeddedScreenView({
             data-testid="embedded-screen"
             data-screen-id={screen.id}
             data-resize={resize}
-            style={fit.outer}
+            style={{ ...fit.outer, ...screenFontStyle(screenFont, embed.screenFont) }}
           >
             {fit.inner === null ? content : <div style={fit.inner}>{content}</div>}
           </div>
@@ -1390,6 +1420,7 @@ export function ScreenRenderer({
 }: ScreenRendererProps) {
   const inheritedMode = useContext(RenderModeContext);
   const mode = renderMode ?? inheritedMode;
+  const screenFont = screenFontOf(screen, mode);
   // Always provided, so a host that starts or stops hiding nodes re-renders
   // the nodes and remounts none of them.
   const inheritedHide = useContext(HideNodeContext);
@@ -1410,8 +1441,9 @@ export function ScreenRenderer({
       maxDepth,
       instanceKey: '',
       embedIndex: embedIndexOf(screen, effectiveMacros),
+      screenFont,
     }),
-    [resolveScreen, maxDepth, screenPath, screen, effectiveMacros]
+    [resolveScreen, maxDepth, screenPath, screen, effectiveMacros, screenFont]
   );
 
   // The scheme's stylesheet, scoped to this root by data-scheme; the mode is
@@ -1502,6 +1534,7 @@ export function ScreenRenderer({
                       width: screen.metadata.size.width,
                       height: screen.metadata.size.height,
                       overflow: 'hidden',
+                      ...screenFontStyle(screenFont, null),
                     }}
                   >
                     <ScreenPVScope formulas={screen.formulas} macros={effectiveMacros}>

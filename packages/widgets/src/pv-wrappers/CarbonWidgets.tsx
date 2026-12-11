@@ -31,6 +31,7 @@ import {
   useStaged,
 } from '../staging/staging.js';
 import { parseNumericEntry } from './numericEntry.js';
+import { textFace } from '../shared/textFace.js';
 import {
   disabledReason,
   hostInertReason,
@@ -252,7 +253,11 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
         ...alarm.frame,
       }}
     >
-      <div ref={ref} className="carbon-pv-display__content" style={{ fontSize }}>
+      <div
+        ref={ref}
+        className="carbon-pv-display__content"
+        style={{ fontSize, ...textFace(props) }}
+      >
         {label && <span className="carbon-pv-display__label">{label}</span>}
         <span
           className={
@@ -359,6 +364,7 @@ export function CarbonPVTextInput({
     backgroundColor: alarm.blank ? 'transparent' : styleProp(props.backgroundColor),
     fontFamily: styleProp(props.fontFamily),
     fontSize,
+    ...textFace(props),
     ...(profile.fieldInset !== null
       ? { paddingLeft: profile.fieldInset, paddingRight: profile.fieldInset }
       : {}),
@@ -578,7 +584,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     (onLabel !== undefined && onLabel !== '') ||
     (offLabel !== undefined && offLabel !== '');
   const invisible = props.invisible === true;
-  const fontFamily = (props.fontFamily as string) || 'IBM Plex Sans, sans-serif';
+  const fontFamily =
+    (props.fontFamily as string) || 'var(--canopy-font-screen, IBM Plex Sans, sans-serif)';
   const fontSize = (props.fontSize as number) ?? 13;
   const foregroundColor = (props.foregroundColor as string) ?? '#ffffff';
   const baseBg = (props.backgroundColor as string) ?? '#0f62fe';
@@ -754,6 +761,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         color: foregroundColor,
         fontFamily,
         fontSize,
+        ...textFace(props),
         border: 'none',
         ...alarmFrame,
         borderRadius: 2,
@@ -1968,7 +1976,8 @@ function dropdownColorStyle(props: WidgetProps): CSSProperties {
 
 /**
  * A dropdown's box: the authored size, and the font its field and list draw
- * in (`fontSize`, else Phoebus's 14 px; `fontFamily` when stated). The
+ * in (`fontSize`, else Phoebus's 14 px; `fontFamily`, weight and slant when
+ * stated). The
  * `carbon-pv-dropdown` class fits Carbon's field to this box.
  */
 function dropdownBoxStyle(
@@ -1980,6 +1989,7 @@ function dropdownBoxStyle(
     height: layout.height,
     fontSize: typeof props.fontSize === 'number' ? props.fontSize : PHOEBUS_FONT_SIZE,
     fontFamily: styleProp(props.fontFamily),
+    ...textFace(props),
   };
 }
 
@@ -2276,6 +2286,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
     boxSizing: 'border-box',
     fontSize,
     fontFamily,
+    ...textFace(props),
     color: fg,
   };
 

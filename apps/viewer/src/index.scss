@@ -37,3 +37,18 @@ $-carbon-weights: (
 
 @include plex-sans.all($font-prefix: '@ibm/plex-sans');
 @include plex-mono.all($font-prefix: '@ibm/plex-mono');
+
+// Liberation Sans, the face converted Phoebus and EDM screens draw in (the
+// render profile's screenFont), served with the viewer like Plex. The files
+// are the 2.1.5 release's TTFs, unchanged; see fonts/liberation-sans/SOURCE.md.
+@each $file, $weight, $style in (Regular, 400, normal), (Bold, 700, normal),
+  (Italic, 400, italic), (BoldItalic, 700, italic)
+{
+  @font-face {
+    font-family: 'Liberation Sans';
+    font-style: $style;
+    font-weight: $weight;
+    font-display: swap;
+    src: url('./fonts/liberation-sans/LiberationSans-#{$file}.ttf') format('truetype');
+  }
+}

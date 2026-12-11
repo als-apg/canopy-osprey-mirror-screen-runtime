@@ -60,6 +60,12 @@ export interface RenderProfile {
   readonly fieldInset: number | null;
   /** Value alignment of a readout without `align`; null = the stylesheet's. */
   readonly readoutAlign: 'left' | null;
+  /**
+   * The face a converted Phoebus or EDM screen draws all its text in, readouts
+   * and entries included; null keeps the house fonts. A native screen always
+   * keeps the house fonts.
+   */
+  readonly screenFont: string | null;
 }
 
 export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
@@ -78,6 +84,9 @@ export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
     fieldInset: 4,
     // IR / EDM default alignment.
     readoutAlign: 'left',
+    // Phoebus draws in Liberation Sans, and EDM's helvetica is metric-compatible
+    // with it; the viewer serves the faces.
+    screenFont: '"Liberation Sans", Arial, Helvetica, sans-serif',
   },
   carbon: {
     mode: 'carbon',
@@ -88,6 +97,7 @@ export const RENDER_PROFILES: Readonly<Record<RenderMode, RenderProfile>> = {
     textInset: null,
     fieldInset: null,
     readoutAlign: null,
+    screenFont: null,
   },
 };
 

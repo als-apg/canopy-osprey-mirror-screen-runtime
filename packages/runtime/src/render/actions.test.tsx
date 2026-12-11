@@ -901,6 +901,62 @@ describe('widget actions', () => {
     });
   });
 
+  describe('a script action (run_script)', () => {
+    const node = (id: string) => document.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
+    const details = {
+      type: 'open_display',
+      file: 'details.json',
+      target: 'replace',
+      description: 'Details',
+    };
+
+    it('a button that only runs scripts is inert before the click, its hover naming them', async () => {
+      const host = makeHost();
+      render(
+        wrap(
+          <ScreenRenderer
+            screen={doc('top', [
+              button('s', 'Reset ROI', [
+                { type: 'run_script', description: 'Reset ROI' },
+                { type: 'run_script', file: 'scripts/roi.py' },
+              ]),
+            ])}
+          />,
+          host
+        )
+      );
+      expect(node('s').getAttribute('aria-disabled')).toBe('true');
+      expect(node('s').getAttribute('title')).toBe(
+        'Runs a script; not available here\nRuns the script scripts/roi.py; not available here'
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Reset ROI' }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.showError).not.toHaveBeenCalled();
+    });
+
+    it('in a menu the script is listed unavailable and the display still opens', async () => {
+      const host = makeHost();
+      const b = button('sm', 'Tools', [{ type: 'run_script', file: 'scripts/roi.py' }, details]);
+      render(
+        wrap(
+          <ScreenRenderer
+            screen={doc('top', [{ ...b, props: { ...b.props, actionsAsMenu: true } }])}
+          />,
+          host
+        )
+      );
+      expect(node('sm').getAttribute('aria-disabled')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+      const run = screen.getByRole('menuitem', { name: 'Run scripts/roi.py' });
+      expect(run.getAttribute('aria-disabled')).toBe('true');
+      expect(run.getAttribute('title')).toBe('Runs the script scripts/roi.py; not available here');
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
+      await waitFor(() =>
+        expect(host.navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/view\/details/))
+      );
+    });
+  });
+
   it('attaches no click handler when the actions list is malformed', async () => {
     const put = vi.spyOn(service, 'put');
     const screenJson = doc('top', [

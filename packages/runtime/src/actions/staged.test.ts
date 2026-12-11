@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { readActions } from '@slaclab/canopy-screen-ir';
 import { isStagingAction, readNodeActions } from './staged.js';
+import { isRunScriptAction } from './script.js';
 import { MAX_WAIT_SECONDS, isWaitAction } from './wait.js';
 
 describe('isStagingAction', () => {
@@ -56,6 +57,27 @@ describe('isWaitAction', () => {
   });
 });
 
+describe('isRunScriptAction', () => {
+  it('takes a script action, with or without a file and a description', () => {
+    expect(isRunScriptAction({ type: 'run_script' })).toBe(true);
+    expect(isRunScriptAction({ type: 'run_script', file: 'a.py', description: 'Reset' })).toBe(
+      true
+    );
+  });
+
+  it('refuses anything else', () => {
+    for (const value of [
+      null,
+      'run_script',
+      { type: 'run_script', file: 3 },
+      { type: 'run_script', description: false },
+      { type: 'script' },
+    ]) {
+      expect(isRunScriptAction(value), JSON.stringify(value)).toBe(false);
+    }
+  });
+});
+
 describe('readNodeActions', () => {
   const IR_LISTS: unknown[] = [
     undefined,
@@ -95,6 +117,14 @@ describe('readNodeActions', () => {
       { type: 'write_pv', pvName: 'A', value: 0 },
       { type: 'wait', seconds: 0.2 },
       { type: 'write_pv', pvName: 'B', value: 1 },
+    ];
+    expect(readNodeActions({ actions })).toEqual(actions);
+  });
+
+  it('takes a script action beside the others', () => {
+    const actions = [
+      { type: 'run_script', file: 'a.py' },
+      { type: 'open_display', file: 'b.json', target: 'replace' },
     ];
     expect(readNodeActions({ actions })).toEqual(actions);
   });

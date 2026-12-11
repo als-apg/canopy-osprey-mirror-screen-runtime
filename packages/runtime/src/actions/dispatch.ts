@@ -83,6 +83,7 @@ import {
   opensFile,
   passwordGranted,
   runsCommand,
+  runsScript,
 } from '@slaclab/canopy-screen-widgets';
 import { isGateBypass } from '../channels.js';
 import { childMacros, DISPLAY_ID_MACRO, DISPLAY_NAME_MACRO, substituteMacros } from '../macros.js';
@@ -270,8 +271,8 @@ async function openDisplay(
 /**
  * Why `action` cannot run here, naming what it would do, or null when it can
  * (the words are the widgets' unavailable.ts). The runtime runs no host
- * command (`execute`) and opens no local file (`open_file`); a node shows
- * this before the click, a click shows it again.
+ * command (`execute`), no script (`run_script`) and opens no local file
+ * (`open_file`); a node shows this before the click, a click shows it again.
  */
 export function unavailableReason(action: RuntimeAction, macros: MacroValues): string | null {
   switch (action.type) {
@@ -279,6 +280,8 @@ export function unavailableReason(action: RuntimeAction, macros: MacroValues): s
       return runsCommand(substituteMacros(action.command, macros));
     case 'open_file':
       return opensFile(substituteMacros(action.file, macros));
+    case 'run_script':
+      return runsScript(action.file === undefined ? '' : substituteMacros(action.file, macros));
     default:
       return null;
   }
@@ -640,6 +643,7 @@ export async function dispatchActions(
       }
       case 'execute':
       case 'open_file':
+      case 'run_script':
         ctx.showError(unavailableReason(action, ctx.macros)!);
         break;
     }
