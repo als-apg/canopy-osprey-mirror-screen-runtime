@@ -63,12 +63,14 @@ screen, then the `/` segments of its id. A manifest may carry an optional
   below the top level starts open and shows as a small caption over its
   rows. When all the children of such a group are screens whose labels are
   the same except for a number at the end (`AR01` to `AR12`, `Sector 1` to
-  `Sector 12`), the group shows them as a grid of numbered boxes. The full
-  label is the tooltip of each box. The sidebar keeps each choice that the
-  operator makes.
+  `Sector 12`), the group shows them as a grid of numbered boxes, in the
+  navigation's order. Two labels with the same number (`AR1` and `AR01`)
+  keep the group as rows. The full label is the tooltip of each box. The
+  sidebar keeps each choice that the operator makes.
 - The folder tree stays reachable: **Browse all files** (in the sidebar's ⋯
   menu) adds it as a last group, **All
-  screens**, collapsed until opened. While the sidebar search has text, the
+  screens**, collapsed until opened. Its folders and screens are in natural
+  order: `Sector 2` before `Sector 10`. While the sidebar search has text, the
   group is there too, and the search finds every screen whether the
   navigation names it or not.
 - A screen the navigation names that the manifest does not list is skipped; a

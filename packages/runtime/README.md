@@ -61,10 +61,12 @@ What the renderer does:
   | `hoverDimGroup`   | `string`, the name of the drawing the node is a part of. While the hovered node carries `hoverGroups` and the same `hoverDimGroup`, the nodes of that drawing with neither highlight are drawn at reduced opacity. Absent: nothing is dimmed.                                                                                  |
   | `hoverLabelLines` | A list of short lines for the hover label, under the `hoverLabel` if there is one. A line is `{ "text": "…" }` or `{ "label": "Current", "pv": "DEV:1:Current", "precision": 2 }`: the channel's live value, as `label: value`. `label`, `precision` and `showUnits` are optional.                                             |
 
-  A node with `hoverGroups` takes the pointer whether it has `actions` or
-  not: on its box, or a polygon with `hitArea: "shape"` on its shape. Only a
-  node with `actions` shows the pointer cursor, and a click runs the actions
-  of the node it lands on, as before. The highlight follows the node: the
+  A node with `hoverGroups` and `actions` (or a `device`) takes the pointer:
+  on its box, or a polygon with `hitArea: "shape"` on its shape. One with
+  neither takes no pointer on its box, so a control drawn under it keeps its
+  clicks; the screen finds it by where the pointer is, in front of what the
+  pointer meets. Only a node with `actions` shows the pointer cursor, and a
+  click runs the actions of the node it lands on, as before. The highlight follows the node: the
   shape of a polygon met on its shape, the ellipse of an `ellipse`, else the
   box, which on a `text-label` tints the row. One label shows, that of the
   node the pointer is on. Names are matched over the whole rendered screen,
@@ -159,6 +161,12 @@ What the renderer does:
   | Prop               | Value                                                                                                                                             |
   | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
   | `hoverLabelAlways` | `true`: the node's label shows on hover whatever the setting says. For a label that is the only place its text or value appears. Default `false`. |
+
+  A node with a label and nothing to click (no `actions`, no `hoverGroups`,
+  no children) shows its label alone while the pointer is over it, a
+  tooltip, as long as labels show. It takes no pointer: a control drawn
+  under it keeps its clicks, and its tooltip shows where it is drawn in
+  front of what the pointer meets, unless that node shows a label of its own.
 
 - **Embedded screens** — resolved through the caller's `resolveScreen`, with
   a depth cap and a ref-chain cycle guard; schema-version-gated.

@@ -86,6 +86,8 @@ The head keeps all its controls. When the first row is too short:
 4. The title is cut short.
 
 The tabs scroll sideways, and the tab of the open screen stays in view.
+After a click on a tab, the keyboard focus is on the tab of the screen
+that opened, so Tab and Shift+Tab go on from the row of tabs.
 
 ### Other places
 
@@ -146,7 +148,10 @@ inferred, how a fact was obtained, or a legend for such marks.
   again.
 - The choice is for all screens. It stays when you open a different screen
   or tab. When you reload the viewer, the notes are hidden again.
-- A print shows the notes only when they are shown on the screen.
+- A print shows the notes only when they are shown on the screen, and
+  **Plot in Data Browser** lists the channels of the notes only then.
+- A note inside another note, or in a screen that a note embeds, is part of
+  that note and is not counted again.
 - A screen with no notes has no **Notes** button.
 
 A screen generator marks a node as a note with the text `item: note` in the
@@ -210,16 +215,17 @@ All keys are optional.
 
 - `tabs` lists every screen of the page in the order of the row, this screen
   included. A page has 2 to 12 tabs.
-- `label` is the text of the tab: 1 to 40 characters, stated one time in the
-  list.
+- `label` is the text of the tab: 1 to 40 characters with no line break,
+  stated one time in the list.
 - `file` is a display file, written as an `open_display` action writes one:
   relative to the screen that states it.
 - `tab` is the `label` of this screen's own entry. Use it together with
   `tabs`.
-- `id` is the identifier of the thing: 1 to 80 characters.
+- `id` is the identifier of the thing: 1 to 80 characters, with no line
+  break.
 - `path` lists the pages above this one, the top page first: 0 to 8
-  entries. Each entry has a `label` of 1 to 40 characters and a `file`,
-  written as the `file` of a tab.
+  entries. Each entry has a `label` of 1 to 40 characters with no line
+  break and a `file`, written as the `file` of a tab.
 - `up` is the page directly above, written as an entry of `path`. When the
   screen states `path` too, `up` is the last entry of `path`. The head shows
   `up` as the path only when the screen states no `path`. A `path` with no

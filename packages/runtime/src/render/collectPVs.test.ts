@@ -403,6 +403,34 @@ describe('expandScreen: the nodes the renderer mounts', () => {
     expect(names(groups)).toEqual([[], ['E3:PV']]);
   });
 
+  it('leaves out what the host hides, its subtree and its embeds, and keeps the keys', async () => {
+    const e1 = w('embedded-display', { file: 'e1.screen.json' });
+    const e2 = w('embedded-display', { file: 'e2.screen.json' });
+    const inner = w('pv-label', { pv: 'NOTE:INNER' });
+    const note = w('group', {}, { children: [w('pv-label', { pv: 'NOTE:OWN' }), e1, inner] });
+    const shown = w('pv-label', { pv: 'SHOWN' });
+    const top = doc('top', [note, shown, e2]);
+    const screens = {
+      'e1.screen.json': doc('e1', [w('pv-label', { pv: 'E1:PV' })]),
+      'e2.screen.json': doc('e2', [w('pv-label', { pv: 'E2:PV' })]),
+    };
+    const all = await expandScreen(top, { resolveScreen: resolver(screens) });
+    const resolveScreen = resolver(screens);
+    const hiding = await expandScreen(top, {
+      resolveScreen,
+      hideNode: (node) => node === note || node === inner,
+    });
+
+    expect(resolveScreen.mock.calls.map(([ref]) => ref)).toEqual(['e2.screen.json']);
+    expect(names(hiding.groups)).toEqual([['SHOWN'], ['E2:PV']]);
+    // A later embed keeps the key it has with nothing hidden, as the renderer's.
+    expect(all.groups.map((g) => g.key)).toEqual(['', `/0:${e1.id}`, `/1:${e2.id}`]);
+    expect(hiding.groups.map((g) => g.key)).toEqual(['', `/1:${e2.id}`]);
+    // The outermost hidden nodes only.
+    expect(hiding.hidden.map((n) => n.nodeId)).toEqual([note.id]);
+    expect(all.hidden).toEqual([]);
+  });
+
   it('does not descend into embeds, unknown widgets or unmapped types, and drops their PVs', async () => {
     const top = doc('top', [
       w('embedded-display', { file: '' }, { children: [w('pv-label', { pv: 'UNDER:EMBED' })] }),

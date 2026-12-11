@@ -15,6 +15,7 @@ import type { ActionHost } from '../actions/ActionHostContext.js';
 import { HOVER_DETAILS_LABEL, HoverDetailsContext, hoverLabelShows } from './hoverDetails.js';
 import type { HoverDetails } from './hoverDetails.js';
 import { ScreenRenderer } from './ScreenRenderer.js';
+import { pointAt, pointerOff, pointerOn } from '../../test/pointer.js';
 
 /** A PVService that records who is subscribed. */
 class StubService implements PVService {
@@ -157,7 +158,7 @@ describe('hoverLabelShows', () => {
 describe('a host that says nothing', () => {
   it('shows labels', () => {
     renderDoc([node('area', 'rectangle', { actions: OPEN, hoverLabel: 'Open next' })]);
-    fireEvent.mouseEnter(wrapper('area'));
+    pointerOn(wrapper('area'));
     expect(chip('area')!.textContent).toBe('Open next');
   });
 
@@ -171,7 +172,7 @@ describe('a host that says nothing', () => {
 describe('hover details off', () => {
   it('keeps the highlight of a clickable area and drops its label', () => {
     renderDoc([node('area', 'rectangle', { actions: OPEN, hoverLabel: 'Open next' })], OFF);
-    fireEvent.mouseEnter(wrapper('area'));
+    pointerOn(wrapper('area'));
     const shown = layer('area')!;
     expect(shown.getAttribute('data-canopy-hover-level')).toBe('strong');
     expect(shown.style.outline).not.toBe('');
@@ -189,13 +190,13 @@ describe('hover details off', () => {
       opacity: wrapper('yoke').style.opacity,
     });
     renderDoc(coil(), ON);
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     const on = picture();
     expect(chip('box')).not.toBeNull();
     cleanup();
 
     renderDoc(coil(), OFF);
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(picture()).toEqual(on);
     expect(on).toMatchObject({ box: 'strong', row: 'strong', other: 'related', yoke: true });
     expect(chip('box')).toBeNull();
@@ -203,7 +204,7 @@ describe('hover details off', () => {
 
   it('subscribes no channel of a label that does not show', () => {
     renderDoc(coil(), OFF);
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(service.subscribed()).toEqual([]);
   });
 
@@ -223,7 +224,7 @@ describe('hover details off', () => {
       ],
       OFF
     );
-    fireEvent.mouseEnter(wrapper('band'));
+    pointerOn(wrapper('band'));
     expect(layer('band')!.getAttribute('data-canopy-hover')).toBe('shape');
     expect(chip('band')).toBeNull();
   });
@@ -233,20 +234,82 @@ describe('a node without actions', () => {
   it('with details off shows no label and takes no pointer', () => {
     renderDoc([node('note', 'rectangle', { hoverLabel: 'Note' })], OFF);
     expect(wrapper('note').style.pointerEvents).toBe('none');
-    fireEvent.mouseEnter(wrapper('note'));
+    pointerOn(wrapper('note'));
     expect(layer('note')).toBeNull();
     expect(screen.queryByText('Note')).toBeNull();
   });
 
-  it('with hoverLabelAlways shows its label alone with details off', () => {
+  it('with hoverLabelAlways shows its label alone with details off, found by position', () => {
     renderDoc([node('note', 'rectangle', { hoverLabel: 'Note', hoverLabelAlways: true })], OFF);
-    expect(wrapper('note').style.pointerEvents).toBe('auto');
-    fireEvent.mouseEnter(wrapper('note'));
+    expect(wrapper('note').style.pointerEvents).toBe('none');
+    pointAt([wrapper('note')], root());
     expect(chip('note')!.textContent).toBe('Note');
     expect(layer('note')!.style.outline).toBe('');
     expect(layer('note')!.querySelector('[data-canopy-hover-fill]')).toBeNull();
-    fireEvent.mouseLeave(wrapper('note'));
+    fireEvent.mouseLeave(root());
     expect(chip('note')).toBeNull();
+  });
+});
+
+describe('a tooltip drawn over a control', () => {
+  /** A clickable area, and a label with a tooltip drawn over it (later in the document). */
+  function covered(host: ActionHost = HOST, areaProps: Record<string, unknown> = {}) {
+    renderDoc(
+      [
+        { ...node('area', 'rectangle', { actions: OPEN, ...areaProps }), geometry: BOX },
+        {
+          ...node('tip', 'text-label', { text: 'Tip', hoverLabel: 'Why', hoverLabelAlways: true }),
+          geometry: BOX,
+        },
+      ],
+      OFF,
+      host
+    );
+  }
+  const BOX = { x: 10, y: 10, width: 60, height: 40 };
+
+  it('takes no pointer; the control under it does', () => {
+    covered();
+    expect(wrapper('tip').style.pointerEvents).toBe('none');
+    expect(wrapper('area').style.pointerEvents).toBe('auto');
+  });
+
+  it('leaves the click to the control under it', async () => {
+    const navigate = vi.fn();
+    covered({ ...HOST, resolveManifest: () => '/view/next', navigate });
+    fireEvent.click(wrapper('area'));
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+  });
+
+  it('still shows its tip where the pointer is on the control', () => {
+    covered();
+    pointAt([wrapper('area'), wrapper('tip')], wrapper('area'));
+    expect(chip('tip')!.textContent).toBe('Why');
+    fireEvent.mouseLeave(root());
+    expect(chip('tip')).toBeNull();
+  });
+
+  it('steps back where the control shows a label of its own', () => {
+    covered(HOST, { hoverLabel: 'Open next', hoverLabelAlways: true });
+    pointerOn(wrapper('area'));
+    pointAt([wrapper('area'), wrapper('tip')], wrapper('area'));
+    expect(chip('tip')).toBeNull();
+    expect(chip('area')!.textContent).toBe('Open next');
+  });
+
+  it('shows nothing for a tooltip under the control (drawn before it)', () => {
+    renderDoc(
+      [
+        {
+          ...node('tip', 'text-label', { text: 'Tip', hoverLabel: 'Why', hoverLabelAlways: true }),
+          geometry: BOX,
+        },
+        { ...node('area', 'rectangle', { actions: OPEN }), geometry: BOX },
+      ],
+      OFF
+    );
+    pointAt([wrapper('area'), wrapper('tip')], wrapper('area'));
+    expect(chip('tip')).toBeNull();
   });
 });
 
@@ -254,10 +317,10 @@ describe('hoverLabelAlways', () => {
   it('shows the node’s label and lines with details off, and subscribes their channels', () => {
     renderDoc(coil({ hoverLabelAlways: true }), OFF);
     expect(service.subscribed()).toEqual([]);
-    fireEvent.mouseEnter(wrapper('box'));
+    pointerOn(wrapper('box'));
     expect(chip('box')!.textContent).toBe('Coil 1Current: 1');
     expect(service.subscribed()).toEqual(['DEV:1:Current']);
-    fireEvent.mouseLeave(wrapper('box'));
+    pointerOff(wrapper('box'));
     expect(service.subscribed()).toEqual([]);
   });
 
@@ -269,8 +332,8 @@ describe('hoverLabelAlways', () => {
       ],
       OFF
     );
-    fireEvent.mouseEnter(wrapper('marked'));
-    fireEvent.mouseEnter(wrapper('plain'));
+    pointerOn(wrapper('marked'));
+    pointerOn(wrapper('plain'));
     expect(chip('marked')!.textContent).toBe('A');
     expect(chip('plain')).toBeNull();
     expect(layer('plain')).not.toBeNull();
@@ -278,7 +341,7 @@ describe('hoverLabelAlways', () => {
 
   it('changes nothing with details on', () => {
     renderDoc([node('area', 'rectangle', { actions: OPEN, hoverLabel: 'A' })], ON);
-    fireEvent.mouseEnter(wrapper('area'));
+    pointerOn(wrapper('area'));
     expect(chip('area')!.textContent).toBe('A');
   });
 });
@@ -372,7 +435,7 @@ describe('the switch in the right-click menus', () => {
       ],
       { ...HOST, plotPVs }
     );
-    fireEvent.mouseEnter(wrapper('magnet'));
+    pointerOn(wrapper('magnet'));
     fireEvent.contextMenu(wrapper('magnet'));
     expect(screen.getAllByRole('menu')).toHaveLength(1);
     expect(screen.getByRole('menuitem', { name: 'Plot history' })).not.toBeNull();

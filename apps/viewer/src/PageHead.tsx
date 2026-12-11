@@ -108,6 +108,13 @@ export type Fold = 0 | 1 | 2 | 3;
 
 type Go = (path: string, beside: boolean) => void;
 
+/**
+ * The screen a page tab click opened in place, until a head shows it as its
+ * open tab: the workspace mounts a new head for it, and that head takes the
+ * focus the clicked tab had.
+ */
+let tabFocus: string | null = null;
+
 /** Click and middle-click handlers of a link to the screen at `path`. */
 function linkHandlers(go: Go, path: string) {
   return {
@@ -524,8 +531,10 @@ export function foldFor(width: number, w: Widths): Fold {
 /**
  * How far the row folds. The widths are measured while nothing is folded and
  * kept while something is, so the row unfolds once it is wide enough again;
- * a new `content` unfolds it to measure afresh. A resize of the row or of any
- * of its parts checks again; ResizeObserver also reports once on observe.
+ * a new `content` (every input that adds a part or changes its width) unfolds
+ * it to measure afresh and observes the parts it has now. A resize of the row
+ * or of any of its parts checks again; ResizeObserver also reports once on
+ * observe.
  */
 function useFold(row: RefObject<HTMLDivElement | null>, content: string): Fold {
   const [fold, setFold] = useState<Fold>(0);
@@ -551,6 +560,20 @@ function useFold(row: RefObject<HTMLDivElement | null>, content: string): Fold {
     return () => observer.disconnect();
   }, [row, fold, content]);
   return fold;
+}
+
+/** Tickets of which only the last taken holds. */
+class Latest {
+  private last = 0;
+
+  take(): number {
+    this.last += 1;
+    return this.last;
+  }
+
+  holds(ticket: number): boolean {
+    return ticket === this.last;
+  }
 }
 
 export interface PageHeadProps {
@@ -599,9 +622,14 @@ export function PageHead({
   const host = useContext(ActionHostContext);
   const row = useRef<HTMLDivElement | null>(null);
   const openTab = useRef<HTMLButtonElement | null>(null);
-  // The open screen's tab stays in view when the tabs are wider than the pane.
+  // The open screen's tab stays in view when the tabs are wider than the pane,
+  // and has the focus when a tab click opened its screen.
   useLayoutEffect(() => {
     openTab.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    if (tabs !== null && tabFocus !== null && tabs.tabs[tabs.current]?.path === tabFocus) {
+      tabFocus = null;
+      openTab.current?.focus();
+    }
   }, [tabs]);
 
   const { available, run, status, view, invoke } = useScreenActions({
@@ -625,18 +653,40 @@ export function PageHead({
     [registry, tabKey]
   );
 
-  const content = [title, id, ...path.map((step) => step.label)].join('\n');
+  const pin = controls?.pin;
+  // Every input that adds a part to the row or changes a part's width (the
+  // status text is left out: it may change at any time and is not measured).
+  const content = JSON.stringify([
+    title,
+    id,
+    path.map((step) => step.label),
+    notes,
+    available.map((action) => action.id),
+    pin !== undefined,
+    controls?.history !== undefined,
+    zoom === undefined ? null : formatPercent(zoom.scale),
+    lead !== undefined,
+    trail !== undefined,
+  ]);
   const fold = useFold(row, content);
 
-  const go: Go = (target, beside) => {
+  // Only the last step or tab opened in place opens: an earlier one whose
+  // look-up ends later is dropped. One opened beside is never dropped.
+  const [inPlace] = useState(() => new Latest());
+  const go = (target: string, beside: boolean, fromTab = false) => {
+    const ticket = beside ? null : inPlace.take();
     void (async () => {
       const url = await host.resolveManifest(target);
+      if (ticket !== null && !inPlace.holds(ticket)) return;
       if (url === null || url === undefined) {
         host.showError(`No screen for ${target}`);
         return;
       }
       if (beside) host.openWindow(url);
-      else host.navigate(url);
+      else {
+        tabFocus = fromTab ? target : null;
+        host.navigate(url);
+      }
     })().catch((err: unknown) => {
       host.showError(err instanceof Error ? err.message : String(err));
     });
@@ -646,7 +696,6 @@ export function PageHead({
     ids.flatMap((actionId) => available.filter((action) => action.id === actionId));
   const menuActions = byId(MENU_ACTIONS);
   const iconActions = byId(ICON_ACTIONS);
-  const pin = controls?.pin;
   const pathFolded = fold >= 1 && path.length > 1;
   const zoomFolded = fold >= 2;
   const pinFolded = fold >= 3;
@@ -863,7 +912,10 @@ export function PageHead({
             <nav className="page-head__tabs" aria-label="Views of this page">
               {tabs.tabs.map((entry, index) => {
                 const current = index === tabs.current;
-                const handlers = linkHandlers(go, entry.path);
+                const handlers = linkHandlers(
+                  (target, beside) => go(target, beside, true),
+                  entry.path
+                );
                 return (
                   <button
                     key={entry.label}

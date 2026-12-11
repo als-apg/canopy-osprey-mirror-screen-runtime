@@ -106,6 +106,12 @@ import {
 } from './hover.js';
 import type { HoverLevel } from './hover.js';
 import { HoverGroupStore, HoverGroupStoreContext, useHoverGroup } from './hoverGroups.js';
+import {
+  HOVER_OWN_LABEL_ATTR,
+  PositionHoverStore,
+  PositionHoverStoreContext,
+  usePositionHover,
+} from './positionHover.js';
 import { reportOf, useFormulaChannelReport, vectorInputsText } from './vectorInputs.js';
 import { mapIRWidget } from './irMap.js';
 import { ScreenPVScope } from './ScreenPVScope.js';
@@ -653,6 +659,35 @@ function MountedNodeView({
     Array.isArray(effective.props.actions) &&
     readNodeActions(effective.props).some(isStagingAction);
   useStagingChanges(followsStaging ? staging : null);
+  // Widget actions (reserved `props.actions`, macro-substituted).
+  const actions = readNodeActions(effective.props);
+  // A node with nothing to click that still hovers takes no pointer, so a
+  // control drawn under it keeps its clicks; the screen finds it by position
+  // (positionHover.ts). Such a node is a member of a hover group met on its
+  // box, or a tooltip: a node with a hover label, no children and nothing to
+  // click, while hover labels show (the host's hover details setting, or the
+  // node's `hoverLabelAlways`). Containers and shape-hit nodes are neither.
+  const hasHitShape = nodeHitShape(node.type, effective.props) !== null;
+  const groupedByPosition =
+    hoverGroup.pointer !== null && actions.length === 0 && ownDevice === null && !hasHitShape;
+  const hasLabel =
+    hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0;
+  const tooltipOnly =
+    actions.length === 0 &&
+    hoverGroup.pointer === null &&
+    !hasHitShape &&
+    !(node.children && node.children.length > 0) &&
+    hasLabel &&
+    hoverLabelShows(hoverDetails, effective.props);
+  const positionKind = groupedByPosition ? 'group' : tooltipOnly ? 'tooltip' : null;
+  const positionRef = usePositionHover(
+    positionKind,
+    () => (positionKind === 'group' ? hoverGroup.pointer?.enter() : setHovered(true)),
+    () => {
+      hoverGroup.pointer?.leave();
+      setHovered(false);
+    }
+  );
 
   if (idChain.includes(node.id)) {
     console.warn(`widget '${node.id}' appears in its own ancestor chain; skipping (cycle)`);
@@ -670,12 +705,11 @@ function MountedNodeView({
   const style = positionStyle(effective.geometry, parentOrigin, node.type);
   const attrs = wrapperAttributes(node.id, embed.instanceKey, linkChannels.channels, pvState);
 
-  // Widget actions (reserved `props.actions`, macro-substituted): a click on
-  // the positioned wrapper runs them. Clicks from the inner widget bubble up.
-  // A list with a machine write is inert while the gate refuses machine
-  // writes: no click handler, so nothing in it runs (no navigation, no
-  // toast); the reason is its hover and reaches the widget for its button.
-  const actions = readNodeActions(effective.props);
+  // Widget actions: a click on the positioned wrapper runs them. Clicks from
+  // the inner widget bubble up. A list with a machine write is inert while the
+  // gate refuses machine writes: no click handler, so nothing in it runs (no
+  // navigation, no toast); the reason is its hover and reaches the widget for
+  // its button.
   // The values staged in the scopes of the node's staging actions, or null
   // on a node with none. A node whose every action is a staging action can do
   // nothing while that is zero: it is inert, as under a gate that refuses.
@@ -717,28 +751,18 @@ function MountedNodeView({
   // A polygon met on its shape (`hitArea: 'shape'`) leaves its box to what
   // lies under it: the widget's own target takes the pointer, and its events
   // reach this wrapper as a box's do. A shape with nothing to click or link
-  // takes no pointer at all. A node with hover groups takes the pointer as a
-  // node with actions does, clickable or not.
+  // takes no pointer at all. A node with hover groups and something to click
+  // or link takes the pointer as a node with actions does; one with nothing
+  // is found by position.
   const grouped = hoverGroup.pointer !== null;
   const takesPointer = actions.length > 0 || ownDevice !== null || grouped;
   const hitShape = takesPointer ? nodeHitShape(node.type, effective.props) : null;
-  if ((actions.length > 0 || grouped) && hitShape === null) style.pointerEvents = 'auto';
+  if ((actions.length > 0 || (grouped && !groupedByPosition)) && hitShape === null) {
+    style.pointerEvents = 'auto';
+  }
   // A clickable node: pointer cursor, and a highlight layer while hovered.
   // The link cue outranks the hover outline, which outranks the resting one.
   const clickable = actions.length > 0 && inertReason === null;
-  // A node with a hover label and nothing to click shows the label alone
-  // while the pointer is on it (a tooltip), without the clickable highlight,
-  // when hover labels show (the host's hover details setting, or the node's
-  // `hoverLabelAlways`); else it takes no pointer. Containers and shape-hit
-  // nodes keep passing the pointer through.
-  const tooltipOnly =
-    actions.length === 0 &&
-    !grouped &&
-    nodeHitShape(node.type, effective.props) === null &&
-    !(node.children && node.children.length > 0) &&
-    (hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0) &&
-    hoverLabelShows(hoverDetails, effective.props);
-  if (tooltipOnly) style.pointerEvents = 'auto';
   // A node with hover groups is highlighted with its group, wherever the
   // pointer is on it; the node the pointer is on alone shows the label.
   const isHovered = grouped ? hoverGroup.role === 'hovered' : clickable && hovered;
@@ -770,19 +794,29 @@ function MountedNodeView({
         onAuxClick?: (e: MouseEvent<HTMLDivElement>) => void;
       }
     | undefined;
-  if (clickable || tooltipOnly || deviceHover !== null || grouped) {
+  const groupTakesPointer = grouped && !groupedByPosition;
+  if (clickable || deviceHover !== null || groupTakesPointer) {
     pointerHandlers = {
       onMouseEnter: () => {
-        if ((clickable || tooltipOnly) && !grouped) setHovered(true);
-        hoverGroup.pointer?.enter();
+        if (clickable && !grouped) setHovered(true);
+        if (groupTakesPointer) hoverGroup.pointer?.enter();
         deviceHover?.enter();
       },
       onMouseLeave: () => {
-        if ((clickable || tooltipOnly) && !grouped) setHovered(false);
-        hoverGroup.pointer?.leave();
+        if (clickable && !grouped) setHovered(false);
+        if (groupTakesPointer) hoverGroup.pointer?.leave();
         deviceHover?.leave();
       },
     };
+  }
+  // A node that takes the pointer and shows its own label keeps a tooltip
+  // drawn over it from showing a second one.
+  if (
+    (clickable || groupTakesPointer) &&
+    hasLabel &&
+    hoverLabelShows(hoverDetails, effective.props)
+  ) {
+    attrs[HOVER_OWN_LABEL_ATTR] = '';
   }
   // A right click on a node with machine channels opens their menu; on any
   // other node of a device, the device's, where the host can plot. With
@@ -974,7 +1008,7 @@ function MountedNodeView({
       style.backgroundColor = effective.props.backgroundColor;
     }
     return scoped(
-      <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+      <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         {renderChildren(node, macros, formulas, chain)}
         {hoverLayer}
       </div>
@@ -999,7 +1033,7 @@ function MountedNodeView({
       />
     );
     return scoped(
-      <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+      <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
           {ownDevice !== null ? (
             <InheritedDeviceContext.Provider value={ownDevice}>
@@ -1022,7 +1056,7 @@ function MountedNodeView({
     const original =
       typeof effective.props.originalClass === 'string' ? effective.props.originalClass : node.type;
     return (
-      <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+      <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         <PlaceholderBox title="Unknown widget" detail={original} />
         {hoverLayer}
       </div>
@@ -1047,7 +1081,7 @@ function MountedNodeView({
     );
 
   return scoped(
-    <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+    <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
         <WidgetComponent
           id={node.id}
@@ -1307,6 +1341,7 @@ export function ScreenRenderer({
     screen,
     store: new DeviceStore(),
     hoverGroups: new HoverGroupStore(),
+    positionHover: new PositionHoverStore(),
     menu: new ScreenMenuStore(),
   }));
   if (devices.screen !== screen) {
@@ -1314,6 +1349,7 @@ export function ScreenRenderer({
       screen,
       store: new DeviceStore(),
       hoverGroups: new HoverGroupStore(),
+      positionHover: new PositionHoverStore(),
       menu: new ScreenMenuStore(),
     });
   }
@@ -1335,6 +1371,14 @@ export function ScreenRenderer({
     [offersSwitch, screenMenu]
   );
   const deviceStore = devices.store;
+  // The pointer's place, for the nodes found by position (positionHover.ts).
+  const positionHover = devices.positionHover;
+  const onMouseMove = useCallback(
+    (e: MouseEvent<HTMLDivElement>) =>
+      positionHover.move(e.clientX, e.clientY, e.target instanceof Element ? e.target : null),
+    [positionHover]
+  );
+  const onMouseLeave = useCallback(() => positionHover.clear(), [positionHover]);
   const stagingStore = useStagingInstance(screen, effectiveMacros);
   const host = useContext(ActionHostContext);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1368,6 +1412,8 @@ export function ScreenRenderer({
                     data-scheme={colorScheme.meta.flatHash}
                     data-render-mode={mode}
                     onContextMenu={onContextMenu}
+                    onMouseMove={onMouseMove}
+                    onMouseLeave={onMouseLeave}
                     style={{
                       position: 'relative',
                       width: screen.metadata.size.width,
@@ -1402,7 +1448,14 @@ export function ScreenRenderer({
     </RenderModeContext.Provider>
   );
 
+  const hovered = (
+    <PositionHoverStoreContext.Provider value={positionHover}>
+      {tree}
+    </PositionHoverStoreContext.Provider>
+  );
   // Without a resolver the context's identity default applies.
-  if (!resolveAsset) return tree;
-  return <AssetResolverContext.Provider value={resolveAsset}>{tree}</AssetResolverContext.Provider>;
+  if (!resolveAsset) return hovered;
+  return (
+    <AssetResolverContext.Provider value={resolveAsset}>{hovered}</AssetResolverContext.Provider>
+  );
 }

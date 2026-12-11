@@ -2,9 +2,11 @@
 // row in a list) that hover as one.
 //
 // - A node may carry `props.hoverGroups`, group names ordered from narrow to
-//   wide (`["coil-4", "circuit-main"]`). Such a node takes the pointer, on
-//   its box or, a polygon with `hitArea: 'shape'`, on its shape. While the
-//   pointer is on it, it is the hovered node: every node whose `hoverGroups`
+//   wide (`["coil-4", "circuit-main"]`). With something to click or link,
+//   such a node takes the pointer, on its box or, a polygon with
+//   `hitArea: 'shape'`, on its shape; with neither, the screen finds it by
+//   position (positionHover.ts). While the pointer is on it, it is the
+//   hovered node: every node whose `hoverGroups`
 //   holds the hovered node's first name is highlighted as the hovered node
 //   is, every other node that holds one of its further names gets a lighter
 //   highlight, and the hovered node alone shows its hover label.
