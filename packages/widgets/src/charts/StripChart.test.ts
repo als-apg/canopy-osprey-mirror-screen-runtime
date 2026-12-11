@@ -1,38 +1,21 @@
-// The strip chart's recording window and its props + samples → ECharts option.
+// The strip chart's recordings by trace and its props + samples → ECharts option.
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: () => ({ connected: false, value: undefined }),
 }));
 
-const { buildStripOption, recordSample } = await import('./StripChart.js');
+const { buildStripOption, traceKeys } = await import('./StripChart.js');
 
 type Obj = Record<string, unknown>;
 
-describe('recordSample', () => {
-  it('keeps the window and the value held at its start', () => {
-    let s = recordSample([], [0, 1], 0, 10_000);
-    s = recordSample(s, [5_000, 2], 5_000, 10_000);
-    s = recordSample(s, [12_000, 3], 12_000, 10_000);
-    s = recordSample(s, [20_000, 4], 20_000, 10_000);
-    // Window 10 s to 20 s: the value at 5 s holds at its start.
-    expect(s).toEqual([
-      [5_000, 2],
-      [12_000, 3],
-      [20_000, 4],
-    ]);
-    expect(recordSample([[0, 1]], [9_000, 2], 15_000, 10_000)).toEqual([
-      [0, 1],
-      [9_000, 2],
-    ]);
-  });
-
-  it('does not repeat a value, and records a gap', () => {
-    const s = recordSample([[0, 1]], [1_000, 1], 1_000, 10_000);
-    expect(s).toEqual([[0, 1]]);
-    expect(recordSample(s, [2_000, null], 2_000, 10_000)).toEqual([
-      [0, 1],
-      [2_000, null],
+describe('traceKeys', () => {
+  it('names each recording by its channel, apart for the same channel twice', () => {
+    expect(traceKeys([{ pv: 'A' }, {}, { pv: 'B' }, { pv: 'A' }])).toEqual([
+      'A\u00000',
+      undefined,
+      'B\u00000',
+      'A\u00001',
     ]);
   });
 });
@@ -55,7 +38,7 @@ describe('buildStripOption', () => {
         ],
         yAxes: [{ title: 'left' }, { title: 'right', logScale: true }],
       },
-      { 0: [[90_000, 1]], 2: [[95_000, 2]] },
+      { 'A\u00000': [[90_000, 1]], 'C\u00000': [[95_000, 2]] },
       now
     ) as { series: Obj[]; yAxis: Obj[] };
     expect(o.series.map((s) => s.name)).toEqual(['a', 'C']);

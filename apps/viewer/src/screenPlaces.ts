@@ -13,9 +13,12 @@
 //   context   the last label below the top page (`path[1:]`), shown after a
 //             title; none when the path holds the top page alone.
 //   storage   one localStorage record, storageKey(PLACES_STORAGE_NAME): the
-//             newest MAX_PLACES screens, so a reload keeps them. A record of
-//             any other shape is ignored; a write the storage refuses keeps
-//             the places for this page view only.
+//             newest MAX_PLACES screens, so a reload keeps them. Each change
+//             re-reads the record and applies only what it learned, so viewer
+//             tabs open side by side keep each other's places; a change stored
+//             by another tab is read when it arrives. A record of any other
+//             shape is ignored; what a write the storage refuses held is kept
+//             for this page view only, over the stored record.
 
 import { useSyncExternalStore } from 'react';
 import type { StatedPage } from './pageTabs.js';
@@ -68,6 +71,8 @@ export function screenOfDocument(path: string): string | null {
 export type PlaceLookup = (screen: string) => ScreenPlace | null;
 
 let places: Map<string, ScreenPlace> | null = null;
+/** What this page view learned that the storage refused: applied over the stored record. */
+const unstored = new Map<string, ScreenPlace | null>();
 /** The lookup as of the last change: a new function after each one. */
 let lookup: PlaceLookup = (screen) => screenPlace(screen);
 const listeners = new Set<() => void>();
@@ -88,30 +93,50 @@ function isPlaceRow(row: unknown): row is [string, string[], string | null] {
   );
 }
 
-function load(): Map<string, ScreenPlace> {
-  if (places) return places;
-  places = new Map();
+/** The stored places with what the storage refused applied over them. */
+function read(): Map<string, ScreenPlace> {
+  const map = new Map<string, ScreenPlace>();
   try {
     const raw: unknown = JSON.parse(
       browserStorage()?.getItem(storageKey(PLACES_STORAGE_NAME)) ?? '[]'
     );
     if (Array.isArray(raw) && raw.every(isPlaceRow)) {
       for (const [screen, path, first] of raw.slice(-MAX_PLACES)) {
-        places.set(screen, { path, first });
+        map.set(screen, { path, first });
       }
     }
   } catch {
     // Unreadable: start empty.
   }
+  apply(map, unstored);
+  return map;
+}
+
+/** Sets each of `rows` as the newest (a null forgets it), then keeps the newest MAX_PLACES. */
+function apply(map: Map<string, ScreenPlace>, rows: ReadonlyMap<string, ScreenPlace | null>): void {
+  for (const [screen, place] of rows) {
+    map.delete(screen);
+    if (place !== null) map.set(screen, place);
+  }
+  for (const screen of map.keys()) {
+    if (map.size <= MAX_PLACES) break;
+    map.delete(screen);
+  }
+}
+
+function load(): Map<string, ScreenPlace> {
+  places ??= read();
   return places;
 }
 
-function save(map: Map<string, ScreenPlace>): void {
+/** Stores `map`; false when the storage refuses. */
+function save(map: Map<string, ScreenPlace>): boolean {
   try {
     const rows = [...map].map(([screen, place]) => [screen, place.path, place.first]);
     browserStorage()?.setItem(storageKey(PLACES_STORAGE_NAME), JSON.stringify(rows));
+    return true;
   } catch {
-    // Not stored: this page view keeps them.
+    return false;
   }
 }
 
@@ -147,17 +172,15 @@ export function learnPage(screen: string, page: StatedPage): void {
   for (const [of, next] of learned) {
     const before = map.get(of);
     if (!samePlace(before, next)) changed = true;
-    if (before !== undefined) {
-      map.delete(of);
-      moved = true;
-    }
-    if (next !== null) map.set(of, next);
+    if (before !== undefined) moved = true;
   }
-  for (const of of map.keys()) {
-    if (map.size <= MAX_PLACES) break;
-    map.delete(of);
-  }
-  if (changed || moved) save(map);
+  if (!changed && !moved) return;
+  // Over the record as stored now: another tab may have stored since.
+  const merged = read();
+  apply(merged, learned);
+  if (save(merged)) unstored.clear();
+  else for (const [of, next] of learned) unstored.set(of, next);
+  places = merged;
   if (changed) notify();
 }
 
@@ -166,11 +189,25 @@ export function screenPlace(screen: string): ScreenPlace | null {
   return load().get(screen) ?? null;
 }
 
-/** Calls `listener` whenever a place changes; returns the unsubscribe. */
+function onStorage(event: StorageEvent): void {
+  // A null key is a clear() of the whole storage area.
+  if (event.key !== null && event.key !== storageKey(PLACES_STORAGE_NAME)) return;
+  // Another tab stored: read the record again on the next look.
+  places = null;
+  notify();
+}
+
+/** Calls `listener` whenever a place changes, here or in another tab; returns the unsubscribe. */
 export function subscribePlaces(listener: () => void): () => void {
+  if (listeners.size === 0 && typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorage);
+  }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+    if (listeners.size === 0 && typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStorage);
+    }
   };
 }
 
@@ -186,6 +223,7 @@ export function usePlaces(): PlaceLookup {
 /** Forgets every place, the stored ones too (tests). */
 export function resetPlaces(): void {
   places = null;
+  unstored.clear();
   try {
     browserStorage()?.removeItem(storageKey(PLACES_STORAGE_NAME));
   } catch {
