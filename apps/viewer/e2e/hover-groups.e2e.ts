@@ -208,10 +208,11 @@ test.describe('hover groups', () => {
 
   test('a click on a member runs that member’s own actions', async ({ page }) => {
     await open(page);
-    // The row carries no action: the click does nothing, the pointer is the default one.
+    // The row carries no action: it takes no pointer, the click does nothing.
     const row = page.locator(node('coil-a-row'));
-    expect(await row.evaluate((el) => getComputedStyle(el).cursor)).not.toBe('pointer');
-    await row.click();
+    expect(await row.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+    const box = (await row.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator('[data-testid="screen-root"]')).toHaveAttribute(
       'data-screen-id',
       'hover-groups'

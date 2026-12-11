@@ -7,8 +7,9 @@
 // mounts: every node of every screen instance (the top screen, then each
 // embedded screen in document order) with its macro-substituted base props.
 // It does not descend into the children of an `embedded-display` (its embed
-// expands through `file`), of an `unknown-widget` or of a type the renderer
-// has no mapping for: the renderer mounts none of them. A base-hidden node
+// expands through `file`, narrowed to one group by its `group`, see
+// embedGroup.ts), of an `unknown-widget` or of a type the renderer has no
+// mapping for: the renderer mounts none of them. A base-hidden node
 // (base props `visible: false`) is not listed and nothing under it is; a
 // base-hidden embed is not expanded, but it keeps its index in the instance
 // keys of its siblings. `collectScreenPVs` is its PV view.
@@ -52,6 +53,7 @@ import {
 import { isLocalChannel } from '../channels.js';
 import { formulaName, isFormulaRef } from '../formulaRef.js';
 import { baseVisible } from '../rules/applyRules.js';
+import { selectGroup } from './embedGroup.js';
 import { irMapManifest } from './irMap.js';
 import { resolveAgainstChain } from './resolveRef.js';
 import type { ResolveScreen } from './ScreenRenderer.js';
@@ -101,6 +103,12 @@ export interface ExpandScreenOptions {
   maxDepth?: number;
   /** Root-relative path of the top document, as ScreenRenderer's. */
   screenPath?: string;
+  /**
+   * The nodes the host hides, as ScreenRenderer's `hideNode`: such a node is
+   * left out with everything under it (an embed under it is not expanded) and
+   * listed in `hidden`. The instance keys of the other embeds do not change.
+   */
+  hideNode?: (node: WidgetNode) => boolean;
 }
 
 /** Options of `collectScreenPVs`: the same as `expandScreen`'s. */
@@ -126,6 +134,8 @@ export interface ExpandedNode {
 export interface ExpandedScreen {
   nodes: ExpandedNode[];
   groups: ScreenPVGroup[];
+  /** The outermost nodes `hideNode` hid, each as it would be mounted if shown. */
+  hidden: ExpandedNode[];
 }
 
 /** One `embedded-display` of a screen instance that takes an instance index. */
@@ -137,6 +147,8 @@ export interface EmbedSlot {
   file: string;
   /** The node's `macros` prop as written (`childMacros` resolves its values). */
   nodeMacros: Record<string, string> | undefined;
+  /** The node's `group` prop, macro-substituted: the one group of the screen it shows. */
+  group: string | undefined;
 }
 
 const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
@@ -163,6 +175,7 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'pv-led': 'status',
   'pv-multi-state-led': 'status',
   'pv-byte-led': 'status',
+  'regular-button': 'status',
 };
 
 /** The role a widget of IR type `type` gives its channels. */
@@ -392,6 +405,8 @@ function plainMacroValues(marked: string): boolean {
       fromValue = true;
     } else if (c === VALUE_END) {
       depth -= 1;
+      // A value that supplies a default's `=` splits its marks; refused on
+      // purpose, even when the default it opens is harmless.
       if (depth < 0) return false;
       if (depth === 0) {
         const value = marked.slice(valueStart + 1, i).replace(/[\uE000\uE001]/g, '');
@@ -491,12 +506,13 @@ export function isBaseHidden(substitutedProps: Readonly<Record<string, unknown>>
  * Visit the nodes the renderer mounts in one document, in document order,
  * with their substituted base props. A base-hidden node (`isBaseHidden`) is
  * not visited and not descended into; `hidden`, when given, is called with it
- * instead (never with a node under it).
+ * instead (never with a node under it). A visit that returns `false` leaves
+ * the node's children out.
  */
 export function walkMounted(
   root: WidgetNode,
   macros: MacroValues,
-  visit: (node: WidgetNode, props: Record<string, PropertyValue>) => void,
+  visit: (node: WidgetNode, props: Record<string, PropertyValue>) => unknown,
   hidden?: (node: WidgetNode, props: Record<string, PropertyValue>) => void
 ): void {
   const walk = (node: WidgetNode, chain: readonly string[]): void => {
@@ -506,8 +522,7 @@ export function walkMounted(
       hidden?.(node, props);
       return;
     }
-    visit(node, props);
-    if (!mountsChildren(node.type)) return;
+    if (visit(node, props) === false || !mountsChildren(node.type)) return;
     for (const child of node.children ?? []) walk(child, [...chain, node.id]);
   };
   walk(root, []);
@@ -532,7 +547,8 @@ export function embedOrder(doc: ScreenJSON, macros: MacroValues): EmbedSlot[] {
     (node, props) => {
       const file = fileOf(node, props);
       if (file === undefined) return;
-      slots.push({ node, index: next, file, nodeMacros: embedNodeMacros(props) });
+      const group = typeof props.group === 'string' ? props.group : undefined;
+      slots.push({ node, index: next, file, nodeMacros: embedNodeMacros(props), group });
       next += 1;
     },
     (node, props) => {
@@ -632,24 +648,33 @@ export async function expandScreen(
   screen: ScreenJSON,
   options: ExpandScreenOptions = {}
 ): Promise<ExpandedScreen> {
-  const { resolveScreen, maxDepth = 8, screenPath } = options;
+  const { resolveScreen, maxDepth = 8, screenPath, hideNode } = options;
   const seen = new Set<string>();
   const groups: ScreenPVGroup[] = [];
   const nodes: ExpandedNode[] = [];
+  const hidden: ExpandedNode[] = [];
 
   async function visit(instance: Instance): Promise<void> {
     const { screen: doc, macros } = instance;
     const group = new GroupBuilder(seen, doc.formulas, macros);
+    // The nodes mounted with `hideNode`: an embed under a hidden node is not.
+    const mounted = new Set<WidgetNode>();
 
     walkMounted(doc.root, macros, (node, props) => {
-      nodes.push({
+      const expanded = {
         instance: instance.key,
         nodeId: node.id,
         type: node.type,
         props,
         screenRef: instance.screenRef,
         ruleChannels: ruleChannels(node.rules, doc.formulas, macros),
-      });
+      };
+      if (hideNode?.(node) === true) {
+        hidden.push(expanded);
+        return false;
+      }
+      mounted.add(node);
+      nodes.push(expanded);
       const role = pvRoleOf(node.type);
       for (const name of nodeChannels(node.type, props)) group.add(name, role);
       group.rules(node.rules);
@@ -668,6 +693,8 @@ export async function expandScreen(
     if (!resolveScreen || instance.depth + 1 > maxDepth) return;
     const children = await Promise.all(
       embedOrder(doc, macros).map(async (slot): Promise<Instance | null> => {
+        // An embed under a hidden node is not mounted: not expanded.
+        if (!mounted.has(slot.node)) return null;
         const ref = resolveAgainstChain(screenPath, instance.chain, slot.file);
         if (instance.ancestors.includes(ref)) return null;
         let child: ScreenJSON;
@@ -679,7 +706,7 @@ export async function expandScreen(
         if (!isSupportedSchemaVersion(child.schemaVersion)) return null;
         const handed = childMacros(macros, slot.nodeMacros);
         return {
-          screen: child,
+          screen: selectGroup(child, slot.group),
           macros: resolveScreenMacros(child, handed),
           depth: instance.depth + 1,
           key: embedInstanceKey(instance.key, slot.index, slot.node.id),
@@ -705,7 +732,7 @@ export async function expandScreen(
     chain: [],
     ancestors: screenPath ? [resolveAgainstChain(undefined, [], screenPath)] : [],
   });
-  return { nodes, groups };
+  return { nodes, groups, hidden };
 }
 
 /**

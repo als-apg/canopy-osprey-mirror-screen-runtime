@@ -73,12 +73,17 @@ function harness() {
   const pushed: unknown[][] = [];
   /** Whether canopy_mcp answers: false makes every workspace request a network failure. */
   const front = { up: true };
+  /** Scripted answers by `METHOD path`; anything else is a 200. */
+  const answers = new Map<string, { status: number; body: unknown }>();
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     await Promise.resolve();
     const u = new URL(String(input));
     const path = u.pathname.replace(/^\/app\/api\/workspace\//, '') + u.search;
-    calls.push({ method: init?.method ?? 'GET', path });
+    const method = init?.method ?? 'GET';
+    calls.push({ method, path });
     if (!front.up) throw new TypeError('Failed to fetch');
+    const answer = answers.get(`${method} ${path}`);
+    if (answer) return new Response(JSON.stringify(answer.body), { status: answer.status });
     return new Response('{}', { status: 200 });
   });
   const win = Object.assign(new EventTarget(), {
@@ -113,7 +118,7 @@ function harness() {
   const stream = () => streams[streams.length - 1];
   const keydown = () => docTarget.dispatchEvent(new Event('keydown'));
   const since = (n: number) => calls.slice(n);
-  return { sync, calls, streams, stream, front, keydown, since, pushed };
+  return { sync, calls, streams, stream, front, answers, keydown, since, pushed };
 }
 
 async function settle(ms = 0): Promise<void> {
@@ -238,6 +243,105 @@ describe('backoff precedence through the window sync', () => {
     expect(h.since(mark).filter((c) => !c.path.startsWith('config.json'))).toEqual([
       { method: 'POST', path: 'claim?if_vacant=1' },
     ]);
+    h.sync.stop();
+  });
+});
+
+// A claim or report the hub refuses (a 4xx other than 409 and 404: 403
+// cross_site, 413 too_large, 422 invalid_state) is the window's own fault:
+// it is logged with the hub's code and detail, never read as another
+// window holding the slot, never counted as delivered and never retried.
+describe('a refused claim or report', () => {
+  const INVALID = { code: 'invalid_state', detail: 'tabs[0].key: not a member key' };
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    warn.mockRestore();
+    vi.useRealTimers();
+  });
+
+  it('a refused claim is logged, leaves the window inactive and is not retried', async () => {
+    const h = harness();
+    h.answers.set('POST claim', { status: 422, body: INVALID });
+    h.sync.start();
+    await settle();
+    expect(h.sync.isActive()).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain('claim');
+    expect(String(warn.mock.calls[0]![0])).toContain('422 invalid_state');
+    expect(String(warn.mock.calls[0]![0])).toContain('tabs[0].key: not a member key');
+    const mark = h.calls.length;
+    await settle(BACKOFF_MS[BACKOFF_MS.length - 1] * 2);
+    expect(h.since(mark), 'a refusal is final').toEqual([]);
+    h.sync.stop();
+  });
+
+  it('a claim answered 409 not_vacant is no refusal: nothing is logged', async () => {
+    const h = harness();
+    h.answers.set('POST claim', { status: 409, body: { code: 'not_vacant', detail: '' } });
+    h.sync.start();
+    await settle();
+    expect(h.sync.isActive()).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
+    h.sync.stop();
+  });
+
+  it('a refused report is logged and the window keeps the slot', async () => {
+    const h = harness();
+    h.sync.start();
+    await settle();
+    h.answers.set('PUT active', { status: 422, body: INVALID });
+    await h.sync.reportNow();
+    await settle();
+    expect(h.calls.at(-1)).toEqual({ method: 'PUT', path: 'active' });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]![0])).toContain('report');
+    expect(String(warn.mock.calls[0]![0])).toContain('422 invalid_state');
+    expect(h.sync.isActive(), 'a refusal is not losing the slot').toBe(true);
+    const mark = h.calls.length;
+    await settle(BACKOFF_MS[BACKOFF_MS.length - 1] * 2);
+    expect(h.since(mark), 'a refusal is final').toEqual([]);
+    h.sync.stop();
+  });
+
+  it('a report refused for its size (413) is logged too', async () => {
+    const h = harness();
+    h.sync.start();
+    await settle();
+    h.answers.set('PUT active', { status: 413, body: { code: 'too_large', detail: '' } });
+    await h.sync.reportNow();
+    await settle();
+    expect(String(warn.mock.calls[0]![0])).toContain('413 too_large');
+    h.sync.stop();
+  });
+
+  it('a refused result is logged; a result answered 409 is not', async () => {
+    const h = harness();
+    h.sync.start();
+    await settle();
+    h.answers.set('POST active/w1/result', { status: 422, body: INVALID });
+    expect(await h.sync.postResult({ batch: 'b1', results: [] })).toBe(422);
+    expect(String(warn.mock.calls[0]![0])).toContain('result');
+    expect(String(warn.mock.calls[0]![0])).toContain('422 invalid_state');
+    h.answers.set('POST active/w1/result', { status: 409, body: { code: 'batch_closed' } });
+    expect(await h.sync.postResult({ batch: 'b2', results: [] })).toBe(409);
+    expect(warn).toHaveBeenCalledTimes(1);
+    h.sync.stop();
+  });
+
+  it('a report answered 409 not_active loses the slot without a warning', async () => {
+    const h = harness();
+    h.sync.start();
+    await settle();
+    h.answers.set('PUT active', { status: 409, body: { code: 'not_active', detail: '' } });
+    await h.sync.reportNow();
+    await settle();
+    expect(h.sync.isActive()).toBe(false);
+    expect(warn).not.toHaveBeenCalled();
     h.sync.stop();
   });
 });

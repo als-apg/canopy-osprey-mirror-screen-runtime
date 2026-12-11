@@ -99,6 +99,16 @@ describe('PVButton alarm border', () => {
   });
 });
 
+describe('PVButton without a control channel (a button that runs actions)', () => {
+  it('draws the border in the severity of its readback', () => {
+    severity = AlarmSeverity.MAJOR;
+    const props = { readbackPV: 'X', label: 'B', alarmSensitiveBorder: true };
+    const el = draw(W.CarbonPVButton, props, 'button');
+    expect(el.style.borderWidth).toBe('2px');
+    expect(el.style.borderStyle).toBe('solid');
+  });
+});
+
 describe('PVToggle alarm border', () => {
   it('without alarmSensitiveBorder it is drawn as before', () => {
     severity = AlarmSeverity.MAJOR;

@@ -75,6 +75,15 @@
 //                 answers whether it took the plan; one toast says so
 //                 ("queued: <plan>", or the queue's reason). A queue that
 //                 does not answer leaves it unknown, and the toast says that.
+//   askPassword   a node's write password (writePassword.ts in the widgets),
+//                 asked for before its write or its click's actions: one
+//                 prompt at a time (an ask while one is open answers false).
+//                 The typed text is hashed here, compared and dropped; it is
+//                 never sent, kept or shown. A wrong one keeps the prompt open
+//                 and says so; Cancel answers false; text that cannot be
+//                 hashed closes it with one toast and answers false. A right
+//                 one answers true and nothing more: the write that follows
+//                 goes through run() as any other. The prompt counts as busy.
 //   dialogs       one slot per gate: further runs queue FIFO, never stacked.
 //                 The dialog state carries what the view words it with: the
 //                 target's name, its kind and notice where the backend states
@@ -82,6 +91,12 @@
 //                 screen's title, sentence, button word and kind, the
 //                 widget's label). None of it decides whether a dialog opens
 //                 or what is sent.
+//   bit writes    a write on one bit (`bit`: the bit and the state asked for
+//                 at the click) is sent as the word the channel holds when it
+//                 is sent (`currentValue`) with that bit set or cleared; the
+//                 dialog shows that word live (`sends`). While the channel
+//                 holds no 32-bit word the write is refused there
+//                 (BIT_VALUE_UNKNOWN) and the run stops.
 //   serialising   multi-write runs (more than one write, or a tail) run one
 //                 at a time per screen; a single write goes straight to the
 //                 SDK, whose per-PV slot coalesces it.
@@ -93,13 +108,15 @@
 //                 momentary press included) from its start to its end; the
 //                 transitions are reported to the window's guard.
 //   dispose()     drops queued runs and an open dialog (resolved 'declined',
-//                 nothing sent, nothing shown); runs already sending finish
-//                 without a toast.
+//                 nothing sent, nothing shown) and an open password prompt
+//                 (answered false); runs already sending finish without a
+//                 toast.
 //
 // Local channels (loc://, formula://) never reach a gate: the widgets' hook and
 // dispatchActions keep them on the instance router.
 
 import { WRITE_OUTCOME_COALESCED_TOAST, clientOutcome } from '@slaclab/canopy-client';
+import { BIT_VALUE_UNKNOWN, valueToSend } from '@slaclab/canopy-screen-widgets';
 import type {
   HareHeartbeatState,
   HareWrites,
@@ -107,7 +124,9 @@ import type {
   SubmitOptions,
   WriteOutcome as SdkWriteOutcome,
 } from '@slaclab/canopy-client';
+import { checkPassword } from '@slaclab/canopy-screen-widgets';
 import type {
+  PasswordRequest,
   WriteDialogText,
   WriteGateService,
   WriteOutcome,
@@ -156,6 +175,12 @@ export interface WriteBackend {
   targetNotice?(): WriteTargetNotice;
   /** The control limits the channel states, or null where it states none. */
   controlLimits?(pv: string): ControlLimits | null;
+  /**
+   * The channel's value now, or undefined while it has none (not connected,
+   * no value yet): the word a write on one bit changes when it is sent. A
+   * backend without it has no word, and a write on one bit is not sent.
+   */
+  currentValue?(pv: string): unknown;
   /** The write statement; a backend without it makes none (every socket reads legacy). */
   writes?(): WritesStatement;
   /** Statement changes (a new statement, a close clearing it). Returns an unsubscribe. */
@@ -205,16 +230,6 @@ export interface ControlLimits {
  * channel with no limits set reads 0 and 0).
  */
 
-/** What `w` sends: its `valueAtSend()`, computed now, else its `value`. */
-function valueToSend(w: WriteRequest): WriteValue {
-  if (w.valueAtSend === undefined) return w.value;
-  try {
-    return w.valueAtSend();
-  } catch {
-    return w.value;
-  }
-}
-
 export function statedLimits(
   meta: { controlLow?: number | null; controlHigh?: number | null } | null | undefined
 ): ControlLimits | null {
@@ -240,6 +255,18 @@ export interface WriteDialogState {
   readonly say: WriteDialogText | null;
 }
 
+/** The open password prompt. */
+export interface PasswordPromptState {
+  readonly id: number;
+  /** What the node says in its dialog, or null. */
+  readonly say: WriteDialogText | null;
+  /** The last entry was not the password: the prompt stays open and says so. */
+  readonly wrong: boolean;
+}
+
+/** Shown when the typed text cannot be hashed here. */
+export const PASSWORD_UNCHECKED = 'the password could not be checked here; nothing written';
+
 /**
  * One summary toast. `outcome` is 'confirmed' for "written", 'coalesced' for a
  * coalesce stop, 'guarded' for a run the input guard refused.
@@ -264,6 +291,7 @@ export const CLOSE_TOAST_BOUND_MS = 30000;
 
 export interface WriteGateState {
   readonly dialog: WriteDialogState | null;
+  readonly password: PasswordPromptState | null;
   readonly toasts: readonly WriteToastState[];
 }
 
@@ -277,9 +305,19 @@ export interface ScreenWriteGate extends WriteGateService {
   isBusy(): boolean;
   /** The control limits `pv` states, or null: for the dialog's limits row. */
   controlLimits(pv: string): ControlLimits | null;
+  /**
+   * What `write` sends if it is sent now (`valueToSend` over the channel's
+   * value now), or null when it would not be sent: a write on one bit while
+   * the channel holds no 32-bit word. The send computes it the same way.
+   */
+  sends(write: WriteRequest): WriteValue | null;
   /** Answer the open dialog `id` (a stale id is ignored). */
   confirm(id: number): void;
   decline(id: number): void;
+  askPassword(request: PasswordRequest): Promise<boolean>;
+  /** Check `typed` against the open prompt `id` (a stale id is ignored). */
+  enterPassword(id: number, typed: string): void;
+  cancelPassword(id: number): void;
   dismissToast(id: number): void;
   /** Keep toast `id` until released: the pointer is over it, or it has focus. */
   holdToast(id: number): void;
@@ -421,7 +459,11 @@ function stateWord(writes: HareWrites | null | undefined): string {
 /** The words under which writes are accepted: `asked` asks first. */
 const LIVE_WORDS: ReadonlySet<string> = new Set(['on', 'asked']);
 
-const EMPTY: WriteGateState = Object.freeze({ dialog: null, toasts: Object.freeze([]) });
+const EMPTY: WriteGateState = Object.freeze({
+  dialog: null,
+  password: null,
+  toasts: Object.freeze([]),
+});
 
 const LIVE: WritesState = Object.freeze({ disabled: false, reason: null });
 
@@ -448,6 +490,11 @@ export function createWriteGate(
   const listeners = new Set<() => void>();
   const queue: QueuedDialog[] = [];
   let open: OpenDialog | null = null;
+  let prompt: {
+    id: number;
+    hash: PasswordRequest['hash'];
+    resolve(granted: boolean): void;
+  } | null = null;
   let unwatch: (() => void) | null = null;
   let deferred: Deferral | null = null;
   // Tail of the per-screen chain of multi-write runs.
@@ -463,7 +510,7 @@ export function createWriteGate(
   const self = {};
 
   function updateBusy(): void {
-    const next = holds > 0 || open !== null || queue.length > 0;
+    const next = holds > 0 || open !== null || queue.length > 0 || prompt !== null;
     if (next === busy) return;
     busy = next;
     guard.reportBusy(self, busy);
@@ -606,6 +653,15 @@ export function createWriteGate(
     pump();
   }
 
+  function closePrompt(granted: boolean): void {
+    const p = prompt;
+    if (p === null) return;
+    prompt = null;
+    if (active) setState({ ...state, password: null });
+    updateBusy();
+    p.resolve(granted);
+  }
+
   function pump(): void {
     if (open !== null || !active) return;
     const next = queue.shift();
@@ -722,17 +778,31 @@ export function createWriteGate(
     } catch {
       reason = 'could not be checked';
     }
-    return reason === null
-      ? null
-      : {
-          outcome: 'refused',
-          // The row a local service gives a write it refuses itself.
-          row: 'connector-refused',
-          code: null,
-          status: null,
-          detail: reason,
-          coalesced: false,
-        };
+    return reason === null ? null : refusedHere(reason);
+  }
+
+  /** A write this gate refuses itself, with `reason` for the summary. */
+  function refusedHere(reason: string): WriteOutcome {
+    return {
+      outcome: 'refused',
+      // The row a local service gives a write it refuses itself.
+      row: 'connector-refused',
+      code: null,
+      status: null,
+      detail: reason,
+      coalesced: false,
+    };
+  }
+
+  /** What `w` sends if it is sent now; null for a bit write with no word to change. */
+  function sends(w: WriteRequest): WriteValue | null {
+    let current: unknown;
+    try {
+      current = backend.currentValue?.(w.pv);
+    } catch {
+      current = undefined;
+    }
+    return valueToSend(w, current);
   }
 
   async function send(
@@ -763,13 +833,23 @@ export function createWriteGate(
         faulted = true;
         return false;
       }
+      // The value is computed now: a write on one bit sets or clears its bit
+      // in the word the channel holds at this moment, or is not sent.
+      const value = sends(w);
+      if (value === null) {
+        const unknown = refusedHere(BIT_VALUE_UNKNOWN);
+        outcomes.push(unknown);
+        prev = unknown;
+        faulted = true;
+        return false;
+      }
       const options: SubmitOptions = { origin: { ...origin }, binding };
       if (confirmed) options.confirmed = true;
       // A backend that throws is one write of unknown outcome: the outcomes
       // already known stay known, and the stop rule decides what follows.
       let o: WriteOutcome;
       try {
-        o = localOutcome(await backend.submit(w.pv, valueToSend(w), options));
+        o = localOutcome(await backend.submit(w.pv, value, options));
       } catch {
         o = localOutcome(clientOutcome('client-unknown'));
         faulted = true;
@@ -996,6 +1076,7 @@ export function createWriteGate(
     },
     getSnapshot: () => state,
     isBusy: () => busy,
+    sends,
     controlLimits(pv) {
       try {
         return backend.controlLimits?.(pv) ?? null;
@@ -1010,6 +1091,30 @@ export function createWriteGate(
     },
     decline(id) {
       if (open !== null && open.id === id) closeDialog({ kind: 'declined' });
+    },
+    askPassword({ hash, dialog }) {
+      if (!active || prompt !== null) return Promise.resolve(false);
+      return new Promise<boolean>((resolve) => {
+        const id = nextId++;
+        prompt = { id, hash, resolve };
+        setState({ ...state, password: { id, say: dialog ?? null, wrong: false } });
+        updateBusy();
+      });
+    },
+    enterPassword(id, typed) {
+      const p = prompt;
+      if (p === null || p.id !== id) return;
+      const checked = checkPassword(p.hash, typed);
+      if (checked === 'right') closePrompt(true);
+      else if (checked === 'wrong') {
+        setState({ ...state, password: { ...state.password!, wrong: true } });
+      } else {
+        closePrompt(false);
+        toast({ outcome: 'refused', text: PASSWORD_UNCHECKED });
+      }
+    },
+    cancelPassword(id) {
+      if (prompt !== null && prompt.id === id) closePrompt(false);
     },
     dismissToast(id) {
       removeToast(id);
@@ -1031,6 +1136,7 @@ export function createWriteGate(
       active = false;
       for (const q of queue.splice(0)) q.resolve({ kind: 'dropped' });
       closeDialog({ kind: 'dropped' });
+      closePrompt(false);
       dropDeferral();
       for (const id of [...timers.keys()]) clearToastTimer(id);
       setState(EMPTY);

@@ -89,6 +89,20 @@ describe('countNotes', () => {
     expect(await countNotes(top)).toBe(1);
   });
 
+  it('counts a note that holds an embed once, the notes of the embedded screen left out', async () => {
+    const embedded = screen('e', [node('e-note', 'item: note')]);
+    const embed = {
+      id: 'embed',
+      type: 'embedded-display',
+      props: { file: 'e.screen.json' },
+      geometry: { x: 0, y: 0, width: 50, height: 50 },
+    };
+    const top = screen('top', [{ ...node('outer', 'item: note', []), children: [embed] }]);
+    const resolveScreen = (ref: string) =>
+      ref === 'e.screen.json' ? Promise.resolve(embedded) : Promise.reject(new Error(ref));
+    expect(await countNotes(top, { resolveScreen })).toBe(1);
+  });
+
   it('does not count a note that is never drawn (visible: false)', async () => {
     const hidden = { ...node('hidden', 'item: note'), props: { text: 'x', visible: false } };
     expect(await countNotes(screen('top', [hidden]))).toBe(0);

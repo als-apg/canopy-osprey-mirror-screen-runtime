@@ -15,6 +15,7 @@ import type {
   WriteOutcome,
   WriteOutcomeKind,
 } from '@slaclab/canopy-client';
+import { BIT_VALUE_UNKNOWN } from '@slaclab/canopy-screen-widgets';
 import type { WriteRequest } from '@slaclab/canopy-screen-widgets';
 import { createWriteGate, statedLimits, summarize } from './gate.js';
 import type { WriteBackend } from './gate.js';
@@ -58,6 +59,8 @@ function fakeBackend(init: { confirm?: boolean; seen?: boolean; binding?: string
     seen: false,
     /** Answer each submit at once with the next of these, else leave it pending. */
     answers: [] as WriteOutcome[],
+    /** Each channel's value now; absent while it has none. */
+    values: {} as Record<string, unknown>,
   };
   const sent: Sent[] = [];
   const listeners = new Set<(s: HareHeartbeatState) => void>();
@@ -77,6 +80,7 @@ function fakeBackend(init: { confirm?: boolean; seen?: boolean; binding?: string
     },
     confirmWrites: () => st.confirm,
     machineLabel: () => st.label,
+    currentValue: (pv) => st.values[pv],
     writes: () => ({ writes: st.writes, seen: st.seen }),
     onWrites(l) {
       writeListeners.add(l);
@@ -262,7 +266,7 @@ describe('gate.run — the dialog', () => {
     gate.decline(gate.getSnapshot().dialog!.id);
     expect(await p).toBe('declined');
     expect(f.sent).toEqual([]);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
   });
 
   it('opens no dialog without a heartbeat or with the link down: "target changed", nothing sent', async () => {
@@ -388,7 +392,7 @@ describe('gate.run — a run that asks for the dialog', () => {
     gate.decline(gate.getSnapshot().dialog!.id);
     expect(await p).toBe('declined');
     expect(f.sent).toEqual([]);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
   });
 
   it('is still refused while the write state is inert: no dialog, nothing sent', async () => {
@@ -631,24 +635,119 @@ describe('gate.run — a backend fault and existing runs', () => {
     await gate.run([w('P', 1), w('P', 0, true)]);
     expect(f.sent.map((s) => s.value)).toEqual([1, 0]);
   });
+});
 
-  it('sends the value a write computes when it is sent, listed or in the tail', async () => {
+describe('gate.run — a write on one bit', () => {
+  const bit = (pv: string, index: number, on: boolean, release?: boolean): WriteRequest =>
+    release ? { pv, bit: { index, on }, release } : { pv, bit: { index, on } };
+
+  it('sends its bit in the word the channel holds when it is sent, not when the dialog opened', async () => {
+    const f = fakeBackend();
+    f.st.answers = [outcome('confirmed')];
+    f.st.values.W = 0b0100;
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const p = gate.run([bit('W', 0, true)]);
+    await tick();
+    expect(gate.sends(gate.getSnapshot().dialog!.writes[0]!)).toBe(0b0101);
+    // Another bit changes while the dialog is open: the dialog shows it.
+    f.st.values.W = 0b0110;
+    expect(gate.sends(gate.getSnapshot().dialog!.writes[0]!)).toBe(0b0111);
+    gate.confirm(gate.getSnapshot().dialog!.id);
+    await p;
+    expect(f.sent.map((s) => [s.pv, s.value])).toEqual([['W', 0b0111]]);
+  });
+
+  it('keeps the state asked for when someone else set the bit while the dialog was open', async () => {
+    for (const [meanwhile, on, sends] of [
+      [0b0101, true, 0b0101],
+      [0b0100, false, 0b0100],
+    ] as const) {
+      const f = fakeBackend();
+      f.st.answers = [outcome('confirmed')];
+      const gate = createWriteGate(f.backend, ORIGIN);
+      const p = gate.run([bit('W', 0, on)]);
+      await tick();
+      f.st.values.W = meanwhile;
+      gate.confirm(gate.getSnapshot().dialog!.id);
+      await p;
+      expect(f.sent.map((s) => s.value)).toEqual([sends]);
+    }
+  });
+
+  it('computes each write of a pulse when it is sent, listed or in the tail', async () => {
     for (const tailed of [false, true]) {
       const f = fakeBackend({ confirm: false });
       f.st.answers = [outcome('confirmed'), outcome('confirmed')];
-      let word = 4;
-      const release: WriteRequest = { ...w('P', 4, true), valueAtSend: () => word & ~1 };
+      f.st.values.P = 4;
       const gate = createWriteGate(f.backend, ORIGIN);
       const submit = f.backend.submit.bind(f.backend);
       f.backend.submit = (pv, value, options) => {
-        word = 12 | Number(value); // another bit changed with the press
+        f.st.values.P = 8 | Number(value); // another bit changed with the press
         return submit(pv, value, options);
       };
       await (tailed
-        ? gate.run([w('P', 5)], { tail: Promise.resolve([release]) })
-        : gate.run([w('P', 5), release]));
+        ? gate.run([bit('P', 0, true)], { tail: Promise.resolve([bit('P', 0, false, true)]) })
+        : gate.run([bit('P', 0, true), bit('P', 0, false, true)]));
       expect(f.sent.map((s) => s.value)).toEqual([5, 12]);
     }
+  });
+
+  it('writes a signed word back signed', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.answers = [outcome('confirmed')];
+    f.st.values.W = -2;
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run([bit('W', 0, true)]);
+    expect(f.sent.map((s) => s.value)).toEqual([-1]);
+  });
+
+  it.each([
+    ['no value', undefined],
+    ['text', 'busy'],
+    ['a word over 32 bits', 2 ** 32],
+  ])('is refused, nothing sent, while the channel holds %s', async (_what, value) => {
+    const f = fakeBackend();
+    if (value !== undefined) f.st.values.W = value;
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const p = gate.run([bit('W', 0, true)]);
+    await tick();
+    expect(gate.sends(gate.getSnapshot().dialog!.writes[0]!)).toBeNull();
+    gate.confirm(gate.getSnapshot().dialog!.id);
+    const result = (await p) as WriteOutcome[];
+    expect(f.sent).toEqual([]);
+    expect(result.map((o) => [o.outcome, o.detail])).toEqual([['refused', BIT_VALUE_UNKNOWN]]);
+    expect(gate.getSnapshot().toasts.map((t) => t.outcome)).toEqual(['refused']);
+  });
+
+  it('is refused by a backend that cannot say what the channel holds', async () => {
+    const f = fakeBackend({ confirm: false });
+    delete f.backend.currentValue;
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const result = (await gate.run([bit('W', 0, true)])) as WriteOutcome[];
+    expect(f.sent).toEqual([]);
+    expect(result.map((o) => o.detail)).toEqual([BIT_VALUE_UNKNOWN]);
+  });
+
+  it('sends no release when the channel is lost before it, and no press without a word', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.answers = [outcome('confirmed')];
+    f.st.values.P = 4;
+    const gate = createWriteGate(f.backend, ORIGIN);
+    let release: (w: readonly WriteRequest[]) => void = () => {};
+    const p = gate.run([bit('P', 0, true)], {
+      tail: new Promise((r) => {
+        release = r;
+      }),
+    });
+    await tick();
+    delete f.st.values.P;
+    release([bit('P', 0, false, true)]);
+    const result = (await p) as WriteOutcome[];
+    expect(f.sent.map((s) => s.value)).toEqual([5]);
+    expect(result.map((o) => o.outcome)).toEqual(['confirmed', 'refused']);
+    const g = fakeBackend({ confirm: false });
+    await createWriteGate(g.backend, ORIGIN).run([bit('P', 0, true), bit('P', 0, false, true)]);
+    expect(g.sent).toEqual([]);
   });
 });
 
@@ -692,7 +791,7 @@ describe('gate.run — one dialog slot', () => {
     expect(await p1).toBe('declined');
     expect(await p2).toBe('declined');
     expect(f.sent).toEqual([]);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
     expect(f.listeners.size).toBe(0);
     expect(await gate.run([w('C', 3)])).toBe('declined');
   });
@@ -886,7 +985,7 @@ describe('gate.run — never rejects', () => {
     const f = fakeBackend();
     const gate = createWriteGate(f.backend, ORIGIN);
     expect(await gate.run([])).toEqual([]);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
   });
 
   it('carries the latest origin', async () => {
@@ -1240,7 +1339,7 @@ describe('gate toasts — leaving, holding, stacking', () => {
     expect(vi.getTimerCount()).toBe(1);
     gate.dispose();
     expect(vi.getTimerCount()).toBe(0);
-    expect(gate.getSnapshot()).toEqual({ dialog: null, toasts: [] });
+    expect(gate.getSnapshot()).toEqual({ dialog: null, password: null, toasts: [] });
   });
 });
 
@@ -2076,5 +2175,87 @@ describe('gate.run — an open dialog and the write statement', () => {
       vi.advanceTimersByTime(1);
       expect(texts(gate)).toEqual([`${TARGET_CHANGED} (0 of 2 written)`]);
     });
+  });
+});
+
+describe('gate.askPassword', () => {
+  // salt + "1234", as in the spec's conformance example.
+  const HASH = {
+    algorithm: 'sha-256',
+    salt: '012bc6799943663ba590f80a501991b8',
+    digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+  };
+  const SAY = { label: 'Reboot', action: 'press' } as const;
+
+  it('opens the prompt with what the node says, and grants on the right password', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH, dialog: SAY });
+    const prompt = gate.getSnapshot().password!;
+    expect(prompt).toMatchObject({ say: SAY, wrong: false });
+    expect(gate.isBusy()).toBe(true);
+    gate.enterPassword(prompt.id, '1234');
+    expect(await answer).toBe(true);
+    expect(gate.getSnapshot().password).toBeNull();
+    expect(gate.isBusy()).toBe(false);
+    expect(f.sent).toEqual([]);
+  });
+
+  it('keeps the prompt open on a wrong password and says so, then grants the right one', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH });
+    const id = gate.getSnapshot().password!.id;
+    gate.enterPassword(id, '4321');
+    expect(gate.getSnapshot().password).toMatchObject({ id, wrong: true });
+    gate.enterPassword(id, '1234');
+    expect(await answer).toBe(true);
+  });
+
+  it('answers false on cancel, and nothing for a stale id', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH });
+    const id = gate.getSnapshot().password!.id;
+    gate.enterPassword(id + 1, '1234');
+    gate.cancelPassword(id + 1);
+    expect(gate.getSnapshot().password).not.toBeNull();
+    gate.cancelPassword(id);
+    expect(await answer).toBe(false);
+    expect(gate.getSnapshot().password).toBeNull();
+    expect(gate.getSnapshot().toasts).toEqual([]);
+  });
+
+  it('opens one prompt at a time: a second ask while one is open is refused', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const first = gate.askPassword({ hash: HASH });
+    expect(await gate.askPassword({ hash: HASH })).toBe(false);
+    gate.enterPassword(gate.getSnapshot().password!.id, '1234');
+    expect(await first).toBe(true);
+  });
+
+  it('answers false, and says so, when the text cannot be hashed', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH });
+    vi.stubGlobal('TextEncoder', undefined);
+    try {
+      gate.enterPassword(gate.getSnapshot().password!.id, '1234');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await answer).toBe(false);
+    expect(gate.getSnapshot().toasts.map((t) => t.outcome)).toEqual(['refused']);
+  });
+
+  it('answers false on dispose, and asks nothing once disposed', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const answer = gate.askPassword({ hash: HASH });
+    gate.dispose();
+    expect(await answer).toBe(false);
+    expect(gate.getSnapshot().password).toBeNull();
+    expect(await gate.askPassword({ hash: HASH })).toBe(false);
   });
 });

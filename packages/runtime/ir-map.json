@@ -348,11 +348,12 @@
       "label",
       "pressValue",
       "releaseValue",
-      "transparent"
+      "transparent",
+      "readbackPV"
     ],
     "verbatim": false,
     "displayName": "Push Button",
-    "description": "Push button without a PV.",
+    "description": "Push button that runs its actions; an optional readback PV shows its state.",
     "category": "input",
     "supportsChildren": false
   },

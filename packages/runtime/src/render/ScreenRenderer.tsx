@@ -65,8 +65,10 @@ import {
   Staging,
   WRITES_INERT_PROP,
   createStagingStore,
+  passwordUnavailable,
   useWriteGate,
   widgetRegistry,
+  writePasswordOf,
 } from '@slaclab/canopy-screen-widgets';
 import type {
   RenderMode,
@@ -108,6 +110,12 @@ import {
 } from './hover.js';
 import type { HoverLevel } from './hover.js';
 import { HoverGroupStore, HoverGroupStoreContext, useHoverGroup } from './hoverGroups.js';
+import {
+  HOVER_OWN_LABEL_ATTR,
+  PositionHoverStore,
+  PositionHoverStoreContext,
+  usePositionHover,
+} from './positionHover.js';
 import { reportOf, useFormulaChannelReport, vectorInputsText } from './vectorInputs.js';
 import { mapIRWidget } from './irMap.js';
 import { ScreenPVScope } from './ScreenPVScope.js';
@@ -118,6 +126,7 @@ import { getMode, subscribe as subscribeMode } from '../theme/modeStore.js';
 import { useSchemeStyleSheet } from '../theme/schemeStyleSheet.js';
 import { rebaseThroughEmbed, resolveAgainstChain } from './resolveRef.js';
 import { embedFit, embedResize } from './embedFit.js';
+import { selectGroup } from './embedGroup.js';
 import type { EmbedResize } from './embedFit.js';
 import {
   DeviceMenu,
@@ -130,15 +139,16 @@ import {
   useDeviceHover,
   useRegisterDeviceChannels,
 } from './device.js';
-import { actionName, offersMenu } from './actionMenu.js';
+import { actionName, actionsOnMenu, offersMenu } from './actionMenu.js';
 import { PopupMenu } from './popupMenu.js';
-import type { MenuAnchor } from './popupMenu.js';
+import type { MenuAnchor, MenuItem } from './popupMenu.js';
 import {
   HoverDetailsContext,
   ScreenMenu,
   ScreenMenuStore,
   hoverLabelShows,
   isEditable,
+  useHoverDetailsEntry,
 } from './hoverDetails.js';
 import { besideModifier } from './besideClick.js';
 import { PvMenu, pvMenuChannels } from './pvMenu.js';
@@ -627,6 +637,11 @@ function MountedNodeView({
   const closeComputedMenu = useCallback(() => setComputedMenu(null), []);
   const [inputsOf, setInputsOf] = useState<ComputedValue | null>(null);
   const closeInputs = useCallback(() => setInputsOf(null), []);
+  // The open right-click menu of a node that offers its actions there and has
+  // no channel menu to put them in.
+  const [rowsAt, setRowsAt] = useState<MenuAnchor | null>(null);
+  const closeRows = useCallback(() => setRowsAt(null), []);
+  const hoverDetailsEntry = useHoverDetailsEntry();
   // Device link: an authored `device` makes the node a link target; the
   // node's channels register under it, or under the device of the embedded
   // tile it sits in.
@@ -681,6 +696,37 @@ function MountedNodeView({
     Array.isArray(effective.props.actions) &&
     readNodeActions(effective.props).some(isStagingAction);
   useStagingChanges(followsStaging ? staging : null);
+  // Widget actions (reserved `props.actions`, macro-substituted).
+  const actions = readNodeActions(effective.props);
+  // Actions offered in the right-click menu (`actionsOn: 'menu'`): a click runs none.
+  const onMenu = actions.length > 0 && actionsOnMenu(effective.props);
+  // A node with nothing to click that still hovers takes no pointer, so a
+  // control drawn under it keeps its clicks; the screen finds it by position
+  // (positionHover.ts). Such a node is a member of a hover group met on its
+  // box, or a tooltip: a node with a hover label, no children and nothing to
+  // click, while hover labels show (the host's hover details setting, or the
+  // node's `hoverLabelAlways`). Containers and shape-hit nodes are neither.
+  const hasHitShape = nodeHitShape(node.type, effective.props) !== null;
+  const groupedByPosition =
+    hoverGroup.pointer !== null && actions.length === 0 && ownDevice === null && !hasHitShape;
+  const hasLabel =
+    hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0;
+  const tooltipOnly =
+    actions.length === 0 &&
+    hoverGroup.pointer === null &&
+    !hasHitShape &&
+    !(node.children && node.children.length > 0) &&
+    hasLabel &&
+    hoverLabelShows(hoverDetails, effective.props);
+  const positionKind = groupedByPosition ? 'group' : tooltipOnly ? 'tooltip' : null;
+  const positionRef = usePositionHover(
+    positionKind,
+    () => (positionKind === 'group' ? hoverGroup.pointer?.enter() : setHovered(true)),
+    () => {
+      hoverGroup.pointer?.leave();
+      setHovered(false);
+    }
+  );
 
   if (idChain.includes(node.id)) {
     console.warn(`widget '${node.id}' appears in its own ancestor chain; skipping (cycle)`);
@@ -692,18 +738,18 @@ function MountedNodeView({
     // A menu left open would come back with the node.
     if (menuAt !== null) setMenuAt(null);
     if (pvMenu !== null) setPvMenu(null);
+    if (rowsAt !== null) setRowsAt(null);
     return null;
   }
 
   const style = positionStyle(effective.geometry, parentOrigin, node.type);
   const attrs = wrapperAttributes(node.id, embed.instanceKey, linkChannels.channels, pvState);
 
-  // Widget actions (reserved `props.actions`, macro-substituted): a click on
-  // the positioned wrapper runs them. Clicks from the inner widget bubble up.
-  // A list with a machine write is inert while the gate refuses machine
-  // writes: no click handler, so nothing in it runs (no navigation, no
-  // toast); the reason is its hover and reaches the widget for its button.
-  const actions = readNodeActions(effective.props);
+  // Widget actions: a click on the positioned wrapper runs them. Clicks from
+  // the inner widget bubble up. A list with a machine write is inert while the
+  // gate refuses machine writes: no click handler, so nothing in it runs (no
+  // navigation, no toast); the reason is its hover and reaches the widget for
+  // its button.
   // The values staged in the scopes of the node's staging actions, or null
   // on a node with none. A node whose every action is a staging action can do
   // nothing while that is zero: it is inert, as under a gate that refuses.
@@ -721,7 +767,10 @@ function MountedNodeView({
   // file), one line each. A node with nothing else to do is inert.
   const unavailable = actions.flatMap((action) => unavailableReason(action, macros) ?? []);
   const nothingRuns = actions.length > 0 && unavailable.length === actions.length;
-  const inertReason = disabled
+  // A node whose password cannot be asked for here runs none of its actions.
+  const password = writePasswordOf(effective.props);
+  const passwordReason = actions.length > 0 ? passwordUnavailable(gate, password) : null;
+  const actionsInert = disabled
     ? DISABLED_REASON
     : writesInert !== null && hasMachineWrite(actions, macros)
       ? writesInert
@@ -729,9 +778,14 @@ function MountedNodeView({
         ? STAGED_BEING_WRITTEN
         : nothingStaged
           ? NOTHING_STAGED
-          : nothingRuns
-            ? unavailable.join('\n')
-            : null;
+          : passwordReason !== null
+            ? passwordReason
+            : nothingRuns
+              ? unavailable.join('\n')
+              : null;
+  // Menu actions leave the node and its widget alone unless the node is
+  // disabled; each row says on its own why it cannot run.
+  const inertReason = onMenu && !disabled ? null : actionsInert;
   // The hover says what failed, else the members summary. It does not make
   // the node take the pointer: a shape that takes none shows no hover.
   const { problem, vectorInputs } = formulaReport;
@@ -754,28 +808,21 @@ function MountedNodeView({
   // A polygon met on its shape (`hitArea: 'shape'`) leaves its box to what
   // lies under it: the widget's own target takes the pointer, and its events
   // reach this wrapper as a box's do. A shape with nothing to click or link
-  // takes no pointer at all. A node with hover groups takes the pointer as a
-  // node with actions does, clickable or not.
+  // takes no pointer at all. A node with hover groups and something to click
+  // or link takes the pointer as a node with actions does; one with nothing
+  // is found by position.
   const grouped = hoverGroup.pointer !== null;
   const takesPointer = actions.length > 0 || ownDevice !== null || grouped;
   const hitShape = takesPointer ? nodeHitShape(node.type, effective.props) : null;
-  if ((actions.length > 0 || grouped) && hitShape === null) style.pointerEvents = 'auto';
+  if ((actions.length > 0 || (grouped && !groupedByPosition)) && hitShape === null) {
+    style.pointerEvents = 'auto';
+  }
   // A clickable node: pointer cursor, and a highlight layer while hovered.
   // The link cue outranks the hover outline, which outranks the resting one.
-  const clickable = actions.length > 0 && inertReason === null;
-  // A node with a hover label and nothing to click shows the label alone
-  // while the pointer is on it (a tooltip), without the clickable highlight,
-  // when hover labels show (the host's hover details setting, or the node's
-  // `hoverLabelAlways`); else it takes no pointer. Containers and shape-hit
-  // nodes keep passing the pointer through.
-  const tooltipOnly =
-    actions.length === 0 &&
-    !grouped &&
-    nodeHitShape(node.type, effective.props) === null &&
-    !(node.children && node.children.length > 0) &&
-    (hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0) &&
-    hoverLabelShows(hoverDetails, effective.props);
-  if (tooltipOnly) style.pointerEvents = 'auto';
+  const clickable = actions.length > 0 && !onMenu && inertReason === null;
+  // A node that offers its actions in its menu takes the pointer for that
+  // menu; its hover label shows as a tooltip's does, without the highlight.
+  const menuTip = onMenu && !grouped && hasLabel && hoverLabelShows(hoverDetails, effective.props);
   // A node with hover groups is highlighted with its group, wherever the
   // pointer is on it; the node the pointer is on alone shows the label.
   const isHovered = grouped ? hoverGroup.role === 'hovered' : clickable && hovered;
@@ -807,23 +854,41 @@ function MountedNodeView({
         onAuxClick?: (e: MouseEvent<HTMLDivElement>) => void;
       }
     | undefined;
-  if (clickable || tooltipOnly || deviceHover !== null || grouped) {
+  const groupTakesPointer = grouped && !groupedByPosition;
+  if (clickable || onMenu || deviceHover !== null || groupTakesPointer) {
     pointerHandlers = {
       onMouseEnter: () => {
-        if ((clickable || tooltipOnly) && !grouped) setHovered(true);
-        hoverGroup.pointer?.enter();
+        if ((clickable || menuTip) && !grouped) setHovered(true);
+        if (groupTakesPointer) hoverGroup.pointer?.enter();
         deviceHover?.enter();
       },
       onMouseLeave: () => {
-        if ((clickable || tooltipOnly) && !grouped) setHovered(false);
-        hoverGroup.pointer?.leave();
+        if ((clickable || menuTip) && !grouped) setHovered(false);
+        if (groupTakesPointer) hoverGroup.pointer?.leave();
         deviceHover?.leave();
       },
     };
   }
+  // A node that takes the pointer and shows its own label keeps a tooltip
+  // drawn over it from showing a second one.
+  if (
+    (clickable || onMenu || groupTakesPointer) &&
+    hasLabel &&
+    hoverLabelShows(hoverDetails, effective.props)
+  ) {
+    attrs[HOVER_OWN_LABEL_ATTR] = '';
+  }
   // A right click on a node with machine channels opens their menu; on any
   // other node of a device, the device's, where the host can plot. With
-  // Shift the browser's own menu opens (a text field's copy and paste).
+  // Shift the browser's own menu opens (a text field's copy and paste). A
+  // node's menu actions are the first rows of its menu; with no channel to
+  // offer, they open a menu of their own.
+  const openRows = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.shiftKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setRowsAt({ x: e.clientX, y: e.clientY });
+  };
   if (linkChannels.channels.length > 0) {
     pointerHandlers ??= { onMouseEnter: () => {}, onMouseLeave: () => {} };
     pointerHandlers.onContextMenu = (e) => {
@@ -838,7 +903,10 @@ function MountedNodeView({
       }
       // No machine channel of its own: a value the screen computes from some.
       const value = computedValueOf(node.type, baseProps, formulas, macros);
-      if (value === null) return;
+      if (value === null) {
+        if (onMenu) openRows(e);
+        return;
+      }
       e.preventDefault();
       e.stopPropagation();
       if (value.inputs.length === 1) {
@@ -848,6 +916,8 @@ function MountedNodeView({
         });
       } else setComputedMenu({ at, value });
     };
+  } else if (pointerHandlers !== undefined && onMenu) {
+    pointerHandlers.onContextMenu = openRows;
   } else if (pointerHandlers !== undefined && deviceHover !== null && host.plotPVs !== undefined) {
     pointerHandlers.onContextMenu = (e) => {
       if (e.shiftKey) return;
@@ -883,12 +953,24 @@ function MountedNodeView({
       confirm: asksToConfirm(effective.props[CONFIRM_WRITES_PROP]),
       // What the node says in that dialog, and its label for a built title.
       ...(dialog === undefined ? {} : { dialog }),
+      // The node's password, asked for before the click's actions.
+      ...(password === undefined ? {} : { password }),
       staging,
       ...(beside ? { beside } : {}),
     }).catch((err: unknown) => {
       host.showError(err instanceof Error ? err.message : String(err));
     });
   };
+  // The rows of menu actions: each runs alone, through the click's path (the
+  // password, the dialog, the gate). A row that cannot run says why: its own
+  // action's reason, else the node's.
+  const menuRows: MenuItem[] = onMenu
+    ? actions.map((action) => {
+        const name = actionName(action, macros);
+        const unavailableRow = unavailableReason(action, macros) ?? actionsInert;
+        return { label: name, run: () => run([action], name), unavailable: unavailableRow };
+      })
+    : [];
   // Alternatives (props.actionsAsMenu): the click opens a menu, the pick runs.
   const asMenu = clickable && offersMenu(effective.props, actions);
   // A menu stays only while it can run: writes turned off close it.
@@ -917,7 +999,7 @@ function MountedNodeView({
   // The highlight is the node's in every case; the label is the host's
   // hover details setting, or the node's own `hoverLabelAlways`. A tooltip
   // (tooltipOnly) exists only while its label shows.
-  const tipShown = tooltipOnly && hovered;
+  const tipShown = (tooltipOnly || menuTip) && hovered;
   const label =
     (isHovered && hoverLabelShows(hoverDetails, effective.props)) || tipShown
       ? hoverLabelContent(effective.props)
@@ -961,6 +1043,7 @@ function MountedNodeView({
           channels={pvMenu.channels}
           host={host}
           deviceChannels={deviceHover?.channels}
+          lead={menuRows}
           close={closePvMenu}
         />
       )}
@@ -970,10 +1053,26 @@ function MountedNodeView({
           value={computedMenu.value}
           host={host}
           openInputs={() => setInputsOf(computedMenu.value)}
+          lead={menuRows}
           close={closeComputedMenu}
         />
       )}
       {inputsOf !== null && <InputsPanel value={inputsOf} host={host} close={closeInputs} />}
+      {rowsAt !== null && onMenu && (
+        <PopupMenu
+          anchor={rowsAt}
+          close={closeRows}
+          items={[
+            ...menuRows,
+            ...(deviceHover !== null &&
+            host.plotPVs !== undefined &&
+            deviceHover.channels().length > 0
+              ? [{ label: 'Plot history', run: () => host.plotPVs!(deviceHover.channels()) }]
+              : []),
+            ...(hoverDetailsEntry !== null ? [hoverDetailsEntry] : []),
+          ]}
+        />
+      )}
       {menuAt !== null && asMenu && (
         <PopupMenu
           anchor={menuAt}
@@ -1012,7 +1111,7 @@ function MountedNodeView({
       style.backgroundColor = effective.props.backgroundColor;
     }
     return scoped(
-      <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+      <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         {renderChildren(node, macros, formulas, chain)}
         {hoverLayer}
       </div>
@@ -1032,12 +1131,13 @@ function MountedNodeView({
         authored={embedFile(node, effective.props, macros)}
         nodeMacros={embedNodeMacros(effective.props)}
         parentMacros={macros}
+        group={effective.props.group}
         resize={resize}
         box={effective.geometry}
       />
     );
     return scoped(
-      <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+      <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
           {ownDevice !== null ? (
             <InheritedDeviceContext.Provider value={ownDevice}>
@@ -1060,7 +1160,7 @@ function MountedNodeView({
     const original =
       typeof effective.props.originalClass === 'string' ? effective.props.originalClass : node.type;
     return (
-      <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+      <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         <PlaceholderBox title="Unknown widget" detail={original} />
         {hoverLayer}
       </div>
@@ -1085,7 +1185,7 @@ function MountedNodeView({
     );
 
   return scoped(
-    <div {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+    <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
         <WidgetComponent
           id={node.id}
@@ -1117,6 +1217,7 @@ function EmbeddedScreenNode({
   authored,
   nodeMacros,
   parentMacros,
+  group,
   resize,
   box,
 }: {
@@ -1125,6 +1226,8 @@ function EmbeddedScreenNode({
   authored: string | undefined;
   nodeMacros: Record<string, string> | undefined;
   parentMacros: MacroValues;
+  /** The `group` prop: the one group of the screen to show (embedGroup.ts). */
+  group: unknown;
   /** How the embedded screen fits the widget; undefined draws it as `crop`. */
   resize: EmbedResize | undefined;
   /** The widget's box. */
@@ -1201,6 +1304,7 @@ function EmbeddedScreenNode({
       nodeMacros={nodeMacros}
       parentMacros={parentMacros}
       embed={embed}
+      group={group}
       resize={resize}
       box={box}
     />
@@ -1208,13 +1312,14 @@ function EmbeddedScreenNode({
 }
 
 function EmbeddedScreenView({
-  screen,
+  screen: loaded,
   screenRef,
   instanceKey,
   authoredRef,
   nodeMacros,
   parentMacros,
   embed,
+  group,
   resize,
   box,
 }: {
@@ -1225,9 +1330,11 @@ function EmbeddedScreenView({
   nodeMacros: Record<string, string> | undefined;
   parentMacros: MacroValues;
   embed: EmbedContextValue;
+  group: unknown;
   resize: EmbedResize | undefined;
   box: { width: number; height: number };
 }) {
+  const screen = useMemo(() => selectGroup(loaded, group), [loaded, group]);
   // Parent macros ⊕ node overrides (values resolved against the parent),
   // with the child's own declared defaults as the weakest layer. Memoized on
   // the serialized node macros — the props bag is re-built by the parent's
@@ -1349,6 +1456,7 @@ export function ScreenRenderer({
     screen,
     store: new DeviceStore(),
     hoverGroups: new HoverGroupStore(),
+    positionHover: new PositionHoverStore(),
     menu: new ScreenMenuStore(),
   }));
   if (devices.screen !== screen) {
@@ -1356,6 +1464,7 @@ export function ScreenRenderer({
       screen,
       store: new DeviceStore(),
       hoverGroups: new HoverGroupStore(),
+      positionHover: new PositionHoverStore(),
       menu: new ScreenMenuStore(),
     });
   }
@@ -1377,6 +1486,14 @@ export function ScreenRenderer({
     [offersSwitch, screenMenu]
   );
   const deviceStore = devices.store;
+  // The pointer's place, for the nodes found by position (positionHover.ts).
+  const positionHover = devices.positionHover;
+  const onMouseMove = useCallback(
+    (e: MouseEvent<HTMLDivElement>) =>
+      positionHover.move(e.clientX, e.clientY, e.target instanceof Element ? e.target : null),
+    [positionHover]
+  );
+  const onMouseLeave = useCallback(() => positionHover.clear(), [positionHover]);
   const stagingStore = useStagingInstance(screen, effectiveMacros);
   const host = useContext(ActionHostContext);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -1410,6 +1527,8 @@ export function ScreenRenderer({
                     data-scheme={colorScheme.meta.flatHash}
                     data-render-mode={mode}
                     onContextMenu={onContextMenu}
+                    onMouseMove={onMouseMove}
+                    onMouseLeave={onMouseLeave}
                     style={{
                       position: 'relative',
                       width: screen.metadata.size.width,
@@ -1445,7 +1564,14 @@ export function ScreenRenderer({
     </RenderModeContext.Provider>
   );
 
+  const hovered = (
+    <PositionHoverStoreContext.Provider value={positionHover}>
+      {tree}
+    </PositionHoverStoreContext.Provider>
+  );
   // Without a resolver the context's identity default applies.
-  if (!resolveAsset) return tree;
-  return <AssetResolverContext.Provider value={resolveAsset}>{tree}</AssetResolverContext.Provider>;
+  if (!resolveAsset) return hovered;
+  return (
+    <AssetResolverContext.Provider value={resolveAsset}>{hovered}</AssetResolverContext.Provider>
+  );
 }

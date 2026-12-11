@@ -361,7 +361,8 @@ const MAX_CHIP_DIGITS = 3;
 /**
  * The numbers of a group's children when they are named alike but for a
  * number at the end (AR01 to AR12, Sector 1 to Sector 12), each without its
- * leading zeros, in order; null for any other list, or one of fewer than two.
+ * leading zeros, in order; null for any other list, one of fewer than two,
+ * or one where two labels name the same number (AR1 and AR01).
  */
 export function numberedLabels(labels: readonly string[]): string[] | null {
   if (labels.length < 2) return null;
@@ -374,6 +375,7 @@ export function numberedLabels(labels: readonly string[]): string[] | null {
     if (number.length > MAX_CHIP_DIGITS) return null;
     if (stem === null) stem = match[1]!;
     else if (match[1] !== stem) return null;
+    if (numbers.includes(number)) return null;
     numbers.push(number);
   }
   return numbers;
@@ -562,7 +564,10 @@ function buildTree(screens: readonly ListedScreen[]): Folder {
   return root;
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b);
+// Natural order: the numbers in names compare as numbers (Sector 2 before
+// Sector 10), and case and accents do not decide.
+const nameOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const byName = (a: string, b: string) => nameOrder.compare(a, b);
 
 // --- remembered expansion (browser key, guarded) ---
 

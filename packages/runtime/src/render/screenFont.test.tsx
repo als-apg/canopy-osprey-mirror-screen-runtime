@@ -90,7 +90,12 @@ describe('screen font', () => {
   it('a native screen embedded in a converted one returns to the house font', async () => {
     const resolveScreen = vi.fn().mockResolvedValue(doc('inner', 'hand-authored', label('in')));
     render(
-      wrap(<ScreenRenderer screen={doc('outer', 'bob-converter', embed)} resolveScreen={resolveScreen} />)
+      wrap(
+        <ScreenRenderer
+          screen={doc('outer', 'bob-converter', embed)}
+          resolveScreen={resolveScreen}
+        />
+      )
     );
     await screen.findByText('in');
     expect(fontOf(screen.getByTestId('embedded-screen'))).toEqual({
@@ -102,7 +107,12 @@ describe('screen font', () => {
   it('a converted screen embedded in a native one draws in the screen font', async () => {
     const resolveScreen = vi.fn().mockResolvedValue(doc('inner', 'edl-converter', label('in')));
     render(
-      wrap(<ScreenRenderer screen={doc('outer', 'hand-authored', embed)} resolveScreen={resolveScreen} />)
+      wrap(
+        <ScreenRenderer
+          screen={doc('outer', 'hand-authored', embed)}
+          resolveScreen={resolveScreen}
+        />
+      )
     );
     await screen.findByText('in');
     expect(fontOf(screen.getByTestId('embedded-screen'))).toEqual({
@@ -114,7 +124,12 @@ describe('screen font', () => {
   it('an embed in the font of its host sets nothing of its own', async () => {
     const resolveScreen = vi.fn().mockResolvedValue(doc('inner', 'bob-converter', label('in')));
     render(
-      wrap(<ScreenRenderer screen={doc('outer', 'bob-converter', embed)} resolveScreen={resolveScreen} />)
+      wrap(
+        <ScreenRenderer
+          screen={doc('outer', 'bob-converter', embed)}
+          resolveScreen={resolveScreen}
+        />
+      )
     );
     await screen.findByText('in');
     expect(fontOf(screen.getByTestId('embedded-screen'))).toEqual({ var: '', family: '' });

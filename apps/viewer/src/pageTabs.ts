@@ -151,8 +151,8 @@ function parseTabs(tab: unknown, tabs: unknown): ParsedPage['tabs'] | string {
     const here = `page.tabs[${index}]`;
     if (!isRecord(item)) return `${here}: not an object`;
     const { label, file } = item;
-    if (!isText(label, MAX_PAGE_TAB_LABEL)) {
-      return `${here}: label is not a text of 1 to ${MAX_PAGE_TAB_LABEL} characters`;
+    if (!isLine(label, MAX_PAGE_TAB_LABEL)) {
+      return `${here}: label is not one line of 1 to ${MAX_PAGE_TAB_LABEL} characters`;
     }
     if (labels.has(label)) return `${here}: label "${label}" is stated twice`;
     if (!isFile(file)) return `${here}: no file`;
@@ -168,8 +168,8 @@ function parseTabs(tab: unknown, tabs: unknown): ParsedPage['tabs'] | string {
 function parseUp(up: unknown): StatedTab | string {
   if (!isRecord(up)) return 'page.up: not an object';
   const { label, file } = up;
-  if (!isText(label, MAX_PAGE_TAB_LABEL)) {
-    return `page.up: label is not a text of 1 to ${MAX_PAGE_TAB_LABEL} characters`;
+  if (!isLine(label, MAX_PAGE_TAB_LABEL)) {
+    return `page.up: label is not one line of 1 to ${MAX_PAGE_TAB_LABEL} characters`;
   }
   if (!isFile(file)) return 'page.up: no file';
   return { label, file };
@@ -184,8 +184,8 @@ function parsePath(path: unknown): StatedTab[] | string {
     const here = `page.path[${index}]`;
     if (!isRecord(item)) return `${here}: not an object`;
     const { label, file } = item;
-    if (!isText(label, MAX_PAGE_TAB_LABEL)) {
-      return `${here}: label is not a text of 1 to ${MAX_PAGE_TAB_LABEL} characters`;
+    if (!isLine(label, MAX_PAGE_TAB_LABEL)) {
+      return `${here}: label is not one line of 1 to ${MAX_PAGE_TAB_LABEL} characters`;
     }
     if (!isFile(file)) return `${here}: no file`;
     out.push({ label, file });
@@ -215,8 +215,8 @@ export function parsePage(raw: unknown): ParsedPage | null {
   }
   let id: string | null = null;
   if (raw.id !== undefined) {
-    if (isText(raw.id, MAX_PAGE_ID)) id = raw.id;
-    else problems.push(`page.id: not a text of 1 to ${MAX_PAGE_ID} characters`);
+    if (isLine(raw.id, MAX_PAGE_ID)) id = raw.id;
+    else problems.push(`page.id: not one line of 1 to ${MAX_PAGE_ID} characters`);
   }
   let up: StatedTab | null = null;
   if (raw.up !== undefined) {

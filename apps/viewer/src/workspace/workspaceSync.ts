@@ -38,7 +38,12 @@
 // six workspace requests in any 60 s, and re-reads config.json at most once per
 // 60 s. A re-read that finds no advertisement, or a protocol major this viewer
 // does not know, stops the window for good: no further workspace request.
-// Other 4xx answers are final for the request that got them.
+// A claim's 409 is not_vacant and a report's 409 not_active, as above. Any
+// other 4xx (403 cross_site, 413 too_large, 422 invalid_state: a state the
+// hub's normalisation refuses) is a refusal of what this window sent: it is
+// logged with the hub's code and detail, final for the request that got it,
+// and changes nothing else (not another window holding the slot, not a
+// delivered report).
 
 import { readWorkspaceAdvertisement } from '../config.js';
 import type { WorkspaceAdvertisement, WorkspaceConfig } from '../config.js';
@@ -315,6 +320,23 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
     setActive(false);
   }
 
+  /** A refusal of what this window sent: logged, never retried. */
+  async function refusedBy(route: string, response: Response): Promise<void> {
+    let code = '';
+    let detail = '';
+    try {
+      const answer = (await response.json()) as { code?: unknown; detail?: unknown } | null;
+      if (typeof answer?.code === 'string') code = answer.code;
+      if (typeof answer?.detail === 'string') detail = answer.detail;
+    } catch {
+      // No JSON body: the status alone says it.
+    }
+    const what = [`${response.status}`, code].filter(Boolean).join(' ');
+    console.warn(
+      `Workspace: the hub refused this window's ${route} (${what})${detail ? `: ${detail}` : ''}.`
+    );
+  }
+
   // --- claim and stream ------------------------------------------------------------
 
   async function claim(ifVacant: boolean): Promise<void> {
@@ -327,15 +349,15 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
     }
     claiming = true;
     dirty = false;
-    let status: number;
+    let response: Response | null = null;
     try {
-      const response = await send('POST', ifVacant ? 'claim?if_vacant=1' : 'claim', body());
-      status = response.status;
+      response = await send('POST', ifVacant ? 'claim?if_vacant=1' : 'claim', body());
     } catch {
-      status = 0;
+      // A network failure: status 0 below.
     } finally {
       claiming = false;
     }
+    const status = response?.status ?? 0;
     if (stopped) return;
     if (status === 200) {
       succeeded();
@@ -355,9 +377,13 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
       failed(ifVacant ? 'reclaim' : 'claim');
       return;
     }
-    // 409 not_vacant: a live window holds the slot; this one waits for a gesture.
-    succeeded();
-    held = false;
+    if (status === 409) {
+      // not_vacant: a live window holds the slot; this one waits for a gesture.
+      succeeded();
+      held = false;
+      return;
+    }
+    await refusedBy('claim', response!);
   }
 
   function closeStream(): void {
@@ -445,15 +471,20 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
       pending = mergePending(pending, 'report');
       return;
     }
-    let status: number;
+    let response: Response | null;
     try {
-      status = (await send('PUT', 'active', body())).status;
+      response = await send('PUT', 'active', body());
     } catch {
-      status = 0;
+      response = null;
     }
+    const status = response?.status ?? 0;
     if (stopped) return;
     if (status === 0 || status >= 500 || status === 404) {
       failed('report');
+      return;
+    }
+    if (status >= 400 && status !== 409) {
+      await refusedBy('report', response!);
       return;
     }
     succeeded();
@@ -483,8 +514,11 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
     const payload = { batch: result.batch, seq: sent, state, results: result.results };
     try {
       const response = await send('POST', `active/${encodeURIComponent(windowId)}/result`, payload);
-      if (response.status >= 500) failed('report');
-      return response.status;
+      const status = response.status;
+      if (status >= 500) failed('report');
+      else if (status >= 400 && status !== 404 && status !== 409)
+        await refusedBy('result', response);
+      return status;
     } catch {
       failed('report');
       return 0;

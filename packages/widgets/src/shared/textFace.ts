@@ -10,7 +10,9 @@ import type { WidgetProps } from '../types.js';
  */
 export function textFace(props: WidgetProps): Pick<CSSProperties, 'fontWeight' | 'fontStyle'> {
   const face: Pick<CSSProperties, 'fontWeight' | 'fontStyle'> = {};
-  if (props.fontWeight === 'normal' || props.fontWeight === 'bold') face.fontWeight = props.fontWeight;
-  if (props.fontStyle === 'normal' || props.fontStyle === 'italic') face.fontStyle = props.fontStyle;
+  if (props.fontWeight === 'normal' || props.fontWeight === 'bold')
+    face.fontWeight = props.fontWeight;
+  if (props.fontStyle === 'normal' || props.fontStyle === 'italic')
+    face.fontStyle = props.fontStyle;
   return face;
 }

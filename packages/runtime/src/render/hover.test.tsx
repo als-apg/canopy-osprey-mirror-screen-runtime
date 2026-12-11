@@ -15,6 +15,7 @@ import { ActionHostContext } from '../actions/ActionHostContext.js';
 import type { ActionHost } from '../actions/ActionHostContext.js';
 import { FormulaError } from '../formula.js';
 import { ScreenRenderer } from './ScreenRenderer.js';
+import { pointerOff, pointerOn } from '../../test/pointer.js';
 
 class StubSubscriber {
   readonly subscriptions: { spec: FormulaSpec; options: FormulaSubscribeOptions }[] = [];
@@ -131,7 +132,7 @@ describe('clickable areas', () => {
     const { wrapper } = renderDoc([area({ actions: OPEN_BOOSTER })]);
     expect(hoverLayer(wrapper)).toBeNull();
 
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     const layer = hoverLayer(wrapper)!;
     expect(layer).not.toBeNull();
     expect(layer.style.pointerEvents).toBe('none');
@@ -142,7 +143,7 @@ describe('clickable areas', () => {
     expect(Number(fill.style.opacity)).toBeGreaterThan(0);
     expect(Number(fill.style.opacity)).toBeLessThan(0.5);
 
-    fireEvent.mouseLeave(wrapper);
+    pointerOff(wrapper);
     expect(hoverLayer(wrapper)).toBeNull();
   });
 
@@ -151,15 +152,15 @@ describe('clickable areas', () => {
       area({ actions: OPEN_BOOSTER, hoverLabel: 'Open ${SECTION} →' }),
     ]);
     expect(screen.queryByText('Open Booster →')).toBeNull();
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(screen.getByText('Open Booster →')).not.toBeNull();
-    fireEvent.mouseLeave(wrapper);
+    pointerOff(wrapper);
     expect(screen.queryByText('Open Booster →')).toBeNull();
   });
 
   it('anchor the label bottom-left inside the node by default, inert to the pointer', () => {
     const { wrapper } = renderDoc([area({ actions: OPEN_BOOSTER, hoverLabel: 'Open' })]);
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     const layer = hoverLayer(wrapper)!;
     expect(layer.dataset.placement).toBe('bottom-left');
     expect(labelMark(wrapper).style.left).toBe('6px');
@@ -178,7 +179,7 @@ describe('clickable areas', () => {
         geometry: { x: 20, y: 30, width: 200, height: 100 },
       },
     ]);
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     const label = screen.getByText('Open');
     const layer = container.querySelector<HTMLElement>('[data-canopy-hover-labels]')!;
     // In the layer, and in no node: neither a later sibling nor what turns or
@@ -191,7 +192,7 @@ describe('clickable areas', () => {
     expect(layer.style.pointerEvents).toBe('none');
     // Upright, whatever turns the node.
     expect(label.style.transform).not.toContain('rotate');
-    fireEvent.mouseLeave(wrapper);
+    pointerOff(wrapper);
     expect(layer.childElementCount).toBe(0);
   });
 
@@ -199,7 +200,7 @@ describe('clickable areas', () => {
     const { wrapper } = renderDoc([
       area({ actions: OPEN_BOOSTER, hoverLabel: 'Open', hoverLabelPlacement: 'center' }),
     ]);
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(labelMark(wrapper).style.left).toBe('50%');
     expect(labelMark(wrapper).style.top).toBe('50%');
     expect(screen.getByText('Open').style.transform).toBe('translate(-50%, -50%)');
@@ -207,7 +208,7 @@ describe('clickable areas', () => {
     const odd = renderDoc([
       area({ actions: OPEN_BOOSTER, hoverLabel: 'Open', hoverLabelPlacement: 'middle' }),
     ]).wrapper;
-    fireEvent.mouseEnter(odd);
+    pointerOn(odd);
     expect(hoverLayer(odd)!.dataset.placement).toBe('bottom-left');
   });
 
@@ -220,7 +221,7 @@ describe('clickable areas', () => {
     const { wrapper } = renderDoc([
       area({ actions: OPEN_BOOSTER, hoverLabel: 'Open', hoverLabelPlacement: placement }),
     ]);
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(hoverLayer(wrapper)!.dataset.placement).toBe(placement);
     const label = screen.getByText('Open');
     // Anchored a gap off the named edge, centred along it.
@@ -249,7 +250,7 @@ describe('clickable areas', () => {
     ]);
     const wrapper = container.querySelector<HTMLElement>('[data-node-id="write"]')!;
     expect(screen.queryByText('writes DEV:1:Set = 0')).toBeNull();
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     const label = screen.getByText('writes DEV:1:Set = 0');
     expect(label.style.transform).toBe('translate(-50%, -100%)');
     expect(labelMark(wrapper).style.top).toBe('-6px');
@@ -261,7 +262,7 @@ describe('clickable areas', () => {
   it('still open their target on click', async () => {
     const host = makeHost();
     const { wrapper } = renderDoc([area({ actions: OPEN_BOOSTER, hoverLabel: 'Open' })], host);
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     fireEvent.click(wrapper);
     await vi.waitFor(() => expect(host.navigate).toHaveBeenCalled());
   });
@@ -270,7 +271,7 @@ describe('clickable areas', () => {
     const { wrapper } = renderDoc([area({})]);
     expect(wrapper.style.cursor).toBe('');
     expect(wrapper.style.pointerEvents).toBe('none');
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(hoverLayer(wrapper)).toBeNull();
   });
 
@@ -278,12 +279,12 @@ describe('clickable areas', () => {
     const { wrapper } = renderDoc([area({ hoverLabel: 'Booster ${SECTION}' })]);
     expect(wrapper.style.cursor).toBe('');
     expect(screen.queryByText('Booster Booster')).toBeNull();
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     const layer = hoverLayer(wrapper)!;
     expect(layer.style.outline).toBe('');
     expect(layer.querySelector('[data-canopy-hover-fill]')).toBeNull();
     expect(screen.getByText('Booster Booster')).not.toBeNull();
-    fireEvent.mouseLeave(wrapper);
+    pointerOff(wrapper);
     expect(screen.queryByText('Booster Booster')).toBeNull();
   });
 });
@@ -314,7 +315,7 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
     const { wrapper } = renderDoc([shapeArea({ actions: OPEN_BOOSTER, hoverLabel: 'Open' })]);
     expect(wrapper.style.pointerEvents).toBe('auto');
     expect(target(wrapper)).toBeNull();
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(hoverLayer(wrapper)!.dataset.canopyHover).toBe('');
     expect(hoverLayer(wrapper)!.style.outline).not.toBe('');
   });
@@ -357,7 +358,7 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
     const { wrapper } = renderDoc([
       shapeArea({ actions: OPEN_BOOSTER, hitArea: 'shape', hoverLabel: 'Open' }),
     ]);
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     const label = screen.getByText('Open');
     const x = parseFloat(labelMark(wrapper).style.left);
     const y = parseFloat(labelMark(wrapper).style.top);
@@ -375,7 +376,7 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
         hoverLabelAt: [40, 15],
       }),
     ]);
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(labelMark(wrapper).style.left).toBe('40px');
     expect(labelMark(wrapper).style.top).toBe('15px');
   });
@@ -385,7 +386,7 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
       shapeArea({ actions: OPEN_BOOSTER, hitArea: 'shape', hoverLabel: 'Open', rotation: 40 }),
     ]);
     expect(wrapper.style.transform).toBe('rotate(40deg)');
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     const label = screen.getByText('Open');
     // Drawn in the screen's layer, which nothing turns.
     expect(wrapper.contains(label)).toBe(false);
@@ -408,7 +409,7 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
       }),
     ]);
     expect(target(wrapper)!.style.pointerEvents).toBe('stroke');
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     const fill = hoverLayer(wrapper)!.querySelector<SVGElement>('[data-canopy-hover-fill]')!;
     expect(fill.tagName).toBe('polyline');
     expect(fill.getAttribute('fill')).toBe('none');
@@ -429,7 +430,7 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
     const { wrapper } = renderDoc([shapeArea({ hitArea: 'shape', hoverLabel: 'Open' })]);
     expect(wrapper.style.pointerEvents).toBe('none');
     expect(target(wrapper)).toBeNull();
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(hoverLayer(wrapper)).toBeNull();
   });
 
@@ -439,14 +440,14 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
     ]);
     expect(wrapper.style.pointerEvents).toBe('auto');
     expect(target(wrapper)).toBeNull();
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(hoverLayer(wrapper)!.dataset.canopyHover).toBe('');
   });
 
   it('is a polygon prop: another node type keeps its box', () => {
     const { wrapper } = renderDoc([area({ actions: OPEN_BOOSTER, hitArea: 'shape' })]);
     expect(wrapper.style.pointerEvents).toBe('auto');
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(hoverLayer(wrapper)!.dataset.canopyHover).toBe('');
   });
 });
@@ -528,9 +529,9 @@ describe('resting outline', () => {
 
   it('gives way to the hover outline while hovered', () => {
     const { wrapper } = renderDoc([area({ actions: OPEN_BOOSTER, outlineColor: '#24a148' })]);
-    fireEvent.mouseEnter(wrapper);
+    pointerOn(wrapper);
     expect(wrapper.style.outline).toBe('');
-    fireEvent.mouseLeave(wrapper);
+    pointerOff(wrapper);
     expect(wrapper.style.outline).toBe('2px solid #24a148');
   });
 });

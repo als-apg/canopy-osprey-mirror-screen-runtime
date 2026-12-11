@@ -67,8 +67,13 @@ function captureDownloads() {
   return { saved, blobs };
 }
 
-/** A Blob's text (jsdom's Blob has no text()). */
+/**
+ * A Blob's text. A downloaded document's blob comes from the fetch Response,
+ * which is Node's Blob: it has text(), and jsdom's FileReader refuses it.
+ * A blob built in the page is jsdom's: it has no text(), so FileReader reads it.
+ */
 function readText(blob: Blob): Promise<string> {
+  if (typeof blob.text === 'function') return blob.text();
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
