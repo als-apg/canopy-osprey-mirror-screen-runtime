@@ -197,6 +197,15 @@ function isEscaped(text: string, i: number): boolean {
 const MAX_REPLACEMENTS = 100;
 
 /**
+ * How many characters longer than its template one expansion may make a
+ * text. A macro list or declared defaults resolve name by name, each value
+ * reading the ones before it, so values that each name the previous one
+ * twice double at every step; past this bound a text counts as never
+ * resolving, as a cycle does.
+ */
+const MAX_EXPANSION_GROWTH = 4096;
+
+/**
  * `template` expanded as Phoebus `MacroHandler.replace` does: each reference
  * replaced by its value, else by its default, else left verbatim, and the
  * scan started again from the beginning after each replacement, so a value
@@ -204,9 +213,11 @@ const MAX_REPLACEMENTS = 100;
  * (`$(P$(I))`) resolve too. A `$` with a backslash right before it starts no
  * reference, and every `\$` becomes `$` at the end, so `\$(M)` is the text
  * `$(M)`. A text that needs more than `MAX_REPLACEMENTS` replacements (a
- * cycle, `A=$(A)x`) is given back as written. Unlike Phoebus, only
- * replacements count (a reference left unresolved does not), and a `$` that
- * opens no reference does not end the scan.
+ * cycle, `A=$(A)x`), or a replacement that makes it more than
+ * `MAX_EXPANSION_GROWTH` characters longer than the template, gives the
+ * template back as written, each `\$` made `$` as on any other exit. Unlike
+ * Phoebus, only replacements count (a reference left unresolved does not),
+ * and a `$` that opens no reference does not end the scan.
  */
 function expandWith(template: string, lookup: Lookup): string {
   if (!template.includes('$')) return template;
@@ -233,8 +244,11 @@ function expandWith(template: string, lookup: Lookup): string {
       continue;
     }
     replaced += 1;
-    if (replaced > MAX_REPLACEMENTS) return template;
+    if (replaced > MAX_REPLACEMENTS) return template.replaceAll('\\$', '$');
     text = text.slice(0, i) + (value ?? text.slice(reference.fallback, end)) + text.slice(end + 1);
+    if (text.length - template.length > MAX_EXPANSION_GROWTH) {
+      return template.replaceAll('\\$', '$');
+    }
     closingBrace = braceFinder(text);
     i = text.indexOf('$');
   }

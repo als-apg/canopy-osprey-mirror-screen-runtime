@@ -3223,7 +3223,7 @@
     ],
     "default": "#000000"
   },
-  "packages/runtime/src/render/__fixtures__/expand-cases.json/cases/14/docs/grp/top/root/children/0/rules/0": {
+  "packages/runtime/src/render/__fixtures__/expand-cases.json/cases/17/docs/grp/top/root/children/0/rules/0": {
     "kind": "ladder",
     "targetProperty": "group",
     "spec": {
@@ -3373,7 +3373,7 @@
     ],
     "default": "#000000"
   },
-  "packages/runtime/src/render/__fixtures__/expand-vectors.json/cases/14/docs/grp/top/root/children/0/rules/0": {
+  "packages/runtime/src/render/__fixtures__/expand-vectors.json/cases/17/docs/grp/top/root/children/0/rules/0": {
     "kind": "ladder",
     "targetProperty": "group",
     "spec": {

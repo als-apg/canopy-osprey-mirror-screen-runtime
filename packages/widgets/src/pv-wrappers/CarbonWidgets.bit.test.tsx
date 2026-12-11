@@ -1,7 +1,8 @@
 // A button or checkbox on one bit of a channel (`bit`) shows that bit and
-// writes the channel's current word with only that bit changed, through the
-// gate, and writes nothing while the current word is not known. Without `bit`
-// they behave as before.
+// writes only it: the gate is handed the bit and the state asked for at the
+// click, and the word is computed from the channel's value when the write is
+// sent (`valueToSend`). A control writes nothing while the current word is not
+// known. Without `bit` they behave as before.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -29,15 +30,22 @@ vi.mock('@slaclab/canopy-react', () => ({
 
 const W = await import('./CarbonWidgets.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
-const { BIT_NOT_VALID, BIT_VALUE_UNKNOWN, BIT_WORD_CHANGED } = await import('./bits.js');
+const { BIT_NOT_VALID, BIT_VALUE_UNKNOWN } = await import('./bits.js');
+const { valueToSend } = await import('../writeGate/types.js');
+
+/** The channel's value as a gate reads it when it sends: none while disconnected. */
+const valueNow = (pv: string): unknown => (pvState[pv]?.connected ? pvState[pv]?.value : undefined);
 
 let runs: WriteRequest[][] = [];
+/** What a gate sent: each write's value computed when it was sent. */
+let sentWords: [string, unknown][] = [];
 const gate: WriteGateService = {
   confirmWrites: () => false,
   run: async (writes, options) => {
     // A momentary press runs with its release as the tail, sent when the hold ends.
     const all = [...writes, ...(options?.tail ? await options.tail : [])];
     runs.push(all);
+    for (const w of all) sentWords.push([w.pv, valueToSend(w, valueNow(w.pv))]);
     return all.map(() => ({
       outcome: 'confirmed' as const,
       row: 'confirmed' as const,
@@ -53,6 +61,7 @@ afterEach(cleanup);
 beforeEach(() => {
   pvState = {};
   runs = [];
+  sentWords = [];
   puts = [];
 });
 
@@ -89,7 +98,8 @@ describe('button and checkbox on one bit', () => {
     });
     fireEvent.click(screen.getByRole('button'));
     await flush();
-    expect(runs).toEqual([[{ pv: 'W', value: 0b1011 }]]);
+    expect(runs).toEqual([[{ pv: 'W', bit: { index: 1, on: true } }]]);
+    expect(sentWords).toEqual([['W', 0b1011]]);
   });
 
   it('a push button sets its bit on press and clears it on release', async () => {
@@ -105,7 +115,11 @@ describe('button and checkbox on one bit', () => {
     fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
     fireEvent.pointerUp(window, { pointerId: 1 });
     await flush();
-    expect(runs.flat().map((w) => [w.pv, w.value])).toEqual([
+    expect(runs.flat()).toEqual([
+      { pv: 'W', bit: { index: 0, on: true } },
+      { pv: 'W', bit: { index: 0, on: false }, release: true },
+    ]);
+    expect(sentWords).toEqual([
       ['W', 0b0101],
       ['W', 0b0100],
     ]);
@@ -118,7 +132,8 @@ describe('button and checkbox on one bit', () => {
     expect(cb.checked).toBe(true);
     fireEvent.click(cb);
     await flush();
-    expect(runs).toEqual([[{ pv: 'W', value: 0b0010 }]]);
+    expect(runs).toEqual([[{ pv: 'W', bit: { index: 2, on: false } }]]);
+    expect(sentWords).toEqual([['W', 0b0010]]);
   });
 
   it('writes nothing while the current word is not known', async () => {
@@ -148,7 +163,8 @@ describe('a control on a signed word', () => {
     show(W.CarbonPVButton, { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'B' });
     fireEvent.click(screen.getByRole('button'));
     await flush();
-    expect(runs).toEqual([[{ pv: 'W', value: -1 }]]);
+    expect(runs).toEqual([[{ pv: 'W', bit: { index: 0, on: true } }]]);
+    expect(sentWords).toEqual([['W', -1]]);
   });
 
   it('a word out of the 32-bit range writes nothing', async () => {
@@ -199,25 +215,24 @@ describe('a control whose bit is set but not valid', () => {
 
 describe('a control on one bit behind a confirmation dialog', () => {
   // A gate whose dialog stays open until the test confirms it; confirming
-  // asks the run's check, as a gate does, and sends nothing on a reason.
+  // computes each write from the channel's value then, as a gate does, and
+  // sends nothing for a write it cannot compute.
   let confirm: () => void = () => {};
-  let checked: (string | null)[] = [];
   const asking: WriteGateService = {
     confirmWrites: () => true,
-    run: (writes, options) =>
+    run: (writes) =>
       new Promise((resolve) => {
         confirm = () => {
-          const reasons = writes.map((w, i) => options?.check?.(w, i) ?? null);
-          checked = reasons;
-          if (reasons.some((r) => r !== null)) return resolve([]);
-          runs.push([...writes]);
+          for (const w of writes) {
+            const value = valueToSend(w, valueNow(w.pv));
+            if (value === null) break;
+            sentWords.push([w.pv, value]);
+            pvState[w.pv] = { connected: true, value: value as number };
+          }
           resolve([]);
         };
       }),
   };
-  beforeEach(() => {
-    checked = [];
-  });
 
   function showAsking(C: unknown, props: Record<string, unknown>) {
     const Comp = C as React.FC<WidgetRendererProps>;
@@ -230,44 +245,54 @@ describe('a control on one bit behind a confirmation dialog', () => {
     return () => r.rerender(el());
   }
 
-  it.each([
-    ['button', W.CarbonPVButton, { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'B' }],
+  const TOGGLE = { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'B' };
+  const CONTROLS = [
+    ['button', W.CarbonPVButton, TOGGLE],
     ['checkbox', W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' }],
     ['toggle', W.CarbonPVToggle, { pvName: 'W', bit: 0, label: 'tg' }],
-  ])(
-    'a %s sends nothing when the word changed before the dialog was confirmed',
-    async (_n, C, props) => {
+  ] as const;
+  const control = (kind: string) =>
+    kind === 'button'
+      ? screen.getByRole('button')
+      : kind === 'checkbox'
+        ? screen.getByRole('checkbox')
+        : screen.getByRole('switch');
+
+  it.each(CONTROLS)(
+    'a %s sends its bit in the word the channel holds at the confirm',
+    async (kind, C, props) => {
       pvState['W'] = { connected: true, value: 0b0100 };
       const update = showAsking(C, props);
-      const target =
-        _n === 'button'
-          ? screen.getByRole('button')
-          : _n === 'checkbox'
-            ? screen.getByRole('checkbox')
-            : screen.getByRole('switch');
-      fireEvent.click(target);
+      fireEvent.click(control(kind));
       await flush();
+      // Another bit of the word changes while the dialog is open.
       pvState['W'] = { connected: true, value: 0b0110 };
       update();
       act(() => confirm());
       await flush();
-      expect(checked).toEqual([BIT_WORD_CHANGED]);
-      expect(runs).toEqual([]);
+      expect(sentWords).toEqual([['W', 0b0111]]);
     }
   );
 
-  it('sends the word when it did not change', async () => {
-    pvState['W'] = { connected: true, value: 0b0100 };
-    const update = showAsking(W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' });
-    fireEvent.click(screen.getByRole('checkbox'));
-    await flush();
-    update();
-    act(() => confirm());
-    await flush();
-    expect(runs).toEqual([[{ pv: 'W', value: 0b0101 }]]);
-  });
+  it.each([
+    [0b0100, 0b0101, 0b0101],
+    [0b0101, 0b0100, 0b0100],
+  ])(
+    'a toggle whose bit someone else changed while the dialog was open keeps the state asked for (%i, then %i)',
+    async (atClick, meanwhile, sends) => {
+      pvState['W'] = { connected: true, value: atClick };
+      const update = showAsking(W.CarbonPVButton, TOGGLE);
+      fireEvent.click(screen.getByRole('button'));
+      await flush();
+      pvState['W'] = { connected: true, value: meanwhile };
+      update();
+      act(() => confirm());
+      await flush();
+      expect(sentWords).toEqual([['W', sends]]);
+    }
+  );
 
-  it('a momentary press sends nothing when the word changed before the dialog was confirmed', async () => {
+  it('a momentary press and its release each change only their bit of the word at the confirm', async () => {
     pvState['W'] = { connected: true, value: 0b0100 };
     const update = showAsking(W.CarbonPVButton, {
       controlPV: 'W',
@@ -283,38 +308,48 @@ describe('a control on one bit behind a confirmation dialog', () => {
     update();
     act(() => confirm());
     await flush();
-    // The press is refused; a release is never checked, and with the press
-    // not sent it is not sent either.
-    expect(checked).toEqual([BIT_WORD_CHANGED, null]);
-    expect(runs).toEqual([]);
+    expect(sentWords).toEqual([
+      ['W', 0b0111],
+      ['W', 0b0110],
+    ]);
+  });
+
+  it('sends nothing when the channel has no word at the confirm', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const update = showAsking(W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await flush();
+    pvState['W'] = { connected: false, value: undefined };
+    update();
+    act(() => confirm());
+    await flush();
+    expect(sentWords).toEqual([]);
   });
 });
 
 describe('the release of a momentary button on one bit', () => {
-  // A gate that sends each write as the real one does: the check before each
-  // listed write, the value a write
-  // computes when it is sent, and the release only after a press that went.
-  // Sending changes the channel; `between` runs after the press is sent.
+  // A gate that sends each write as the real one does: the value computed when
+  // it is sent, and the release only after a press that went. Sending changes
+  // the channel; `between` runs after the press is sent.
   let between: () => Promise<void> = async () => {};
   let refusePress = false;
   let sent: { value: unknown; release?: boolean }[] = [];
   const sending = (confirm: boolean): WriteGateService => ({
     confirmWrites: () => confirm,
     run: async (writes, options) => {
-      const all = [...writes];
-      for (const [i, w] of all.entries()) {
-        if (refusePress && w.release !== true) return [];
-        if (options?.check?.(w, i)) return [];
-        const value = w.valueAtSend?.() ?? w.value;
+      const send = (w: WriteRequest): boolean => {
+        const value = valueToSend(w, valueNow(w.pv));
+        if (value === null) return false;
         sent.push({ value, ...(w.release ? { release: true } : {}) });
         pvState['W'] = { connected: true, value: value as number };
+        return true;
+      };
+      for (const [i, w] of writes.entries()) {
+        if (refusePress && w.release !== true) return [];
+        if (!send(w)) return [];
         if (i === 0) await between();
       }
-      for (const w of options?.tail ? await options.tail : []) {
-        const value = w.valueAtSend?.() ?? w.value;
-        sent.push({ value, ...(w.release ? { release: true } : {}) });
-        pvState['W'] = { connected: true, value: value as number };
-      }
+      for (const w of options?.tail ? await options.tail : []) send(w);
       return [];
     },
   });
@@ -388,7 +423,7 @@ describe('the release of a momentary button on one bit', () => {
     expect(sent).toEqual([{ value: 0b0101 }, { value: 0b1100, release: true }]);
   });
 
-  it('restores its bit in the word after the press when the word is not known at release', async () => {
+  it('hands the gate the release as its bit, so a channel lost before the release sends none', async () => {
     pvState['W'] = { connected: true, value: 0b0100 };
     const update = showWith(sending(false));
     fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
@@ -397,7 +432,7 @@ describe('the release of a momentary button on one bit', () => {
     update();
     fireEvent.pointerUp(window, { pointerId: 1 });
     await flush();
-    expect(sent).toEqual([{ value: 0b0101 }, { value: 0b0100, release: true }]);
+    expect(sent).toEqual([{ value: 0b0101 }]);
   });
 
   it('sends no release when the press was refused', async () => {
@@ -456,6 +491,27 @@ describe('a control on one bit of a local channel never written', () => {
     expect(puts).toEqual([
       ['loc://a', 1],
       ['loc://b', 1],
+    ]);
+  });
+
+  it('a momentary button releases its bit in the word the local channel holds at release', async () => {
+    pvState['loc://w'] = { connected: true, value: 0b0100 };
+    const update = showLocal(W.CarbonPVButton, {
+      controlPV: 'loc://w',
+      bit: 0,
+      buttonType: 'push',
+      pressValue: 1,
+      releaseValue: 0,
+      label: 'P',
+    });
+    fireEvent.pointerDown(screen.getByRole('button'), { pointerId: 1 });
+    pvState['loc://w'] = { connected: true, value: 0b1101 };
+    update();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await flush();
+    expect(puts).toEqual([
+      ['loc://w', 0b0101],
+      ['loc://w', 0b1100],
     ]);
   });
 

@@ -33,6 +33,13 @@
 // delivers the rest of that key press to the button that now holds focus;
 // Cancel ignores an Enter it did not see go down, so the key that opened the
 // dialog cannot answer it.
+// The password prompt (a node with a write password, asked before its write
+// or its click's actions): data-testid `canopy-password-dialog`, its title
+// `canopy-password-title`, the field `canopy-password-input`, the buttons
+// `canopy-password-submit` / `canopy-password-cancel`, and
+// `canopy-password-wrong` after a wrong entry. The field is uncontrolled: the
+// typed text is read once at submit, handed to the gate and cleared; it is in
+// no React state and no attribute.
 // Each toast sits in a `canopy-write-toasts__item` wrapper that holds it (the
 // gate's holdToast/releaseToast) while hovered or focused.
 //
@@ -61,12 +68,13 @@ import {
   ModalBody,
   ModalFooter,
   ModalHeader,
+  TextInput,
   ToastNotification,
 } from '@carbon/react';
 import type { PVData, PVWriteOrigin } from '@slaclab/canopy-client';
 import { PVServiceContext } from '@slaclab/canopy-react';
 import { WriteGate } from '@slaclab/canopy-screen-widgets';
-import type { PlanRequest, WriteRequest } from '@slaclab/canopy-screen-widgets';
+import type { PlanRequest, WriteRequest, WriteValue } from '@slaclab/canopy-screen-widgets';
 import {
   changeCount,
   dialogTitle,
@@ -81,10 +89,17 @@ import {
   limitsText,
   nowText,
   unitOf,
+  wordNote,
   writtenText,
 } from './dialogWords.js';
 import { createWriteGate } from './gate.js';
-import type { ScreenWriteGate, WriteBackend, WriteDialogState, WriteToastState } from './gate.js';
+import type {
+  PasswordPromptState,
+  ScreenWriteGate,
+  WriteBackend,
+  WriteDialogState,
+  WriteToastState,
+} from './gate.js';
 import { TOASTS_STYLE, useWriteToastHost } from './toastHost.js';
 import './WriteGateView.css';
 
@@ -186,13 +201,34 @@ function Now({ data }: { data: PVData | undefined }) {
   );
 }
 
-/** The value a write sends, emphasised, and the text it was typed as when that reads differently. */
-function Written({ write, unit }: { write: WriteRequest; unit: string }) {
+/**
+ * The value a write sends, emphasised, and the text it was typed as when that
+ * reads differently. A write on one bit shows the bit and, beside it, the word
+ * it sends if confirmed now (`sends`, from the channel's live value).
+ */
+function Written({
+  write,
+  unit,
+  sends,
+}: {
+  write: WriteRequest;
+  unit: string;
+  sends: WriteValue | null;
+}) {
   const entered = enteredNote(write);
   return (
     <>
       <strong data-testid="canopy-write-value">{writtenText(write, unit)}</strong>
       {entered === null ? '' : ` ${entered}`}
+      {write.bit !== undefined && (
+        <span
+          className="canopy-write-dialog__more"
+          data-testid="canopy-write-word"
+          data-known={sends === null ? 'false' : 'true'}
+        >
+          {wordNote(sends)}
+        </span>
+      )}
     </>
   );
 }
@@ -241,7 +277,7 @@ function WriteRows({
           <th scope="row">writes</th>
           <td>
             <code>
-              <Written write={write} unit={unit} />
+              <Written write={write} unit={unit} sends={gate.sends(write)} />
               {write.release ? ' (release)' : ''}
               {difference !== null && (
                 <span className="canopy-write-dialog__more" data-testid="canopy-write-difference">
@@ -270,7 +306,15 @@ function WriteRows({
 }
 
 /** Several changes as a table: the channel, and right-aligned "now" and "writes". */
-function WritesTable({ writes, live }: { writes: readonly WriteRequest[]; live: Live }) {
+function WritesTable({
+  writes,
+  live,
+  gate,
+}: {
+  writes: readonly WriteRequest[];
+  live: Live;
+  gate: ScreenWriteGate;
+}) {
   return (
     <table className="canopy-write-dialog__writes canopy-write-dialog__columns">
       <thead>
@@ -297,7 +341,7 @@ function WritesTable({ writes, live }: { writes: readonly WriteRequest[]; live: 
               </td>
               <td className="canopy-write-dialog__n">
                 <code>
-                  <Written write={w} unit={unitOf(data)} />
+                  <Written write={w} unit={unitOf(data)} sends={gate.sends(w)} />
                   {w.release ? ' (release)' : ''}
                   {waitNote(w) === null ? '' : ` ${waitNote(w)}`}
                 </code>
@@ -404,7 +448,7 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
             sets={say?.action === 'set' || say?.action === 'apply'}
           />
         ) : (
-          <WritesTable writes={dialog.writes} live={live} />
+          <WritesTable writes={dialog.writes} live={live} gate={gate} />
         )}
       </ModalBody>
       <ModalFooter>
@@ -437,6 +481,70 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
           onClick={() => gate.confirm(dialog.id)}
         >
           {plan !== null ? planVerb(say) : dialogVerb(dialog.writes, say)}
+        </Button>
+      </ModalFooter>
+    </ComposedModal>
+  );
+}
+
+/** The password prompt of `gate`: the node's title or label, its sentence, one field. */
+function PasswordDialog({ gate, prompt }: { gate: ScreenWriteGate; prompt: PasswordPromptState }) {
+  const field = useRef<HTMLInputElement>(null);
+  const say = prompt.say;
+  const label = say?.label?.trim();
+  const title = say?.title ?? (label ? `Password for ${label}` : 'Password');
+  const submit = () => {
+    const input = field.current;
+    if (input === null) return;
+    const typed = input.value;
+    input.value = '';
+    gate.enterPassword(prompt.id, typed);
+  };
+  return (
+    <ComposedModal
+      open
+      size="xs"
+      className="canopy-write-dialog"
+      data-testid="canopy-password-dialog"
+      preventCloseOnClickOutside
+      onClose={() => {
+        gate.cancelPassword(prompt.id);
+        return false;
+      }}
+    >
+      <ModalHeader title={<span data-testid="canopy-password-title">{title}</span>} />
+      <ModalBody>
+        {say?.text !== undefined && <p className="canopy-write-dialog__text">{say.text}</p>}
+        <TextInput
+          id={`canopy-password-${prompt.id}`}
+          ref={field}
+          type="password"
+          autoComplete="off"
+          labelText="Password"
+          data-testid="canopy-password-input"
+          data-modal-primary-focus
+          invalid={prompt.wrong}
+          invalidText={
+            <span data-testid="canopy-password-wrong">Wrong password; nothing written</span>
+          }
+          onKeyDown={(e: React.KeyboardEvent) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            submit();
+          }}
+        />
+      </ModalBody>
+      <ModalFooter>
+        <Button
+          kind="secondary"
+          size="sm"
+          data-testid="canopy-password-cancel"
+          onClick={() => gate.cancelPassword(prompt.id)}
+        >
+          Cancel
+        </Button>
+        <Button kind="primary" size="sm" data-testid="canopy-password-submit" onClick={submit}>
+          Continue
         </Button>
       </ModalFooter>
     </ComposedModal>
@@ -516,6 +624,9 @@ export function WriteGateView({ gate }: { gate: ScreenWriteGate | null }) {
   }
   return (
     <>
+      {state.password && (
+        <PasswordDialog key={state.password.id} gate={gate} prompt={state.password} />
+      )}
       {dialog && <WriteDialog key={dialog.id} gate={gate} dialog={dialog} />}
       {toasts}
     </>

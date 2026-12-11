@@ -19,6 +19,7 @@ import { ServicesContext } from '../services.js';
 import type { ViewerServices } from '../services.js';
 import { SharedManifestContext } from '../useManifestPoll.js';
 import { ScreenPage } from './ScreenPage.js';
+import type { ScreenTarget } from '../screenActions/types.js';
 
 const BASE = 'http://host/drafts';
 const IDS = ['card/qf1', 'channels/qf1', 'card/plain'] as const;
@@ -113,13 +114,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function page(id: Id, manifest: Manifest = MANIFEST) {
+function page(
+  id: Id,
+  manifest: Manifest = MANIFEST,
+  onScreen?: (target: ScreenTarget | null) => void
+) {
   return (
     <ServicesContext.Provider value={services}>
       <SharedManifestContext.Provider value={{ base: BASE, manifest }}>
         <MemoryRouter>
           {/* Keyed as the workspace mounts a tab: another screen is another page. */}
-          <ScreenPage key={id} screensBaseUrl={BASE} chrome={false} category="drafts" id={id} />
+          <ScreenPage
+            key={id}
+            screensBaseUrl={BASE}
+            chrome={false}
+            category="drafts"
+            id={id}
+            onScreen={onScreen}
+          />
         </MemoryRouter>
       </SharedManifestContext.Provider>
     </ServicesContext.Provider>
@@ -322,6 +334,30 @@ describe('ScreenPage notes on the data', () => {
     // The count is taken after the document is here; give it its turn.
     await act(async () => {});
     expect(notesButton()).toBeNull();
+  });
+
+  it('plots no channel of a hidden note, and those of a shown one', async () => {
+    let target: ScreenTarget | null = null;
+    render(page('card/plain', MANIFEST, (t) => (target = t)));
+    const readout = (id: string, pv: string, comment?: string) => ({
+      ...text(id, ''),
+      type: 'pv-label',
+      props: { pv },
+      ...(comment === undefined ? {} : { meta: { comment } }),
+    });
+    await answer(
+      'card/plain',
+      doc('card/plain', 'alone', undefined, {}, [
+        readout('shown', 'SHOWN:PV'),
+        readout('noted', 'NOTE:PV', 'item: note'),
+      ])
+    );
+    const button = await screen.findByRole('button', { name: /^Notes \(/ });
+    const plotted = async () =>
+      (await target!.collectPVs!()).flatMap((group) => group.pvs.map((pv) => pv.name));
+    expect(await plotted()).toEqual(['SHOWN:PV']);
+    fireEvent.click(button);
+    expect(await plotted()).toEqual(['SHOWN:PV', 'NOTE:PV']);
   });
 
   it('keeps the notes on when another tab opens', async () => {

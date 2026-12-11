@@ -65,7 +65,17 @@ export {
   gatedWriteOptions,
   useGatedWrite,
 } from './writeGate/useGatedWrite.js';
-export { allConfirmed } from './writeGate/types.js';
+export { allConfirmed, valueToSend } from './writeGate/types.js';
+export { BIT_VALUE_UNKNOWN } from './pv-wrappers/bits.js';
+export {
+  WRITE_PASSWORD_PROP,
+  checkPassword,
+  passwordGranted,
+  passwordUnavailable,
+  writePasswordOf,
+} from './writeGate/writePassword.js';
+export { PASSWORD_NO_PROMPT, PASSWORD_UNREADABLE, opensFile, runsCommand } from './unavailable.js';
+export type { WritePassword, WritePasswordHash } from './writeGate/writePassword.js';
 export {
   STAGE_PROP,
   Staging,
@@ -84,6 +94,8 @@ export {
   isDisabled,
 } from './writeGate/inert.js';
 export type {
+  BitTarget,
+  WriteContent,
   WriteValue,
   WriteOutcomeKind,
   WriteOutcome,
@@ -94,8 +106,10 @@ export type {
   PlanResult,
   WriteRunResult,
   WriteGateService,
+  PasswordRequest,
 } from './writeGate/types.js';
 export type {
+  WriteWhat,
   WritableHandle,
   GatedWrite,
   GatedWriteOptions,

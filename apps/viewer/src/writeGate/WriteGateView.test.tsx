@@ -43,6 +43,7 @@ const { createWriteGate } = await import('./gate.js');
 type WriteTargetKind = import('./gate.js').WriteTargetKind;
 type ControlLimits = import('./gate.js').ControlLimits;
 const { ScreenWriteGateProvider } = await import('./WriteGateView.js');
+const { WORD_NOT_KNOWN } = await import('./dialogWords.js');
 const { armAgentGuard, GUARD_NOTICE } = await import('./guard.js');
 type WriteBackend = import('./gate.js').WriteBackend;
 type ScreenWriteGate = import('./gate.js').ScreenWriteGate;
@@ -91,6 +92,7 @@ const backend: WriteBackend = {
   targetKind: () => targetKind,
   targetNotice: () => targetNotice,
   controlLimits: (pv) => limits[pv] ?? null,
+  currentValue: (pv) => (pvState[pv]?.connected ? pvState[pv].value : undefined),
   writes: () => ({ writes: said, seen: said !== null }),
 };
 
@@ -910,6 +912,121 @@ describe('a widget that asks to confirm (props.confirmWrites)', () => {
   }
 });
 
+describe('a control on one bit behind the dialog', () => {
+  // The page's PV service as the dialog reads it: each channel's value from
+  // pvState, and `set` changes one and tells its listeners (the backend's
+  // currentValue reads the same pvState).
+  function renderOnBit(C: unknown, props: Record<string, unknown>) {
+    const listeners = new Map<string, Set<(data: unknown) => void>>();
+    const data = (pv: string) =>
+      pvState[pv] === undefined
+        ? undefined
+        : {
+            connected: pvState[pv].connected,
+            value: pvState[pv].value,
+            displayValue: String(pvState[pv].value),
+          };
+    const svc = {
+      subscribe(pv: string, listener: (d: unknown) => void) {
+        const set = listeners.get(pv) ?? new Set();
+        listeners.set(pv, set);
+        set.add(listener);
+        const now = data(pv);
+        if (now !== undefined) listener(now);
+        return () => set.delete(listener);
+      },
+      getSnapshot: data,
+      put() {},
+      connect() {},
+      disconnect() {},
+      isConnected: true,
+    } as unknown as PVService;
+    const Comp = C as React.FC<typeof base>;
+    gate = createWriteGate(backend, { screen: 'sr/overview', rev: null });
+    render(
+      <PVServiceProvider service={svc}>
+        <ScreenWriteGateProvider gate={gate}>
+          <Comp {...base} props={props} />
+        </ScreenWriteGateProvider>
+      </PVServiceProvider>
+    );
+    return (pv: string, value: number | string, connected = true) =>
+      act(() => {
+        pvState[pv] = { connected, value };
+        for (const l of listeners.get(pv) ?? []) l(data(pv));
+      });
+  }
+  const word = () => screen.getByTestId('canopy-write-word');
+  const TOGGLE = { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'Interlock' };
+
+  it('shows the bit, and the word it sends, which follows the channel while open', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const set = renderOnBit(W.CarbonPVButton, TOGGLE);
+    fireEvent.click(screen.getByRole('button', { name: 'Interlock' }));
+    await flush();
+    expect(screen.getByTestId('canopy-write-title').textContent).toBe(
+      'Set bit 0 of Interlock to 1?'
+    );
+    expect(screen.getByTestId('canopy-write-value').textContent).toBe('bit 0 → 1');
+    expect(word().textContent).toBe('word 5');
+    set('W', 0b0110);
+    expect(word().textContent).toBe('word 7');
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([['W', 0b0111]]);
+  });
+
+  it('a toggle whose bit someone else set while the dialog was open sends it set, not flipped back', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const set = renderOnBit(W.CarbonPVButton, TOGGLE);
+    fireEvent.click(screen.getByRole('button', { name: 'Interlock' }));
+    await flush();
+    set('W', 0b0101);
+    expect(screen.getByTestId('canopy-write-value').textContent).toBe('bit 0 → 1');
+    expect(word().textContent).toBe('word 5');
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([['W', 0b0101]]);
+  });
+
+  it('says plainly that nothing is sent while the channel has no word, and sends nothing', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const set = renderOnBit(W.CarbonPVCheckbox, { pvName: 'W', bit: 2, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await flush();
+    expect(word().textContent).toBe('word 0');
+    set('W', 0, false);
+    expect(word().textContent).toBe(WORD_NOT_KNOWN);
+    expect(word().getAttribute('data-known')).toBe('false');
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([]);
+    expect(toasts()).toEqual([['refused', expect.stringContaining(W.BIT_VALUE_UNKNOWN)]]);
+  });
+
+  it('a momentary press shows its bit, the word it sends and its release; each is computed when sent', async () => {
+    pvState['W'] = { connected: true, value: 0b0100 };
+    const set = renderOnBit(W.CarbonPVButton, {
+      controlPV: 'W',
+      bit: 0,
+      pressValue: 1,
+      releaseValue: 0,
+      confirmWrites: true,
+    });
+    const btn = document.querySelector('button') as HTMLButtonElement;
+    const down = createEvent.pointerDown(btn);
+    Object.defineProperty(down, 'button', { value: 0 });
+    Object.defineProperty(down, 'pointerId', { value: 1 });
+    fireEvent(btn, down);
+    await flush();
+    expect(word().textContent).toBe('word 5');
+    expect(screen.getByTestId('canopy-write-release').textContent).toBe('then bit 0 → 0 (release)');
+    set('W', 0b0110);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([
+      ['W', 0b0111],
+      ['W', 0b0110],
+    ]);
+  });
+});
+
 describe("the dialog's current values", () => {
   /** A PV service holding `values`; a channel it does not hold never delivers. */
   function service(values: Record<string, string>) {
@@ -1499,4 +1616,112 @@ describe('pinLiveToasts', () => {
     expect(pinLiveToasts(['a'], ['a', '@trace'], ['gone', '@trace'], isScreen)).toEqual(['a']);
     expect(pinLiveToasts(['a', 'b'], ['a', 'b', 'c'], [], isScreen)).toEqual(['a', 'b']);
   });
+});
+
+describe('the password prompt', () => {
+  // salt + "1234", as in the spec's conformance example.
+  const HASH = {
+    algorithm: 'sha-256',
+    salt: '012bc6799943663ba590f80a501991b8',
+    digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+  };
+  const prompts = () => document.querySelectorAll('[data-testid="canopy-password-dialog"]');
+  const press = () => fireEvent.click(document.querySelector('button') as HTMLButtonElement);
+  async function enter(text: string) {
+    fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: text } });
+    fireEvent.click(screen.getByTestId('canopy-password-submit'));
+    await flush();
+  }
+
+  it('asks before the write; a wrong password writes nothing and says so', async () => {
+    confirm = false;
+    renderWidget(W.CarbonPVButton, {
+      controlPV: 'SIM:REBOOT',
+      pressValue: 1,
+      label: 'Reboot',
+      writePasswordHash: HASH,
+    });
+    press();
+    await flush();
+    expect(prompts()).toHaveLength(1);
+    expect(screen.getByTestId('canopy-password-title').textContent).toBe('Password for Reboot');
+    await enter('4321');
+    expect(prompts()).toHaveLength(1);
+    expect(screen.getByTestId('canopy-password-wrong').textContent).toBe(
+      'Wrong password; nothing written'
+    );
+    expect(sent).toEqual([]);
+    await enter('1234');
+    expect(prompts()).toHaveLength(0);
+    expect(sent).toEqual([['SIM:REBOOT', 1]]);
+    expect(document.body.innerHTML).not.toContain('1234');
+  });
+
+  it('a right password goes on to the confirmation dialog, which still decides', async () => {
+    confirm = true;
+    renderWidget(W.CarbonPVButton, {
+      controlPV: 'SIM:REBOOT',
+      pressValue: 1,
+      writePasswordHash: HASH,
+    });
+    press();
+    await flush();
+    await enter('1234');
+    expect(dialogs()).toHaveLength(1);
+    expect(sent).toEqual([]);
+    await answer('canopy-write-decline');
+    expect(sent).toEqual([]);
+  });
+
+  it('Cancel writes nothing and opens no dialog', async () => {
+    confirm = true;
+    renderWidget(W.CarbonPVButton, {
+      controlPV: 'SIM:REBOOT',
+      pressValue: 1,
+      writePasswordHash: HASH,
+    });
+    press();
+    await flush();
+    fireEvent.click(screen.getByTestId('canopy-password-cancel'));
+    await flush();
+    expect(prompts()).toHaveLength(0);
+    expect(dialogs()).toHaveLength(0);
+    expect(sent).toEqual([]);
+  });
+
+  it('asks again at the next press: a right password holds for one write', async () => {
+    confirm = false;
+    renderWidget(W.CarbonPVButton, {
+      controlPV: 'SIM:REBOOT',
+      pressValue: 1,
+      writePasswordHash: HASH,
+    });
+    press();
+    await flush();
+    await enter('1234');
+    press();
+    await flush();
+    expect(prompts()).toHaveLength(1);
+    expect((screen.getByTestId('canopy-password-input') as HTMLInputElement).value).toBe('');
+  });
+});
+
+it('the password prompt takes Enter in its field as Continue', async () => {
+  confirm = false;
+  renderWidget(W.CarbonPVButton, {
+    controlPV: 'SIM:REBOOT',
+    pressValue: 1,
+    writePasswordHash: {
+      algorithm: 'sha-256',
+      salt: '012bc6799943663ba590f80a501991b8',
+      digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+    },
+  });
+  fireEvent.click(document.querySelector('button') as HTMLButtonElement);
+  await flush();
+  const input = screen.getByTestId('canopy-password-input');
+  fireEvent.change(input, { target: { value: '1234' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  await flush();
+  expect(sent).toEqual([['SIM:REBOOT', 1]]);
 });

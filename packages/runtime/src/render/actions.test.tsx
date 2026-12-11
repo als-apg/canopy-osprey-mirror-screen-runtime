@@ -8,7 +8,11 @@ import type { ReactNode } from 'react';
 import { MockPVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
 import { WriteGate, registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
-import type { WriteGateService, WriteRequest } from '@slaclab/canopy-screen-widgets';
+import type {
+  PasswordRequest,
+  WriteGateService,
+  WriteRequest,
+} from '@slaclab/canopy-screen-widgets';
 import type { PropertyValue, ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
 import { ScreenRenderer } from './ScreenRenderer.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
@@ -184,6 +188,44 @@ describe('widget actions', () => {
     ]);
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
     expect(put.mock.calls[0][0]).toBe('loc://L');
+  });
+
+  it("asks for the node's password before its click, with the node's label, then runs it", async () => {
+    const runs: WriteRequest[][] = [];
+    const asked: PasswordRequest[] = [];
+    const gate: WriteGateService = {
+      confirmWrites: () => false,
+      run: async (writes) => {
+        runs.push([...writes]);
+        return [];
+      },
+      askPassword: async (request) => {
+        asked.push(request);
+        return true;
+      },
+    };
+    const hash = {
+      algorithm: 'sha-256',
+      salt: '012bc6799943663ba590f80a501991b8',
+      digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+    };
+    const plain = button('b1', 'Reboot', [{ type: 'write_pv', pvName: 'SYS:REBOOT', value: 1 }]);
+    const node: WidgetNode = {
+      ...plain,
+      props: { ...plain.props, writePasswordHash: hash as unknown as PropertyValue },
+    };
+    render(
+      wrap(
+        <WriteGate.Provider value={gate}>
+          <ScreenRenderer screen={doc('top', [node])} />
+        </WriteGate.Provider>
+      )
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reboot' }));
+
+    await waitFor(() => expect(runs).toHaveLength(1));
+    expect(asked).toEqual([{ hash, dialog: { label: 'Reboot', action: 'press' } }]);
   });
 
   it('resolves open_display files against the declaring embedded document', async () => {
@@ -766,6 +808,96 @@ describe('widget actions', () => {
       expect(wrapper.getAttribute('title')).toBe(reason);
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
       expect(gate.run).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('actions that cannot run here (execute, open_file)', () => {
+    const matlab = { type: 'execute', command: 'matlab -r $(APP)' };
+    const plt = { type: 'open_file', file: 'trends/$(APP).plt' };
+    const details = {
+      type: 'open_display',
+      file: 'details.json',
+      target: 'replace',
+      description: 'Details',
+    };
+    const APP = [{ name: 'APP', default: 'orbit' }];
+    const node = (id: string) => document.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
+
+    it('a button that only runs a command is inert before the click, its hover naming the command', async () => {
+      const host = makeHost();
+      render(
+        wrap(<ScreenRenderer screen={doc('top', [button('m', 'Orbit', [matlab])], APP)} />, host)
+      );
+      expect(node('m').getAttribute('aria-disabled')).toBe('true');
+      expect(node('m').getAttribute('title')).toBe('Runs matlab -r orbit; not available here');
+      expect(node('m').querySelector('button')?.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Orbit' }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.showError).not.toHaveBeenCalled();
+      expect(host.navigate).not.toHaveBeenCalled();
+    });
+
+    it('a button that only opens a file is inert the same way', async () => {
+      const host = makeHost();
+      render(
+        wrap(
+          <ScreenRenderer
+            screen={doc('top', [button('f', 'Trends', [plt, { ...matlab, command: 'ls' }])], APP)}
+          />,
+          host
+        )
+      );
+      expect(node('f').getAttribute('aria-disabled')).toBe('true');
+      expect(node('f').getAttribute('title')).toBe(
+        'Opens trends/orbit.plt; not available here\nRuns ls; not available here'
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Trends' }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.showError).not.toHaveBeenCalled();
+    });
+
+    it('in a menu the command is listed unavailable and the display still opens', async () => {
+      const host = makeHost();
+      const b = button('mx', 'Tools', [matlab, details]);
+      render(
+        wrap(
+          <ScreenRenderer
+            screen={doc('top', [{ ...b, props: { ...b.props, actionsAsMenu: true } }], APP)}
+          />,
+          host
+        )
+      );
+      expect(node('mx').getAttribute('aria-disabled')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+      const run = screen.getByRole('menuitem', { name: 'Run matlab -r orbit' });
+      expect(run.getAttribute('aria-disabled')).toBe('true');
+      expect(run.getAttribute('title')).toBe('Runs matlab -r orbit; not available here');
+      fireEvent.click(run);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.showError).not.toHaveBeenCalled();
+      expect(screen.getByRole('menu')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
+      await waitFor(() =>
+        expect(host.navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/view\/details/))
+      );
+    });
+
+    it('in a sequence the display opens, and the hover and the click name the command', async () => {
+      const host = makeHost();
+      render(
+        wrap(
+          <ScreenRenderer screen={doc('top', [button('sq', 'Go', [matlab, details])], APP)} />,
+          host
+        )
+      );
+      expect(node('sq').getAttribute('aria-disabled')).toBeNull();
+      expect(node('sq').getAttribute('title')).toBe('Runs matlab -r orbit; not available here');
+      fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+      await waitFor(() =>
+        expect(host.navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/view\/details/))
+      );
+      expect(host.showError).toHaveBeenCalledWith('Runs matlab -r orbit; not available here');
     });
   });
 

@@ -25,48 +25,16 @@ export function isNote(node: WidgetNode): boolean {
   return typeof comment === 'string' && NOTE_MARK.test(comment);
 }
 
-// The ids of each document's notes, a note inside another left out.
-const notesOf = new WeakMap<ScreenJSON, ReadonlySet<string>>();
-
-function noteIds(doc: ScreenJSON): ReadonlySet<string> {
-  const known = notesOf.get(doc);
-  if (known) return known;
-  const ids = new Set<string>();
-  const visit = (node: WidgetNode) => {
-    if (isNote(node)) ids.add(node.id);
-    else node.children?.forEach(visit);
-  };
-  visit(doc.root);
-  notesOf.set(doc, ids);
-  return ids;
-}
-
 /**
  * How many notes `screen` draws with `options` (those of the screens it
  * embeds included): the marked nodes the renderer would mount, a note inside
- * another counted once.
+ * another, or inside a screen a note embeds, counted once.
  */
 export async function countNotes(
   screen: ScreenJSON,
   options: CollectScreenPVsOptions = {}
 ): Promise<number> {
-  // expandScreen names each node's document by the ref it was resolved by.
-  const docs = new Map<string, ScreenJSON>([[options.screenPath ?? '', screen]]);
-  const { resolveScreen } = options;
-  const recording = resolveScreen && {
-    resolveScreen: async (ref: string) => {
-      const doc = await resolveScreen(ref);
-      docs.set(ref, doc);
-      return doc;
-    },
-  };
-  const { nodes } = await expandScreen(screen, { ...options, ...recording });
-  let count = 0;
-  for (const { screenRef, nodeId } of nodes) {
-    const doc = docs.get(screenRef);
-    if (doc && noteIds(doc).has(nodeId)) count += 1;
-  }
-  return count;
+  return (await expandScreen(screen, { ...options, hideNode: isNote })).hidden.length;
 }
 
 // The operator's choice, and who is told when it changes.

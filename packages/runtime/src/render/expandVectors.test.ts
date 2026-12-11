@@ -95,5 +95,35 @@ describe('expand vectors', () => {
     for (const id of ['E1', 'HC', 'E2', 'H1', 'H2']) expect(hiddenIds).not.toContain(id);
     expect(hiddenIds).toContain('E3');
     expect(hidden.pvs).toEqual(['HID:E3']);
+
+    // Visible as text: false, no and 0 hide after a trim, in any case; a
+    // text-hidden embed keeps its index.
+    const visText = byName('visible as text');
+    expect(visText.nodes.map((n) => n.nodeId)).toEqual([
+      'vis-top-root',
+      't7',
+      't8',
+      't9',
+      'TE2',
+      'vis-e2-root',
+      'y2',
+    ]);
+    expect(visText.nodes.find((n) => n.nodeId === 'y2')?.instance).toBe('/1:TE2');
+
+    // Escapes, defaults, nested names, a cycle, the growth bound.
+    const esc = byName('macros: escapes');
+    const text = (id: string) => esc.nodes.find((n) => n.nodeId === id)?.props;
+    expect(text('x2')).toEqual({ text: '$(M)' });
+    expect(text('x5')).toEqual({ text: 'cost $5 $(A)' });
+    expect(text('d1')).toEqual({ text: 'x'.repeat(4096) });
+    expect(text('d3')).toEqual({ pv: 'D:$(M13)' });
+    expect(esc.pvs).toEqual(['D:xxxxxxxx', 'dflt:B', 'm:A', 'p:C']);
+    // The embed whose file a list un-escapes into a reference loads nothing.
+    expect(new Set(esc.nodes.map((n) => n.instance))).toEqual(new Set(['', '/0:x8']));
+
+    // Hover lines: not listed, and no machine binding for a local widget.
+    const hover = byName('hover lines');
+    expect(hover.pvs).toEqual(['HOV:OWN', 'HOV:SP']);
+    expect(hover.nodes.find((n) => n.nodeId === 'h3')?.machineBound).toBe(false);
   });
 });

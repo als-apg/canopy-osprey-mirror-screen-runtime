@@ -79,6 +79,13 @@ The dialog reads from top to bottom:
      reads `not connected`.
    - A momentary button's press and release are one write on the `writes`
      row: `1 · then 0 (release)`.
+   - A control on one bit of a word (`bit`) writes that bit: `bit 3 → 1 ·
+     word 13`. The bit's new state is the one asked for at the click. The
+     word is the channel's live value with that bit changed: it follows the
+     channel while the dialog is open, and the confirm sends the word the
+     channel holds at that moment. A bit someone else changed meanwhile is not
+     flipped back. While the channel holds no word (not connected, no value)
+     the row says `word not known: not sent`, and the confirm sends nothing.
 5. **Cancel** and the **confirm button**, which says the action.
 
 ### Wording it from the screen
@@ -146,6 +153,40 @@ they are written; they cannot carry the count.
 - The Enter that opened the dialog (in a text entry, or on a focused button)
   does not answer it, held down or not.
 - **Escape** and the close mark cancel.
+
+## A password before a write: `writePasswordHash`
+
+A node with `writePasswordHash` asks for a password before each of its writes
+and each click of its actions, as Phoebus asks for a widget's password. The
+screen carries a salted SHA-256 hash of the password, never the password:
+
+```json
+"writePasswordHash": {
+  "algorithm": "sha-256",
+  "salt": "012bc6799943663ba590f80a501991b8",
+  "digest": "83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3"
+}
+```
+
+- The prompt's title is the node's `confirmTitle`, else "Password for
+  `<label>`"; its `confirmText` is shown under it.
+- The typed text is hashed in the page and compared. It is never sent or
+  kept. The hash is computed without `crypto.subtle`, so a viewer served over
+  plain http checks it too.
+- A wrong password keeps the prompt open and writes nothing. Cancel writes
+  nothing.
+- A right password lets the write go on as any other: the confirmation dialog
+  when the node or the deployment asks for one, then the write gate. It holds
+  for that one write or click; the next one asks again.
+- An entry that stages its value (`stage`, below) asks before the value is
+  staged; the Apply button asks for its own password, if it has one.
+- A bit control's word is computed when the write is sent, after the password
+  and the dialog, as without a password.
+- Where no prompt can be shown (no write gate, as in mock mode), or for a hash
+  this viewer cannot check, the node is inert and its hover says why.
+
+It is a speed bump, not access control: anyone who can read the source screen
+knows the password.
 
 ## Staging a value: `stage`
 

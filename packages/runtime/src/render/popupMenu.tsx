@@ -34,8 +34,8 @@ export interface MenuItem {
   readonly run: () => void;
   /** A setting the item switches: shown with a check mark while true. */
   readonly checked?: boolean;
-  /** Why the item cannot run now: it is shown faded, with this as its title. */
-  readonly disabled?: string;
+  /** Why the item cannot run here: listed dimmed, with this as its hover; a pick does nothing. */
+  readonly unavailable?: string | null;
 }
 
 /** The check mark of a menu item whose setting is on. */
@@ -70,6 +70,7 @@ const ITEM_STYLE: CSSProperties = {
   font: 'inherit',
   cursor: 'pointer',
 };
+const UNAVAILABLE_STYLE: CSSProperties = { color: HOST.dim, cursor: 'not-allowed' };
 
 export function PopupMenu(props: {
   anchor: MenuAnchor;
@@ -117,33 +118,37 @@ function MenuBody({
   const top = Math.min(anchor.y, window.innerHeight - (12 + ITEM_HEIGHT * items.length));
   return (
     <div ref={ref} role="menu" aria-label={label} style={{ ...MENU_STYLE, left, top }}>
-      {items.map((item, i) => (
-        <button
-          key={i}
-          type="button"
-          role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
-          aria-checked={item.checked}
-          disabled={item.disabled !== undefined}
-          title={item.disabled}
-          style={{
-            ...ITEM_STYLE,
-            background: hover === i && item.disabled === undefined ? HOST.hover : 'transparent',
-            ...(item.disabled === undefined ? {} : { opacity: 0.45, cursor: 'default' }),
-          }}
-          onMouseEnter={() => setHover(i)}
-          onMouseLeave={() => setHover(null)}
-          onClick={(e) => {
-            // The portal still bubbles through the React tree to the widget's
-            // own click handler, which would open its menu again.
-            e.stopPropagation();
-            close();
-            item.run();
-          }}
-        >
-          <span>{item.label}</span>
-          {item.checked === true && <span aria-hidden="true">{CHECK_MARK}</span>}
-        </button>
-      ))}
+      {items.map((item, i) => {
+        const unavailable = item.unavailable ?? null;
+        return (
+          <button
+            key={i}
+            type="button"
+            role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={item.checked}
+            aria-disabled={unavailable !== null ? true : undefined}
+            title={unavailable ?? undefined}
+            style={{
+              ...ITEM_STYLE,
+              ...(unavailable !== null ? UNAVAILABLE_STYLE : {}),
+              background: hover === i && unavailable === null ? HOST.hover : 'transparent',
+            }}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+            onClick={(e) => {
+              // The portal still bubbles through the React tree to the widget's
+              // own click handler, which would open its menu again.
+              e.stopPropagation();
+              if (unavailable !== null) return;
+              close();
+              item.run();
+            }}
+          >
+            <span>{item.label}</span>
+            {item.checked === true && <span aria-hidden="true">{CHECK_MARK}</span>}
+          </button>
+        );
+      })}
     </div>
   );
 }

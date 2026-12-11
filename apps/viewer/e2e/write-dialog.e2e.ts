@@ -6,6 +6,10 @@
 //   confirm button says the action.
 // - A set point shows the unit, the step and the control limits the channel
 //   states; a channel with no live value says "not connected".
+// - A toggle on one bit of a word says the bit and the word it sends, which
+//   follows the channel while the dialog is open; the confirm sends the bit in
+//   the word the channel holds then, never flipping back a bit someone else
+//   set meanwhile.
 // - Focus starts on Cancel. The Enter that opened the dialog (from an entry,
 //   or from a focused button) does not answer it, held down or not; a second
 //   Enter cancels; Escape cancels. None of them writes.
@@ -20,7 +24,7 @@ import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { installHareMock, installPvWriteRoute } from './hostFixture';
-import type { MockChannel } from './hostFixture';
+import type { MachineSocket, MockChannel } from './hostFixture';
 import { heartbeat } from './machineFrames';
 
 test.describe.configure({ timeout: 30_000 });
@@ -34,6 +38,7 @@ const SETPOINT = 'DEV:PS1:Setpoint';
 const STAGED_SP = 'DEV:PS2:Setpoint';
 const STAGED_RATE = 'DEV:PS2:RampRate';
 const VALVE = 'DEV:VALVE1:Open';
+const WORD = 'DEV:PLC1:Command';
 
 const CHANNELS: Record<string, MockChannel> = {
   [REBOOT]: { value: 1, precision: 0 },
@@ -41,6 +46,7 @@ const CHANNELS: Record<string, MockChannel> = {
   [STAGED_SP]: { value: 0.125, units: 'mrad', precision: 4 },
   [STAGED_RATE]: { value: 1, precision: 4 },
   [VALVE]: { connected: false },
+  [WORD]: { value: 4, precision: 0 },
 };
 
 function node(id: string, type: string, props: Record<string, unknown>, x: number, y: number) {
@@ -89,6 +95,13 @@ const DIALOG_SCREEN = {
         100
       ),
       node('wd-valve', 'pv-button', { pv: VALVE, label: 'Open valve', pressValue: 1 }, 170, 20),
+      node(
+        'wd-bit',
+        'pv-button',
+        { pv: WORD, readbackPV: WORD, bit: 0, buttonType: 'toggle', label: 'Interlock' },
+        170,
+        60
+      ),
     ],
   },
 };
@@ -99,7 +112,12 @@ const DIALOG_SCREEN = {
  * served.
  */
 async function open(page: Page, notice: 'fallback' | null = null) {
-  await installHareMock(page, {
+  return (await openWith(page, notice)).writes;
+}
+
+/** As `open`, with the PV socket, to change a channel while the page is open. */
+async function openWith(page: Page, notice: 'fallback' | null = null) {
+  const socket = await installHareMock(page, {
     channels: CHANNELS,
     onOpen: () => heartbeat({ backend: 'sim', label: 'Simulator', binding: 'sim@1', notice }),
   });
@@ -109,7 +127,28 @@ async function open(page: Page, notice: 'fallback' | null = null) {
   });
   const writes = await installPvWriteRoute(page);
   await page.goto(`${PREFIX}/embed/${SCREEN}`);
-  return writes;
+  return { writes, socket };
+}
+
+/** A new value of `pv` on the socket, as the broker sends a change. */
+async function change(socket: MachineSocket, pv: string, value: number): Promise<void> {
+  const tsNs = Date.now() * 1e6;
+  await socket.send({
+    type: 'diff',
+    data: {
+      [pv]: {
+        pv,
+        value,
+        valueKind: 'scalar',
+        severity: 'NO_ALARM',
+        tsNs,
+        connected: true,
+        error: null,
+      },
+    },
+    count: 1,
+    timestamp: Date.now() / 1000,
+  });
 }
 
 const dialog = (page: Page): Locator => page.getByTestId('canopy-write-dialog');
@@ -245,6 +284,31 @@ test('two staged values: a table with "now" and "writes" in columns of their own
   await go(page).click();
   await expect.poll(() => writes.count).toBe(2);
   expect(writes.writes.map((w) => w.pv)).toEqual([STAGED_SP, STAGED_RATE]);
+});
+
+test('a toggle on one bit: the word it sends follows the channel; the bit is sent as asked', async ({
+  page,
+}) => {
+  const { writes, socket } = await openWith(page);
+  await button(page, 'wd-bit').click();
+  await expect(dialog(page)).toBeVisible();
+  await expect(title(page)).toHaveText('Set bit 0 of Interlock to 1?');
+  await expect(page.getByTestId('canopy-write-value')).toHaveText('bit 0 → 1');
+  const word = page.getByTestId('canopy-write-word');
+  await expect(word).toHaveText('word 5');
+  // Another bit of the word changes while the dialog is open.
+  await change(socket, WORD, 6);
+  await expect(word).toHaveText('word 7');
+  // Someone else sets bit 0 itself: it stays set, it is not flipped back.
+  await change(socket, WORD, 7);
+  await expect(page.getByTestId('canopy-write-value')).toHaveText('bit 0 → 1');
+  await expect(word).toHaveText('word 7');
+  await shoot(page, '6-one-bit');
+  expect(writes.count, 'nothing is written before the confirm').toBe(0);
+
+  await go(page).click();
+  await expect.poll(() => writes.count).toBe(1);
+  expect(writes.writes[0]).toMatchObject({ pv: WORD, body: { value: 7 } });
 });
 
 test('a channel that is not connected: "now" says so', async ({ page }) => {

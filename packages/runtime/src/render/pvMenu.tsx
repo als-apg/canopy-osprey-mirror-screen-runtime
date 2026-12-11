@@ -190,9 +190,9 @@ interface Entry {
 /** The node's own rows (its menu actions) as the entries of a menu's first group. */
 export function leadEntries(lead: readonly MenuItem[] | undefined): Entry[] {
   return (lead ?? []).map((item) =>
-    item.disabled === undefined
+    item.unavailable === undefined || item.unavailable === null
       ? { label: item.label, run: item.run }
-      : { label: item.label, run: undefined, reason: item.disabled }
+      : { label: item.label, run: undefined, reason: item.unavailable }
   );
 }
 

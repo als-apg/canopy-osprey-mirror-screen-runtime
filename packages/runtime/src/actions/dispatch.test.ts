@@ -14,7 +14,6 @@ import {
   dispatchActions,
   isOpenableUrl,
   openDisplayTarget,
-  resetActionWarnings,
   type ActionContext,
 } from './dispatch.js';
 import { topScreenMacros } from '../macros.js';
@@ -35,8 +34,6 @@ function screenWith(macros: MacroDeclaration[]): ScreenJSON {
     },
   } as ScreenJSON;
 }
-
-const EXECUTE_NOT_AVAILABLE = "'execute' actions are not available here";
 
 function makeCtx(overrides: Partial<ActionContext> = {}): ActionContext & {
   calls: string[];
@@ -72,7 +69,6 @@ describe('dispatchActions', () => {
   let warn: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    resetActionWarnings();
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
@@ -347,28 +343,34 @@ describe('dispatchActions', () => {
     }
   });
 
-  it('open_file only warns, once', async () => {
+  it('open_file shows "not available here", naming the file, and opens nothing', async () => {
     const ctx = makeCtx();
-    const actions: Action[] = [
-      { type: 'open_file', file: 'a.txt' },
-      { type: 'open_file', file: 'b.txt' },
-    ];
-    await dispatchActions(actions, ctx);
-    await dispatchActions(actions, ctx);
-    expect(ctx.calls).toEqual([]);
-    expect(warn).toHaveBeenCalledTimes(1);
+    await dispatchActions(
+      [
+        { type: 'open_file', file: '$(P)/a.plt' },
+        { type: 'open_file', file: 'b.txt' },
+      ],
+      ctx
+    );
+    expect(ctx.calls).toEqual([
+      'error Opens LI21/a.plt; not available here',
+      'error Opens b.txt; not available here',
+    ]);
   });
 
-  it('execute shows "not available here" and sends nothing', async () => {
+  it('execute shows "not available here", naming the command, and sends nothing', async () => {
     const ctx = makeCtx();
     await dispatchActions(
       [
         { type: 'execute', command: 'rm -rf /' },
-        { type: 'execute', command: 'ls' },
+        { type: 'execute', command: 'ls $(DEV)' },
       ],
       ctx
     );
-    expect(ctx.calls).toEqual([`error ${EXECUTE_NOT_AVAILABLE}`, `error ${EXECUTE_NOT_AVAILABLE}`]);
+    expect(ctx.calls).toEqual([
+      'error Runs rm -rf /; not available here',
+      'error Runs ls M1; not available here',
+    ]);
   });
 
   it('runs mixed actions in declaration order', async () => {
@@ -420,10 +422,6 @@ function fakeGate(calls: string[], answer: 'declined' | WriteOutcome[]) {
 }
 
 describe('dispatchActions with a write gate', () => {
-  beforeEach(() => {
-    resetActionWarnings();
-  });
-
   it("gathers a click's machine write_pv actions into one gate run, never put", async () => {
     const ctx = makeCtx();
     const { gate, runs } = fakeGate(ctx.calls, [outcome('confirmed'), outcome('confirmed')]);
@@ -1037,10 +1035,6 @@ describe('queue_plan', () => {
 });
 
 describe('apply_staged and clear_staged', () => {
-  beforeEach(() => {
-    resetActionWarnings();
-  });
-
   function stagedView() {
     const staging = createStagingStore();
     for (const pv of ['A', 'B', 'C']) staging.attach('view', pv);
@@ -1494,5 +1488,86 @@ describe('apply_staged and clear_staged', () => {
     expect(staging.list('other')).toHaveLength(1);
     expect(runs).toEqual([]);
     expect(ctx.calls).toEqual(['close']);
+  });
+});
+
+describe('dispatchActions with a write password', () => {
+  const HASH = {
+    algorithm: 'sha-256',
+    salt: '012bc6799943663ba590f80a501991b8',
+    digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+  };
+  const ACTIONS: Action[] = [
+    { type: 'write_pv', pvName: '$(P):RESET', value: 1 },
+    { type: 'open_display', file: 'main.bob', target: 'replace' },
+  ];
+
+  /** A recording gate with a password prompt answering `answer` (none when undefined). */
+  function passwordGate(calls: string[], answer: boolean | undefined) {
+    const { gate, runs, options } = fakeGate(calls, [outcome('confirmed')]);
+    const refused: string[] = [];
+    gate.refused = (text) => void refused.push(text);
+    if (answer !== undefined) {
+      gate.askPassword = async (request) => {
+        calls.push(`ask ${request.hash.digest.slice(0, 8)} ${request.dialog?.label ?? ''}`);
+        return answer;
+      };
+    }
+    return { gate, runs, options, refused };
+  }
+
+  it('asks once before the click, then runs every action as without one', async () => {
+    const ctx = makeCtx();
+    const { gate, options } = passwordGate(ctx.calls, true);
+    await dispatchActions(ACTIONS, {
+      ...ctx,
+      gate,
+      confirm: true,
+      dialog: { label: 'Reboot' },
+      password: HASH,
+    });
+    expect(ctx.calls).toEqual([
+      'ask 83dec332 Reboot',
+      'run LI21:RESET=1',
+      'navigate /screens/main?P=LI21&DEV=M1',
+    ]);
+    expect(options[0]).toMatchObject({ confirm: true, dialog: { label: 'Reboot' } });
+  });
+
+  it('runs nothing, not even a display action, when the prompt is cancelled', async () => {
+    const ctx = makeCtx();
+    const { gate, runs } = passwordGate(ctx.calls, false);
+    await dispatchActions(ACTIONS, { ...ctx, gate, password: HASH });
+    expect(runs).toEqual([]);
+    expect(ctx.calls).toEqual(['ask 83dec332 ']);
+  });
+
+  it('asks before opening beside the screen too', async () => {
+    const ctx = makeCtx();
+    const { gate } = passwordGate(ctx.calls, false);
+    await dispatchActions(ACTIONS, { ...ctx, gate, password: HASH, beside: true });
+    expect(ctx.calls).toEqual(['ask 83dec332 ']);
+  });
+
+  it('runs nothing where no prompt can ask (no gate, or one without a prompt)', async () => {
+    const bare = makeCtx();
+    await dispatchActions(ACTIONS, { ...bare, password: HASH });
+    expect(bare.pvService.put).not.toHaveBeenCalled();
+    expect(bare.navigate).not.toHaveBeenCalled();
+    expect(bare.showError).toHaveBeenCalledTimes(1);
+    const ctx = makeCtx();
+    const { gate, runs, refused } = passwordGate(ctx.calls, undefined);
+    await dispatchActions(ACTIONS, { ...ctx, gate, password: HASH });
+    expect(runs).toEqual([]);
+    expect(refused).toHaveLength(1);
+  });
+
+  it('runs nothing for a password it cannot check, without asking', async () => {
+    const ctx = makeCtx();
+    const { gate, runs, refused } = passwordGate(ctx.calls, true);
+    await dispatchActions(ACTIONS, { ...ctx, gate, password: 'unreadable' });
+    expect(runs).toEqual([]);
+    expect(ctx.calls).toEqual([]);
+    expect(refused).toHaveLength(1);
   });
 });
