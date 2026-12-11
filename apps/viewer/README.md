@@ -24,6 +24,10 @@ values recoloured with EDM's alarm colours, EDM's disconnected outline, flush
 text — on Carbon widget chrome; `carbon` shows severity pills and Carbon
 paddings.
 
+URL macros follow the workspace hub's rule: at most 16, each value at most 64
+printable ASCII characters with no spaces. A screen URL that breaks it shows
+an error naming the macro and loads nothing; in the workspace it opens no tab.
+
 ## A library's own navigation (`navigation` in `manifest.json`)
 
 The sidebar's sections are Pinned, Recent, the ticked collections, Browse

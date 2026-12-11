@@ -3,6 +3,7 @@
 // (a screen). The workspace writes only the active tab's URL, with `replace`.
 // A query on a tool URL is the host's hand-off and nothing else's: see toolUrlOf.
 
+import { macrosFromSearch, type MacroRefusal } from '../macros.js';
 import {
   type TabsAction,
   type TabsState,
@@ -24,27 +25,16 @@ import {
   withoutViewerParams,
 } from './tools.js';
 
-/**
- * The tab key a router-relative URL names: a tool instance at
- * `/embed/@<tool>[/<n>]` (by the key grammar alone — registered or not; its
- * query is ignored, because a page URL is not trusted to reach a tool or to
- * overwrite a stored instance: only the host's hand-off carries one, see
- * toolUrlOf), or a screen at `/embed/<category>/<id>` (or `/s/...`)
- * with its macro query. Null for `/embed/`, `/embed/<category>` alone, and
- * anything else.
- */
-export function keyForUrl(url: string): string | null {
+/** The parts of a router-relative URL: its path and its query (without '?'). */
+function splitUrl(url: string): { path: string; search: string } {
   const cut = url.search(/[?#]/);
   const path = cut === -1 ? url : url.slice(0, cut);
   const search = cut === -1 || url[cut] === '#' ? '' : url.slice(cut + 1).split('#')[0]!;
-  const tool = /^\/embed\/(@[^/]+(?:\/[^/]+)?)\/?$/.exec(path);
-  if (tool) {
-    try {
-      return parseToolKey(decodeURIComponent(tool[1]!))?.key ?? null;
-    } catch {
-      return null;
-    }
-  }
+  return { path, search };
+}
+
+/** The screen a `/embed/<category>/<id>` (or `/s/...`) path names, or null. */
+function screenOfPath(path: string): { category: string; id: string } | null {
   const match = /^\/(?:s|embed)\/([^/]+)\/(.+)$/.exec(path);
   if (!match) return null;
   let category: string;
@@ -55,8 +45,40 @@ export function keyForUrl(url: string): string | null {
   } catch {
     return null;
   }
-  if (category.startsWith('@')) return null;
-  return tabKey(category, id, search);
+  return category.startsWith('@') ? null : { category, id };
+}
+
+/**
+ * The tab key a router-relative URL names: a tool instance at
+ * `/embed/@<tool>[/<n>]` (by the key grammar alone — registered or not; its
+ * query is ignored, because a page URL is not trusted to reach a tool or to
+ * overwrite a stored instance: only the host's hand-off carries one, see
+ * toolUrlOf), or a screen at `/embed/<category>/<id>` (or `/s/...`)
+ * with its macro query. Null for `/embed/`, `/embed/<category>` alone, a
+ * screen whose macros the intake refuses (urlMacroRefusal), and anything else.
+ */
+export function keyForUrl(url: string): string | null {
+  const { path, search } = splitUrl(url);
+  const tool = /^\/embed\/(@[^/]+(?:\/[^/]+)?)\/?$/.exec(path);
+  if (tool) {
+    try {
+      return parseToolKey(decodeURIComponent(tool[1]!))?.key ?? null;
+    } catch {
+      return null;
+    }
+  }
+  const screen = screenOfPath(path);
+  if (screen === null) return null;
+  const key = tabKey(screen.category, screen.id, search);
+  return parseTabKey(key) === null ? null : key;
+}
+
+/** Why a screen URL's macros are refused (macros.ts); null for any other URL. */
+export function urlMacroRefusal(url: string): MacroRefusal | null {
+  const { path, search } = splitUrl(url);
+  if (screenOfPath(path) === null) return null;
+  const intake = macrosFromSearch(new URLSearchParams(search));
+  return intake.ok ? null : intake.refusal;
 }
 
 /** The router-relative URL of a tab key (`/embed/` for none). */

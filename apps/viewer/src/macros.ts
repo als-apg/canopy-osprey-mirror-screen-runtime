@@ -4,18 +4,64 @@
 // render mode, RENDER_QUERY_PARAM) and anything prefixed
 // `_canopy` (reserved for future viewer use). Matching is exact and
 // case-sensitive; a repeated name keeps its last value.
+//
+// This is the viewer's one intake for macros from a URL, and it holds them to
+// the rule the CANOPY workspace hub enforces on tab keys and on the agent's
+// opens (canopy_mcp/workspace.py, MAX_MACROS and MAX_MACRO_VALUE): at most 16
+// macros, names not empty, each value at most 64 printable ASCII characters
+// without whitespace. The workspace fixture both sides share
+// (e2e/fixtures/workspace/refusals/invalid_command.json, the macro-count,
+// macro-length and macro-charset cases) pins the two to the same numbers. A
+// URL that breaks the rule is refused whole, naming the macro at fault.
 
 /** The viewer-reserved query parameter selecting the render mode. */
 export const RENDER_QUERY_PARAM = 'render';
 
+/** At most this many macros in a URL. */
+export const MAX_URL_MACROS = 16;
+/** At most this many characters in a URL macro value. */
+export const MAX_URL_MACRO_VALUE = 64;
+
 const RESERVED = new Set(['embedded', 'theme', 'mode', RENDER_QUERY_PARAM]);
 const RESERVED_PREFIX = '_canopy';
+/** Printable ASCII without whitespace (0x21-0x7E). */
+const MACRO_VALUE = /^[\x21-\x7e]*$/;
 
-export function macrosFromSearch(search: URLSearchParams): Record<string, string> {
-  const out: Record<string, string> = {};
+/** Why a URL's macros were refused; `name` is the macro at fault, null when no one macro is. */
+export interface MacroRefusal {
+  name: string | null;
+  detail: string;
+}
+
+export type MacroIntake =
+  | { ok: true; macros: Record<string, string> }
+  | { ok: false; refusal: MacroRefusal };
+
+/** True when the query parameter `name` is a macro, not one of the viewer's own. */
+export function isMacroParam(name: string): boolean {
+  return !RESERVED.has(name) && !name.startsWith(RESERVED_PREFIX);
+}
+
+function refused(name: string | null, detail: string): MacroIntake {
+  return { ok: false, refusal: { name, detail } };
+}
+
+export function macrosFromSearch(search: URLSearchParams): MacroIntake {
+  const macros: Record<string, string> = {};
   for (const [name, value] of search.entries()) {
-    if (RESERVED.has(name) || name.startsWith(RESERVED_PREFIX)) continue;
-    out[name] = value;
+    if (isMacroParam(name)) macros[name] = value;
   }
-  return out;
+  const names = Object.keys(macros);
+  if (names.length > MAX_URL_MACROS) return refused(null, `at most ${MAX_URL_MACROS} macros`);
+  for (const name of names) {
+    if (name === '') return refused(null, 'a macro name must not be empty');
+    const value = macros[name]!;
+    if (value.length > MAX_URL_MACRO_VALUE || !MACRO_VALUE.test(value)) {
+      return refused(
+        name,
+        `${name}: at most ${MAX_URL_MACRO_VALUE} printable characters, no spaces`
+      );
+    }
+  }
+  return { ok: true, macros };
 }
