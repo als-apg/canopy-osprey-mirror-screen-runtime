@@ -7,8 +7,9 @@
 // mounts: every node of every screen instance (the top screen, then each
 // embedded screen in document order) with its macro-substituted base props.
 // It does not descend into the children of an `embedded-display` (its embed
-// expands through `file`), of an `unknown-widget` or of a type the renderer
-// has no mapping for: the renderer mounts none of them. A base-hidden node
+// expands through `file`, narrowed to one group by its `group`, see
+// embedGroup.ts), of an `unknown-widget` or of a type the renderer has no
+// mapping for: the renderer mounts none of them. A base-hidden node
 // (base props `visible: false`) is not listed and nothing under it is; a
 // base-hidden embed is not expanded, but it keeps its index in the instance
 // keys of its siblings. `collectScreenPVs` is its PV view.
@@ -52,6 +53,7 @@ import {
 import { isLocalChannel } from '../channels.js';
 import { formulaName, isFormulaRef } from '../formulaRef.js';
 import { baseVisible } from '../rules/applyRules.js';
+import { selectGroup } from './embedGroup.js';
 import { irMapManifest } from './irMap.js';
 import { resolveAgainstChain } from './resolveRef.js';
 import type { ResolveScreen } from './ScreenRenderer.js';
@@ -145,6 +147,8 @@ export interface EmbedSlot {
   file: string;
   /** The node's `macros` prop as written (`childMacros` resolves its values). */
   nodeMacros: Record<string, string> | undefined;
+  /** The node's `group` prop, macro-substituted: the one group of the screen it shows. */
+  group: string | undefined;
 }
 
 const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
@@ -171,6 +175,7 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'pv-led': 'status',
   'pv-multi-state-led': 'status',
   'pv-byte-led': 'status',
+  'regular-button': 'status',
 };
 
 /** The role a widget of IR type `type` gives its channels. */
@@ -542,7 +547,8 @@ export function embedOrder(doc: ScreenJSON, macros: MacroValues): EmbedSlot[] {
     (node, props) => {
       const file = fileOf(node, props);
       if (file === undefined) return;
-      slots.push({ node, index: next, file, nodeMacros: embedNodeMacros(props) });
+      const group = typeof props.group === 'string' ? props.group : undefined;
+      slots.push({ node, index: next, file, nodeMacros: embedNodeMacros(props), group });
       next += 1;
     },
     (node, props) => {
@@ -700,7 +706,7 @@ export async function expandScreen(
         if (!isSupportedSchemaVersion(child.schemaVersion)) return null;
         const handed = childMacros(macros, slot.nodeMacros);
         return {
-          screen: child,
+          screen: selectGroup(child, slot.group),
           macros: resolveScreenMacros(child, handed),
           depth: instance.depth + 1,
           key: embedInstanceKey(instance.key, slot.index, slot.node.id),

@@ -125,6 +125,19 @@ describe('collectScreenPVs on one screen', () => {
     ]);
   });
 
+  it("lists a regular-button's readback as status, never its actions' channels", async () => {
+    const screen = doc('top', [
+      w('regular-button', {
+        label: 'Reset',
+        readbackPV: 'GTL:STATE',
+        actions: [{ type: 'write_pv', pvName: 'GTL:RESET', value: '1' }],
+      }),
+    ]);
+    expect((await collectScreenPVs(screen))[0]!.pvs).toEqual([
+      { name: 'GTL:STATE', role: 'status' },
+    ]);
+  });
+
   it('skips loc://, unresolved macros, blanks, actions and unknown widgets', async () => {
     const screen = doc('top', [
       w('pv-label', { pv: 'loc://tab<VDouble>(0)' }),
@@ -872,6 +885,23 @@ describe('the channel helpers', () => {
       expect(embed('../${P${I}}/x.json', { I: '2', P2: 'a/b' })).toBe('../a/b/x.json');
       expect(embed('$(P$(I))/x.json', { I: '=a', P: 'b' })).toBe('b/x.json');
     });
+  });
+
+  it("an embed's group lists only that group's channels, the base group with its macros", async () => {
+    const symbol = doc('symbol', [
+      w('group', { name: 'Closed' }, { children: [w('pv-label', { pv: 'CLOSED:PV' })] }),
+      w('group', { name: 'Open' }, { children: [w('pv-label', { pv: 'OPEN:PV' })] }),
+    ]);
+    const top = doc('top', [w('embedded-display', { file: 'symbol.screen.json', group: '$(G)' })]);
+    const groups = await collectScreenPVs(top, {
+      macros: { G: 'Open' },
+      resolveScreen: async () => symbol,
+    });
+    expect(groups.flatMap((g) => g.pvs.map((pv) => pv.name))).toEqual(['OPEN:PV']);
+
+    const none = doc('top', [w('embedded-display', { file: 'symbol.screen.json', group: 'Nope' })]);
+    const all = await collectScreenPVs(none, { resolveScreen: async () => symbol });
+    expect(all.flatMap((g) => g.pvs.map((pv) => pv.name))).toEqual(['CLOSED:PV', 'OPEN:PV']);
   });
 
   it('embedOrder reserves the index of a base-hidden embed and takes none under a hidden node', () => {

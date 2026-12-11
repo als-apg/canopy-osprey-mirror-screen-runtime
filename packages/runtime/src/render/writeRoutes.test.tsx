@@ -1,9 +1,11 @@
-// Every route by which a screen writes, on nodes that carry a write password:
-// each asks for the node's password before anything is sent, every write goes
-// through the one write gate (nothing through the PV service), and a write on
-// one bit names the bit, its word computed from the channel's value when the
-// gate sends it. The channel's other bits change while the prompt is open, so
-// a word computed at the click would show.
+// Every route by which a screen writes (a click on a node's actions, one a
+// dialog confirms, a widget's own write, a press and its release, a staged
+// value and its Apply, a pick from the right-click menu), on nodes that carry
+// a write password: each asks for the node's password before anything is
+// sent, every write goes through the one write gate (nothing through the PV
+// service), and a write on one bit names the bit, its word computed from the
+// channel's value when the gate sends it. The channel's other bits change
+// while the prompt is open, so a word computed at the click would show.
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -239,6 +241,26 @@ const ROUTES: Route[] = [
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     },
     log: ['ask Setpoint', 'ask Apply', 'send SP=2.5'],
+  },
+  {
+    name: 'a pick from the right-click menu',
+    nodes: [
+      node(
+        'menu',
+        'regular-button',
+        {
+          label: 'Menu',
+          actionsOn: 'menu',
+          actions: [{ type: 'write_pv', pvName: 'RESET', value: 1, description: 'Reset' }],
+        },
+        10
+      ),
+    ],
+    act: async () => {
+      fireEvent.contextMenu(document.querySelector('[data-node-id="menu"]')!);
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Reset' }));
+    },
+    log: ['ask Reset', 'send RESET=1'],
   },
 ];
 

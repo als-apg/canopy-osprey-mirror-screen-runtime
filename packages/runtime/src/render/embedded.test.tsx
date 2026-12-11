@@ -345,6 +345,90 @@ async function imageSrcs(container: HTMLElement, count: number): Promise<(string
   return Array.from(container.querySelectorAll('img')).map((img) => img.getAttribute('src'));
 }
 
+describe('embedded screens: one group (props.group)', () => {
+  // Two top-level groups of a symbol screen; the second, "Open", is shown.
+  const symbol: ScreenJSON = {
+    schemaVersion: '1.0',
+    kind: 'screen',
+    id: 'symbol',
+    metadata: {
+      title: 'symbol',
+      source: { type: 'hand-authored' },
+      size: { width: 200, height: 100 },
+    },
+    macros: [],
+    root: {
+      id: 's-root',
+      type: 'absolute-canvas',
+      props: {},
+      geometry: { x: 0, y: 0, width: 200, height: 100 },
+      children: [
+        {
+          id: 'g-closed',
+          type: 'group',
+          props: { name: 'Closed' },
+          geometry: { x: 0, y: 0, width: 60, height: 40 },
+          children: [
+            {
+              id: 't-closed',
+              type: 'text-label',
+              props: { text: 'closed' },
+              geometry: { x: 4, y: 4, width: 50, height: 20 },
+            },
+          ],
+        },
+        {
+          id: 'g-open',
+          type: 'group',
+          props: { name: 'Open', backgroundColor: '#123456' },
+          geometry: { x: 100, y: 50, width: 60, height: 40 },
+          children: [
+            {
+              id: 't-open',
+              type: 'text-label',
+              props: { text: 'open' },
+              geometry: { x: 110, y: 60, width: 40, height: 20 },
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  it("shows only the named group's children, moved to the corner, on the group's colour", async () => {
+    const resolveScreen = vi.fn().mockResolvedValue(symbol);
+    render(
+      wrap(
+        <ScreenRenderer
+          screen={host({ file: 'symbol.screen.json', group: '${P}', resize: 'size-to-content' })}
+          macros={{ P: 'Open' }}
+          resolveScreen={resolveScreen}
+        />
+      )
+    );
+    expect(await screen.findByText('open')).toBeTruthy();
+    expect(screen.queryByText('closed')).toBeNull();
+    const label = document.querySelector('[data-node-id="t-open"]') as HTMLElement;
+    expect([label.style.left, label.style.top]).toEqual(['0px', '0px']);
+    const root = document.querySelector('[data-node-id="s-root"]') as HTMLElement;
+    expect(root.style.backgroundColor).toBe('rgb(18, 52, 86)');
+  });
+
+  it('shows the whole screen for a name no top-level group has', async () => {
+    const resolveScreen = vi.fn().mockResolvedValue(symbol);
+    render(
+      wrap(
+        <ScreenRenderer
+          screen={host({ file: 'symbol.screen.json', group: 'Missing' })}
+          resolveScreen={resolveScreen}
+        />
+      )
+    );
+    expect(await screen.findByText('closed')).toBeTruthy();
+    expect(screen.getByText('open')).toBeTruthy();
+  });
+});
+
 describe('embedded screens: image resolution', () => {
   it('resolves an image two embeds deep against its own directory', async () => {
     const screens: Record<string, ScreenJSON> = {
