@@ -799,6 +799,96 @@ describe('widget actions', () => {
     });
   });
 
+  describe('actions that cannot run here (execute, open_file)', () => {
+    const matlab = { type: 'execute', command: 'matlab -r $(APP)' };
+    const plt = { type: 'open_file', file: 'trends/$(APP).plt' };
+    const details = {
+      type: 'open_display',
+      file: 'details.json',
+      target: 'replace',
+      description: 'Details',
+    };
+    const APP = [{ name: 'APP', default: 'orbit' }];
+    const node = (id: string) => document.querySelector(`[data-node-id="${id}"]`) as HTMLElement;
+
+    it('a button that only runs a command is inert before the click, its hover naming the command', async () => {
+      const host = makeHost();
+      render(
+        wrap(<ScreenRenderer screen={doc('top', [button('m', 'Orbit', [matlab])], APP)} />, host)
+      );
+      expect(node('m').getAttribute('aria-disabled')).toBe('true');
+      expect(node('m').getAttribute('title')).toBe('Runs matlab -r orbit; not available here');
+      expect(node('m').querySelector('button')?.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Orbit' }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.showError).not.toHaveBeenCalled();
+      expect(host.navigate).not.toHaveBeenCalled();
+    });
+
+    it('a button that only opens a file is inert the same way', async () => {
+      const host = makeHost();
+      render(
+        wrap(
+          <ScreenRenderer
+            screen={doc('top', [button('f', 'Trends', [plt, { ...matlab, command: 'ls' }])], APP)}
+          />,
+          host
+        )
+      );
+      expect(node('f').getAttribute('aria-disabled')).toBe('true');
+      expect(node('f').getAttribute('title')).toBe(
+        'Opens trends/orbit.plt; not available here\nRuns ls; not available here'
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Trends' }));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.showError).not.toHaveBeenCalled();
+    });
+
+    it('in a menu the command is listed unavailable and the display still opens', async () => {
+      const host = makeHost();
+      const b = button('mx', 'Tools', [matlab, details]);
+      render(
+        wrap(
+          <ScreenRenderer
+            screen={doc('top', [{ ...b, props: { ...b.props, actionsAsMenu: true } }], APP)}
+          />,
+          host
+        )
+      );
+      expect(node('mx').getAttribute('aria-disabled')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+      const run = screen.getByRole('menuitem', { name: 'Run matlab -r orbit' });
+      expect(run.getAttribute('aria-disabled')).toBe('true');
+      expect(run.getAttribute('title')).toBe('Runs matlab -r orbit; not available here');
+      fireEvent.click(run);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(host.showError).not.toHaveBeenCalled();
+      expect(screen.getByRole('menu')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Details' }));
+      await waitFor(() =>
+        expect(host.navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/view\/details/))
+      );
+    });
+
+    it('in a sequence the display opens, and the hover and the click name the command', async () => {
+      const host = makeHost();
+      render(
+        wrap(
+          <ScreenRenderer screen={doc('top', [button('sq', 'Go', [matlab, details])], APP)} />,
+          host
+        )
+      );
+      expect(node('sq').getAttribute('aria-disabled')).toBeNull();
+      expect(node('sq').getAttribute('title')).toBe('Runs matlab -r orbit; not available here');
+      fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+      await waitFor(() =>
+        expect(host.navigate).toHaveBeenCalledWith(expect.stringMatching(/^\/view\/details/))
+      );
+      expect(host.showError).toHaveBeenCalledWith('Runs matlab -r orbit; not available here');
+    });
+  });
+
   it('attaches no click handler when the actions list is malformed', async () => {
     const put = vi.spyOn(service, 'put');
     const screenJson = doc('top', [

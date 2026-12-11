@@ -2,11 +2,11 @@
 // against it (without crypto.subtle), and what passwordGranted asks of a gate.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WriteGateService } from './types.js';
+import { PASSWORD_NO_PROMPT, PASSWORD_UNREADABLE } from '../unavailable.js';
 import {
-  PASSWORD_NO_PROMPT,
-  PASSWORD_UNREADABLE,
   checkPassword,
   passwordGranted,
+  passwordUnavailable,
   sha256Hex,
   writePasswordOf,
 } from './writePassword.js';
@@ -136,5 +136,30 @@ describe('passwordGranted', () => {
     expect(await passwordGranted(g, 'unreadable', undefined, (t) => refused.push(t))).toBe(false);
     expect(g.asked).toEqual([]);
     expect(refused).toEqual([PASSWORD_UNREADABLE]);
+  });
+});
+
+describe('passwordUnavailable', () => {
+  it('names why a node cannot ask, in the words passwordGranted refuses with', async () => {
+    const asking: WriteGateService = {
+      confirmWrites: () => false,
+      run: async () => 'declined',
+      askPassword: async () => true,
+    };
+    const bare: WriteGateService = { confirmWrites: () => false, run: async () => 'declined' };
+    expect(passwordUnavailable(asking, undefined)).toBeNull();
+    expect(passwordUnavailable(null, undefined)).toBeNull();
+    expect(passwordUnavailable(asking, EXAMPLE)).toBeNull();
+    expect(passwordUnavailable(asking, 'unreadable')).toBe(PASSWORD_UNREADABLE);
+    expect(passwordUnavailable(bare, EXAMPLE)).toBe(PASSWORD_NO_PROMPT);
+    expect(passwordUnavailable(null, EXAMPLE)).toBe(PASSWORD_NO_PROMPT);
+    for (const [gate, password] of [
+      [bare, EXAMPLE],
+      [asking, 'unreadable'],
+    ] as const) {
+      const refused: string[] = [];
+      await passwordGranted(gate, password, undefined, (t) => void refused.push(t));
+      expect(refused).toEqual([passwordUnavailable(gate, password)]);
+    }
   });
 });

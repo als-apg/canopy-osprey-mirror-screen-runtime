@@ -14,6 +14,7 @@
 // an algorithm this file does not know, writes nothing.
 
 import type { WriteDialogText, WriteGateService } from './types.js';
+import { PASSWORD_NO_PROMPT, PASSWORD_UNREADABLE } from '../unavailable.js';
 
 /** The node prop that carries the password's salted hash. */
 export const WRITE_PASSWORD_PROP = 'writePasswordHash';
@@ -34,13 +35,6 @@ export type WritePassword = WritePasswordHash | 'unreadable';
 
 /** The algorithms this runtime checks. */
 const ALGORITHMS: ReadonlySet<string> = new Set(['sha-256']);
-
-/** Shown for a node whose password this runtime cannot check. */
-export const PASSWORD_UNREADABLE =
-  'This control asks for a password in a form this viewer cannot check; nothing written';
-/** Shown for a node with a password where no password prompt is available. */
-export const PASSWORD_NO_PROMPT =
-  'This control asks for a password, and this view cannot ask for one; nothing written';
 
 /** The node's write password, or undefined when it has none. */
 export function writePasswordOf(
@@ -76,6 +70,20 @@ export function checkPassword(
 }
 
 /**
+ * Why a node with `password` cannot ask for it under `gate` (unavailable.ts),
+ * or null when it has none or can: a hash this runtime cannot check, or a
+ * view with no password prompt. Such a node is inert; it writes nothing.
+ */
+export function passwordUnavailable(
+  gate: WriteGateService | null,
+  password: WritePassword | undefined
+): string | null {
+  if (password === undefined) return null;
+  if (password === 'unreadable') return PASSWORD_UNREADABLE;
+  return gate?.askPassword === undefined ? PASSWORD_NO_PROMPT : null;
+}
+
+/**
  * Ask for the node's password before a write or a click's actions: true when
  * there is none or the operator typed it, false when nothing may run (the
  * prompt was cancelled, or the password cannot be asked for or checked here;
@@ -88,12 +96,8 @@ export async function passwordGranted(
   refuse: (text: string) => void
 ): Promise<boolean> {
   if (password === undefined) return true;
-  if (password === 'unreadable') {
-    refuse(PASSWORD_UNREADABLE);
-    return false;
-  }
-  if (gate?.askPassword === undefined) {
-    refuse(PASSWORD_NO_PROMPT);
+  if (password === 'unreadable' || gate?.askPassword === undefined) {
+    refuse(password === 'unreadable' ? PASSWORD_UNREADABLE : PASSWORD_NO_PROMPT);
     return false;
   }
   try {

@@ -484,6 +484,11 @@ describe('numberedLabels', () => {
     expect(numberedLabels([])).toBeNull();
     expect(numberedLabels(['Run 1000', 'Run 1001'])).toBeNull();
   });
+
+  it('is null where two labels name the same number (AR1 and AR01)', () => {
+    expect(numberedLabels(['AR1', 'AR01'])).toBeNull();
+    expect(numberedLabels(['AR01', 'AR02'])).toEqual(['1', '2']);
+  });
 });
 
 describe('ScreenTree navigation groups below the top level', () => {

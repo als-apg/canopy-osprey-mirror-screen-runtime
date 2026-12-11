@@ -142,6 +142,11 @@ describe('parsePage', () => {
       { tab: 'Operate', tabs: [TABS[0], { label: 'Operate', file: 'other' }] },
       'stated twice',
     ],
+    [
+      'a label with a line break',
+      { tab: 'Operate', tabs: [TABS[0], { label: 'A\nB', file: 'f' }] },
+      'page.tabs[1]: label is not one line',
+    ],
     ['a tab without a file', { tab: 'Operate', tabs: [TABS[0], { label: 'B' }] }, 'no file'],
     ['a tab of its own that is not listed', { tab: 'Health', tabs: TABS }, 'page.tab: names no'],
     ['no tab of its own', { tabs: TABS }, 'page.tab: names no'],
@@ -159,11 +164,12 @@ describe('parsePage', () => {
     ['an empty text', ''],
     ['blanks only', '   '],
     ['a text longer than allowed', 'x'.repeat(MAX_PAGE_ID + 1)],
+    ['two lines', 'X\nY'],
   ])('ignores an identifier that is %s and keeps the tabs', (_what, id) => {
     const parsed = parsePage({ id, tab: 'Operate', tabs: TABS });
     expect(parsed?.id).toBeNull();
     expect(parsed?.tabs).toEqual({ tabs: TABS, current: 0 });
-    expect(parsed?.problems).toEqual([`page.id: not a text of 1 to ${MAX_PAGE_ID} characters`]);
+    expect(parsed?.problems).toEqual([`page.id: not one line of 1 to ${MAX_PAGE_ID} characters`]);
   });
 
   it('takes an identifier of the longest length', () => {
@@ -175,6 +181,7 @@ describe('parsePage', () => {
     ['a list', [UP], 'page.up: not an object'],
     ['no label', { file: UP.file }, 'page.up: label'],
     ['a label longer than allowed', { label: 'x'.repeat(41), file: UP.file }, 'page.up: label'],
+    ['a label with a line break', { label: 'Sector\r\n1', file: UP.file }, 'page.up: label'],
     ['no file', { label: 'Sector 1' }, 'page.up: no file'],
     ['an empty file', { label: 'Sector 1', file: ' ' }, 'page.up: no file'],
   ])('ignores a way up that is %s and keeps the identifier', (_what, up, message) => {
@@ -230,6 +237,7 @@ describe('parsePage: the path, the line about the thing and the model stamp', ()
       [{ label: 'x'.repeat(MAX_PAGE_TAB_LABEL + 1), file: 'f' }],
       'page.path[0]: label',
     ],
+    ['a label with a line break', [{ label: 'Ho\nme', file: 'f' }], 'page.path[0]: label'],
     ['a step without a file', [{ label: 'Home' }], 'page.path[0]: no file'],
   ])('ignores a path that is %s and keeps the other parts', (_what, path, message) => {
     const parsed = parsePage({ id: 'QF1', up: UP, path });
@@ -359,7 +367,7 @@ describe('readPage', () => {
     });
     expect(warn.mock.calls.map(([message]) => String(message))).toEqual([
       "[canopy-viewer] screen 'qf1': page.tabs: not a list; ignored",
-      `[canopy-viewer] screen 'qf1': page.id: not a text of 1 to ${MAX_PAGE_ID} characters; ignored`,
+      `[canopy-viewer] screen 'qf1': page.id: not one line of 1 to ${MAX_PAGE_ID} characters; ignored`,
     ]);
   });
 });

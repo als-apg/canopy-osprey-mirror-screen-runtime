@@ -74,7 +74,7 @@ import {
 import type { PVData, PVWriteOrigin } from '@slaclab/canopy-client';
 import { PVServiceContext } from '@slaclab/canopy-react';
 import { WriteGate } from '@slaclab/canopy-screen-widgets';
-import type { PlanRequest, WriteRequest } from '@slaclab/canopy-screen-widgets';
+import type { PlanRequest, WriteRequest, WriteValue } from '@slaclab/canopy-screen-widgets';
 import {
   changeCount,
   dialogTitle,
@@ -89,6 +89,7 @@ import {
   limitsText,
   nowText,
   unitOf,
+  wordNote,
   writtenText,
 } from './dialogWords.js';
 import { createWriteGate } from './gate.js';
@@ -200,13 +201,34 @@ function Now({ data }: { data: PVData | undefined }) {
   );
 }
 
-/** The value a write sends, emphasised, and the text it was typed as when that reads differently. */
-function Written({ write, unit }: { write: WriteRequest; unit: string }) {
+/**
+ * The value a write sends, emphasised, and the text it was typed as when that
+ * reads differently. A write on one bit shows the bit and, beside it, the word
+ * it sends if confirmed now (`sends`, from the channel's live value).
+ */
+function Written({
+  write,
+  unit,
+  sends,
+}: {
+  write: WriteRequest;
+  unit: string;
+  sends: WriteValue | null;
+}) {
   const entered = enteredNote(write);
   return (
     <>
       <strong data-testid="canopy-write-value">{writtenText(write, unit)}</strong>
       {entered === null ? '' : ` ${entered}`}
+      {write.bit !== undefined && (
+        <span
+          className="canopy-write-dialog__more"
+          data-testid="canopy-write-word"
+          data-known={sends === null ? 'false' : 'true'}
+        >
+          {wordNote(sends)}
+        </span>
+      )}
     </>
   );
 }
@@ -255,7 +277,7 @@ function WriteRows({
           <th scope="row">writes</th>
           <td>
             <code>
-              <Written write={write} unit={unit} />
+              <Written write={write} unit={unit} sends={gate.sends(write)} />
               {write.release ? ' (release)' : ''}
               {difference !== null && (
                 <span className="canopy-write-dialog__more" data-testid="canopy-write-difference">
@@ -284,7 +306,15 @@ function WriteRows({
 }
 
 /** Several changes as a table: the channel, and right-aligned "now" and "writes". */
-function WritesTable({ writes, live }: { writes: readonly WriteRequest[]; live: Live }) {
+function WritesTable({
+  writes,
+  live,
+  gate,
+}: {
+  writes: readonly WriteRequest[];
+  live: Live;
+  gate: ScreenWriteGate;
+}) {
   return (
     <table className="canopy-write-dialog__writes canopy-write-dialog__columns">
       <thead>
@@ -311,7 +341,7 @@ function WritesTable({ writes, live }: { writes: readonly WriteRequest[]; live: 
               </td>
               <td className="canopy-write-dialog__n">
                 <code>
-                  <Written write={w} unit={unitOf(data)} />
+                  <Written write={w} unit={unitOf(data)} sends={gate.sends(w)} />
                   {w.release ? ' (release)' : ''}
                   {waitNote(w) === null ? '' : ` ${waitNote(w)}`}
                 </code>
@@ -418,7 +448,7 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
             sets={say?.action === 'set' || say?.action === 'apply'}
           />
         ) : (
-          <WritesTable writes={dialog.writes} live={live} />
+          <WritesTable writes={dialog.writes} live={live} gate={gate} />
         )}
       </ModalBody>
       <ModalFooter>

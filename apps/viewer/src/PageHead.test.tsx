@@ -147,6 +147,30 @@ describe('the tabs', () => {
     expect(actions.navigate).not.toHaveBeenCalled();
   });
 
+  it('keeps the focus on the tab row when the screen it opens has a head of its own', async () => {
+    const actions = host();
+    const opened = { ...PAGE, tabs: { ...PAGE.tabs!, current: 1 } };
+    const view = head(actions);
+    // The workspace mounts another page, and its head, for the screen opened.
+    actions.navigate.mockImplementation(() =>
+      view.rerender(
+        <ActionHostContext.Provider value={actions}>
+          <PageHead key="opened" page={opened} title="Quadrupole QF1" />
+        </ActionHostContext.Provider>
+      )
+    );
+    button('Channels').focus();
+    fireEvent.click(button('Channels'));
+    await vi.waitFor(() => expect(actions.navigate).toHaveBeenCalledTimes(1));
+    expect(button('Channels').getAttribute('aria-current')).toBe('page');
+    expect(document.activeElement).toBe(button('Channels'));
+
+    // Only the screen a tab click opened takes the focus.
+    cleanup();
+    head(host(), { page: opened });
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('does nothing on a click on the open screen’s own tab', async () => {
     const actions = host();
     head(actions);
@@ -229,6 +253,24 @@ describe('the path and the title', () => {
     fireEvent(button('Sector 1'), middleClick());
     await vi.waitFor(() => expect(actions.openWindow).toHaveBeenCalledTimes(2));
     expect(actions.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens only the last of two steps clicked in place while the first is looked up', async () => {
+    const actions = host();
+    const lookups = new Map<string, (url: string) => void>();
+    actions.resolveManifest.mockImplementation(
+      (file: string) => new Promise((resolve) => lookups.set(file, resolve))
+    );
+    head(actions, { page: { ...PAGE, path: PATH } });
+    fireEvent.click(button('Facility overview'));
+    fireEvent.click(button('Accumulator ring'));
+    // A step opened beside is not cancelled by a later click.
+    fireEvent.click(button('Sector 1'), { ctrlKey: true });
+    await act(async () => lookups.get(PATH[1]!.path)!('/s/ring'));
+    await act(async () => lookups.get(PATH[2]!.path)!('/s/sector'));
+    await act(async () => lookups.get(PATH[0]!.path)!('/s/home'));
+    expect(actions.navigate.mock.calls).toEqual([['/s/ring']]);
+    expect(actions.openWindow.mock.calls).toEqual([['/s/sector']]);
   });
 
   it('names the screen’s detail in the title’s tooltip', () => {
@@ -457,6 +499,83 @@ describe('folding a narrow row', () => {
     expect(foldFor(469, w)).toBe(2);
     expect(foldFor(410, w)).toBe(2);
     expect(foldFor(409, w)).toBe(3);
+  });
+
+  // jsdom lays nothing out: each part gets a width by its class, and a
+  // ResizeObserver reports every element once when it is observed, as a
+  // browser's does.
+  const PART_PX: Record<string, number> = {
+    'page-head__steps': 200,
+    'page-head__zoom': 60,
+    'page-head__pin': 30,
+    'page-head__notes': 50,
+  };
+  const ROW_PX = 230;
+
+  function laidOut() {
+    const offset = vi
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.classList.contains('page-head__row')) return ROW_PX;
+        if (this.matches('.page-head__step:last-of-type')) return 40;
+        const part = Object.keys(PART_PX).find((name) => this.classList.contains(name));
+        return part === undefined ? 0 : PART_PX[part]!;
+      });
+    const client = vi
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.classList.contains('page-head__row') ? ROW_PX : 0;
+      });
+    class Observer {
+      private readonly report: () => void;
+      constructor(report: () => void) {
+        this.report = report;
+      }
+      observe() {
+        queueMicrotask(() => this.report());
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', Observer);
+    return () => {
+      offset.mockRestore();
+      client.mockRestore();
+      vi.unstubAllGlobals();
+    };
+  }
+
+  it('folds further when a part appears while it is folded', async () => {
+    const restore = laidOut();
+    try {
+      const props = (notes: number): PageHeadProps => ({
+        page: { ...PAGE, path: PATH },
+        title: 'Quadrupole QF1',
+        zoom: zoom(),
+        controls: { relay: null, pin: { pinned: false, toggle: vi.fn() } },
+        notes,
+      });
+      const view = render(
+        <ActionHostContext.Provider value={host()}>
+          <PageHead {...props(0)} />
+        </ActionHostContext.Provider>
+      );
+      const fold = () => screen.getByTestId('page-head').getAttribute('data-fold');
+      // 96 (the title) + 80 (the short path) + 30 (Pin) fit 230; the zoom chip does not.
+      await act(async () => {});
+      expect(fold()).toBe('2');
+
+      // The Notes button (50) leaves no room for Pin.
+      view.rerender(
+        <ActionHostContext.Provider value={host()}>
+          <PageHead {...props(3)} />
+        </ActionHostContext.Provider>
+      );
+      await act(async () => {});
+      await act(async () => {});
+      expect(fold()).toBe('3');
+    } finally {
+      restore();
+    }
   });
 });
 

@@ -78,7 +78,12 @@ import type {
   WriteRunOptions,
   WriteRunResult,
 } from '@slaclab/canopy-screen-widgets';
-import { exactNumberText, passwordGranted } from '@slaclab/canopy-screen-widgets';
+import {
+  exactNumberText,
+  opensFile,
+  passwordGranted,
+  runsCommand,
+} from '@slaclab/canopy-screen-widgets';
 import { isGateBypass } from '../channels.js';
 import { childMacros, DISPLAY_ID_MACRO, DISPLAY_NAME_MACRO, substituteMacros } from '../macros.js';
 import type { RuntimeAction } from './staged.js';
@@ -192,20 +197,6 @@ export interface ActionContext {
   readonly beside?: boolean;
 }
 
-// Action kinds the runtime refuses to run; each is warned about once.
-const warned = new Set<string>();
-
-/** Reset the once-per-kind warning memory (tests). */
-export function resetActionWarnings(): void {
-  warned.clear();
-}
-
-function warnOnce(kind: string): void {
-  if (warned.has(kind)) return;
-  warned.add(kind);
-  console.warn(`[canopy-screen-runtime] '${kind}' actions are not supported and were ignored`);
-}
-
 function withQuery(url: string, macros: Readonly<Record<string, string>>): string {
   const query = new URLSearchParams(Object.entries(macros)).toString();
   if (query === '') return url;
@@ -276,8 +267,22 @@ async function openDisplay(
   else ctx.navigate(url);
 }
 
-/** Shown for an `execute` action: the viewer runs no host commands. */
-const EXECUTE_NOT_AVAILABLE = "'execute' actions are not available here";
+/**
+ * Why `action` cannot run here, naming what it would do, or null when it can
+ * (the words are the widgets' unavailable.ts). The runtime runs no host
+ * command (`execute`) and opens no local file (`open_file`); a node shows
+ * this before the click, a click shows it again.
+ */
+export function unavailableReason(action: RuntimeAction, macros: MacroValues): string | null {
+  switch (action.type) {
+    case 'execute':
+      return runsCommand(substituteMacros(action.command, macros));
+    case 'open_file':
+      return opensFile(substituteMacros(action.file, macros));
+    default:
+      return null;
+  }
+}
 
 /**
  * A write that does not go through the gate: a local channel (loc://,
@@ -634,10 +639,8 @@ export async function dispatchActions(
         break;
       }
       case 'execute':
-        ctx.showError(EXECUTE_NOT_AVAILABLE);
-        break;
       case 'open_file':
-        warnOnce(action.type);
+        ctx.showError(unavailableReason(action, ctx.macros)!);
         break;
     }
   }

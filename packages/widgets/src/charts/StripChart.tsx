@@ -10,6 +10,7 @@ import { usePV } from '@slaclab/canopy-react';
 import { useChartFont } from '@slaclab/canopy-shell';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { PLOT_COLORS, emphasisFor, themedAxisParts } from './plotTheme.js';
+import { SampleRing, decimate, type Sample } from './sampleRing.js';
 
 interface EChartsProps {
   option: unknown;
@@ -45,14 +46,15 @@ export interface StripAxis {
   color?: string;
 }
 
-/** A recorded sample: time in ms and the value, or null for a gap (no value). */
-export type Sample = [number, number | null];
-
 /** How often the chart redraws, so the time axis moves while values hold still. */
 const REDRAW_MS = 1000;
 
 /** The time span shown when `timeRange` is not a positive number of seconds. */
 const DEFAULT_RANGE_S = 60;
+
+/** The plot area's margins in px, left and right of the time axis. */
+const PLOT_LEFT = 48;
+const PLOT_RIGHT = 16;
 
 function asList<T>(value: unknown): T[] {
   return Array.isArray(value)
@@ -61,29 +63,27 @@ function asList<T>(value: unknown): T[] {
 }
 
 /**
- * `samples` with `sample` appended, keeping only what the window from
- * `now - rangeMs` still needs: the samples inside it and the last one before
- * it (the value held at the window's start). A repeat of the last value is
- * not appended.
+ * The recording each trace draws, by position: its channel and how many traces
+ * before it show the same channel. A trace keeps its history when the list is
+ * reordered; a trace without a channel records nothing.
  */
-export function recordSample(
-  samples: readonly Sample[],
-  sample: Sample,
-  now: number,
-  rangeMs: number
-): Sample[] {
-  const last = samples[samples.length - 1];
-  const out = last !== undefined && last[1] === sample[1] ? [...samples] : [...samples, sample];
-  const start = now - rangeMs;
-  let firstInside = out.findIndex(([t]) => t >= start);
-  if (firstInside === -1) firstInside = out.length;
-  return out.slice(Math.max(0, firstInside - 1));
+export function traceKeys(traces: readonly StripTrace[]): (string | undefined)[] {
+  const seen = new Map<string, number>();
+  return traces.map((trace) => {
+    if (!trace.pv) return undefined;
+    const n = seen.get(trace.pv) ?? 0;
+    seen.set(trace.pv, n + 1);
+    return `${trace.pv}\u0000${n}`;
+  });
 }
 
-/** The ECharts option of a strip chart over `samples` (per trace index) at time `now`. */
+/**
+ * The ECharts option of a strip chart over `samples` (per recording, keyed as
+ * `traceKeys` names them) at time `now`.
+ */
 export function buildStripOption(
   props: Record<string, unknown>,
-  samples: Readonly<Record<number, readonly Sample[]>>,
+  samples: Readonly<Record<string, readonly Sample[]>>,
   now: number,
   fontFamily?: string
 ): Record<string, unknown> {
@@ -97,9 +97,11 @@ export function buildStripOption(
   const fg = typeof props.foregroundColor === 'string' ? props.foregroundColor : undefined;
   const text = fg ?? PLOT_COLORS.text;
 
+  const keys = traceKeys(traces);
   const series = traces.flatMap((trace, i) => {
     if (trace.visible === false) return [];
-    const recorded = samples[i] ?? [];
+    const key = keys[i];
+    const recorded = (key !== undefined && samples[key]) || [];
     const last = recorded[recorded.length - 1];
     // The last value holds until now: the line reaches the right edge.
     const data = last !== undefined && last[1] !== null ? [...recorded, [now, last[1]]] : recorded;
@@ -132,7 +134,12 @@ export function buildStripOption(
     title: title
       ? { text: title, left: 'center', textStyle: { fontSize: 11, color: fg ?? PLOT_COLORS.title } }
       : undefined,
-    grid: { left: 48, right: 16, top: title ? 32 : 16, bottom: props.showLegend ? 44 : 28 },
+    grid: {
+      left: PLOT_LEFT,
+      right: PLOT_RIGHT,
+      top: title ? 32 : 16,
+      bottom: props.showLegend ? 44 : 28,
+    },
     tooltip: { trigger: 'axis' as const },
     xAxis: {
       type: 'time' as const,
@@ -165,18 +172,20 @@ export function buildStripOption(
 }
 
 /**
- * Records one trace's channel: a sample at each new value or timestamp, a gap
- * when the channel loses its value. Renders nothing; a component per trace
- * keeps the hook count constant.
+ * Records one trace's channel: a sample at each new value (and, for points,
+ * at each new timestamp), a gap when the channel loses its value. Renders
+ * nothing; a component per trace keeps the hook count constant.
  */
 function TraceRecorder({
-  index,
+  recording,
   pv,
+  repeats,
   onSample,
 }: {
-  index: number;
-  pv: string | undefined;
-  onSample: (index: number, value: number | null) => void;
+  recording: string;
+  pv: string;
+  repeats: boolean;
+  onSample: (recording: string, value: number | null, repeats: boolean) => void;
 }): null {
   const data = usePV(pv);
   const value =
@@ -184,38 +193,53 @@ function TraceRecorder({
       ? data.value
       : null;
   useEffect(() => {
-    if (pv) onSample(index, value);
-  }, [index, pv, value, data.timestamp, onSample]);
+    onSample(recording, value, repeats);
+  }, [recording, value, data.timestamp, repeats, onSample]);
   return null;
 }
 
 /** StripChart — each trace's channel over the last `timeRange` seconds. */
 export function StripChart({ layout, props }: WidgetRendererProps) {
   const traces = useMemo(() => asList<StripTrace>(props.traces), [props.traces]);
+  const keys = useMemo(() => traceKeys(traces), [traces]);
   const rangeMs =
     (typeof props.timeRange === 'number' && props.timeRange > 0
       ? props.timeRange
       : DEFAULT_RANGE_S) * 1000;
-  // Samples land in a ref as they arrive; the chart draws a copy taken on each
-  // redraw tick, so a fast channel does not redraw it at every value.
-  const samples = useRef<Record<number, Sample[]>>({});
-  const [view, setView] = useState<{ now: number; samples: Record<number, Sample[]> }>(() => ({
+  const columns = Math.max(1, Math.round(layout.width - PLOT_LEFT - PLOT_RIGHT));
+  // Samples land in per-trace rings as they arrive; each redraw tick draws them
+  // reduced to the plot's pixel columns, so a fast channel neither redraws the
+  // chart at every value nor hands it more points than it can show.
+  const rings = useRef(new Map<string, SampleRing>());
+  const [view, setView] = useState<{ now: number; samples: Record<string, Sample[]> }>(() => ({
     now: Date.now(),
     samples: {},
   }));
 
+  const recordings = keys.filter((k): k is string => k !== undefined).join('\u0001');
   useEffect(() => {
-    const timer = setInterval(
-      () => setView({ now: Date.now(), samples: { ...samples.current } }),
-      REDRAW_MS
-    );
+    const current = new Set(recordings === '' ? [] : recordings.split('\u0001'));
+    for (const key of rings.current.keys()) if (!current.has(key)) rings.current.delete(key);
+    const timer = setInterval(() => {
+      const now = Date.now();
+      const samples: Record<string, Sample[]> = {};
+      for (const [key, ring] of rings.current) {
+        samples[key] = decimate(ring, now - rangeMs, now, columns);
+      }
+      setView({ now, samples });
+    }, REDRAW_MS);
     return () => clearInterval(timer);
-  }, []);
+  }, [recordings, rangeMs, columns]);
 
   const onSample = useCallback(
-    (index: number, value: number | null) => {
+    (recording: string, value: number | null, repeats: boolean) => {
+      let ring = rings.current.get(recording);
+      if (ring === undefined) {
+        ring = new SampleRing();
+        rings.current.set(recording, ring);
+      }
       const t = Date.now();
-      samples.current[index] = recordSample(samples.current[index] ?? [], [t, value], t, rangeMs);
+      ring.push(t, value, t, rangeMs, repeats);
     },
     [rangeMs]
   );
@@ -235,9 +259,18 @@ export function StripChart({ layout, props }: WidgetRendererProps) {
         backgroundColor: bg,
       }}
     >
-      {traces.map((t, i) => (
-        <TraceRecorder key={i} index={i} pv={t.pv} onSample={onSample} />
-      ))}
+      {traces.map((t, i) => {
+        const key = keys[i];
+        return key === undefined || !t.pv ? null : (
+          <TraceRecorder
+            key={key}
+            recording={key}
+            pv={t.pv}
+            repeats={t.traceType === 'none'}
+            onSample={onSample}
+          />
+        );
+      })}
       <ReactECharts
         option={option}
         style={{ width: '100%', height: '100%' }}
