@@ -10,7 +10,6 @@ import { seedTabs, sidebarOption } from './dockHelpers';
 const PREFIX = '/x/y/';
 const NAVIGATION = fileURLToPath(new URL('./fixtures/navigation/navigation.json', import.meta.url));
 
-test.describe.configure({ timeout: 15_000 });
 test.use({ viewport: { width: 1200, height: 800 } });
 
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Screens' });
@@ -97,9 +96,11 @@ test.describe('library navigation', () => {
       'Label Fit',
     ]);
     // The id the library names without listing it: skipped, in one warning.
-    await page.waitForTimeout(2_500); // two manifest polls later
-    const named = warnings.filter((text) => text.includes('drafts/not-in-this-library'));
-    expect(named).toHaveLength(1);
+    const named = () =>
+      warnings.filter((text) => text.includes('drafts/not-in-this-library')).length;
+    await expect.poll(named).toBeGreaterThan(0);
+    await page.waitForTimeout(2_500); // no second warning two manifest polls later
+    expect(named()).toBe(1);
   });
 
   test('a leaf opens its screen; a group opens its own from the row and expands from the chevron @embed', async ({
@@ -277,7 +278,9 @@ test.describe('library navigation', () => {
     await expect(item(page, 'Browse')).toHaveAttribute('aria-expanded', 'true');
     await expect(item(page, 'All screens')).toHaveCount(0);
     expect((await screenRows(page)).slice(0, 2)).toEqual(['lines', 'line-a']);
-    await page.waitForTimeout(2_500);
-    expect(warnings.filter((text) => text.includes("library's navigation"))).toHaveLength(1);
+    const invalid = () => warnings.filter((text) => text.includes("library's navigation")).length;
+    await expect.poll(invalid).toBeGreaterThan(0);
+    await page.waitForTimeout(2_500); // no second warning two manifest polls later
+    expect(invalid()).toBe(1);
   });
 });

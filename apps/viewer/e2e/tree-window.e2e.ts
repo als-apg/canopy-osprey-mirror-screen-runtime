@@ -9,7 +9,6 @@ const PREFIX = '/x/y/';
 const COUNT = 3000;
 const name = (i: number) => `Device ${String(i).padStart(4, '0')}`;
 
-test.describe.configure({ timeout: 15_000 });
 test.use({ viewport: { width: 1200, height: 800 } });
 
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Screens' });

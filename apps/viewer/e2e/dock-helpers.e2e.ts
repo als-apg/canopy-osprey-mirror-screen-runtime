@@ -24,8 +24,6 @@ import {
 } from './dockHelpers';
 import { WRITABLE_PV, installHareMock, installPvWriteRoute } from './hostFixture';
 
-test.describe.configure({ timeout: 15_000 });
-
 const PROBE = 'drafts/write-probe';
 const BUTTON = 'drafts/write-button';
 

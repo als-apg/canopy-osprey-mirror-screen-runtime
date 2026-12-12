@@ -12,7 +12,6 @@ const TALL = `${PREFIX}embed/drafts/tall-panel`;
 const PANEL = `${PREFIX}embed/drafts/e2e-panel`;
 const PADDING = 16;
 
-test.describe.configure({ timeout: 15_000 });
 test.use({ viewport: { width: 1000, height: 600 } });
 
 const root = (page: Page) => page.locator('.viewer-canvas [data-testid="screen-root"]');
