@@ -112,7 +112,9 @@ const FLEX_ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' } a
 const FLEX_VERTICAL = { top: 'flex-start', middle: 'center', bottom: 'flex-end' } as const;
 
 function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
-  const text = (props.text as string) ?? 'Label';
+  // No text prints nothing (a converted empty label or text box); the
+  // builder places new labels with a stated text.
+  const text = typeof props.text === 'string' ? props.text : '';
   const { textInset } = useRenderProfile();
   // IR `align` (EDM/Qt label alignment; absent = left) positions the text
   // block and aligns its lines; `fontFamily` when the IR carries one.
