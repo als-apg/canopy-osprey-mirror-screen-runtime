@@ -52,7 +52,10 @@ const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
     // the box (fontScaleMode WidthAndHeight, their default); the converter
     // states the font for the box's height and cannot know the value's width.
     // A converter that carries fontScaleMode None states `fitText: false`.
-    'pv-label': { fitText: true },
+    // caQtDM writes an exponent as printf's %e does (5.66e+01), where
+    // Phoebus writes 5.66E1.
+    'pv-label': { fitText: true, exponentForm: 'printf' },
+    'pv-text-input': { exponentForm: 'printf' },
   },
   'ui-converter': QT_DEFAULTS,
 };

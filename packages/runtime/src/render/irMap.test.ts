@@ -615,6 +615,20 @@ describe('pv-label font fit', () => {
   });
 });
 
+describe('exponent form', () => {
+  it('a caQtDM readout and entry write an exponent as printf does, unless the IR says otherwise', () => {
+    for (const type of ['pv-label', 'pv-text-input']) {
+      expect(mapIRWidget(type, { pv: 'X' }, 'caqtdm-converter')?.props.exponentForm).toBe('printf');
+      expect(
+        mapIRWidget(type, { pv: 'X', exponentForm: 'java' }, 'caqtdm-converter')?.props.exponentForm
+      ).toBe('java');
+      for (const source of [undefined, 'bob-converter', 'edl-converter', 'ui-converter']) {
+        expect(mapIRWidget(type, { pv: 'X' }, source)?.props.exponentForm).toBeUndefined();
+      }
+    }
+  });
+});
+
 describe('launcher button icons', () => {
   it.each(['related-display-button', 'shell-command-button'])(
     'a Qt %s shows its icon unless the IR says otherwise',
