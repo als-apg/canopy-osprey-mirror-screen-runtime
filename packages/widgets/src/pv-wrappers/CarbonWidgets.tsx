@@ -2412,6 +2412,10 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     [isEditing, inert.inert, gated, bit]
   );
 
+  // A converted checkbox's label is in its foreground and font (Phoebus
+  // CheckBoxWidget); a native one keeps the theme's.
+  const labelText = <span style={labelStyle(props)}>{(props.label as string) ?? ''}</span>;
+
   return (
     <div
       {...noStateAttr(nostate)}
@@ -2430,14 +2434,14 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
               border: '1px dashed var(--cds-border-subtle, #8d8d8d)',
             }}
           />
-          {(props.label as string) ?? ''}
+          {labelText}
         </span>
       ) : (
         // Carbon puts `title` on the label, which draws the box: the hover.
         <Checkbox
           {...inert.attrs}
           id={`pv-checkbox-${id}`}
-          labelText={(props.label as string) ?? ''}
+          labelText={labelText}
           checked={isChecked}
           onChange={handleChange}
           disabled={!pv.connected && !held && !!props.pvName}
@@ -2447,6 +2451,20 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
       {inert.note}
     </div>
   );
+}
+
+/** Inline colour and font of a widget's label text: only what the props set. */
+function labelStyle(props: WidgetProps): CSSProperties {
+  const style: CSSProperties = { ...textFace(props) };
+  const fg = colorOf(props.foregroundColor);
+  if (fg !== undefined) style.color = fg;
+  if (typeof props.fontSize === 'number' && props.fontSize > 0) style.fontSize = props.fontSize;
+  return style;
+}
+
+/** A colour prop as a CSS string, `undefined` when unset. */
+function colorOf(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
 /** PVByteIndicator — a row of LED dots, one per bit of the PV value */
@@ -2542,6 +2560,13 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
   const ny = cy - r * 0.9 * Math.sin(angle);
   const showValue = (props.showValue as boolean) ?? true;
   const label = props.label as string | undefined;
+  // A converted meter carries Phoebus's colours: scale and text in the
+  // foreground, its own needle and knob, on its background.
+  const fg = colorOf(props.foregroundColor);
+  const scale = fg ?? 'var(--cds-border-subtle, #8d8d8d)';
+  const needle = colorOf(props.needleColor);
+  const knob = colorOf(props.knobColor) ?? 'var(--cds-text-primary, #161616)';
+  const background = colorOf(props.backgroundColor);
   const profile = useRenderProfile();
   const alarmBorder = alarmBorderStyle(
     pv.severity,
@@ -2551,13 +2576,19 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
   return (
     <div
       {...noStateAttr(nostate)}
-      style={{ width: w, height: h, position: 'relative', ...alarmBorder }}
+      style={{
+        width: w,
+        height: h,
+        position: 'relative',
+        ...(background !== undefined ? { backgroundColor: background } : {}),
+        ...alarmBorder,
+      }}
     >
       <svg width={w} height={h} aria-label={label ?? 'meter'}>
         <path
           d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
           fill="none"
-          stroke="var(--cds-border-subtle, #8d8d8d)"
+          stroke={scale}
           strokeWidth={2}
         />
         {[0, 0.25, 0.5, 0.75, 1].map((t) => {
@@ -2569,7 +2600,7 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
               y1={cy - (r - 5) * Math.sin(a)}
               x2={cx + r * Math.cos(a)}
               y2={cy - r * Math.sin(a)}
-              stroke="var(--cds-border-subtle, #8d8d8d)"
+              stroke={scale}
               strokeWidth={1}
             />
           );
@@ -2581,11 +2612,11 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
             y1={cy}
             x2={nx}
             y2={ny}
-            stroke={pv.connected ? 'var(--cds-support-success, #24a148)' : '#8d8d8d'}
+            stroke={pv.connected ? (needle ?? 'var(--cds-support-success, #24a148)') : '#8d8d8d'}
             strokeWidth={2}
           />
         )}
-        <circle cx={cx} cy={cy} r={3} fill="var(--cds-text-primary, #161616)" />
+        <circle cx={cx} cy={cy} r={3} fill={knob} />
       </svg>
       <div
         style={{
@@ -2595,6 +2626,7 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
           textAlign: 'center',
           fontSize: Math.max(9, Math.min(12, h * 0.14)),
           lineHeight: 1.1,
+          ...labelStyle(props),
         }}
       >
         {showValue && !nostate && <span>{pv.connected ? displayText(pv, props) : '---'}</span>}

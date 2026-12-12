@@ -301,3 +301,47 @@ describe('buildXYOption _bpm fixture', () => {
     expect(o).not.toHaveProperty('legend');
   });
 });
+
+describe('buildXYOption colours of a converted plot', () => {
+  type Axis = {
+    axisLine: { lineStyle: { color: string } };
+    axisLabel: { color: string };
+    nameTextStyle: { color: string };
+    splitLine: { lineStyle: { color: string } };
+  };
+  const props = {
+    title: 'Orbit',
+    showLegend: true,
+    foregroundColor: '#ff0000',
+    backgroundColor: '#bbbbbb',
+    xAxis: AXIS,
+    yAxes: [
+      { ...AXIS, name: 'y0', color: '#0000ff' },
+      { ...AXIS, name: 'y1' },
+    ],
+  };
+
+  it('draws title, legend and the X axis in the foreground, on the background', () => {
+    const o = buildXYOption(props, {}) as unknown as {
+      title: { textStyle: { color: string } };
+      legend: { textStyle: { color: string } };
+      xAxis: Axis;
+      backgroundColor: string;
+    };
+    expect(o.title.textStyle.color).toBe('#ff0000');
+    expect(o.legend.textStyle.color).toBe('#ff0000');
+    expect(o.xAxis.axisLine.lineStyle.color).toBe('#ff0000');
+    expect(o.xAxis.axisLabel.color).toBe('#ff0000');
+    expect(o.xAxis.nameTextStyle.color).toBe('#ff0000');
+    expect(o.xAxis.splitLine.lineStyle.color).toBe('#ff0000');
+    expect(o.backgroundColor).toBe('#bbbbbb');
+  });
+
+  it('draws a Y axis in its own colour, else the foreground', () => {
+    const o = buildXYOption(props, {}) as unknown as { yAxis: Axis[] };
+    expect(o.yAxis[0]!.axisLine.lineStyle.color).toBe('#0000ff');
+    expect(o.yAxis[0]!.axisLabel.color).toBe('#0000ff');
+    expect(o.yAxis[0]!.splitLine.lineStyle.color).toBe('#0000ff');
+    expect(o.yAxis[1]!.axisLabel.color).toBe('#ff0000');
+  });
+});

@@ -18,7 +18,7 @@ const _mod = EChartsReactModule as unknown as { default?: unknown };
 const ReactECharts = (_mod.default ?? EChartsReactModule) as ComponentType<EChartsProps>;
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { CurveSubscriber, dashFromLineStyle, toSamples, type CurveData } from './curveData.js';
-import { PLOT_COLORS, emphasisFor, themedAxisParts } from './plotTheme.js';
+import { PLOT_COLORS, colorProp, emphasisFor, themedAxisParts } from './plotTheme.js';
 
 interface XYCurve {
   x_channel?: string | null;
@@ -42,6 +42,8 @@ interface XYAxis {
   maxRange?: number;
   grid?: boolean;
   visible?: boolean;
+  /** A Y axis's own colour (Phoebus `y_axis/color`). */
+  color?: string;
 }
 
 /** Closed "x" polygon: scatter symbols are fill-only, so the cross is an outline shape. */
@@ -94,9 +96,12 @@ function pair(a: number | null | undefined, b: number | null | undefined): [numb
   return isFiniteNumber(a) && isFiniteNumber(b) ? [a, b] : null;
 }
 
-/** One ECharts axis; `undefined` gives the autoscaling default axis. */
-function axisOption(axis: XYAxis | undefined): Record<string, unknown> {
-  const parts = themedAxisParts();
+/**
+ * One ECharts axis; `undefined` gives the autoscaling default axis. `color` draws it
+ * in that colour (a converted plot's), else in the theme's.
+ */
+function axisOption(axis: XYAxis | undefined, color?: string): Record<string, unknown> {
+  const parts = themedAxisParts(color);
   const out: Record<string, unknown> = {
     type: axis?.logMode ? 'log' : 'value',
     ...parts,
@@ -132,6 +137,10 @@ export function buildXYOption(
   const yAxes = asAxes(props.yAxes);
   const xAxis = isObject(props.xAxis) ? (props.xAxis as XYAxis) : undefined;
   const title = typeof props.title === 'string' ? stripHtml(props.title) : '';
+  // A converted plot carries Phoebus's colours: title, legend and X axis in the
+  // foreground, each Y axis in its own colour, the whole widget on the background.
+  const fg = colorProp(props.foregroundColor);
+  const bg = colorProp(props.backgroundColor);
 
   const series = curves.map((c, i) => {
     const axisIndex = yAxes.findIndex((a) => a.name === c.yAxisName);
@@ -157,24 +166,27 @@ export function buildXYOption(
   });
 
   const option: Record<string, unknown> = {
-    backgroundColor: 'transparent',
+    backgroundColor: bg ?? 'transparent',
     animation: false,
     grid: { left: 4, right: 8, top: title ? 28 : 8, bottom: 4, containLabel: true },
-    xAxis: axisOption(xAxis),
-    yAxis: yAxes.length > 0 ? yAxes.map((a) => axisOption(a)) : [axisOption(undefined)],
+    xAxis: axisOption(xAxis, fg),
+    yAxis:
+      yAxes.length > 0
+        ? yAxes.map((a) => axisOption(a, colorProp(a.color) ?? fg))
+        : [axisOption(undefined, fg)],
     series,
   };
   if (title) {
     option.title = {
       text: title,
       left: 'center',
-      textStyle: { fontSize: 11, color: PLOT_COLORS.title },
+      textStyle: { fontSize: 11, color: fg ?? PLOT_COLORS.title },
     };
   }
   if (props.showLegend === true) {
     option.legend = {
       data: series.map((s) => s.name as string),
-      textStyle: { color: PLOT_COLORS.text },
+      textStyle: { color: fg ?? PLOT_COLORS.text },
     };
   }
   return option as EChartsOption;

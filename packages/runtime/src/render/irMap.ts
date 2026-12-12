@@ -223,8 +223,12 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     map: (ir, p) => {
       put(p, 'pvName', str(ir.pv));
       put(p, 'label', str(ir.label));
+      put(p, 'foregroundColor', str(ir.foregroundColor));
+      put(p, 'fontSize', num(ir.fontSize));
+      put(p, 'fontWeight', ir.fontWeight);
+      put(p, 'fontStyle', ir.fontStyle);
     },
-    consumes: ['pv', 'label'],
+    consumes: ['pv', 'label', 'foregroundColor', 'fontSize', 'fontWeight', 'fontStyle'],
   },
   'pv-enum-combobox': {
     type: 'PVDropdown',
@@ -406,8 +410,18 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       put(p, 'xAxis', ir.xAxis);
       put(p, 'yAxes', ir.yAxes);
       put(p, 'showLegend', bool(ir.showLegend));
+      put(p, 'foregroundColor', str(ir.foregroundColor));
+      put(p, 'backgroundColor', str(ir.backgroundColor));
     },
-    consumes: ['title', 'curves', 'xAxis', 'yAxes', 'showLegend'],
+    consumes: [
+      'title',
+      'curves',
+      'xAxis',
+      'yAxes',
+      'showLegend',
+      'foregroundColor',
+      'backgroundColor',
+    ],
   },
 };
 
