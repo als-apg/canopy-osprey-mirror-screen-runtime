@@ -316,13 +316,47 @@ const BOX_BASE: CSSProperties = {
   userSelect: 'none',
 };
 
-function PlaceholderBox({ title, detail }: { title: string; detail?: string }) {
+/** The least box height that holds a placeholder's two lines; lower boxes get one. */
+const PLACEHOLDER_TWO_LINES = 36;
+
+/**
+ * A stand-in for a widget the viewer cannot draw: `title` (why) over `detail`
+ * (the class or type). A box too low for both shows the detail alone on one
+ * clipped line; the tooltip always says both.
+ */
+function PlaceholderBox({
+  title,
+  detail,
+  height,
+}: {
+  title: string;
+  detail?: string;
+  height: number;
+}) {
+  const tip = detail ? `${title}: ${detail}` : title;
+  const frame: CSSProperties = { ...BOX_BASE, border: '1px dashed #8d8d8d', color: '#8d8d8d' };
+  if (height < PLACEHOLDER_TWO_LINES) {
+    return (
+      <div
+        data-testid="widget-placeholder"
+        style={{ ...frame, padding: '0 2px', fontSize: Math.max(8, Math.min(11, height - 4)) }}
+        title={tip}
+      >
+        <span
+          style={{
+            maxWidth: '100%',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {detail ?? title}
+        </span>
+      </div>
+    );
+  }
   return (
-    <div
-      data-testid="widget-placeholder"
-      style={{ ...BOX_BASE, border: '1px dashed #8d8d8d', color: '#8d8d8d' }}
-      title={detail ?? title}
-    >
+    <div data-testid="widget-placeholder" style={frame} title={tip}>
       <span>{title}</span>
       {detail && <span style={{ wordBreak: 'break-all' }}>{detail}</span>}
     </div>
@@ -1166,11 +1200,17 @@ function MountedNodeView({
   const definition = mapped ? widgetRegistry.get(mapped.type) : undefined;
 
   if (!mapped || !definition) {
+    // An unknown-widget is a class its converter knowingly did not convert;
+    // any other type is one this viewer does not know.
     const original =
       typeof effective.props.originalClass === 'string' ? effective.props.originalClass : node.type;
     return (
       <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
-        <PlaceholderBox title="Unknown widget" detail={original} />
+        <PlaceholderBox
+          title={node.type === 'unknown-widget' ? 'Not converted' : 'Unknown widget'}
+          detail={original}
+          height={effective.geometry.height}
+        />
         {hoverLayer}
       </div>
     );
