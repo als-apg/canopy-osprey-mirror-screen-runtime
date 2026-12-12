@@ -30,12 +30,20 @@ const CONVERTED_DEFAULTS: Defaults = {
  * Per source type, what an unstated prop means on that tool's screens,
  * beyond {@link CONVERTED_DEFAULTS}.
  */
+const QT_DEFAULTS: Defaults = {
+  // Qt draws the selected tab in the style's light face, not in the page's
+  // background (Phoebus merges the selected tab with its body).
+  tabs: { selectedColor: '#ffffff' },
+};
+
 const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
   'caqtdm-converter': {
+    ...QT_DEFAULTS,
     // caImage, the one caQtDM image, scales its picture to the widget
     // whatever the picture's aspect.
     'image-view': { stretchMode: 'stretch' },
   },
+  'ui-converter': QT_DEFAULTS,
 };
 
 /**

@@ -316,6 +316,43 @@ const wrapper = ({ children }: { children: ReactNode }) => (
   <PVServiceProvider service={service}>{children}</PVServiceProvider>
 );
 
+describe('the selected header', () => {
+  const navy = (sourceType: string) =>
+    doc(
+      'sel',
+      [tabsNode({ tabs: ['graphics', 'monitors'], backgroundColor: '#000078' })],
+      sourceType
+    );
+  const selected = () => screen.getByRole('tab', { selected: true });
+
+  it('is drawn light on a Qt screen, not in the page background (dark text stays readable)', () => {
+    for (const source of ['caqtdm-converter', 'ui-converter']) {
+      render(<ScreenRenderer screen={navy(source)} />, { wrapper });
+      expect(selected().style.backgroundColor).toBe('rgb(255, 255, 255)');
+      cleanup();
+    }
+  });
+
+  it('takes the page background on a Phoebus screen, merging with the body', () => {
+    render(<ScreenRenderer screen={navy('bob-converter')} />, { wrapper });
+    expect(selected().style.backgroundColor).toBe('rgb(0, 0, 120)');
+  });
+
+  it('takes a stated selected colour on any screen', () => {
+    render(
+      <ScreenRenderer
+        screen={doc(
+          'sel',
+          [tabsNode({ tabs: ['a', 'b'], backgroundColor: '#000078', selectedColor: '#fafafa' })],
+          'caqtdm-converter'
+        )}
+      />,
+      { wrapper }
+    );
+    expect(selected().style.backgroundColor).toBe('rgb(250, 250, 250)');
+  });
+});
+
 describe('a stack of pages with no headers (tabHeight 0)', () => {
   it('draws no edge around its body, as a Qt stacked widget draws none', () => {
     const { container } = render(
