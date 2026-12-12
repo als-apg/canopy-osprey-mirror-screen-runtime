@@ -302,6 +302,14 @@
       "category": "drafts",
       "path": "converted-colours.screen.json",
       "schemaVersion": "1.0"
+    },
+    {
+      "id": "byte-labels",
+      "kind": "ir",
+      "title": "Byte Labels",
+      "category": "drafts",
+      "path": "byte-labels.screen.json",
+      "schemaVersion": "1.0"
     }
   ]
 }

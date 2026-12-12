@@ -2467,7 +2467,54 @@ function colorOf(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-/** PVByteIndicator — a row of LED dots, one per bit of the PV value */
+/**
+ * Phoebus's weighed brightness of a colour (`org.phoebus.ui.javafx.Brightness`), channels
+ * 0..1; `undefined` for a colour that is not a literal hex or `rgb()`.
+ */
+export function brightnessOf(color: string): number | undefined {
+  let rgb: number[] | undefined;
+  const hex = /^#([0-9a-f]{3,8})$/i.exec(color.trim());
+  if (hex) {
+    const h = hex[1];
+    if (h.length === 3 || h.length === 4) rgb = [0, 1, 2].map((i) => parseInt(h[i] + h[i], 16));
+    else if (h.length === 6 || h.length === 8)
+      rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  } else {
+    const fn = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(color.trim());
+    if (fn) rgb = [fn[1], fn[2], fn[3]].map(Number);
+  }
+  if (!rgb) return undefined;
+  return (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 255;
+}
+
+/** Brightness differences below this are similar; an LED above BRIGHT is bright. */
+const BRIGHTNESS_SIMILAR = 350;
+const BRIGHTNESS_BRIGHT = 410;
+
+/**
+ * The colour of a label drawn over a square LED: its own, unless LED and text have a
+ * similar brightness, then black on a bright LED and white on a dark one.
+ */
+function labelOnLed(text: string | undefined, led: string): string | undefined {
+  const ledBrightness = brightnessOf(led);
+  const textBrightness = brightnessOf(text ?? '#000000');
+  if (ledBrightness === undefined || textBrightness === undefined) return text;
+  if (Math.abs(textBrightness - ledBrightness) >= BRIGHTNESS_SIMILAR) return text;
+  return ledBrightness > BRIGHTNESS_BRIGHT ? '#000000' : '#ffffff';
+}
+
+const px = (n: number) => `${n}px`;
+/** Space between a round LED and its label. */
+const LABEL_GAP = 4;
+
+/**
+ * PVByteIndicator — one LED per bit of the PV value, laid out as Phoebus's ByteMonitor:
+ * `numBits` equal cells along a row (or a column when `orientation` is vertical), the
+ * start bit first unless `bigEndian`. A square LED fills its cell; a round one is a
+ * circle at the cell's top-left corner, as wide as the cell in a row and as tall in a
+ * column. `labels[k]` names the bit at `startBit + k`: centred over a square LED, or
+ * 4 px beside a round one (below it, reading upward, in a row; right of it in a column).
+ */
 export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const nostate = noState(props.pvName, pv, isEditing);
@@ -2477,42 +2524,55 @@ export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRender
   const bigEndian = (props.bigEndian as boolean) ?? false;
   const onColor = (props.onColor as string) ?? '#24a148';
   const offColor = (props.offColor as string) ?? '#525252';
+  const square = props.square === true;
+  const horizontal = props.orientation !== 'vertical';
+  const labels = Array.isArray(props.labels) ? (props.labels as unknown[]) : [];
+  const textColor = colorOf(props.foregroundColor);
+  const font = labelStyle(props);
 
-  // Each cell is a square sized to the row height; lay them out left→right.
-  const size = Math.min(layout.height, layout.width / numBits);
+  const ledW = horizontal ? layout.width / numBits : layout.width;
+  const ledH = horizontal ? layout.height : layout.height / numBits;
+  // Never larger than its cell (Phoebus lets a too-wide circle spill out of a row).
+  const diameter = Math.min(ledW, ledH);
 
-  const bits = Array.from({ length: numBits }, (_, i) => {
-    // Bit 0 is the LSB. bigEndian renders the high bit first (leftmost).
-    const bitIndex = bigEndian ? numBits - 1 - i : i;
-    return (value >> (startBit + bitIndex)) & 1;
+  const leds = Array.from({ length: numBits }, (_, i) => {
+    // Bit 0 is the LSB. bigEndian renders the high bit first (left or top).
+    const index = bigEndian ? numBits - 1 - i : i;
+    const on = ((value >> (startBit + index)) & 1) === 1;
+    const x = horizontal ? i * ledW : 0;
+    const y = horizontal ? 0 : i * ledH;
+    const label = labels[index];
+    return { i, index, on, x, y, label: typeof label === 'string' ? label : undefined };
   });
 
   return (
     <div
       className="carbon-pv-byte"
       {...noStateAttr(nostate)}
-      style={{
-        width: layout.width,
-        height: layout.height,
-        display: 'flex',
-        gap: 2,
-        alignItems: 'center',
-      }}
+      style={{ position: 'relative', width: layout.width, height: layout.height }}
     >
-      {bits.map((on, i) => {
+      {leds.map(({ i, on, x, y }) => {
+        const w = square ? ledW : diameter;
+        const h = square ? ledH : diameter;
+        const shape = {
+          position: 'absolute' as const,
+          left: px(x),
+          top: px(y),
+          width: px(w),
+          height: px(h),
+          borderRadius: square ? '0px' : '50%',
+          boxSizing: 'border-box' as const,
+        };
         if (nostate) {
-          // No state: unfilled rings, never the off colour.
+          // No state: unfilled outlines, never the off colour.
           return (
             <div
               key={i}
+              className="carbon-pv-byte__led"
               style={{
-                width: size,
-                height: size,
-                borderRadius: '50%',
+                ...shape,
                 backgroundColor: 'transparent',
                 border: '1px solid var(--cds-border-subtle, #8d8d8d)',
-                boxSizing: 'border-box',
-                flex: '0 0 auto',
               }}
             />
           );
@@ -2521,18 +2581,61 @@ export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRender
         return (
           <div
             key={i}
+            className="carbon-pv-byte__led"
             style={{
-              width: size,
-              height: size,
-              borderRadius: '50%',
+              ...shape,
               backgroundColor: color,
               boxShadow: on
-                ? `0 0 ${size / 3}px ${glowColor(color)}, inset 0 -1px 2px rgba(0,0,0,0.3)`
+                ? `0 0 ${Math.min(w, h) / 3}px ${glowColor(color)}, inset 0 -1px 2px rgba(0,0,0,0.3)`
                 : 'inset 0 1px 2px rgba(0,0,0,0.4)',
               border: '1px solid rgba(255,255,255,0.1)',
-              flex: '0 0 auto',
             }}
           />
+        );
+      })}
+      {leds.map(({ i, on, x, y, label }) => {
+        if (label === undefined) return null;
+        // Box before rotation: a turned label's width runs up the LED from (left, top).
+        let left = x;
+        let top = y;
+        let width: number;
+        let height: number;
+        let align: 'left' | 'center' | 'right';
+        if (square) {
+          [width, height, align] = horizontal ? [ledH, ledW, 'center'] : [ledW, ledH, 'center'];
+          if (horizontal) top = y + ledH;
+        } else if (horizontal) {
+          [width, height, align] = [ledH - diameter - LABEL_GAP, ledW, 'right'];
+          top = y + ledH;
+        } else {
+          [width, height, align] = [ledW - diameter - LABEL_GAP, ledH, 'left'];
+          left = x + diameter + LABEL_GAP;
+        }
+        if (width <= 0 || height <= 0) return null;
+        const color =
+          square && !nostate ? labelOnLed(textColor, on ? onColor : offColor) : textColor;
+        return (
+          <span
+            key={`label-${i}`}
+            className="carbon-pv-byte__label"
+            style={{
+              ...font,
+              position: 'absolute',
+              left: px(left),
+              top: px(top),
+              width: px(width),
+              height: px(height),
+              lineHeight: px(height),
+              textAlign: align,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              pointerEvents: 'none',
+              ...(color !== undefined ? { color } : {}),
+              ...(horizontal ? { transform: 'rotate(-90deg)', transformOrigin: '0px 0px' } : {}),
+            }}
+          >
+            {label}
+          </span>
         );
       })}
     </div>
