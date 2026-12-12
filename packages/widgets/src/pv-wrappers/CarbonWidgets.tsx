@@ -1589,6 +1589,16 @@ export function CarbonPVTank({ layout, props, isEditing }: WidgetRendererProps) 
   const fontSize = typeof props.fontSize === 'number' ? props.fontSize : 11;
   const fg = styleProp(props.foregroundColor) ?? 'var(--cds-text-primary, #161616)';
   const ticks = scaleTicks(min, max);
+  // The bar is inset so the labels at its ends stay in the box, as Qt's
+  // QwtThermo and Phoebus's tank keep them: across, by half the wider end
+  // label (about 0.6 em a character); down, by half a line.
+  const scaled = props.scaleVisible !== false || props.oppositeScaleVisible === true;
+  const ends = ticks.length === 0 ? [] : [ticks[0]!, ticks[ticks.length - 1]!];
+  const endInset = !scaled
+    ? 0
+    : horizontal
+      ? Math.ceil(Math.max(0, ...ends.map((t) => String(t).length)) * fontSize * 0.3)
+      : Math.ceil(fontSize / 2);
   const scale = (side: 'start' | 'end') => (
     <div
       className="carbon-pv-tank__scale"
@@ -1638,7 +1648,7 @@ export function CarbonPVTank({ layout, props, isEditing }: WidgetRendererProps) 
         display: 'flex',
         flexDirection: horizontal ? 'column' : 'row',
         boxSizing: 'border-box',
-        padding: 2,
+        padding: horizontal ? `2px ${Math.max(2, endInset)}px` : `${Math.max(2, endInset)}px 2px`,
         backgroundColor: styleProp(props.backgroundColor) ?? 'transparent',
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
