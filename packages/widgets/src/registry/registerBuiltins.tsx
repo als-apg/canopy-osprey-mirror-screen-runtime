@@ -28,6 +28,7 @@ import { PVArrayPlot } from '../charts/PVArrayPlot.js';
 import { StripChart } from '../charts/StripChart.js';
 import { useFitText } from '../shared/useFitText.js';
 import { textFace } from '../shared/textFace.js';
+import type { WidgetProps } from '../types.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
@@ -195,12 +196,8 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
   // invisible containers (EDM semantics) — converted screens are full of
   // them, and the outlines read as authored dashed rectangles.
   const border = isEditing ? `1px dashed ${isSelected ? '#0f62fe' : '#525252'}` : 'none';
-  // A titled group (a converted group-box) is authored chrome: its frame and
-  // title are drawn in its foreground, which the runtime defaults to the
-  // theme's text colour; the legend breaks the frame without a background.
   const title = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
-  const fg = props.foregroundColor as string | undefined;
-  const hasFg = fg !== undefined && fg !== '';
+  const background = colorProp(props.backgroundColor);
   return (
     <div
       style={{
@@ -209,38 +206,109 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
         height: layout.height,
         border,
         borderRadius: isEditing ? 2 : 0,
-        backgroundColor: 'transparent',
+        backgroundColor: background ?? 'transparent',
       }}
     >
-      {title !== undefined && (
-        <fieldset
-          aria-hidden
-          style={{
-            position: 'absolute',
-            inset: 0,
-            margin: 0,
-            padding: 0,
-            minWidth: 0,
-            border: '1px solid',
-            borderColor: hasFg ? fg : 'currentColor',
-            pointerEvents: 'none',
-          }}
-        >
-          <legend
-            style={{
-              marginLeft: 6,
-              padding: '0 4px',
-              fontSize: 12,
-              lineHeight: 1,
-              ...(hasFg ? { color: fg } : {}),
-            }}
-          >
-            {title}
-          </legend>
-        </fieldset>
-      )}
+      <GroupChrome props={props} title={title} />
       {children}
     </div>
+  );
+}
+
+/** A colour prop's CSS value, `undefined` when unset. */
+function colorProp(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/**
+ * A group's authored chrome, drawn as Phoebus's GroupRepresentation draws it.
+ * The title is in `foregroundColor` with the group's font, the frame in
+ * `lineColor` (else the foreground). A titled group is a group box: the frame
+ * sits half the title height inside the box and the title breaks it at the
+ * title height from the left; `titleStyle: 'bar'` puts the title in a bar
+ * filled with the line colour across the top of a frame at the box's edge.
+ * An untitled group with a `lineColor` is a plain frame at the box's edge.
+ * An unset foreground is the theme's text colour (a role the runtime fills in).
+ */
+function GroupChrome({ props, title }: { props: WidgetProps; title: string | undefined }) {
+  const fg = colorProp(props.foregroundColor);
+  const line = colorProp(props.lineColor) ?? fg;
+  if (title === undefined) {
+    if (line === undefined) return null;
+    return (
+      <div
+        aria-hidden
+        style={{
+          position: 'absolute',
+          inset: 0,
+          border: `1px solid ${line}`,
+          boxSizing: 'border-box',
+          pointerEvents: 'none',
+        }}
+      />
+    );
+  }
+  const fontSize = typeof props.fontSize === 'number' && props.fontSize > 0 ? props.fontSize : 12;
+  const titleHeight = 2 + Math.floor(1.2 * fontSize);
+  const text = {
+    fontSize,
+    lineHeight: 1,
+    whiteSpace: 'pre' as const,
+    ...textFace(props),
+    ...(fg !== undefined ? { color: fg } : {}),
+  };
+  if (props.titleStyle === 'bar') {
+    return (
+      <div
+        aria-hidden
+        style={{
+          position: 'absolute',
+          inset: 0,
+          border: `1px solid ${line ?? 'currentColor'}`,
+          boxSizing: 'border-box',
+          pointerEvents: 'none',
+        }}
+      >
+        <div
+          data-group-title=""
+          style={{
+            ...text,
+            height: titleHeight,
+            boxSizing: 'border-box',
+            padding: '1px 3px',
+            display: 'flex',
+            alignItems: 'center',
+            overflow: 'hidden',
+            backgroundColor: line ?? 'currentColor',
+          }}
+        >
+          {title}
+        </div>
+      </div>
+    );
+  }
+  const frameInset = Math.floor(titleHeight / 2);
+  return (
+    <fieldset
+      aria-hidden
+      style={{
+        position: 'absolute',
+        inset: frameInset,
+        margin: 0,
+        padding: 0,
+        minWidth: 0,
+        border: '1px solid',
+        borderColor: line ?? 'currentColor',
+        pointerEvents: 'none',
+      }}
+    >
+      <legend
+        data-group-title=""
+        style={{ ...text, marginLeft: titleHeight - frameInset - 1, padding: '1px 3px' }}
+      >
+        {title}
+      </legend>
+    </fieldset>
   );
 }
 

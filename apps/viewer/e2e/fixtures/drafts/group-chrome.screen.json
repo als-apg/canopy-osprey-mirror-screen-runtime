@@ -1,0 +1,89 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "group-chrome",
+  "metadata": {
+    "title": "Group Chrome",
+    "source": {
+      "type": "bob-converter"
+    },
+    "size": {
+      "width": 440,
+      "height": 200
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 440,
+      "height": 200,
+      "backgroundColor": "#bbbbbb"
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 440,
+      "height": 200
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "group-box",
+        "props": {
+          "title": "Beam",
+          "name": "Beam",
+          "foregroundColor": "#000000",
+          "lineColor": "#000000",
+          "backgroundColor": "#bbbbbb",
+          "fontSize": 14
+        },
+        "geometry": {
+          "x": 10,
+          "y": 10,
+          "width": 200,
+          "height": 80
+        },
+        "children": []
+      },
+      {
+        "id": "w-003",
+        "type": "group-box",
+        "props": {
+          "title": "Cavity 1",
+          "name": "Cavity 1",
+          "foregroundColor": "#ffffff",
+          "lineColor": "#000000",
+          "backgroundColor": "#bbbbbb",
+          "fontSize": 14,
+          "titleStyle": "bar"
+        },
+        "geometry": {
+          "x": 220,
+          "y": 10,
+          "width": 200,
+          "height": 80
+        },
+        "children": []
+      },
+      {
+        "id": "w-004",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute",
+          "name": "Line",
+          "lineColor": "#0000ff",
+          "backgroundColor": "#bbbbbb"
+        },
+        "geometry": {
+          "x": 10,
+          "y": 100,
+          "width": 200,
+          "height": 80
+        },
+        "children": []
+      }
+    ]
+  }
+}
