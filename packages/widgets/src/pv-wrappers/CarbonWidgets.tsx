@@ -814,12 +814,37 @@ function sliderColorStyle(props: WidgetProps): CSSProperties {
   return style as CSSProperties;
 }
 
-/** PVSlider — Carbon Slider bound to PV */
+/**
+ * The range a slider spans: the authored `minValue`/`maxValue` when they
+ * make one, else the channel's limits when they do, else 0 to 100. A channel
+ * that states no range reports 0 to 0, which spans nothing.
+ */
+function sliderRange(
+  props: WidgetProps,
+  pv: { lowerLimit?: number; upperLimit?: number }
+): { min: number; max: number } {
+  const lower = typeof props.minValue === 'number' ? props.minValue : pv.lowerLimit;
+  const upper = typeof props.maxValue === 'number' ? props.maxValue : pv.upperLimit;
+  if (typeof lower === 'number' && typeof upper === 'number' && lower < upper) {
+    return { min: lower, max: upper };
+  }
+  const { lowerLimit, upperLimit } = pv;
+  if (typeof lowerLimit === 'number' && typeof upperLimit === 'number' && lowerLimit < upperLimit) {
+    return { min: lowerLimit, max: upperLimit };
+  }
+  return { min: 0, max: 100 };
+}
+
+/**
+ * PVSlider — a slider bound to its PV: Carbon's Slider, fitted to its box;
+ * with `orientation: 'vertical'` an upright slider, low at the bottom, that
+ * fills its box (Carbon has none).
+ */
 export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const nostate = noState(props.pvName, pv, isEditing);
-  const min = (props.minValue as number) ?? pv.lowerLimit ?? 0;
-  const max = (props.maxValue as number) ?? pv.upperLimit ?? 100;
+  const { min, max } = sliderRange(props, pv);
+  const vertical = props.orientation === 'vertical';
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
@@ -861,6 +886,22 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
     if (e.key.startsWith('Arrow')) commit();
   };
 
+  // The upright slider steps by `increment` (default 1) on the arrow keys,
+  // up and right raising it, and writes on key-up like the Carbon one.
+  const step = typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
+  const handleUprightKey = (e: React.KeyboardEvent) => {
+    const direction =
+      e.key === 'ArrowUp' || e.key === 'ArrowRight'
+        ? 1
+        : e.key === 'ArrowDown' || e.key === 'ArrowLeft'
+          ? -1
+          : 0;
+    if (direction === 0) return;
+    e.preventDefault();
+    const from = localRef.current ?? value;
+    handleChange({ value: Math.min(max, Math.max(min, from + direction * step)) });
+  };
+
   return (
     <div
       className={`carbon-pv-slider ${isSelected ? 'carbon-pv-slider--selected' : ''}`}
@@ -887,6 +928,35 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
             }}
           />
         </div>
+      ) : vertical ? (
+        <input
+          key={gated.resetKey}
+          id={`pv-slider-${id}`}
+          type="range"
+          className="carbon-pv-slider__upright"
+          min={min}
+          max={max}
+          step={step}
+          value={local ?? value}
+          aria-orientation="vertical"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={local ?? value}
+          aria-readonly={inert.inert || undefined}
+          disabled={!pv.connected && !!props.pvName}
+          onChange={(e) => handleChange({ value: Number(e.currentTarget.value) })}
+          onKeyDown={handleUprightKey}
+          onPointerUp={commit}
+          style={{
+            // Upright, low at the bottom.
+            writingMode: 'vertical-lr',
+            direction: 'rtl',
+            width: '100%',
+            height: '100%',
+            margin: 0,
+            accentColor: styleProp(props.foregroundColor),
+          }}
+        />
       ) : (
         <Slider
           key={gated.resetKey}
