@@ -18,11 +18,13 @@ export function LineWidget({ id, layout, props, isSelected }: WidgetRendererProp
   const arrowEnd = (props.arrowEnd as boolean) ?? false;
   const arrowSize = (props.arrowSize as number) ?? 10;
 
-  // Points are stored relative to widget layout (0,0 = top-left of widget bounds)
-  // Default: line from top-left to bottom-right
+  // Points are stored relative to widget layout (0,0 = top-left of widget
+  // bounds). A stated list of fewer than two points draws nothing (an empty
+  // polyline); without a list the line runs from top-left to bottom-right,
+  // as the builder places a new one.
   const rawPoints = props.points as Point[] | undefined;
   const points: Point[] = useMemo(() => {
-    if (rawPoints && rawPoints.length >= 2) return rawPoints;
+    if (Array.isArray(rawPoints)) return rawPoints;
     return [
       { x: 0, y: 0 },
       { x: layout.width, y: layout.height },

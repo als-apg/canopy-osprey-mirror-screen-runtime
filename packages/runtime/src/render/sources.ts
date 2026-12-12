@@ -1,0 +1,58 @@
+// What a screen's source tool means where its converter states nothing.
+//
+// The IR states what it knows; a converter leaves out a prop whose value is
+// its tool's default. Where the widget set's own default differs from what
+// the source tool draws, the screen's `metadata.source.type` decides: the
+// defaults below fill only props the node does not state, so an IR that
+// states the prop always wins, and native screens are never touched.
+
+/** Source types whose screens are converted from a legacy display tool. */
+export const CONVERTED_SOURCES: ReadonlySet<string> = new Set([
+  'bob-converter',
+  'edl-converter',
+  'caqtdm-converter',
+  'ui-converter',
+]);
+
+type Defaults = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+/**
+ * Per IR type, what an unstated prop means on every converted screen. A
+ * converted line always comes with its points (Phoebus, EDM) or has none to
+ * draw (an empty caPolyLine); the corner-to-corner line is the builder's
+ * placement default, never a legacy tool's.
+ */
+const CONVERTED_DEFAULTS: Defaults = {
+  line: { points: [] },
+};
+
+/**
+ * Per source type, what an unstated prop means on that tool's screens,
+ * beyond {@link CONVERTED_DEFAULTS}.
+ */
+const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {};
+
+/**
+ * `irProps` with the source's defaults filled in for `type`: the same object
+ * when there is nothing to fill.
+ */
+export function withSourceDefaults(
+  type: string,
+  irProps: Record<string, unknown>,
+  source: string | undefined
+): Record<string, unknown> {
+  if (source === undefined) return irProps;
+  const own = SOURCE_DEFAULTS[source]?.[type];
+  const converted = CONVERTED_SOURCES.has(source) ? CONVERTED_DEFAULTS[type] : undefined;
+  if (own === undefined && converted === undefined) return irProps;
+  let filled: Record<string, unknown> | undefined;
+  for (const defaults of [own, converted]) {
+    if (defaults === undefined) continue;
+    for (const [key, value] of Object.entries(defaults)) {
+      if (irProps[key] !== undefined || (filled !== undefined && key in filled)) continue;
+      filled ??= { ...irProps };
+      filled[key] = value;
+    }
+  }
+  return filled ?? irProps;
+}

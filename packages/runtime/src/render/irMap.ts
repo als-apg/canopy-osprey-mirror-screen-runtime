@@ -32,6 +32,7 @@
 import type { WidgetProps, WidgetType } from '@slaclab/canopy-screen-widgets';
 import { isFormulaRef } from '../formulaRef.js';
 import type { IrMeta } from './irMeta.js';
+import { withSourceDefaults } from './sources.js';
 
 type IRProps = Record<string, unknown>;
 type PropMapper = (ir: IRProps, props: WidgetProps) => void;
@@ -483,13 +484,17 @@ const ALARM_ALIASES: readonly (readonly [irKey: string, widgetKey: string])[] = 
  * Map an IR node's type + (macro-resolved, rule-patched) props onto a widget
  * registry type + component props. Returns undefined for IR types with no
  * mapping (`unknown-widget` included) — the renderer shows a placeholder.
+ * `source` is the screen's `metadata.source.type`: what its tool draws for
+ * a prop the node leaves unstated (sources.ts) is filled in first.
  */
 export function mapIRWidget(
   type: string,
-  irProps: Record<string, unknown>
+  stated: Record<string, unknown>,
+  source?: string
 ): MappedWidget | undefined {
   const entry = TYPE_MAP[type];
   if (!entry) return undefined;
+  const irProps = withSourceDefaults(type, stated, source);
 
   const props: WidgetProps = {};
   entry.map(irProps, props);

@@ -119,6 +119,7 @@ import {
 } from './positionHover.js';
 import { reportOf, useFormulaChannelReport, vectorInputsText } from './vectorInputs.js';
 import { mapIRWidget } from './irMap.js';
+import { CONVERTED_SOURCES } from './sources.js';
 import { ScreenPVScope } from './ScreenPVScope.js';
 import { resolveRole, resolveRoles } from '../theme/resolveRoles.js';
 import { TEXT_ROLE, withDefaultRoles } from '../theme/defaultRoles.js';
@@ -243,6 +244,8 @@ interface EmbedContextValue {
   embedIndex: ReadonlyMap<WidgetNode, number>;
   /** The face this screen instance draws in (`screenFontOf`); null = the house fonts. */
   screenFont: string | null;
+  /** This screen instance's `metadata.source.type`; undefined outside a screen. */
+  sourceType?: string;
 }
 
 const NO_EMBEDS: ReadonlyMap<WidgetNode, number> = new Map();
@@ -256,14 +259,6 @@ const EmbedContext = createContext<EmbedContextValue>({
   embedIndex: NO_EMBEDS,
   screenFont: null,
 });
-
-/** Source types whose screens draw in the profile's screen font. */
-const CONVERTED_SOURCES: ReadonlySet<string> = new Set([
-  'bob-converter',
-  'edl-converter',
-  'caqtdm-converter',
-  'ui-converter',
-]);
 
 /**
  * The face a screen draws in: the profile's screen font if it was converted
@@ -1196,7 +1191,9 @@ function MountedNodeView({
   }
 
   const mapped =
-    node.type === 'unknown-widget' ? undefined : mapIRWidget(node.type, effective.props);
+    node.type === 'unknown-widget'
+      ? undefined
+      : mapIRWidget(node.type, effective.props, embed.sourceType);
   const definition = mapped ? widgetRegistry.get(mapped.type) : undefined;
 
   if (!mapped || !definition) {
@@ -1406,6 +1403,7 @@ function EmbeddedScreenView({
       instanceKey,
       embedIndex: embedIndexOf(screen, macros),
       screenFont,
+      sourceType: screen.metadata.source.type,
     }),
     [embed, screenRef, authoredRef, instanceKey, screen, macros, screenFont]
   );
@@ -1491,6 +1489,7 @@ export function ScreenRenderer({
       instanceKey: '',
       embedIndex: embedIndexOf(screen, effectiveMacros),
       screenFont,
+      sourceType: screen.metadata.source.type,
     }),
     [resolveScreen, maxDepth, screenPath, screen, effectiveMacros, screenFont]
   );

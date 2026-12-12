@@ -498,3 +498,26 @@ describe('pv-enum-combobox', () => {
     ]);
   });
 });
+
+describe('what a converter leaves unstated', () => {
+  it('a converted line with no points has an empty point list, so it draws nothing', () => {
+    for (const source of ['caqtdm-converter', 'ui-converter', 'edl-converter', 'bob-converter']) {
+      expect(mapIRWidget('line', { lineStyle: 'solid' }, source)?.props.points).toEqual([]);
+    }
+  });
+
+  it('a native line with no points keeps the builder default', () => {
+    expect(mapIRWidget('line', { lineStyle: 'solid' })?.props).not.toHaveProperty('points');
+    expect(mapIRWidget('line', { lineStyle: 'solid' }, 'builder')?.props).not.toHaveProperty(
+      'points'
+    );
+  });
+
+  it('a stated point list wins over the default', () => {
+    const points = [
+      { x: 0, y: 1 },
+      { x: 5, y: 1 },
+    ];
+    expect(mapIRWidget('line', { points }, 'caqtdm-converter')?.props.points).toEqual(points);
+  });
+});

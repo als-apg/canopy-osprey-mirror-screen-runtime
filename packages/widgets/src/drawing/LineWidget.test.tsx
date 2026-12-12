@@ -46,3 +46,29 @@ describe('Line arrows', () => {
     });
   });
 });
+
+describe('Line points', () => {
+  function pathOf(points: unknown) {
+    const { container } = render(
+      <LineWidget
+        id="l"
+        type="Line"
+        layout={{ x: 0, y: 0, width: 150, height: 150 }}
+        props={points === undefined ? {} : { points }}
+        isSelected={false}
+        isEditing={false}
+      />
+    );
+    return (container.querySelector('svg > path') as SVGPathElement).getAttribute('d');
+  }
+
+  it('a line that states no points draws nothing (an empty polyline)', () => {
+    expect(pathOf([])).toBe('');
+    cleanup();
+    expect(pathOf([{ x: 3, y: 4 }])).toBe('');
+  });
+
+  it('a line without a points list draws the builder default, corner to corner', () => {
+    expect(pathOf(undefined)).toBe('M 0 0 L 150 150');
+  });
+});
