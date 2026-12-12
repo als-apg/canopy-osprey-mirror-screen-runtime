@@ -30,6 +30,7 @@ import { useFitText } from '../shared/useFitText.js';
 import { textFace } from '../shared/textFace.js';
 import type { WidgetProps } from '../types.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
+import { QtFrame } from '../shared/QtFrame.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -199,7 +200,8 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
   // them, and the outlines read as authored dashed rectangles.
   const border = isEditing ? `1px dashed ${isSelected ? '#0f62fe' : '#525252'}` : 'none';
   const title = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
-  const background = colorProp(props.backgroundColor);
+  const background =
+    colorProp(props.frameFill) ?? colorProp(props.backgroundColor);
   return (
     <div
       style={{
@@ -211,6 +213,7 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
         backgroundColor: background ?? 'transparent',
       }}
     >
+      <QtFrame props={props} />
       <GroupChrome props={props} title={title} />
       {children}
     </div>

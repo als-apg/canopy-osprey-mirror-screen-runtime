@@ -36,7 +36,17 @@ describe('irMapManifest', () => {
     expect(m['pv-gauge'].verbatim).toBe(true);
     expect(m['pv-label'].verbatim).toBe(false);
     expect(m['pv-label'].consumes).toContain('precision');
-    expect(m.frame).toEqual({ consumes: [], verbatim: false });
+    expect(m.frame).toEqual({
+      consumes: [
+        'shape',
+        'shadow',
+        'lineWidth',
+        'midLineWidth',
+        'foregroundColor',
+        'backgroundColor',
+      ],
+      verbatim: false,
+    });
   });
 
   it('has an entry for every type mapIRWidget renders, and keys sorted', () => {
@@ -428,5 +438,35 @@ describe('IR appearance props reach the widgets', () => {
 
   it('keeps text-label alignment for StaticLabel', () => {
     expect(mapIRWidget('text-label', { text: 'x', align: 'right' })?.props.align).toBe('right');
+  });
+});
+
+describe('frame', () => {
+  it("hands a frame's shape, shadow, line widths and colours to the group as its frame", () => {
+    expect(
+      mapIRWidget('frame', {
+        shape: 'box',
+        shadow: 'sunken',
+        lineWidth: 2,
+        midLineWidth: 1,
+        foregroundColor: '#123456',
+        backgroundColor: '#c0c0c0',
+      })
+    ).toEqual({
+      type: 'Group',
+      props: {
+        layoutMode: 'absolute',
+        frameShape: 'box',
+        frameShadow: 'sunken',
+        frameLineWidth: 2,
+        frameMidLineWidth: 1,
+        frameColor: '#123456',
+        frameFill: '#c0c0c0',
+      },
+    });
+  });
+
+  it('a frame without them stays a plain group', () => {
+    expect(mapIRWidget('frame', {})).toEqual({ type: 'Group', props: { layoutMode: 'absolute' } });
   });
 });

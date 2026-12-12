@@ -324,13 +324,26 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     consumes: ['src', 'stretchMode'],
   },
   // Containers degrade to Group: children + z-order survive, chrome does not,
-  // except a group-box's title, frame and fill.
+  // except a group-box's title, frame and fill, and a Qt frame's edge and fill.
   frame: {
     type: 'Group',
-    map: (_ir, p) => {
+    map: (ir, p) => {
       p.layoutMode = 'absolute';
+      put(p, 'frameShape', str(ir.shape));
+      put(p, 'frameShadow', str(ir.shadow));
+      put(p, 'frameLineWidth', num(ir.lineWidth));
+      put(p, 'frameMidLineWidth', num(ir.midLineWidth));
+      put(p, 'frameColor', str(ir.foregroundColor));
+      put(p, 'frameFill', str(ir.backgroundColor));
     },
-    consumes: [],
+    consumes: [
+      'shape',
+      'shadow',
+      'lineWidth',
+      'midLineWidth',
+      'foregroundColor',
+      'backgroundColor',
+    ],
   },
   // The .ui converter's top-level QWidget wrapper (e.g. `centralwidget`);
   // without this entry its whole subtree becomes an Unknown placeholder.

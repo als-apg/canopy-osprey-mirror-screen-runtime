@@ -38,7 +38,14 @@
     "supportsChildren": true
   },
   "frame": {
-    "consumes": [],
+    "consumes": [
+      "shape",
+      "shadow",
+      "lineWidth",
+      "midLineWidth",
+      "foregroundColor",
+      "backgroundColor"
+    ],
     "verbatim": false,
     "displayName": "Frame",
     "description": "Plain frame grouping its children.",
