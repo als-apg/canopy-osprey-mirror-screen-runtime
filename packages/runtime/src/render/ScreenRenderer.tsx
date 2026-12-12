@@ -977,6 +977,7 @@ function MountedNodeView({
     void dispatchActions(chosen, {
       ...host,
       macros,
+      sourceType: embed.sourceType,
       pvService: pvService ?? {
         put: (pv: string) =>
           console.warn(`[canopy-screen-runtime] no PV service; write to '${pv}' ignored`),

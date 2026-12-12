@@ -1034,3 +1034,45 @@ describe('device right-click menu', () => {
     expect(screen.queryByRole('menuitem', { name: /Plot history/ })).toBeNull();
   });
 });
+
+describe('a display opened from a caQtDM screen', () => {
+  // tests' "Test replaceMacro": NAME declared with an empty default, passed on.
+  const opener = (sourceType: string): ScreenJSON => ({
+    ...doc(
+      'tests',
+      [
+        button('w-614', 'Test replaceMacro', [
+          {
+            type: 'open_display',
+            file: 'replaceMacro.screen.json',
+            target: 'window',
+            macros: { NAME: '${NAME}' },
+          },
+        ]),
+      ],
+      [
+        { name: 'NAME', default: '' },
+        { name: 'PV1', default: '' },
+      ]
+    ),
+    metadata: {
+      title: 'tests',
+      source: { type: sourceType },
+      size: { width: 400, height: 300 },
+    },
+  });
+
+  it('gets none of its empty macros', async () => {
+    const host = makeHost();
+    render(wrap(<ScreenRenderer screen={opener('caqtdm-converter')} />, host));
+    fireEvent.click(screen.getByRole('button', { name: 'Test replaceMacro' }));
+    await waitFor(() => expect(host.openWindow).toHaveBeenCalledWith('/view/details'));
+  });
+
+  it('from any other screen, gets them as they are', async () => {
+    const host = makeHost();
+    render(wrap(<ScreenRenderer screen={opener('bob-converter')} />, host));
+    fireEvent.click(screen.getByRole('button', { name: 'Test replaceMacro' }));
+    await waitFor(() => expect(host.openWindow).toHaveBeenCalledWith('/view/details?NAME=&PV1='));
+  });
+});
