@@ -26,8 +26,6 @@ const PREFIX = '/x/y/';
 const TABS = 'canopy-viewer:tabs:/x/y';
 const TRACE_PATH = '/x/y/trace/';
 
-test.describe.configure({ timeout: 10_000 });
-
 /**
  * The stored tabs: per-instance state lives in `instances` (the data
  * browser's first instance is `@trace`).
@@ -1006,7 +1004,7 @@ test.describe('workspace Trace tab', () => {
 });
 
 test.describe('workspace Trace pause', () => {
-  test.describe.configure({ retries: 0, timeout: 15_000 });
+  test.describe.configure({ retries: 0 });
 
   /** Hidden: wait for the stub to report it (or 1.5 s), then no poll for 5 s. */
   async function expectPaused(
@@ -1058,7 +1056,6 @@ test.describe('workspace Trace pause', () => {
     page,
     request,
   }) => {
-    test.setTimeout(25_000);
     const id = probe('beside');
     await seedTabs(page, {
       keys: ['@trace', 'drafts/e2e-panel'],
