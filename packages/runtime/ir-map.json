@@ -56,7 +56,13 @@
   "group-box": {
     "consumes": [
       "title",
-      "foregroundColor"
+      "foregroundColor",
+      "lineColor",
+      "backgroundColor",
+      "fontSize",
+      "fontWeight",
+      "fontStyle",
+      "titleStyle"
     ],
     "verbatim": false,
     "displayName": "Group Box",

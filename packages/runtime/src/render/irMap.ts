@@ -295,7 +295,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     consumes: ['src', 'stretchMode'],
   },
   // Containers degrade to Group: children + z-order survive, chrome does not,
-  // except a group-box's title and frame.
+  // except a group-box's title, frame and fill.
   frame: {
     type: 'Group',
     map: (_ir, p) => {
@@ -318,8 +318,23 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       p.layoutMode = 'absolute';
       put(p, 'label', str(ir.title));
       put(p, 'foregroundColor', str(ir.foregroundColor));
+      put(p, 'lineColor', str(ir.lineColor));
+      put(p, 'backgroundColor', str(ir.backgroundColor));
+      put(p, 'fontSize', num(ir.fontSize));
+      put(p, 'fontWeight', ir.fontWeight);
+      put(p, 'fontStyle', ir.fontStyle);
+      put(p, 'titleStyle', ir.titleStyle);
     },
-    consumes: ['title', 'foregroundColor'],
+    consumes: [
+      'title',
+      'foregroundColor',
+      'lineColor',
+      'backgroundColor',
+      'fontSize',
+      'fontWeight',
+      'fontStyle',
+      'titleStyle',
+    ],
   },
   'scroll-area': {
     type: 'Group',

@@ -286,6 +286,14 @@
       "category": "drafts",
       "path": "tabbed-b.screen.json",
       "schemaVersion": "1.1"
+    },
+    {
+      "id": "group-chrome",
+      "kind": "ir",
+      "title": "Group Chrome",
+      "category": "drafts",
+      "path": "group-chrome.screen.json",
+      "schemaVersion": "1.0"
     }
   ]
 }

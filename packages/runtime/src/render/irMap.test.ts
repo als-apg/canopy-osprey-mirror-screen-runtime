@@ -164,6 +164,27 @@ describe('mapIRWidget contract', () => {
     expect(m?.props).toMatchObject({ label: 'LLRF 1', foregroundColor: '#123456' });
   });
 
+  it("carries a group-box's frame, fill, font and title style into Group", () => {
+    const m = mapIRWidget('group-box', {
+      title: 'Beam',
+      lineColor: '#0000ff',
+      backgroundColor: '#bbbbbb',
+      fontSize: 18,
+      fontWeight: 'bold',
+      fontStyle: 'italic',
+      titleStyle: 'bar',
+    });
+    expect(m?.props).toMatchObject({
+      label: 'Beam',
+      lineColor: '#0000ff',
+      backgroundColor: '#bbbbbb',
+      fontSize: 18,
+      fontWeight: 'bold',
+      fontStyle: 'italic',
+      titleStyle: 'bar',
+    });
+  });
+
   it('carries precision and precisionFromPV from pv-text-input into PVTextInput', () => {
     const m = mapIRWidget('pv-text-input', { pv: 'X', precision: 3, precisionFromPV: true });
     expect(m?.type).toBe('PVTextInput');
