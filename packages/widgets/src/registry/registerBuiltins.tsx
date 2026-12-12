@@ -31,6 +31,7 @@ import { textFace } from '../shared/textFace.js';
 import type { WidgetProps } from '../types.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
 import { QtFrame, qtFrameWidth } from '../shared/QtFrame.js';
+import { QtScrollViewport } from '../shared/QtScrollViewport.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -223,18 +224,16 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
       {scrolls ? (
         // A scroll area's viewport, inside its frame: its children are cut
         // at it and scroll under it, with the bars `scrollX` / `scrollY`
-        // ask for.
-        <div
-          data-scroll-viewport=""
-          style={{
-            position: 'absolute',
-            inset: qtFrameWidth(props),
-            overflowX: scrollOverflow(props.scrollX),
-            overflowY: scrollOverflow(props.scrollY),
-          }}
+        // ask for drawn beside it.
+        <QtScrollViewport
+          inset={qtFrameWidth(props)}
+          width={layout.width}
+          height={layout.height}
+          scrollX={scrollOverflow(props.scrollX)}
+          scrollY={scrollOverflow(props.scrollY)}
         >
           {children}
-        </div>
+        </QtScrollViewport>
       ) : (
         children
       )}

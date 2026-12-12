@@ -56,6 +56,13 @@ function panel(policies: Record<string, string>) {
               geometry: at(20, 20, 180, 300),
               children: [
                 button('top', 'top', at(30, 30, 100, 30)),
+                // includetest's red rectangle: a drawing, which takes no pointer.
+                {
+                  id: 'red',
+                  type: 'rectangle',
+                  props: { backgroundColor: '#ff0000' },
+                  geometry: at(30, 80, 120, 60),
+                },
                 button('deep', 'deep', at(30, 250, 100, 30)),
               ],
             },
@@ -146,4 +153,100 @@ test('a scroll area shows the bars its policies ask for @embed', async ({ page }
   expect(await nodeAt(page, deep.x + 20, Math.max(deep.y + 15, area.y + area.height + 5))).not.toBe(
     'deep'
   );
+});
+
+/** Where the viewport's content stands: its scroll offset down and across. */
+function scrolled(page: Page) {
+  return node(page, 'scroll').evaluate((el) => {
+    const vp = el.querySelector('[data-scroll-viewport]') as HTMLElement;
+    return { top: vp.scrollTop, left: vp.scrollLeft };
+  });
+}
+
+test('the wheel scrolls a scroll area wherever the pointer is on it @embed', async ({ page }) => {
+  for (const [what, dx, dy] of [
+    // Over a drawing, which takes no pointer of its own.
+    ['the red rectangle', 30, 80],
+    // Over the content's blank space, right of every child.
+    ['blank space', 170, 25],
+  ] as const) {
+    await open(page, { verticalPolicy: 'always-on' });
+    const area = (await node(page, 'scroll').boundingBox())!;
+    await page.mouse.move(area.x + dx, area.y + dy);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(async () => (await scrolled(page)).top, { message: what }).toBeGreaterThan(0);
+  }
+});
+
+/** The bar the scroll area draws along `axis`, if any: its box and its thumb's. */
+async function bar(page: Page, axis: 'vertical' | 'horizontal') {
+  const el = node(page, 'scroll').locator(`[data-scroll-bar="${axis}"]`);
+  if ((await el.count()) === 0) return null;
+  const box = (await el.boundingBox())!;
+  const t = el.locator('[data-scroll-thumb]');
+  const thumb = (await t.count()) === 0 ? null : (await t.boundingBox())!;
+  return { box, thumb };
+}
+
+test('an always-on bar is drawn, takes its room and can be dragged @embed', async ({ page }) => {
+  await open(page, { verticalPolicy: 'always-on', horizontalPolicy: 'always-on' });
+  const area = (await node(page, 'scroll').boundingBox())!;
+  // Both bars are drawn whatever the platform's scrollbars do: inside the
+  // area, along its right and bottom edges, about as thick as Qt's.
+  const down = (await bar(page, 'vertical'))!;
+  const across = (await bar(page, 'horizontal'))!;
+  for (const b of [down, across]) {
+    expect(Math.min(b.box.width, b.box.height)).toBeGreaterThanOrEqual(12);
+    expect(b.box.x).toBeGreaterThanOrEqual(area.x);
+    expect(b.box.y).toBeGreaterThanOrEqual(area.y);
+    expect(b.box.x + b.box.width).toBeLessThanOrEqual(area.x + area.width + 0.5);
+    expect(b.box.y + b.box.height).toBeLessThanOrEqual(area.y + area.height + 0.5);
+  }
+  expect(down.box.x + down.box.width).toBeGreaterThan(area.x + area.width - 3);
+  expect(across.box.y + across.box.height).toBeGreaterThan(area.y + area.height - 3);
+  // The content is cut before the bars, not under them.
+  const vp = await node(page, 'scroll').evaluate((el) => {
+    const r = (el.querySelector('[data-scroll-viewport]') as HTMLElement).getBoundingClientRect();
+    return { right: r.right, bottom: r.bottom };
+  });
+  expect(vp.right).toBeLessThanOrEqual(down.box.x + 0.5);
+  expect(vp.bottom).toBeLessThanOrEqual(across.box.y + 0.5);
+  // The vertical thumb is shorter than its track (the content is taller);
+  // the content is no wider than the viewport, so the bar across has none.
+  expect(down.thumb!.height).toBeLessThan(down.box.height - 4);
+  expect(across.thumb).toBeNull();
+
+  // Dragging the thumb to the track's end scrolls the content to its end.
+  const grip = down.thumb!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + 4);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + grip.width / 2, down.box.y + down.box.height + 40, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  const end = await node(page, 'scroll').evaluate((el) => {
+    const v = el.querySelector('[data-scroll-viewport]') as HTMLElement;
+    return v.scrollHeight - v.clientHeight - v.scrollTop;
+  });
+  expect(end).toBeLessThanOrEqual(1);
+  const moved = (await bar(page, 'vertical'))!;
+  expect(moved.thumb!.y + moved.thumb!.height).toBeGreaterThan(moved.box.y + moved.box.height - 2);
+  const deep = (await node(page, 'deep').boundingBox())!;
+  expect(await nodeAt(page, deep.x + 20, deep.y + 15)).toBe('deep');
+
+  // A click on the track above the thumb pages back up.
+  const bottom = (await scrolled(page)).top;
+  await page.mouse.click(moved.box.x + moved.box.width / 2, moved.box.y + 3);
+  await expect.poll(async () => (await scrolled(page)).top).toBeLessThan(bottom);
+});
+
+test('a bar as needed shows only while the content overflows; always-off shows none @embed', async ({
+  page,
+}) => {
+  // The content (180x300) is taller than the viewport, not wider.
+  await open(page, {});
+  expect(await bar(page, 'vertical')).not.toBeNull();
+  expect(await bar(page, 'horizontal')).toBeNull();
+  await open(page, { verticalPolicy: 'always-off' });
+  expect(await bar(page, 'vertical')).toBeNull();
 });
