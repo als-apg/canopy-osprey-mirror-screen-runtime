@@ -68,3 +68,23 @@ describe('buildStripOption', () => {
     expect(auto.yAxis[0]).not.toHaveProperty('min');
   });
 });
+
+describe('buildStripOption axis lines of a converted chart', () => {
+  type Axis = {
+    axisLine: { lineStyle: { color: string } };
+    splitLine: { lineStyle: { color: string } };
+  };
+
+  it('draws the time axis in the foreground and a value axis in its own colour', () => {
+    const o = buildStripOption(
+      { foregroundColor: '#ff0000', showGrid: true, yAxes: [{ color: '#0000ff' }, {}] },
+      {},
+      100_000
+    ) as unknown as { xAxis: Axis; yAxis: Axis[] };
+    expect(o.xAxis.axisLine.lineStyle.color).toBe('#ff0000');
+    expect(o.xAxis.splitLine.lineStyle.color).toBe('#ff0000');
+    expect(o.yAxis[0]!.axisLine.lineStyle.color).toBe('#0000ff');
+    expect(o.yAxis[0]!.splitLine.lineStyle.color).toBe('#0000ff');
+    expect(o.yAxis[1]!.axisLine.lineStyle.color).toBe('#ff0000');
+  });
+});

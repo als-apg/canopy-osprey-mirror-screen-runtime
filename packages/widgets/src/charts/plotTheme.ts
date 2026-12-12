@@ -17,19 +17,36 @@ export const PLOT_COLORS = {
   splitLine: 'light-dark(#dbdee4, #393939)',
 } as const;
 
-/** Axis chrome coloured with PLOT_COLORS; callers merge their own axis settings on top. */
-export function themedAxisParts(): {
+/**
+ * Axis chrome coloured with PLOT_COLORS; callers merge their own axis settings on top.
+ * With `color` (a converted screen's own axis colour) line, labels, name and grid are
+ * all drawn in it, the grid dashed, as Phoebus's plots draw an axis.
+ */
+export function themedAxisParts(color?: string): {
   axisLine: { lineStyle: { color: string } };
   axisLabel: { color: string };
   nameTextStyle: { color: string };
-  splitLine: { lineStyle: { color: string } };
+  splitLine: { lineStyle: { color: string; type?: number[] } };
 } {
+  if (color !== undefined && color !== '') {
+    return {
+      axisLine: { lineStyle: { color } },
+      axisLabel: { color },
+      nameTextStyle: { color },
+      splitLine: { lineStyle: { color, type: [5, 5] } },
+    };
+  }
   return {
     axisLine: { lineStyle: { color: PLOT_COLORS.axisLine } },
     axisLabel: { color: PLOT_COLORS.text },
     nameTextStyle: { color: PLOT_COLORS.text },
     splitLine: { lineStyle: { color: PLOT_COLORS.splitLine } },
   };
+}
+
+/** A colour prop as a CSS string, `undefined` when unset. */
+export function colorProp(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
 /**

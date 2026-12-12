@@ -152,7 +152,11 @@
   "pv-checkbox": {
     "consumes": [
       "pv",
-      "label"
+      "label",
+      "foregroundColor",
+      "fontSize",
+      "fontWeight",
+      "fontStyle"
     ],
     "verbatim": false,
     "displayName": "Checkbox",
@@ -446,7 +450,9 @@
       "curves",
       "xAxis",
       "yAxes",
-      "showLegend"
+      "showLegend",
+      "foregroundColor",
+      "backgroundColor"
     ],
     "verbatim": false,
     "displayName": "XY Plot",

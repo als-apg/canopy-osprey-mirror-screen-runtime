@@ -164,6 +164,34 @@ describe('mapIRWidget contract', () => {
     expect(m?.props).toMatchObject({ label: 'LLRF 1', foregroundColor: '#123456' });
   });
 
+  it("carries a pv-checkbox's foreground and font into PVCheckbox", () => {
+    const m = mapIRWidget('pv-checkbox', {
+      pv: 'X',
+      label: 'On',
+      foregroundColor: '#ff0000',
+      fontSize: 18,
+      fontWeight: 'bold',
+      fontStyle: 'italic',
+    });
+    expect(m?.props).toMatchObject({
+      foregroundColor: '#ff0000',
+      fontSize: 18,
+      fontWeight: 'bold',
+      fontStyle: 'italic',
+    });
+    expect(irMapManifest()['pv-checkbox'].consumes).toEqual(
+      expect.arrayContaining(['foregroundColor', 'fontSize', 'fontWeight', 'fontStyle'])
+    );
+  });
+
+  it("carries an xy-plot's foreground and background into XYPlot", () => {
+    const m = mapIRWidget('xy-plot', { foregroundColor: '#ff0000', backgroundColor: '#bbbbbb' });
+    expect(m?.props).toMatchObject({ foregroundColor: '#ff0000', backgroundColor: '#bbbbbb' });
+    expect(irMapManifest()['xy-plot'].consumes).toEqual(
+      expect.arrayContaining(['foregroundColor', 'backgroundColor'])
+    );
+  });
+
   it("carries a group-box's frame, fill, font and title style into Group", () => {
     const m = mapIRWidget('group-box', {
       title: 'Beam',

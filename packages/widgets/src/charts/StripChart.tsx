@@ -145,9 +145,9 @@ export function buildStripOption(
       type: 'time' as const,
       min: now - rangeS * 1000,
       max: now,
-      ...themedAxisParts(),
+      ...themedAxisParts(fg),
       axisLabel: { fontSize: 9, color: text },
-      splitLine: { show: grid, lineStyle: { color: PLOT_COLORS.splitLine } },
+      splitLine: { show: grid, lineStyle: themedAxisParts(fg).splitLine.lineStyle },
     },
     yAxis: yAxes.map((a, i) => ({
       type: a.logScale ? ('log' as const) : ('value' as const),
@@ -161,10 +161,13 @@ export function buildStripOption(
             ...(typeof a.maximum === 'number' ? { max: a.maximum } : {}),
           }
         : {}),
-      ...themedAxisParts(),
+      ...themedAxisParts(a.color ?? fg),
       axisLabel: { fontSize: 9, color: a.color ?? text },
       nameTextStyle: { color: a.color ?? text },
-      splitLine: { show: grid || a.grid === true, lineStyle: { color: PLOT_COLORS.splitLine } },
+      splitLine: {
+        show: grid || a.grid === true,
+        lineStyle: themedAxisParts(a.color ?? fg).splitLine.lineStyle,
+      },
     })),
     legend: props.showLegend ? { bottom: 0, textStyle: { fontSize: 9, color: text } } : undefined,
     series,
