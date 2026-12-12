@@ -288,7 +288,15 @@ describe('mapIRWidget contract', () => {
     expect(m?.type).toBe('XYPlot');
     expect(m?.props).toEqual({ title: 'Orbit', curves, xAxis, yAxes, showLegend: true });
     expect(irMapManifest()['xy-plot']).toEqual({
-      consumes: ['title', 'curves', 'xAxis', 'yAxes', 'showLegend'],
+      consumes: [
+        'title',
+        'curves',
+        'xAxis',
+        'yAxes',
+        'showLegend',
+        'foregroundColor',
+        'backgroundColor',
+      ],
       verbatim: false,
     });
   });

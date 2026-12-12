@@ -36,15 +36,14 @@ function renderWith(
   height = 100
 ) {
   const C = Comp as React.FC<WidgetRendererProps>;
-  return render(
-    <C
-      id="w-1"
-      layout={{ x: 0, y: 0, width, height }}
-      props={props}
-      isSelected={false}
-      isEditing={false}
-    />
-  );
+  const base = {
+    id: 'w-1',
+    layout: { x: 0, y: 0, width, height },
+    props,
+    isSelected: false,
+    isEditing: false,
+  } as unknown as WidgetRendererProps;
+  return render(<C {...base} />);
 }
 
 /** The innermost element holding `text`, walked up to the first inline colour. */
