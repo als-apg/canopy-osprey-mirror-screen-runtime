@@ -731,6 +731,16 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     label = authoredLabel ?? '';
   } else if (hasAuthoredLabel) {
     label = isOn ? (onLabel ?? authoredLabel ?? '') : (offLabel ?? authoredLabel ?? '');
+    // A launcher with showIcon draws its icon before the label (caQtDM's
+    // Menu-stacked related display and shell command, PyDM's buttons).
+    if (props.showIcon === true) {
+      label = (
+        <>
+          <LaunchGlyph size={Math.max(10, Math.min(16, layout.height - 6))} />
+          <span style={{ marginLeft: 4, whiteSpace: 'nowrap', overflow: 'hidden' }}>{label}</span>
+        </>
+      );
+    }
   } else {
     // Unlabeled: a small or showIcon button is a launcher/glyph → draw an icon;
     // anything else stays a blank press target rather than a fabricated caption.

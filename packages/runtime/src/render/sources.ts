@@ -14,7 +14,20 @@ export const CONVERTED_SOURCES: ReadonlySet<string> = new Set([
   'ui-converter',
 ]);
 
+/** What an unstated prop means: a value, or an {@link Unlabeled} one. */
 type Defaults = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+/** A default that holds only on a node that states no label. */
+class Unlabeled {
+  readonly value: unknown;
+  constructor(value: unknown) {
+    this.value = value;
+  }
+}
+
+function hasLabel(props: Record<string, unknown>): boolean {
+  return typeof props.label === 'string' && props.label !== '';
+}
 
 /**
  * Per IR type, what an unstated prop means on every converted screen. A
@@ -34,10 +47,11 @@ const QT_DEFAULTS: Defaults = {
   // Qt draws the selected tab in the style's light face, not in the page's
   // background (Phoebus merges the selected tab with its body).
   tabs: { selectedColor: '#ffffff' },
-  // PyDM's and caQtDM's related-display and shell-command buttons draw an
-  // icon (Phoebus and EDM buttons with no text are blank).
-  'related-display-button': { showIcon: true },
-  'shell-command-button': { showIcon: true },
+  // PyDM's and caQtDM's unlabeled related-display and shell-command buttons
+  // draw an icon (Phoebus and EDM buttons with no text are blank). Before a
+  // label caQtDM draws it only in Menu stacking, which the converter states.
+  'related-display-button': { showIcon: new Unlabeled(true) },
+  'shell-command-button': { showIcon: new Unlabeled(true) },
 };
 
 const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
@@ -79,8 +93,11 @@ export function withSourceDefaults(
   let filled: Record<string, unknown> | undefined;
   for (const defaults of [own, converted]) {
     if (defaults === undefined) continue;
-    for (const [key, value] of Object.entries(defaults)) {
+    for (const [key, stated] of Object.entries(defaults)) {
       if (irProps[key] !== undefined || (filled !== undefined && key in filled)) continue;
+      const value =
+        stated instanceof Unlabeled ? (hasLabel(irProps) ? undefined : stated.value) : stated;
+      if (value === undefined) continue;
       filled ??= { ...irProps };
       filled[key] = value;
     }

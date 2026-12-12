@@ -675,6 +675,21 @@ describe('launcher button icons', () => {
     }
   );
 
+  it.each(['related-display-button', 'shell-command-button'])(
+    'a labelled Qt %s shows its icon only when the IR states it',
+    (type) => {
+      // caQtDM draws the icon before a label only in Menu stacking, which the
+      // converter states; Row and Column launchers draw none.
+      for (const source of ['caqtdm-converter', 'ui-converter']) {
+        expect(mapIRWidget(type, { label: 'Go' }, source)?.props.showIcon).toBeUndefined();
+        expect(mapIRWidget(type, { label: 'Go', showIcon: true }, source)?.props.showIcon).toBe(
+          true
+        );
+        expect(mapIRWidget(type, { label: '' }, source)?.props.showIcon).toBe(true);
+      }
+    }
+  );
+
   it('a stated showIcon reaches the shell command button', () => {
     expect(mapIRWidget('shell-command-button', { showIcon: true })?.props.showIcon).toBe(true);
   });
