@@ -354,6 +354,7 @@ interface Stored {
   active: string | null;
   instances: Record<string, { query: string | null; view?: string }>;
   toolMru: string[];
+  titles?: Record<string, string>;
 }
 
 function stored(): Stored | null {
@@ -2072,6 +2073,7 @@ describe('WorkspacePage tile bars (phase 1)', () => {
 
 describe('WorkspacePage member titles (rt-tool-title)', () => {
   const GUN = 'Gun high voltage and heater';
+  const KNOB = 'Injector knob';
   const INJECTOR = {
     source: 'facility',
     ref: 'facility:injector',
@@ -2079,7 +2081,7 @@ describe('WorkspacePage member titles (rt-tool-title)', () => {
     id: 'injector',
     name: 'Injector',
     members: [
-      { screen: 'bts/knob' },
+      { screen: 'bts/knob', name: KNOB },
       {
         tool: 'trace',
         name: GUN,
@@ -2114,8 +2116,17 @@ describe('WorkspacePage member titles (rt-tool-title)', () => {
     await waitFor(() => expect(tabTitles()).toContain(GUN));
     expect(document.title).toContain(GUN);
     // The name survives a reload of the tabs record.
-    const instances = stored()!.instances as Record<string, { title?: string }>;
-    expect(Object.values(instances).map((i) => i.title)).toContain(GUN);
+    expect(Object.values(stored()!.titles ?? {})).toContain(GUN);
+  });
+
+  it('a screen member opened from Injector is titled by its name', async () => {
+    renderAt('/', { trace: TRACE, collections: true });
+    await waitFor(() => expect(within(tree()).getByText(KNOB)).toBeTruthy());
+    fireEvent.click(within(tree()).getByText(KNOB));
+    await waitFor(() => expect(tabTitles()).toContain(KNOB));
+    expect(tabTitles()).not.toContain('Knob device');
+    // The name survives a reload of the tabs record.
+    expect(stored()!.titles).toEqual({ 'bts/knob': KNOB });
   });
 });
 

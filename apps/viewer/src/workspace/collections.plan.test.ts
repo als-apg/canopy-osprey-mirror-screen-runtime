@@ -84,6 +84,7 @@ describe('planOpenMany: no layout', () => {
       members,
       as: 'side',
       instances: { '@trace': plan.state.instances['@trace']! },
+      titles: plan.state.titles,
     });
     expect(step.refusal).toBeUndefined();
     expect(step.state.keys).toEqual(plan.state.keys);
@@ -93,8 +94,8 @@ describe('planOpenMany: no layout', () => {
     expect(step.state.instances['@trace']).toMatchObject({
       query: 'pv=SR:A',
       from: memberKey(ORBIT),
-      title: 'Orbit',
     });
+    expect(step.state.titles).toEqual({ '@trace': 'Orbit' });
   });
 
   it("never commits: the input state is not the plan's", () => {

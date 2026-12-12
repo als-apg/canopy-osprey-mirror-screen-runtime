@@ -108,7 +108,11 @@ export function planDockLoad(input: DockLoadInput): DockLoad {
 
 function reopenPanel(key: string, panel: StoredDockPanel | undefined): ReopenPanel {
   const reopen: ReopenPanel = { key };
-  if (panel === undefined || panel.kind !== 'tool') return reopen;
+  if (panel === undefined) return reopen;
+  if (panel.kind !== 'tool') {
+    if (panel.title !== undefined) reopen.title = panel.title;
+    return reopen;
+  }
   if (panel.query !== undefined) reopen.query = panel.query;
   if (panel.view !== undefined) reopen.view = panel.view;
   if (panel.from !== undefined) reopen.from = panel.from;
@@ -117,11 +121,13 @@ function reopenPanel(key: string, panel: StoredDockPanel | undefined): ReopenPan
 }
 
 /** The value written for the holder: its layout and every open panel. */
-export function dockValue(state: Pick<TabsState, 'layout' | 'instances'>): StoredDock {
+export function dockValue(state: Pick<TabsState, 'layout' | 'instances' | 'titles'>): StoredDock {
   const panels: Record<string, StoredDockPanel> = {};
   for (const key of keysOf(state.layout)) {
+    const title = state.titles?.[key];
     if (!isToolKey(key)) {
-      panels[key] = { kind: 'screen' };
+      panels[key] =
+        title !== undefined && title !== '' ? { kind: 'screen', title } : { kind: 'screen' };
       continue;
     }
     const instance = state.instances[key];
@@ -134,9 +140,7 @@ export function dockValue(state: Pick<TabsState, 'layout' | 'instances'>): Store
       if (typeof view === 'string' && view !== '') record.view = view;
       if (from) {
         record.from = from;
-        if (typeof instance!.title === 'string' && instance!.title !== '') {
-          record.title = instance!.title;
-        }
+        if (title !== undefined && title !== '') record.title = title;
       }
       panels[key] = record;
     } else {
@@ -214,11 +218,11 @@ export function useDockPersistence(options: DockPersistenceOptions): DockPersist
   }, [enabled, root]);
 
   // Trigger: any change of what is stored (tiles, tabs, showing, sizes, a
-  // panel's tool state). Focus alone is not stored and is no trigger.
-  const { layout, instances } = state;
+  // panel's tool state or member name). Focus alone is not stored and is no trigger.
+  const { layout, instances, titles } = state;
   const signature = useMemo(
-    () => JSON.stringify(dockValue({ layout, instances })),
-    [layout, instances]
+    () => JSON.stringify(dockValue({ layout, instances, titles })),
+    [layout, instances, titles]
   );
   const first = useRef(true);
   useEffect(() => {

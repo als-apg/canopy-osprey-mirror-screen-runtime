@@ -223,7 +223,10 @@ export function useCollectionOpen(
           ? (mapCollection(layout, keyOfIndex) ?? undefined)
           : undefined;
       const instances: Record<string, ToolInstance> = {};
+      const titles: Record<string, string> = {};
       for (const key of keys) {
+        const title = plan.state.titles?.[key];
+        if (title !== undefined) titles[key] = title;
         const planned = plan.state.instances[key];
         if (planned === undefined || !isToolKey(key)) continue;
         // The epoch is the holder's to bump; the rest seeds the new instance.
@@ -239,6 +242,7 @@ export function useCollectionOpen(
         ...(keyed !== undefined ? { collection: keyed } : {}),
         caller,
         instances,
+        titles,
         closed: { id: group, closedBy: options.closedBy ?? 'you' },
       };
       const step = stepTabs(before, action);
@@ -247,18 +251,18 @@ export function useCollectionOpen(
         return refuse(step.refusal, `“${collection.name}” cannot be opened: ${text}`);
       }
       dispatch(action);
-      // An instance that already showed a member records it, as a new one does.
+      // A tab that was already open records the member it shows and its name
+      // (or loses a stale one), as one this open opened does.
       const entries: SavedTab[] = [];
-      for (const key of keys) {
-        const planned = plan.state.instances[key];
-        const was = before.instances[key];
-        if (!before.keys.includes(key) || planned?.from === undefined || !isToolKey(key)) continue;
-        if (was?.from === planned.from && was.title === planned.title) continue;
-        entries.push({
-          key,
-          from: planned.from,
-          ...(planned.title !== undefined ? { title: planned.title } : {}),
-        });
+      for (const member of collection.members) {
+        const key = plan.keyOf.get(memberKey(member));
+        if (key === undefined || !step.state.keys.includes(key)) continue;
+        const from = isToolKey(key) ? plan.state.instances[key]?.from : memberKey(member);
+        if (from === undefined) continue;
+        const title = plan.state.titles?.[key];
+        const sameFrom = !isToolKey(key) || step.state.instances[key]?.from === from;
+        if (sameFrom && step.state.titles?.[key] === title) continue;
+        entries.push({ key, from, ...(title !== undefined ? { title } : {}) });
       }
       if (entries.length > 0) dispatch({ type: 'membersSaved', entries });
 

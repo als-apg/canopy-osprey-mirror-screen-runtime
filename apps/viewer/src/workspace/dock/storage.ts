@@ -11,7 +11,8 @@ import { storageKey } from '../../storageScope.js';
  * What reopening one panel in a new session needs: its kind and, for a tool,
  * its live query (absent: the config default, '' blank), its saved view, the
  * collection member it was opened from (`from`, a member key) and that
- * member's name (`title`). The strip order is the layout's (keysOf).
+ * member's name (`title`); for a screen, the name of the member it shows
+ * (`title`). The strip order is the layout's (keysOf).
  */
 export interface StoredDockPanel {
   kind: 'screen' | 'tool';
