@@ -229,7 +229,8 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
           position: 'absolute',
           ...body,
           boxSizing: 'border-box',
-          border: buttons ? `1px solid ${BUTTON_EDGE}` : '1px solid #ffffff',
+          // A stack with no header band (a Qt stacked widget) has no edge.
+          border: buttons ? `1px solid ${BUTTON_EDGE}` : band > 0 ? '1px solid #ffffff' : 'none',
           borderRadius: buttons ? 2 : undefined,
           backgroundColor: background ?? 'transparent',
         }}

@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MockPVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
+import type { ReactNode } from 'react';
 import type { PropertyValue, ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
 import { ScreenRenderer } from './ScreenRenderer.js';
 
@@ -51,12 +52,12 @@ function tabsNode(props: Record<string, PropertyValue>): WidgetNode {
   };
 }
 
-function doc(id: string, children: WidgetNode[]): ScreenJSON {
+function doc(id: string, children: WidgetNode[], sourceType = 'hand-authored'): ScreenJSON {
   return {
     schemaVersion: '1.0',
     kind: 'screen',
     id,
-    metadata: { title: id, source: { type: 'hand-authored' }, size: { width: 400, height: 300 } },
+    metadata: { title: id, source: { type: sourceType }, size: { width: 400, height: 300 } },
     macros: [],
     root: {
       id: `${id}-root`,
@@ -308,5 +309,31 @@ describe('a tab bar longer than its widget', () => {
     expect(screen.getByText('Page 0 / a')).toBeTruthy();
     fireEvent.keyDown(tabs, { key: 'ArrowRight' });
     expect(screen.getByText('Page 0 / b')).toBeTruthy();
+  });
+});
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <PVServiceProvider service={service}>{children}</PVServiceProvider>
+);
+
+describe('a stack of pages with no headers (tabHeight 0)', () => {
+  it('draws no edge around its body, as a Qt stacked widget draws none', () => {
+    const { container } = render(
+      <ScreenRenderer
+        screen={doc('stack', [tabsNode({ tabs: ['', ''], tabHeight: 0 })], 'caqtdm-converter')}
+      />,
+      { wrapper }
+    );
+    const body = container.querySelector('[data-tab-pages] > [aria-hidden]') as HTMLElement;
+    expect(body.style.borderStyle === '' || body.style.borderStyle === 'none').toBe(true);
+  });
+
+  it('a tab widget with headers keeps the edge around its body', () => {
+    const { container } = render(
+      <ScreenRenderer screen={doc('tabbed', [tabsNode({ tabs: ['a', 'b'] })])} />,
+      { wrapper }
+    );
+    const body = container.querySelector('[data-tab-pages] > [aria-hidden]') as HTMLElement;
+    expect(body.style.border).toBe('1px solid rgb(255, 255, 255)');
   });
 });
