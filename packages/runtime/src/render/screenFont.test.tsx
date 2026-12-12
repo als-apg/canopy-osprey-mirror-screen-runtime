@@ -1,5 +1,5 @@
-// A converted Phoebus or EDM screen draws its text in the render profile's
-// screen font; a native screen keeps the house font, and an embed draws in the
+// A converted Phoebus, EDM, caQtDM or Qt Designer screen draws its text in
+// the render profile's screen font; a native screen keeps the house font, and an embed draws in the
 // font of its own source, whatever embeds it.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,15 +64,18 @@ function fontOf(el: HTMLElement) {
 }
 
 describe('screen font', () => {
-  it.each(['bob-converter', 'edl-converter'])('a %s screen draws in the screen font', (type) => {
-    render(wrap(<ScreenRenderer screen={doc('s', type, label('x'))} />));
-    expect(fontOf(screen.getByTestId('screen-root'))).toEqual({
-      var: SCREEN_FONT,
-      family: SCREEN_FONT,
-    });
-  });
+  it.each(['bob-converter', 'edl-converter', 'caqtdm-converter', 'ui-converter'])(
+    'a %s screen draws in the screen font',
+    (type) => {
+      render(wrap(<ScreenRenderer screen={doc('s', type, label('x'))} />));
+      expect(fontOf(screen.getByTestId('screen-root'))).toEqual({
+        var: SCREEN_FONT,
+        family: SCREEN_FONT,
+      });
+    }
+  );
 
-  it.each(['hand-authored', 'screen-builder', 'ui-converter'])(
+  it.each(['hand-authored', 'screen-builder'])(
     'a %s screen sets no font: it draws as before',
     (type) => {
       render(wrap(<ScreenRenderer screen={doc('s', type, label('x'))} />));

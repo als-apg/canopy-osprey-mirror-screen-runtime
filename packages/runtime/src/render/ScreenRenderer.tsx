@@ -22,7 +22,8 @@
 // Presentation: `renderMode` (edm | carbon) is provided to every widget —
 // embedded screens included — through the widget set's RenderModeContext;
 // without the prop an enclosing provider (or the 'edm' default) applies. A
-// converted Phoebus or EDM screen draws its text in the profile's screen font.
+// converted Phoebus, EDM, caQtDM or Qt Designer screen draws its text in the
+// profile's screen font.
 
 import {
   Component,
@@ -257,9 +258,17 @@ const EmbedContext = createContext<EmbedContextValue>({
 });
 
 /** Source types whose screens draw in the profile's screen font. */
-const CONVERTED_SOURCES: ReadonlySet<string> = new Set(['bob-converter', 'edl-converter']);
+const CONVERTED_SOURCES: ReadonlySet<string> = new Set([
+  'bob-converter',
+  'edl-converter',
+  'caqtdm-converter',
+  'ui-converter',
+]);
 
-/** The face a screen draws in: the profile's screen font if it was converted from Phoebus or EDM. */
+/**
+ * The face a screen draws in: the profile's screen font if it was converted
+ * from Phoebus, EDM, caQtDM or a Qt Designer file.
+ */
 function screenFontOf(screen: ScreenJSON, mode: RenderMode): string | null {
   return CONVERTED_SOURCES.has(screen.metadata.source.type)
     ? RENDER_PROFILES[mode].screenFont
