@@ -114,22 +114,49 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
   const overflow = useOverflow(strip, vertical, titles);
   const headers = useRef<(HTMLButtonElement | null)[]>([]);
 
-  // The selected header in view: scroll the strip just enough to show it.
+  // Room after the last header, as a Qt tab bar leaves it: enough that the
+  // strip can scroll to the start of the header that shows the last one
+  // whole, so the strip always starts at a header and none is cut there.
+  const tailRef = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    const tail = tailRef.current;
+    if (strip === null || tail === null) return;
+    const all = headers.current.filter((h): h is HTMLButtonElement => h !== null);
+    const last = all[all.length - 1];
+    if (last === undefined) return;
+    const startOf = (h: HTMLElement) =>
+      vertical ? h.offsetTop - strip.offsetTop : h.offsetLeft - strip.offsetLeft;
+    const end = startOf(last) + (vertical ? last.offsetHeight : last.offsetWidth);
+    const view = vertical ? strip.clientHeight : strip.clientWidth;
+    const from = all.map(startOf).find((start) => start >= end - view - 0.5) ?? end - view;
+    tail.style.flexBasis = `${Math.max(0, Math.ceil(from + view - end))}px`;
+  }, [strip, overflow, vertical, titles, width, height]);
+
+  // The selected header in view: scroll the strip just enough to show it,
+  // to a header's start, so the first header in view is never cut.
   useEffect(() => {
     const strip = stripRef.current;
     const header = headers.current[active];
     if (strip === null || !header) return;
-    if (vertical) {
-      const top = header.offsetTop - strip.offsetTop;
-      if (top < strip.scrollTop) strip.scrollTop = top;
-      else if (top + header.offsetHeight > strip.scrollTop + strip.clientHeight)
-        strip.scrollTop = top + header.offsetHeight - strip.clientHeight;
-    } else {
-      const left = header.offsetLeft - strip.offsetLeft;
-      if (left < strip.scrollLeft) strip.scrollLeft = left;
-      else if (left + header.offsetWidth > strip.scrollLeft + strip.clientWidth)
-        strip.scrollLeft = left + header.offsetWidth - strip.clientWidth;
+    const startOf = (h: HTMLElement) =>
+      vertical ? h.offsetTop - strip.offsetTop : h.offsetLeft - strip.offsetLeft;
+    const start = startOf(header);
+    const length = vertical ? header.offsetHeight : header.offsetWidth;
+    const view = vertical ? strip.clientHeight : strip.clientWidth;
+    const at = vertical ? strip.scrollTop : strip.scrollLeft;
+    let to: number | undefined;
+    if (start < at) to = start;
+    else if (start + length > at + view) {
+      const least = start + length - view;
+      to = headers.current
+        .filter((h): h is HTMLButtonElement => h !== null)
+        .map(startOf)
+        .find((s) => s >= least - 0.5);
+      to ??= least;
     }
+    if (to === undefined) return;
+    if (vertical) strip.scrollTop = to;
+    else strip.scrollLeft = to;
   }, [active, vertical, overflow]);
 
   /**
@@ -159,7 +186,8 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
   const select = (index: number) => {
     const next = Math.max(0, Math.min(index, titles.length - 1));
     setActive(next);
-    headers.current[next]?.focus();
+    // The strip scrolls the header into view itself, to a whole header.
+    headers.current[next]?.focus({ preventScroll: true });
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const back = vertical ? 'ArrowUp' : 'ArrowLeft';
@@ -301,6 +329,7 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
               </button>
             );
           })}
+          {overflow && <div ref={tailRef} aria-hidden style={{ flex: '0 0 0px' }} />}
         </div>
         {overflow && (
           <>

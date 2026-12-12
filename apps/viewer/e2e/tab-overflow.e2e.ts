@@ -140,3 +140,32 @@ test('the scroll arrows sit at the end of the bar and scroll by whole tabs @embe
     .poll(async () => (await tabs.getByRole('tab', { name: TITLES[2] }).boundingBox())!.x)
     .toBeCloseTo(strip.x, 0);
 });
+
+test('a header scrolled into view by selecting it leaves no header cut @embed', async ({
+  page,
+}) => {
+  await page.route(`**${PREFIX}drafts/e2e-panel.screen.json`, (route) =>
+    route.fulfill({ json: panel() })
+  );
+  await page.goto(PANEL);
+  const tabs = node(page, 'tabs');
+  await expect(tabs.getByRole('tab', { name: '0 / a' })).toBeVisible();
+  const strip = (await tabs.getByRole('tablist').boundingBox())!;
+
+  // End selects the last tab, which the strip scrolls into view.
+  await tabs.getByRole('tab', { name: '0 / a' }).focus();
+  await page.keyboard.press('End');
+  await expect(tabs.getByRole('tab', { name: '2 / c' })).toHaveAttribute('aria-selected', 'true');
+
+  // No header straddles the strip's start: each is wholly scrolled off or starts in view.
+  const spans = await tabs.getByRole('tab').evaluateAll((all) =>
+    all.map((t) => ({
+      left: t.getBoundingClientRect().left,
+      right: t.getBoundingClientRect().right,
+    }))
+  );
+  expect(spans.some(({ right }) => right <= strip.x + 0.5)).toBe(true);
+  for (const { left, right } of spans) {
+    expect(right <= strip.x + 0.5 || left >= strip.x - 0.5).toBe(true);
+  }
+});
