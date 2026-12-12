@@ -13,7 +13,9 @@ export function LineWidget({ id, layout, props, isSelected }: WidgetRendererProp
   const lineWidth = (props.lineWidth as number) ?? 2;
   const lineStyle = (props.lineStyle as string) ?? 'solid';
   const arrowStart = (props.arrowStart as boolean) ?? false;
-  const arrowEnd = (props.arrowEnd as boolean) ?? true;
+  // No arrow unless asked for, at either end (Qt, caQtDM, EDM and Phoebus all
+  // default to none; the builder places new lines with both false).
+  const arrowEnd = (props.arrowEnd as boolean) ?? false;
   const arrowSize = (props.arrowSize as number) ?? 10;
 
   // Points are stored relative to widget layout (0,0 = top-left of widget bounds)
