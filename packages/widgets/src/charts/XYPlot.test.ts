@@ -198,6 +198,21 @@ describe('buildXYOption layout and legend', () => {
     expect(opt({ showLegend: false, curves: [{ y_channel: 'Y' }] })).not.toHaveProperty('legend');
   });
 
+  it('puts the x title under the tick labels and the legend in a row of its own below it', () => {
+    const titled = { ...AXIS, label: '[kv]' };
+    const o = opt({ xAxis: titled, showLegend: true, curves: [{ name: 'a', y_channel: 'Y' }] });
+    expect(o.xAxis).toMatchObject({ name: '[kv]', nameLocation: 'middle', nameGap: 24 });
+    // One row at the box's foot, paging rather than wrapping up over the plot.
+    expect(o.legend).toMatchObject({ type: 'scroll', bottom: 0, height: 20 });
+    // The grid keeps room under the labels for the title (18) and the legend (20).
+    expect(o.grid.bottom).toBe(4 + 18 + 20);
+    expect(opt({ xAxis: titled }).grid.bottom).toBe(4 + 18);
+    expect(opt({ showLegend: true, curves: [{ y_channel: 'Y' }] }).grid.bottom).toBe(4 + 20);
+    // No title, or a hidden axis: no row for it.
+    expect(opt({ xAxis: AXIS }).xAxis).not.toHaveProperty('nameLocation');
+    expect(opt({ xAxis: { ...titled, visible: false } }).grid.bottom).toBe(4);
+  });
+
   it('names a nameless curve after its y channel, else by index', () => {
     const o = opt({ curves: [{ name: '', y_channel: 'Y' }, {}] });
     expect(o.series[0]!.name).toBe('Y');

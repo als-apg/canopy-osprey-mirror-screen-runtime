@@ -74,6 +74,14 @@ export function bottomLegend(
   gridBottom: number
 ): { legend: Record<string, unknown> | undefined; gridBottom: number } {
   if (seriesCount <= 1) return { legend: undefined, gridBottom };
+  return legendRow(gridBottom);
+}
+
+/** The one-row legend under a plot, whatever its number of curves, and the room it needs. */
+export function legendRow(gridBottom: number): {
+  legend: Record<string, unknown>;
+  gridBottom: number;
+} {
   return {
     legend: {
       type: 'scroll',

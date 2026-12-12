@@ -18,7 +18,7 @@ const _mod = EChartsReactModule as unknown as { default?: unknown };
 const ReactECharts = (_mod.default ?? EChartsReactModule) as ComponentType<EChartsProps>;
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { CurveSubscriber, dashFromLineStyle, toSamples, type CurveData } from './curveData.js';
-import { PLOT_COLORS, colorProp, emphasisFor, themedAxisParts } from './plotTheme.js';
+import { PLOT_COLORS, colorProp, emphasisFor, legendRow, themedAxisParts } from './plotTheme.js';
 
 interface XYCurve {
   x_channel?: string | null;
@@ -96,6 +96,13 @@ function pair(a: number | null | undefined, b: number | null | undefined): [numb
   return isFiniteNumber(a) && isFiniteNumber(b) ? [a, b] : null;
 }
 
+/** The room under the tick labels, with no x title and no legend. */
+const GRID_FOOT = 4;
+/** From the x axis line to the top of its title: below tick labels of the default 12 px. */
+const X_NAME_GAP = 24;
+/** The room the x title takes under the tick labels. */
+const X_NAME_ROW = 18;
+
 /**
  * One ECharts axis; `undefined` gives the autoscaling default axis. `color` draws it
  * in that colour (a converted plot's), else in the theme's.
@@ -165,11 +172,26 @@ export function buildXYOption(
     return s;
   });
 
+  // The x title stands centred under the tick labels, in a row of its own:
+  // at the axis's end (ECharts' default) it lies outside the room the grid
+  // keeps for the labels, and is cut at the box.
+  const x = axisOption(xAxis, fg);
+  const xTitled = typeof x.name === 'string' && x.name !== '' && x.show !== false;
+  if (xTitled) {
+    x.nameLocation = 'middle';
+    x.nameGap = X_NAME_GAP;
+  }
+  // The legend is one row at the foot, under the x title: ECharts 6 draws it
+  // at the foot by default, but over the plot, across the x axis.
+  const foot = GRID_FOOT + (xTitled ? X_NAME_ROW : 0);
+  const { legend, gridBottom } =
+    props.showLegend === true ? legendRow(foot) : { legend: undefined, gridBottom: foot };
+
   const option: Record<string, unknown> = {
     backgroundColor: bg ?? 'transparent',
     animation: false,
-    grid: { left: 4, right: 8, top: title ? 28 : 8, bottom: 4, containLabel: true },
-    xAxis: axisOption(xAxis, fg),
+    grid: { left: 4, right: 8, top: title ? 28 : 8, bottom: gridBottom, containLabel: true },
+    xAxis: x,
     yAxis:
       yAxes.length > 0
         ? yAxes.map((a) => axisOption(a, colorProp(a.color) ?? fg))
@@ -183,10 +205,14 @@ export function buildXYOption(
       textStyle: { fontSize: 11, color: fg ?? PLOT_COLORS.title },
     };
   }
-  if (props.showLegend === true) {
+  if (legend !== undefined) {
     option.legend = {
+      ...legend,
       data: series.map((s) => s.name as string),
-      textStyle: { color: fg ?? PLOT_COLORS.text },
+      textStyle: {
+        ...(legend.textStyle as Record<string, unknown>),
+        color: fg ?? PLOT_COLORS.text,
+      },
     };
   }
   return option as EChartsOption;
