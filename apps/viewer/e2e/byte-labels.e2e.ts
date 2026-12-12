@@ -41,9 +41,11 @@ test('round LEDs in a row carry their labels below, reading upward', async ({ pa
   await expect(labels).toHaveText(['R2', 'R1', 'R0']);
   const led = (await widget.locator('.carbon-pv-byte__led').first().boundingBox())!;
   const label = (await labels.first().boundingBox())!;
-  // Turned: taller than wide, starting 4 px under the circle, within its cell.
+  // Turned: taller than wide, starting 4 px under the circle, within its cell. The
+  // embed fits the screen to the page, so 4 px is measured on the 20 px circle.
+  const scale = led.width / 20;
   expect(label.height).toBeGreaterThan(label.width);
-  expect(label.y).toBeCloseTo(led.y + led.height + 4, 0);
+  expect(label.y).toBeCloseTo(led.y + led.height + 4 * scale, 0);
   expect(label.x).toBeCloseTo(led.x, 0);
   expect(await color(labels.first())).toBe('rgb(0, 0, 0)');
 });

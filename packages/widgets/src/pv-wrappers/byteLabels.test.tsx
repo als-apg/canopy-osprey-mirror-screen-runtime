@@ -71,7 +71,13 @@ describe('byte indicator layout', () => {
 
   it('a column of square LEDs: each fills its cell, its label centred on it', () => {
     const { leds, labels } = draw(
-      { pvName: 'loc://b', numBits: 3, orientation: 'vertical', square: true, labels: ['A', 'B', 'C'] },
+      {
+        pvName: 'loc://b',
+        numBits: 3,
+        orientation: 'vertical',
+        square: true,
+        labels: ['A', 'B', 'C'],
+      },
       60,
       90
     );
@@ -176,7 +182,13 @@ describe('byte indicator layout', () => {
   it('beside a round LED the label keeps its colour whatever the LED', () => {
     livePV.current = { connected: true, value: 0 };
     const { labels } = draw(
-      { pvName: 'loc://b', numBits: 1, labels: ['x'], offColor: '#3c643c', foregroundColor: '#3c643c' },
+      {
+        pvName: 'loc://b',
+        numBits: 1,
+        labels: ['x'],
+        offColor: '#3c643c',
+        foregroundColor: '#3c643c',
+      },
       20,
       60
     );
