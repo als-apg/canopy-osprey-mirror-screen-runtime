@@ -269,6 +269,10 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
             textAlign: align,
             color: alarm.color,
             fontFamily,
+            // Fitted, the value never shrinks below its text: the row then
+            // overflows and the font steps down until the whole value shows,
+            // and the value is never cut to an ellipsis.
+            ...(fit ? { flex: '1 0 auto', textOverflow: 'clip' } : {}),
           }}
         >
           {value}

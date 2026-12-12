@@ -600,6 +600,21 @@ describe('pv-byte-led shape', () => {
   });
 });
 
+describe('pv-label font fit', () => {
+  it('a caQtDM readout shrinks its font to its value unless the IR says otherwise', () => {
+    expect(mapIRWidget('pv-label', { pv: 'X' }, 'caqtdm-converter')?.props.fitText).toBe(true);
+    expect(
+      mapIRWidget('pv-label', { pv: 'X', fitText: false }, 'caqtdm-converter')?.props.fitText
+    ).toBe(false);
+  });
+
+  it('other sources keep their font', () => {
+    for (const source of [undefined, 'bob-converter', 'edl-converter', 'ui-converter']) {
+      expect(mapIRWidget('pv-label', { pv: 'X' }, source)?.props.fitText).toBeUndefined();
+    }
+  });
+});
+
 describe('launcher button icons', () => {
   it.each(['related-display-button', 'shell-command-button'])(
     'a Qt %s shows its icon unless the IR says otherwise',

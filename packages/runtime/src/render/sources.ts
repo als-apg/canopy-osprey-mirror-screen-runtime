@@ -48,6 +48,11 @@ const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
     'image-view': { stretchMode: 'stretch' },
     // caByte draws its bits as a gap-less row of rectangles filling its box.
     'pv-byte-led': { square: true },
+    // caLineEdit and caLineDraw scale their font down until the value fits
+    // the box (fontScaleMode WidthAndHeight, their default); the converter
+    // states the font for the box's height and cannot know the value's width.
+    // A converter that carries fontScaleMode None states `fitText: false`.
+    'pv-label': { fitText: true },
   },
   'ui-converter': QT_DEFAULTS,
 };
