@@ -19,7 +19,7 @@ describe('bits', () => {
     expect(bitIsSet(0b1010, 1)).toBe(true);
     expect(bitIsSet(0b1010, 2)).toBe(false);
     expect(bitIsSet(-1, 31)).toBe(true);
-    expect(bitIsSet(2.5, 1)).toBe(false);
+    expect(bitIsSet(2.5, 1)).toBe(true);
     expect(bitIsSet(undefined, 0)).toBe(false);
   });
 
@@ -32,6 +32,15 @@ describe('bits', () => {
     expect(withBit('on', 0, true)).toBeNull();
   });
 
+  it('reads and changes the bits of the whole part of a fractional value, as caQtDM and Phoebus do', () => {
+    // An ao's 48.7 holds bits 4 and 5 (48); a byte indicator and a bit control agree on it.
+    expect(bitIsSet(48.7, 4)).toBe(true);
+    expect(bitIsSet(48.7, 5)).toBe(true);
+    expect(bitIsSet(48.7, 0)).toBe(false);
+    expect(withBit(48.7, 0, true)).toBe(49);
+    expect(withBit(-2.5, 0, false)).toBe(-2);
+  });
+
   it('keeps a signed word signed when it changes one bit', () => {
     expect(withBit(-2, 0, true)).toBe(-1);
     expect(withBit(-1, 31, false)).toBe(2 ** 31 - 1);
@@ -39,8 +48,15 @@ describe('bits', () => {
     expect(withBit(2 ** 32 - 1, 0, false)).toBe(2 ** 32 - 2);
   });
 
-  it('refuses a word that is not a whole number from -2^31 to 2^32 - 1', () => {
-    for (const value of [2 ** 32, -(2 ** 31) - 1, 2 ** 53, Number.MAX_SAFE_INTEGER + 1, Infinity])
+  it('refuses a word whose whole part is not from -2^31 to 2^32 - 1', () => {
+    for (const value of [
+      2 ** 32,
+      -(2 ** 31) - 1,
+      2 ** 53,
+      Number.MAX_SAFE_INTEGER + 1,
+      Infinity,
+      NaN,
+    ])
       expect(withBit(value, 0, true)).toBeNull();
     expect(bitIsSet(2 ** 32 + 1, 0)).toBe(false);
   });

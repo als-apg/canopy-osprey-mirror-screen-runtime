@@ -25,8 +25,13 @@ describe('valueToSend', () => {
   });
 
   it('computes nothing from a value that is no 32-bit word', () => {
-    for (const current of [undefined, null, 'busy', 1.5, 2 ** 32, -(2 ** 31) - 1, NaN]) {
+    for (const current of [undefined, null, 'busy', 2 ** 32, -(2 ** 31) - 1, NaN]) {
       expect(valueToSend({ bit: { index: 0, on: true } }, current)).toBeNull();
     }
+  });
+
+  it('changes one bit of the whole part of a fractional value', () => {
+    expect(valueToSend({ bit: { index: 0, on: true } }, 1.5)).toBe(1);
+    expect(valueToSend({ bit: { index: 1, on: true } }, 1.5)).toBe(3);
   });
 });

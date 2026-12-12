@@ -2617,7 +2617,7 @@ export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRender
   const leds = Array.from({ length: numBits }, (_, i) => {
     // Bit 0 is the LSB. bigEndian renders the high bit first (left or top).
     const index = bigEndian ? numBits - 1 - i : i;
-    const on = ((value >> (startBit + index)) & 1) === 1;
+    const on = bitIsSet(value, startBit + index);
     const x = horizontal ? i * ledW : 0;
     const y = horizontal ? 0 : i * ledH;
     const label = labels[index];

@@ -57,14 +57,18 @@ export function bitWord(address: string, connected: boolean, value: unknown): un
 }
 
 /**
- * `value` as a 32-bit word: a whole number from -2^31 (a signed word) to
- * 2^32 - 1 (an unsigned one), else null. `signed` says how to write a changed
- * word back: as the channel holds it.
+ * `value` as a 32-bit word: the whole part of a number from -2^31 (a signed
+ * word) to 2^32 - 1 (an unsigned one), else null. A fractional value (an ao's
+ * 48.7) is cut to its whole part, as caQtDM's `(long)` cast and Phoebus's
+ * `intValue()` cut it, so a byte indicator and a control on one bit of the
+ * same channel agree. `signed` says how to write a changed word back: as the
+ * channel holds it.
  */
 function word(value: unknown): { bits: number; signed: boolean } | null {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value)) return null;
-  if (value < -(2 ** 31) || value >= 2 ** 32) return null;
-  return { bits: value >>> 0, signed: value < 0 };
+  if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+  const whole = Math.trunc(value);
+  if (whole < -(2 ** 31) || whole >= 2 ** 32) return null;
+  return { bits: whole >>> 0, signed: whole < 0 };
 }
 
 /** `bits` as the word `w` came in: signed when it was negative. */
