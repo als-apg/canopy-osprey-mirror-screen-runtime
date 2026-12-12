@@ -521,3 +521,24 @@ describe('what a converter leaves unstated', () => {
     expect(mapIRWidget('line', { points }, 'caqtdm-converter')?.props.points).toEqual(points);
   });
 });
+
+describe('image-view stretch', () => {
+  it('a caQtDM image with no stretch mode stretches to its box, as caImage draws', () => {
+    expect(mapIRWidget('image-view', { src: 'pvss2.jpg' }, 'caqtdm-converter')?.props).toEqual({
+      filename: 'pvss2.jpg',
+      stretchMode: 'stretch',
+    });
+  });
+
+  it('other sources keep the widget default, and a stated mode wins', () => {
+    for (const source of [undefined, 'builder', 'bob-converter', 'edl-converter', 'ui-converter']) {
+      expect(mapIRWidget('image-view', { src: 'a.png' }, source)?.props).toEqual({
+        filename: 'a.png',
+      });
+    }
+    expect(
+      mapIRWidget('image-view', { src: 'a.png', stretchMode: 'fit' }, 'caqtdm-converter')?.props
+        .stretchMode
+    ).toBe('fit');
+  });
+});

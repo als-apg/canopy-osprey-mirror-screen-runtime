@@ -66,3 +66,21 @@ describe('a line with no points', () => {
     expect(path?.getAttribute('d')).toBe('M 0 0 L 150 150');
   });
 });
+
+describe('an image with no stretch mode', () => {
+  // tests' caimage: pvss2.jpg in a 366×146 box.
+  const image: WidgetNode = {
+    id: 'w-066',
+    type: 'image-view',
+    props: { src: 'pvss2.jpg' },
+    geometry: { x: 0, y: 0, width: 366, height: 146 },
+  };
+
+  it('fills its box on a caQtDM screen', () => {
+    expect(draw('caqtdm-converter', image).querySelector('img')?.style.objectFit).toBe('fill');
+  });
+
+  it('keeps its aspect ratio elsewhere', () => {
+    expect(draw('bob-converter', image).querySelector('img')?.style.objectFit).toBe('contain');
+  });
+});

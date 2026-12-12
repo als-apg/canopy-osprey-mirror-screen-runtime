@@ -30,7 +30,13 @@ const CONVERTED_DEFAULTS: Defaults = {
  * Per source type, what an unstated prop means on that tool's screens,
  * beyond {@link CONVERTED_DEFAULTS}.
  */
-const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {};
+const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
+  'caqtdm-converter': {
+    // caImage, the one caQtDM image, scales its picture to the widget
+    // whatever the picture's aspect.
+    'image-view': { stretchMode: 'stretch' },
+  },
+};
 
 /**
  * `irProps` with the source's defaults filled in for `type`: the same object
