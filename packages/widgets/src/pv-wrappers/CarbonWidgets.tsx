@@ -2021,6 +2021,9 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
       <Dropdown
         key={gated.resetKey}
         id={`pv-dropdown-${id}`}
+        // The list floats free of the boxes around it, as a Qt popup does: a
+        // container that clips its children never cuts it.
+        autoAlign
         titleText=""
         label={pv.connected ? String(pv.value) : 'Select...'}
         items={items}
@@ -2081,6 +2084,9 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
     >
       <Dropdown
         id={`pv-dropdown-${id}`}
+        // The list floats free of the boxes around it, as a Qt popup does: a
+        // container that clips its children never cuts it.
+        autoAlign
         titleText=""
         label={pv.connected ? String(pv.value) : 'Select...'}
         items={items}

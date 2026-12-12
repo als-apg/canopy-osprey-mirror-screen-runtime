@@ -211,6 +211,9 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
         border,
         borderRadius: isEditing ? 2 : 0,
         backgroundColor: background ?? 'transparent',
+        // A converted Qt container cuts its children at its box, as a QWidget
+        // does; `clip`, not `hidden`, so the box never scrolls to a focus.
+        overflow: props.clipChildren === true ? 'clip' : undefined,
       }}
     >
       <QtFrame props={props} />

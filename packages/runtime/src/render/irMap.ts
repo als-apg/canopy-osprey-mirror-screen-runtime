@@ -333,10 +333,13 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
   },
   // Containers degrade to Group: children + z-order survive, chrome does not,
   // except a group-box's title, frame and fill, and a Qt frame's edge and fill.
+  // The Qt containers (frame, qwidget-container; only the Qt front ends emit
+  // them) clip their children to their box, as every QWidget does.
   frame: {
     type: 'Group',
     map: (ir, p) => {
       p.layoutMode = 'absolute';
+      p.clipChildren = true;
       put(p, 'frameShape', str(ir.shape));
       put(p, 'frameShadow', str(ir.shadow));
       put(p, 'frameLineWidth', num(ir.lineWidth));
@@ -359,6 +362,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     type: 'Group',
     map: (_ir, p) => {
       p.layoutMode = 'absolute';
+      p.clipChildren = true;
     },
     consumes: [],
   },

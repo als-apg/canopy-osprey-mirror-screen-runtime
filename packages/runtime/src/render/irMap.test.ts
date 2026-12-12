@@ -456,6 +456,7 @@ describe('frame', () => {
       type: 'Group',
       props: {
         layoutMode: 'absolute',
+        clipChildren: true,
         frameShape: 'box',
         frameShadow: 'sunken',
         frameLineWidth: 2,
@@ -466,8 +467,11 @@ describe('frame', () => {
     });
   });
 
-  it('a frame without them stays a plain group', () => {
-    expect(mapIRWidget('frame', {})).toEqual({ type: 'Group', props: { layoutMode: 'absolute' } });
+  it('a frame without them is a plain group that clips its children', () => {
+    expect(mapIRWidget('frame', {})).toEqual({
+      type: 'Group',
+      props: { layoutMode: 'absolute', clipChildren: true },
+    });
   });
 });
 
@@ -541,4 +545,17 @@ describe('image-view stretch', () => {
         .stretchMode
     ).toBe('fit');
   });
+});
+
+describe('Qt containers clip their children', () => {
+  it.each(['frame', 'qwidget-container'])('%s clips', (type) => {
+    expect(mapIRWidget(type, {})?.props.clipChildren).toBe(true);
+  });
+
+  it.each(['group', 'group-box', 'tabs'])(
+    '%s, which Phoebus and EDM also emit, does not',
+    (type) => {
+      expect(mapIRWidget(type, {})?.props.clipChildren).toBeUndefined();
+    }
+  );
 });
