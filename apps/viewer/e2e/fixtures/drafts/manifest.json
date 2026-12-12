@@ -294,6 +294,14 @@
       "category": "drafts",
       "path": "group-chrome.screen.json",
       "schemaVersion": "1.0"
+    },
+    {
+      "id": "converted-colours",
+      "kind": "ir",
+      "title": "Converted Colours",
+      "category": "drafts",
+      "path": "converted-colours.screen.json",
+      "schemaVersion": "1.0"
     }
   ]
 }
