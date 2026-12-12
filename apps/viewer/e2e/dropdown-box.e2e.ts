@@ -49,6 +49,19 @@ function panel() {
           },
           geometry: at(10, 30, 120, 20),
         },
+        {
+          // Read-only with a stated background (a caQtDM caMenu): Carbon
+          // clears a read-only field, the authored colour must stay.
+          id: 'colored',
+          type: 'pv-enum-combobox',
+          props: {
+            pv: 'loc://colored("On")',
+            enabled: false,
+            foregroundColor: '#ffff00',
+            backgroundColor: '#ff5500',
+          },
+          geometry: at(150, 10, 120, 24),
+        },
       ],
     },
   };
@@ -86,4 +99,19 @@ test('a 20 px drop-down fills its box in its own font and covers nothing below @
     [below.x + 5, below.y + 2]
   );
   expect(hit).toBe('below');
+});
+
+test('a read-only drop-down keeps its authored background @embed', async ({ page }) => {
+  await page.route(`**${PREFIX}drafts/e2e-panel.screen.json`, (route) =>
+    route.fulfill({ json: panel() })
+  );
+  await page.goto(PANEL);
+  const field = node(page, 'colored').locator('.cds--dropdown');
+  await expect(field).toHaveClass(/cds--dropdown--readonly/);
+  await expect(field).toHaveCSS('background-color', 'rgb(255, 85, 0)');
+  // The colour is its own: the drop-down beside it is not painted.
+  await expect(node(page, 'combo').locator('.cds--dropdown')).not.toHaveCSS(
+    'background-color',
+    'rgb(255, 85, 0)'
+  );
 });

@@ -180,7 +180,11 @@
   },
   "pv-enum-combobox": {
     "consumes": [
-      "pv"
+      "pv",
+      "foregroundColor",
+      "backgroundColor",
+      "fontSize",
+      "fontFamily"
     ],
     "verbatim": false,
     "displayName": "Dropdown",

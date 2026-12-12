@@ -470,3 +470,31 @@ describe('frame', () => {
     expect(mapIRWidget('frame', {})).toEqual({ type: 'Group', props: { layoutMode: 'absolute' } });
   });
 });
+
+describe('pv-enum-combobox', () => {
+  it('reads its colours and font, as the manifest says', () => {
+    expect(
+      mapIRWidget('pv-enum-combobox', {
+        pv: 'X:MODE',
+        foregroundColor: '#ffff00',
+        backgroundColor: '#ff5500',
+        fontSize: 11,
+      })
+    ).toEqual({
+      type: 'PVDropdown',
+      props: {
+        pvName: 'X:MODE',
+        foregroundColor: '#ffff00',
+        backgroundColor: '#ff5500',
+        fontSize: 11,
+      },
+    });
+    expect(irMapManifest()['pv-enum-combobox'].consumes).toEqual([
+      'pv',
+      'foregroundColor',
+      'backgroundColor',
+      'fontSize',
+      'fontFamily',
+    ]);
+  });
+});

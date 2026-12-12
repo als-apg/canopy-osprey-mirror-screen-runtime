@@ -129,6 +129,11 @@
   font: inherit;
   letter-spacing: inherit;
 }
+/* Carbon clears a read-only field; one with a colour of its own keeps it. */
+.carbon-pv-dropdown .cds--dropdown--readonly,
+.carbon-pv-dropdown .cds--dropdown--readonly:hover {
+  background-color: var(--canopy-dropdown-fill, transparent);
+}
 
 /* A staged value (typed, not yet written): italic, with a bar on the field's left edge. */
 .carbon-pv-input--staged .cds--text-input {

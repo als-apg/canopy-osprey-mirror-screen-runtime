@@ -42,6 +42,7 @@ describe('PVDropdown colour', () => {
       expect(el.style.color).toBe('');
       expect(el.style.getPropertyValue('--cds-field')).toBe('');
       expect(el.style.getPropertyValue('--cds-text-primary')).toBe('');
+      expect(el.style.getPropertyValue('--canopy-dropdown-fill')).toBe('');
       cleanup();
     }
   });
@@ -52,6 +53,16 @@ describe('PVDropdown colour', () => {
       expect(el.style.getPropertyValue('--cds-field')).toBe('#c8c8c8');
       expect(el.style.getPropertyValue('--cds-text-primary')).toBe('#112233');
       expect(el.style.color).toBe('rgb(17, 34, 51)');
+      cleanup();
+    }
+  });
+
+  it('keeps its background when read-only, where Carbon clears the field', () => {
+    for (const props of [{}, { customItems: ['A', 'B'] }]) {
+      const el = box({ ...props, enabled: false, backgroundColor: '#ff5500' });
+      // styles.css paints a read-only field in this colour.
+      expect(el.style.getPropertyValue('--canopy-dropdown-fill')).toBe('#ff5500');
+      expect(el.querySelector('.cds--dropdown--readonly')).not.toBeNull();
       cleanup();
     }
   });
