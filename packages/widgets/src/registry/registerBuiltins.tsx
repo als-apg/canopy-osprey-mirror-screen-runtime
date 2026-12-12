@@ -302,7 +302,10 @@ function GroupChrome({ props, title }: { props: WidgetProps; title: string | und
         pointerEvents: 'none',
       }}
     >
-      <legend data-group-title="" style={{ ...text, marginLeft: titleHeight - frameInset - 1, padding: '1px 3px' }}>
+      <legend
+        data-group-title=""
+        style={{ ...text, marginLeft: titleHeight - frameInset - 1, padding: '1px 3px' }}
+      >
         {title}
       </legend>
     </fieldset>

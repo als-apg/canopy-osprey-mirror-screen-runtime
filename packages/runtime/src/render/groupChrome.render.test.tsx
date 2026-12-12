@@ -113,8 +113,8 @@ describe('an untitled group', () => {
         <ScreenRenderer screen={doc(group('group', { lineColor: '#0000ff' }))} />
       </PVServiceProvider>
     );
-    const frames = [...container.querySelectorAll<HTMLElement>('[aria-hidden]')].filter((el) =>
-      el.style.borderTopStyle === 'solid'
+    const frames = [...container.querySelectorAll<HTMLElement>('[aria-hidden]')].filter(
+      (el) => el.style.borderTopStyle === 'solid'
     );
     expect(frames).toHaveLength(1);
     expect(frames[0].style.borderTopColor).toBe('rgb(0, 0, 255)');
@@ -126,8 +126,8 @@ describe('an untitled group', () => {
         <ScreenRenderer screen={doc(group('group', {}))} />
       </PVServiceProvider>
     );
-    const frames = [...container.querySelectorAll<HTMLElement>('[aria-hidden]')].filter((el) =>
-      el.style.borderTopStyle === 'solid'
+    const frames = [...container.querySelectorAll<HTMLElement>('[aria-hidden]')].filter(
+      (el) => el.style.borderTopStyle === 'solid'
     );
     expect(frames).toHaveLength(0);
   });
