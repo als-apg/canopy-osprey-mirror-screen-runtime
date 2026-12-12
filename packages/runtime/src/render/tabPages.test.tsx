@@ -365,6 +365,21 @@ describe('a stack of pages with no headers (tabHeight 0)', () => {
     expect(body.style.borderStyle === '' || body.style.borderStyle === 'none').toBe(true);
   });
 
+  it('a tab widget stated frameless (a Qt toolbox) draws no edge around its body', () => {
+    const { container } = render(
+      <ScreenRenderer
+        screen={doc(
+          'toolbox',
+          [tabsNode({ tabs: ['Page 1', 'Page 2'], tabHeight: 24, frameShape: 'no-frame' })],
+          'caqtdm-converter'
+        )}
+      />,
+      { wrapper }
+    );
+    const body = container.querySelector('[data-tab-pages] > [aria-hidden]') as HTMLElement;
+    expect(body.style.borderStyle === '' || body.style.borderStyle === 'none').toBe(true);
+  });
+
   it('a tab widget with headers keeps the edge around its body', () => {
     const { container } = render(
       <ScreenRenderer screen={doc('tabbed', [tabsNode({ tabs: ['a', 'b'] })])} />,
