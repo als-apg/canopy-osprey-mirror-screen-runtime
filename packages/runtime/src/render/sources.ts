@@ -56,6 +56,9 @@ const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
     // Phoebus writes 5.66E1.
     'pv-label': { fitText: true, exponentForm: 'printf' },
     'pv-text-input': { exponentForm: 'printf' },
+    // caCircularGauge draws its value inside the dial, under the needle's
+    // pivot, not at the box's foot.
+    'pv-meter': { valuePlacement: 'dial' },
   },
   'ui-converter': QT_DEFAULTS,
 };

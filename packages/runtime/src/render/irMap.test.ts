@@ -629,6 +629,21 @@ describe('exponent form', () => {
   });
 });
 
+describe('meter value placement', () => {
+  it('a caQtDM circular gauge draws its value in the dial unless the IR says otherwise', () => {
+    expect(mapIRWidget('pv-meter', { pv: 'X' }, 'caqtdm-converter')?.props.valuePlacement).toBe(
+      'dial'
+    );
+    expect(
+      mapIRWidget('pv-meter', { pv: 'X', valuePlacement: 'foot' }, 'caqtdm-converter')?.props
+        .valuePlacement
+    ).toBe('foot');
+    for (const source of [undefined, 'bob-converter', 'edl-converter', 'ui-converter']) {
+      expect(mapIRWidget('pv-meter', { pv: 'X' }, source)?.props.valuePlacement).toBeUndefined();
+    }
+  });
+});
+
 describe('launcher button icons', () => {
   it.each(['related-display-button', 'shell-command-button'])(
     'a Qt %s shows its icon unless the IR says otherwise',

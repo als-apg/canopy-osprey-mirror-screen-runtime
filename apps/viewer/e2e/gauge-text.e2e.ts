@@ -1,6 +1,7 @@
 // A level gauge's scale labels stay inside its box, the first and the last
-// included. The screen is served in place of the E2E panel, so the manifest
-// and the other specs see no new file.
+// included; a caQtDM circular gauge draws its value inside the dial, clear of
+// a box foot that a parent cuts. The screen is served in place of the E2E
+// panel, so the manifest and the other specs see no new file.
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -107,4 +108,39 @@ test('a tank keeps every scale label inside its box @embed', async ({ page }) =>
       expect(l.bottom, `${id} ${l.text} bottom`).toBeLessThanOrEqual(box.bottom + 0.5);
     }
   }
+});
+
+/** The meter's value text box, and the frame's foot that cuts it. */
+function meterValue(page: Page) {
+  return page.evaluate(() => {
+    const frameEl = document.querySelector('[data-node-id="frame"]');
+    const meter = document.querySelector('[data-node-id="meter"]');
+    if (frameEl === null || meter === null) return null;
+    const frame = frameEl.getBoundingClientRect();
+    const text = Array.from(meter.querySelectorAll('span')).find((s) =>
+      /\d\.\d\d/.test(s.textContent ?? '')
+    );
+    if (text === undefined) return null;
+    const r = text.getBoundingClientRect();
+    const pivot = meter.querySelector('circle')!.getBoundingClientRect();
+    return { top: r.top, bottom: r.bottom, frameBottom: frame.bottom, pivot: pivot.bottom };
+  });
+}
+
+test('a caQtDM circular gauge draws its value inside the dial, clear of a cut foot @embed', async ({
+  page,
+}) => {
+  await open(page, 'caqtdm-converter');
+  await expect.poll(async () => (await meterValue(page)) !== null).toBe(true);
+  const v = (await meterValue(page))!;
+  expect(v.bottom).toBeLessThanOrEqual(v.frameBottom);
+  expect(v.top).toBeGreaterThanOrEqual(v.pivot);
+});
+
+test('a Phoebus meter keeps its value at the foot @embed', async ({ page }) => {
+  await open(page, 'bob-converter');
+  await expect.poll(async () => (await meterValue(page)) !== null).toBe(true);
+  const v = (await meterValue(page))!;
+  // At the box's foot, which the frame cuts.
+  expect(v.bottom).toBeGreaterThan(v.frameBottom);
 });

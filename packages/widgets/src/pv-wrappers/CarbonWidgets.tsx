@@ -2817,7 +2817,9 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
       <div
         style={{
           position: 'absolute',
-          bottom: 0,
+          // `valuePlacement: 'dial'`: under the pivot, inside the dial, as
+          // caQtDM's circular gauge draws it; else at the box's foot (EDM).
+          ...(props.valuePlacement === 'dial' ? { top: cy + 5 } : { bottom: 0 }),
           width: '100%',
           textAlign: 'center',
           fontSize: Math.max(9, Math.min(12, h * 0.14)),
