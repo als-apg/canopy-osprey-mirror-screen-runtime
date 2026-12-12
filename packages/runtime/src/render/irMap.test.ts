@@ -644,6 +644,17 @@ describe('meter value placement', () => {
   });
 });
 
+describe('button border', () => {
+  it('a stated border reaches the PV button (a caMessageButton outset edge)', () => {
+    const props = mapIRWidget(
+      'pv-button',
+      { label: 'Standard', borderWidth: 3, borderStyle: 'outset' },
+      'caqtdm-converter'
+    )?.props;
+    expect(props).toMatchObject({ borderWidth: 3, borderStyle: 'outset' });
+  });
+});
+
 describe('launcher button icons', () => {
   it.each(['related-display-button', 'shell-command-button'])(
     'a Qt %s shows its icon unless the IR says otherwise',
