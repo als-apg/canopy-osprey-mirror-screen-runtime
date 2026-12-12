@@ -81,11 +81,31 @@ export function traceKeys(traces: readonly StripTrace[]): (string | undefined)[]
  * The ECharts option of a strip chart over `samples` (per recording, keyed as
  * `traceKeys` names them) at time `now`.
  */
+/** The room one time label takes along the axis, its gap included (px). */
+const TIME_LABEL_PX = 64;
+/** Steps between time labels, in seconds: whole seconds, minutes and hours. */
+const TIME_STEPS_S = [
+  1, 2, 5, 10, 15, 20, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 21600, 43200,
+  86400,
+];
+
+/**
+ * The step between time labels (ms) for `rangeMs` across `plotWidth` px: the
+ * shortest whole step that leaves each label its room.
+ */
+function timeStep(rangeMs: number, plotWidth: number): number {
+  const labels = Math.max(2, Math.floor(plotWidth / TIME_LABEL_PX));
+  const least = rangeMs / labels / 1000;
+  const step = TIME_STEPS_S.find((s) => s >= least) ?? Math.ceil(least / 86400) * 86400;
+  return step * 1000;
+}
+
 export function buildStripOption(
   props: Record<string, unknown>,
   samples: Readonly<Record<string, readonly Sample[]>>,
   now: number,
-  fontFamily?: string
+  fontFamily?: string,
+  plotWidth?: number
 ): Record<string, unknown> {
   const traces = asList<StripTrace>(props.traces);
   const axes = asList<StripAxis>(props.yAxes);
@@ -96,6 +116,9 @@ export function buildStripOption(
   const title = typeof props.title === 'string' ? props.title : '';
   const fg = typeof props.foregroundColor === 'string' ? props.foregroundColor : undefined;
   const text = fg ?? PLOT_COLORS.text;
+
+  const step =
+    plotWidth !== undefined && plotWidth > 0 ? timeStep(rangeS * 1000, plotWidth) : undefined;
 
   const keys = traceKeys(traces);
   const series = traces.flatMap((trace, i) => {
@@ -145,8 +168,10 @@ export function buildStripOption(
       type: 'time' as const,
       min: now - rangeS * 1000,
       max: now,
+      // Labels a step apart that leaves each its room, so they never meet.
+      ...(step !== undefined ? { minInterval: step, maxInterval: step } : {}),
       ...themedAxisParts(fg),
-      axisLabel: { fontSize: 9, color: text },
+      axisLabel: { fontSize: 9, color: text, hideOverlap: true },
       splitLine: { show: grid, lineStyle: themedAxisParts(fg).splitLine.lineStyle },
     },
     yAxis: yAxes.map((a, i) => ({
@@ -249,7 +274,13 @@ export function StripChart({ layout, props }: WidgetRendererProps) {
 
   const wrapperRef = useRef<HTMLDivElement>(null);
   const { fontFamily, ready } = useChartFont(wrapperRef);
-  const option = buildStripOption(props, view.samples, view.now, ready ? fontFamily : undefined);
+  const option = buildStripOption(
+    props,
+    view.samples,
+    view.now,
+    ready ? fontFamily : undefined,
+    columns
+  );
   const bg = typeof props.backgroundColor === 'string' ? props.backgroundColor : undefined;
 
   return (
