@@ -559,3 +559,28 @@ describe('Qt containers clip their children', () => {
     }
   );
 });
+
+describe('scroll-area', () => {
+  it('is a framed viewport with the bars its policies ask for', () => {
+    expect(
+      mapIRWidget('scroll-area', { horizontalPolicy: 'always-on', verticalPolicy: 'always-off' })
+    ).toEqual({
+      type: 'Group',
+      props: {
+        layoutMode: 'absolute',
+        scrollX: 'scroll',
+        scrollY: 'hidden',
+        frameShape: 'styled-panel',
+        frameShadow: 'sunken',
+      },
+    });
+  });
+
+  it('scrolls as needed and keeps a stated frame', () => {
+    expect(mapIRWidget('scroll-area', { shape: 'no-frame' })?.props).toMatchObject({
+      scrollX: 'auto',
+      scrollY: 'auto',
+      frameShape: 'no-frame',
+    });
+  });
+});

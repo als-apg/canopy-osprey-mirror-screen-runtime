@@ -30,7 +30,7 @@ import { useFitText } from '../shared/useFitText.js';
 import { textFace } from '../shared/textFace.js';
 import type { WidgetProps } from '../types.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
-import { QtFrame } from '../shared/QtFrame.js';
+import { QtFrame, qtFrameWidth } from '../shared/QtFrame.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -202,6 +202,8 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
   const title = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
   const background =
     colorProp(props.frameFill) ?? colorProp(props.backgroundColor);
+  // A converted scroll area: its children in a scrolling viewport.
+  const scrolls = props.scrollX !== undefined || props.scrollY !== undefined;
   return (
     <div
       style={{
@@ -213,12 +215,29 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
         backgroundColor: background ?? 'transparent',
         // A converted Qt container cuts its children at its box, as a QWidget
         // does; `clip`, not `hidden`, so the box never scrolls to a focus.
-        overflow: props.clipChildren === true ? 'clip' : undefined,
+        overflow: props.clipChildren === true || scrolls ? 'clip' : undefined,
       }}
     >
       <QtFrame props={props} />
       <GroupChrome props={props} title={title} />
-      {children}
+      {scrolls ? (
+        // A scroll area's viewport, inside its frame: its children are cut
+        // at it and scroll under it, with the bars `scrollX` / `scrollY`
+        // ask for.
+        <div
+          data-scroll-viewport=""
+          style={{
+            position: 'absolute',
+            inset: qtFrameWidth(props),
+            overflowX: scrollOverflow(props.scrollX),
+            overflowY: scrollOverflow(props.scrollY),
+          }}
+        >
+          {children}
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }
@@ -318,6 +337,11 @@ function GroupChrome({ props, title }: { props: WidgetProps; title: string | und
       </legend>
     </fieldset>
   );
+}
+
+/** A Group's `scrollX` / `scrollY` as CSS overflow; anything else scrolls as needed. */
+function scrollOverflow(value: unknown): 'scroll' | 'hidden' | 'auto' {
+  return value === 'scroll' || value === 'hidden' ? value : 'auto';
 }
 
 // ── Register all built-in widgets ───────────────────────────────────────────

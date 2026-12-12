@@ -74,6 +74,11 @@ function put(props: WidgetProps, key: string, value: unknown): void {
   if (value !== undefined) props[key] = value;
 }
 
+/** An IR scrollbar policy as the CSS overflow that draws it. */
+function scrollPolicy(v: unknown): 'scroll' | 'hidden' | 'auto' {
+  return v === 'always-on' ? 'scroll' : v === 'always-off' ? 'hidden' : 'auto';
+}
+
 const FOREGROUND = ['foregroundColor', 'backgroundColor', 'borderColor', 'fontSize', 'fontFamily'];
 function copyAppearance(ir: IRProps, props: WidgetProps): void {
   for (const k of FOREGROUND) put(props, k, ir[k]);
@@ -390,12 +395,19 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       'titleStyle',
     ],
   },
+  // A QScrollArea: a viewport onto its content widget, inside the sunken
+  // styled panel Qt draws by default, with the scrollbars its policies ask
+  // for (absent = as needed).
   'scroll-area': {
     type: 'Group',
-    map: (_ir, p) => {
+    map: (ir, p) => {
       p.layoutMode = 'absolute';
+      p.scrollX = scrollPolicy(ir.horizontalPolicy);
+      p.scrollY = scrollPolicy(ir.verticalPolicy);
+      p.frameShape = str(ir.shape) ?? 'styled-panel';
+      p.frameShadow = str(ir.shadow) ?? 'sunken';
     },
-    consumes: [],
+    consumes: ['horizontalPolicy', 'verticalPolicy', 'shape', 'shadow'],
   },
   tabs: {
     type: 'Group',

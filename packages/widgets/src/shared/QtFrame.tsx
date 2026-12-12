@@ -127,3 +127,24 @@ export function QtFrame({ props }: { props: Readonly<Record<string, unknown>> })
       return null;
   }
 }
+
+/**
+ * How far the edge {@link QtFrame} draws for `props` reaches in from the box
+ * (QFrame::frameWidth): where a viewport inside the frame starts.
+ */
+export function qtFrameWidth(props: Readonly<Record<string, unknown>>): number {
+  const shaded = props.frameShadow === 'raised' || props.frameShadow === 'sunken';
+  const line = width(props.frameLineWidth, 1);
+  switch (props.frameShape) {
+    case 'box':
+      return shaded ? 2 * line + width(props.frameMidLineWidth, 0) : line;
+    case 'panel':
+      return line;
+    case 'win-panel':
+      return 2;
+    case 'styled-panel':
+      return shaded ? 1 : line;
+    default:
+      return 0;
+  }
+}

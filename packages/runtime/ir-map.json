@@ -398,7 +398,12 @@
     "supportsChildren": false
   },
   "scroll-area": {
-    "consumes": [],
+    "consumes": [
+      "horizontalPolicy",
+      "verticalPolicy",
+      "shape",
+      "shadow"
+    ],
     "verbatim": false,
     "displayName": "Scroll Area",
     "description": "Scrollable area holding child widgets.",
