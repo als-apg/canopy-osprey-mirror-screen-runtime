@@ -107,3 +107,36 @@ test('every page of a tab bar wider than its widget can be reached @embed', asyn
   await page.mouse.click(first.x, first.y);
   await expect(tabs.getByText('Page 0 / a')).toBeVisible();
 });
+
+test('the scroll arrows sit at the end of the bar and scroll by whole tabs @embed', async ({
+  page,
+}) => {
+  await page.route(`**${PREFIX}drafts/e2e-panel.screen.json`, (route) =>
+    route.fulfill({ json: panel() })
+  );
+  await page.goto(PANEL);
+  const tabs = node(page, 'tabs');
+  await expect(tabs.getByRole('tab', { name: '0 / a' })).toBeVisible();
+  const strip = (await tabs.getByRole('tablist').boundingBox())!;
+  const back = (await tabs.getByRole('button', { name: 'Scroll tabs back' }).boundingBox())!;
+  const forward = tabs.getByRole('button', { name: 'Scroll tabs forward' });
+  const ahead = (await forward.boundingBox())!;
+
+  // Both arrows after the headers, as a Qt tab bar puts them.
+  expect(back.x).toBeGreaterThanOrEqual(strip.x + strip.width - 0.5);
+  expect(ahead.x).toBeGreaterThanOrEqual(back.x + back.width - 0.5);
+
+  // Each forward click brings the next tab to the start of the strip: the
+  // first header in view is always whole.
+  for (let step = 1; step <= 3; step++) {
+    await forward.click();
+    const title = TITLES[step];
+    await expect
+      .poll(async () => (await tabs.getByRole('tab', { name: title }).boundingBox())!.x)
+      .toBeCloseTo(strip.x, 0);
+  }
+  await tabs.getByRole('button', { name: 'Scroll tabs back' }).click();
+  await expect
+    .poll(async () => (await tabs.getByRole('tab', { name: TITLES[2] }).boundingBox())!.x)
+    .toBeCloseTo(strip.x, 0);
+});

@@ -70,8 +70,9 @@ function colorProp(value: unknown): string | undefined {
  * The pages are placed by their own geometry (a converter puts each at the
  * body); the header bar is drawn above them, so a page never covers it.
  * Headers longer than the bar scroll, as a Qt tab bar does: two arrows at its
- * end scroll it, the wheel or a swipe scrolls it, the arrow keys (and Home,
- * End) move to the next tab, and the selected header is scrolled into view.
+ * end scroll it a whole tab at a time, the wheel or a swipe scrolls it, the
+ * arrow keys (and Home, End) move to the next tab, and the selected header is
+ * scrolled into view.
  *
  * With `tabWidth` the headers are buttons of `tabWidth` x `tabHeight`, text
  * not turned, `tabSpacing` (default 2) apart, the selected one in
@@ -131,17 +132,26 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
     }
   }, [active, vertical, overflow]);
 
-  /** Scroll the strip back (-1) or forward (+1) by most of its length. */
+  /**
+   * Scroll the strip back (-1) or forward (+1) by one whole tab, as a Qt tab
+   * bar does: the previous or next header starts the strip, so the first
+   * header in view is never cut.
+   */
   const scrollBy = useCallback(
     (direction: -1 | 1) => {
       const strip = stripRef.current;
       if (strip === null) return;
-      const step = Math.max(
-        1,
-        Math.round((vertical ? strip.clientHeight : strip.clientWidth) * 0.8)
-      );
-      if (vertical) strip.scrollTop += direction * step;
-      else strip.scrollLeft += direction * step;
+      const at = vertical ? strip.scrollTop : strip.scrollLeft;
+      const starts = headers.current
+        .filter((h): h is HTMLButtonElement => h !== null)
+        .map((h) => (vertical ? h.offsetTop - strip.offsetTop : h.offsetLeft - strip.offsetLeft));
+      const target =
+        direction > 0
+          ? starts.find((start) => start > at + 0.5)
+          : starts.filter((start) => start < at - 0.5).pop();
+      if (target === undefined) return;
+      if (vertical) strip.scrollTop = target;
+      else strip.scrollLeft = target;
     },
     [vertical]
   );
@@ -174,7 +184,8 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
     lineHeight: 1,
     cursor: 'pointer',
     transform: vertical ? 'rotate(90deg)' : undefined,
-    order: direction,
+    // Both after the headers, back then forward, as on a Qt tab bar.
+    order: direction > 0 ? 2 : 1,
   });
 
   const header = (title: string, selected: boolean): CSSProperties => {
