@@ -599,3 +599,28 @@ describe('pv-byte-led shape', () => {
     }
   });
 });
+
+describe('launcher button icons', () => {
+  it.each(['related-display-button', 'shell-command-button'])(
+    'a Qt %s shows its icon unless the IR says otherwise',
+    (type) => {
+      for (const source of ['caqtdm-converter', 'ui-converter']) {
+        expect(mapIRWidget(type, {}, source)?.props.showIcon).toBe(true);
+        expect(mapIRWidget(type, { showIcon: false }, source)?.props.showIcon).toBe(false);
+      }
+    }
+  );
+
+  it.each(['related-display-button', 'shell-command-button'])(
+    'a Phoebus or EDM %s does not',
+    (type) => {
+      for (const source of [undefined, 'bob-converter', 'edl-converter']) {
+        expect(mapIRWidget(type, {}, source)?.props.showIcon).toBeUndefined();
+      }
+    }
+  );
+
+  it('a stated showIcon reaches the shell command button', () => {
+    expect(mapIRWidget('shell-command-button', { showIcon: true })?.props.showIcon).toBe(true);
+  });
+});

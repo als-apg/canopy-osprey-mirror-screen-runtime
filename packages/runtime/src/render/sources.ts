@@ -34,6 +34,10 @@ const QT_DEFAULTS: Defaults = {
   // Qt draws the selected tab in the style's light face, not in the page's
   // background (Phoebus merges the selected tab with its body).
   tabs: { selectedColor: '#ffffff' },
+  // PyDM's and caQtDM's related-display and shell-command buttons draw an
+  // icon (Phoebus and EDM buttons with no text are blank).
+  'related-display-button': { showIcon: true },
+  'shell-command-button': { showIcon: true },
 };
 
 const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {

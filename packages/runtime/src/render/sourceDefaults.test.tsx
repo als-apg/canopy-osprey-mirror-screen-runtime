@@ -84,3 +84,29 @@ describe('an image with no stretch mode', () => {
     expect(draw('bob-converter', image).querySelector('img')?.style.objectFit).toBe('contain');
   });
 });
+
+describe('a launcher button with no label', () => {
+  // tests' cashellcommand: no label, a 170×70 box.
+  const shell: WidgetNode = {
+    id: 'w-740',
+    type: 'shell-command-button',
+    props: { fontSize: 56 },
+    geometry: { x: 0, y: 0, width: 170, height: 70 },
+  };
+  const related: WidgetNode = {
+    id: 'w-4',
+    type: 'related-display-button',
+    props: { file: 'a.screen.json' },
+    geometry: { x: 0, y: 0, width: 170, height: 70 },
+  };
+
+  it('draws its icon on a caQtDM screen', () => {
+    expect(draw('caqtdm-converter', shell).querySelector('button svg')).not.toBeNull();
+    cleanup();
+    expect(draw('caqtdm-converter', related).querySelector('button svg')).not.toBeNull();
+  });
+
+  it('stays blank on a Phoebus screen', () => {
+    expect(draw('bob-converter', related).querySelector('button svg')).toBeNull();
+  });
+});

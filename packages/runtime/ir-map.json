@@ -389,7 +389,8 @@
     "consumes": [
       "label",
       "file",
-      "macros"
+      "macros",
+      "showIcon"
     ],
     "verbatim": false,
     "displayName": "Related Display Button",

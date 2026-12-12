@@ -212,8 +212,10 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
         put(p, 'onLabel', str(ir.label));
         put(p, 'offLabel', str(ir.label));
       }
+      // An unlabeled button draws its launcher icon (PyDM, caQtDM).
+      put(p, 'showIcon', bool(ir.showIcon));
     },
-    consumes: ['label', 'file', 'macros'],
+    consumes: ['label', 'file', 'macros', 'showIcon'],
   },
   // No browser analog for spawning a process; degrade to a labeled (inert)
   // button so the button and its label survive rather than becoming Unknown.
@@ -225,6 +227,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
         put(p, 'onLabel', str(ir.label));
         put(p, 'offLabel', str(ir.label));
       }
+      put(p, 'showIcon', bool(ir.showIcon));
     },
     consumes: ['label', 'command', 'showIcon'],
   },
