@@ -184,6 +184,43 @@ describe('mapIRWidget contract', () => {
     );
   });
 
+  it("carries a pv-byte-led's labels, shape, orientation and text style into PVByteIndicator", () => {
+    const m = mapIRWidget('pv-byte-led', {
+      pv: 'X',
+      numBits: 3,
+      bigEndian: true,
+      orientation: 'vertical',
+      square: true,
+      labels: ['One', 'Two', 'Three'],
+      foregroundColor: '#ff0000',
+      fontSize: 10,
+      fontWeight: 'bold',
+      fontStyle: 'italic',
+    });
+    expect(m?.props).toMatchObject({
+      numBits: 3,
+      bigEndian: true,
+      orientation: 'vertical',
+      square: true,
+      labels: ['One', 'Two', 'Three'],
+      foregroundColor: '#ff0000',
+      fontSize: 10,
+      fontWeight: 'bold',
+      fontStyle: 'italic',
+    });
+    expect(irMapManifest()['pv-byte-led'].consumes).toEqual(
+      expect.arrayContaining([
+        'orientation',
+        'square',
+        'labels',
+        'foregroundColor',
+        'fontSize',
+        'fontWeight',
+        'fontStyle',
+      ])
+    );
+  });
+
   it("carries an xy-plot's foreground and background into XYPlot", () => {
     const m = mapIRWidget('xy-plot', { foregroundColor: '#ff0000', backgroundColor: '#bbbbbb' });
     expect(m?.props).toMatchObject({ foregroundColor: '#ff0000', backgroundColor: '#bbbbbb' });

@@ -64,6 +64,10 @@ function num(v: unknown): number | undefined {
 function bool(v: unknown): boolean | undefined {
   return typeof v === 'boolean' ? v : undefined;
 }
+/** A list of strings; any other entry is an empty string, so positions are kept. */
+function strings(v: unknown): string[] | undefined {
+  return Array.isArray(v) ? v.map((s) => (typeof s === 'string' ? s : '')) : undefined;
+}
 
 function put(props: WidgetProps, key: string, value: unknown): void {
   if (value !== undefined) props[key] = value;
@@ -277,8 +281,29 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       put(p, 'bigEndian', bool(ir.bigEndian));
       put(p, 'onColor', str(ir.onColor));
       put(p, 'offColor', str(ir.offColor));
+      put(p, 'orientation', ir.orientation);
+      put(p, 'square', bool(ir.square));
+      put(p, 'labels', strings(ir.labels));
+      put(p, 'foregroundColor', str(ir.foregroundColor));
+      put(p, 'fontSize', num(ir.fontSize));
+      put(p, 'fontWeight', ir.fontWeight);
+      put(p, 'fontStyle', ir.fontStyle);
     },
-    consumes: ['pv', 'numBits', 'shift', 'bigEndian', 'onColor', 'offColor'],
+    consumes: [
+      'pv',
+      'numBits',
+      'shift',
+      'bigEndian',
+      'onColor',
+      'offColor',
+      'orientation',
+      'square',
+      'labels',
+      'foregroundColor',
+      'fontSize',
+      'fontWeight',
+      'fontStyle',
+    ],
   },
   'pv-led': {
     type: 'PVLed',

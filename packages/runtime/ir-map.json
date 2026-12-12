@@ -141,7 +141,14 @@
       "shift",
       "bigEndian",
       "onColor",
-      "offColor"
+      "offColor",
+      "orientation",
+      "square",
+      "labels",
+      "foregroundColor",
+      "fontSize",
+      "fontWeight",
+      "fontStyle"
     ],
     "verbatim": false,
     "displayName": "Byte Indicator",

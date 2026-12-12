@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "byte-labels",
+  "metadata": {
+    "title": "Byte Labels",
+    "source": {
+      "type": "bob-converter"
+    },
+    "size": {
+      "width": 300,
+      "height": 240
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 300,
+      "height": 240,
+      "backgroundColor": "#bbbbbb"
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 300,
+      "height": 240
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "pv-byte-led",
+        "props": {
+          "pv": "loc://bl_bits?type=int&init=5",
+          "numBits": 3,
+          "orientation": "vertical",
+          "square": true,
+          "labels": [
+            "B0",
+            "B1",
+            "B2"
+          ],
+          "onColor": "#3cff3c",
+          "offColor": "#3c643c",
+          "foregroundColor": "#000000",
+          "fontSize": 12,
+          "bigEndian": true
+        },
+        "geometry": {
+          "x": 20,
+          "y": 20,
+          "width": 60,
+          "height": 90
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "pv-byte-led",
+        "props": {
+          "pv": "loc://bl_bits?type=int&init=5",
+          "numBits": 3,
+          "labels": [
+            "R0",
+            "R1",
+            "R2"
+          ],
+          "onColor": "#3cff3c",
+          "offColor": "#3c643c",
+          "foregroundColor": "#000000",
+          "fontSize": 12,
+          "bigEndian": true
+        },
+        "geometry": {
+          "x": 120,
+          "y": 20,
+          "width": 60,
+          "height": 80
+        }
+      }
+    ]
+  }
+}
