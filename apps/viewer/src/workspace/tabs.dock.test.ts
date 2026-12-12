@@ -321,16 +321,18 @@ describe('openSet', () => {
     expect(run(step.state, { type: 'reopenClosed' }).layout).toEqual(TWO);
   });
 
-  it('skips tool members over the cap and seeds the instances of the tools it opens', () => {
+  it('skips tool members over the cap and seeds the instances and titles of the keys it opens', () => {
     const step = stepTabs(EMPTY_TABS, {
       type: 'openSet',
-      members: ['@trace', '@nope', 'x'],
+      members: ['@trace', '@nope', 'x', 'a/1'],
       as: 'tabs',
-      instances: { '@trace': { query: 'pv=A', from: 'tool:trace?pv=A' as never, title: 'A' } },
+      instances: { '@trace': { query: 'pv=A', from: 'tool:trace?pv=A' as never } },
+      titles: { '@trace': 'A', 'a/1': 'One' },
     });
-    expect(step.state.keys).toEqual(['@trace']);
+    expect(step.state.keys).toEqual(['@trace', 'a/1']);
     expect(step.skipped).toEqual(['@nope', 'x']);
-    expect(step.state.instances['@trace']).toMatchObject({ query: 'pv=A', title: 'A' });
+    expect(step.state.instances['@trace']).toMatchObject({ query: 'pv=A' });
+    expect(step.state.titles).toEqual({ '@trace': 'A', 'a/1': 'One' });
   });
 });
 

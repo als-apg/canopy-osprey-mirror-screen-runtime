@@ -124,8 +124,8 @@ function reopenPanel(key: string, panel: StoredDockPanel | undefined): ReopenPan
 export function dockValue(state: Pick<TabsState, 'layout' | 'instances' | 'titles'>): StoredDock {
   const panels: Record<string, StoredDockPanel> = {};
   for (const key of keysOf(state.layout)) {
+    const title = state.titles?.[key];
     if (!isToolKey(key)) {
-      const title = state.titles?.[key];
       panels[key] =
         title !== undefined && title !== '' ? { kind: 'screen', title } : { kind: 'screen' };
       continue;
@@ -140,9 +140,7 @@ export function dockValue(state: Pick<TabsState, 'layout' | 'instances' | 'title
       if (typeof view === 'string' && view !== '') record.view = view;
       if (from) {
         record.from = from;
-        if (typeof instance!.title === 'string' && instance!.title !== '') {
-          record.title = instance!.title;
-        }
+        if (title !== undefined && title !== '') record.title = title;
       }
       panels[key] = record;
     } else {

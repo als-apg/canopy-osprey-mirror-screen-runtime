@@ -349,7 +349,7 @@ function toolTitle(state: TabsState, views: readonly SavedView[], key: string): 
   const instance = state.instances[key];
   const view = instance?.view;
   const name = view ? views.find((v) => v.id === view)?.name : undefined;
-  return name ?? (instance?.title || instanceLabel(key));
+  return name ?? (state.titles?.[key] || instanceLabel(key));
 }
 
 function tabTitle(
@@ -359,7 +359,7 @@ function tabTitle(
   views: readonly SavedView[]
 ): string {
   if (isToolKey(key)) return toolTitle(state, views, key);
-  // A screen opened from or saved as a named member is titled by that name.
+  // A screen showing a named member is titled by that name.
   const named = state.titles?.[key];
   if (named !== undefined) return named;
   const entry = findEntry(manifest, key);

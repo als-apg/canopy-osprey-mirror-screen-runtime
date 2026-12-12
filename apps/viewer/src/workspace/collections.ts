@@ -51,11 +51,12 @@
 //   planOpenMany(state, members, ctx) is Open all as a pure plan: the
 //   tab key each member opens into, resolved against the state planned so far
 //   (so the cap counts the instances this plan already opened):
-//     screen       its tab key (tabKey with the member's macros)
+//     screen       its tab key (tabKey with the member's macros), titled
+//                  by the member's name (tabs `titles`)
 //     tool         the instance showing the member, else a new instance
 //                  at the smallest free id (with its query, or the config
 //                  default for a bare member); every instance it lands on
-//                  records `from` and the member's name as `title`
+//                  records `from`, and its tab the member's name
 //     skipped      at MAX_TOOL_INSTANCES (never the MRU instance) and every
 //                  unresolved member, each with its reason; skipNotice is the
 //                  one notice that summarises them
@@ -63,8 +64,8 @@
 //                  planned (the input state comes back, `pending` set) and
 //                  the caller runs it again once the manifest is in
 //   `state` is a preview, never committed: every planned key opened as a tab
-//   with its instance state (query, from, title), so a caller can count it
-//   and seed the instances. The caller commits through the holder's one
+//   with its instance state (query, from) and title, so a caller can count it,
+//   seed the instances and record the titles. The caller commits through the holder's one
 //   `openSet` (tabs.ts): the planned keys in member order, `as` tabs, side by
 //   side or by the collection's layout, whose member indexes become the
 //   planned keys (dock/layout.ts mapCollection: a skipped member's index is

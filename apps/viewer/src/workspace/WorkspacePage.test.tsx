@@ -2116,8 +2116,7 @@ describe('WorkspacePage member titles (rt-tool-title)', () => {
     await waitFor(() => expect(tabTitles()).toContain(GUN));
     expect(document.title).toContain(GUN);
     // The name survives a reload of the tabs record.
-    const instances = stored()!.instances as Record<string, { title?: string }>;
-    expect(Object.values(instances).map((i) => i.title)).toContain(GUN);
+    expect(Object.values(stored()!.titles ?? {})).toContain(GUN);
   });
 
   it('a screen member opened from Injector is titled by its name', async () => {

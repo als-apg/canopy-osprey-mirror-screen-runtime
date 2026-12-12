@@ -297,7 +297,8 @@ describe('from survives a reload', () => {
     const s = run(EMPTY_TABS, member(TA), { type: 'setQuery', key: '@trace', query: QB });
     writeTabs(s, '/m1');
     const back = readTabs('/m1');
-    expect(back.instances['@trace']).toEqual({ query: QB, from: KA, title: 'Orbit A' });
+    expect(back.instances['@trace']).toEqual({ query: QB, from: KA });
+    expect(back.titles).toEqual({ '@trace': 'Orbit A' });
     expect(instanceShowsMember(back, '@trace', KA)).toBe(true);
   });
 
@@ -345,7 +346,8 @@ describe('from survives a new-session reopen', () => {
     });
     expect(loaded.warnings).toEqual([]);
     expect(loaded.state.keys).toEqual(['a/1', '@trace', '@trace/2']);
-    expect(loaded.state.instances['@trace']).toEqual({ query: QB, from: KA, title: 'Orbit A' });
+    expect(loaded.state.instances['@trace']).toEqual({ query: QB, from: KA });
+    expect(loaded.state.titles).toEqual({ '@trace': 'Orbit A' });
     expect(loaded.state.instances['@trace/2']).toEqual({ query: '', from: BARE });
     expect(instanceShowsMember(loaded.state, '@trace', KA)).toBe(true);
   });
@@ -403,36 +405,40 @@ const KDEF = memberKey(DEFAULT_MEMBER);
 describe('title lifecycle', () => {
   it('is the member name on open, kept across setQuery and setView, dropped by a load', () => {
     let s = run(EMPTY_TABS, member(TA));
-    expect(s.instances['@trace']).toMatchObject({ query: QA, from: KA, title: 'Orbit A' });
+    expect(s.instances['@trace']).toMatchObject({ query: QA, from: KA });
+    expect(s.titles).toEqual({ '@trace': 'Orbit A' });
     s = run(
       s,
       { type: 'setQuery', key: '@trace', query: QB },
       { type: 'setView', key: '@trace', view: 'v1' }
     );
-    expect(s.instances['@trace']!.title).toBe('Orbit A');
+    expect(s.titles?.['@trace']).toBe('Orbit A');
     s = run(s, { type: 'load', key: '@trace', query: QB, view: null });
-    expect(s.instances['@trace']!.title).toBeUndefined();
+    expect(s.instances['@trace']!.from).toBeUndefined();
+    expect(s.titles?.['@trace']).toBeUndefined();
   });
 
   it('follows the member on focus: a renamed member renames, an unnamed one drops it', () => {
     let s = run(EMPTY_TABS, member(TA));
     s = run(s, member({ ...TA, name: 'Orbit A (new)' }));
     expect(s.keys).toEqual(['@trace']);
-    expect(s.instances['@trace']!.title).toBe('Orbit A (new)');
+    expect(s.titles?.['@trace']).toBe('Orbit A (new)');
     s = run(s, member({ tool: 'trace', query: QA }));
     expect(s.instances['@trace']!.from).toBe(KA);
-    expect(s.instances['@trace']!.title).toBeUndefined();
+    expect(s.titles?.['@trace']).toBeUndefined();
   });
 
   it('a bare member focusing the MRU instance leaves its title alone', () => {
     let s = run(EMPTY_TABS, member(TA));
     s = run(s, member({ tool: 'trace', name: 'Trace' }));
-    expect(s.instances['@trace']).toMatchObject({ from: KA, title: 'Orbit A' });
+    expect(s.instances['@trace']).toMatchObject({ from: KA });
+    expect(s.titles?.['@trace']).toBe('Orbit A');
   });
 
   it('a bare member opening an instance records its name', () => {
     const s = run(EMPTY_TABS, member({ tool: 'trace', name: 'Trace' }));
-    expect(s.instances['@trace']).toMatchObject({ from: BARE, title: 'Trace' });
+    expect(s.instances['@trace']).toMatchObject({ from: BARE });
+    expect(s.titles?.['@trace']).toBe('Trace');
   });
 
   it('Open all records each tool member name', () => {
@@ -440,22 +446,24 @@ describe('title lifecycle', () => {
       screens: [],
       tools: ['trace'],
     });
-    expect(plan.state.instances['@trace']).toMatchObject({ from: KA, title: 'Orbit A' });
-    expect(plan.state.instances['@trace/2']!.title).toBeUndefined();
+    expect(plan.state.instances['@trace']).toMatchObject({ from: KA });
+    expect(plan.state.titles).toEqual({ '@trace': 'Orbit A' });
   });
 
   it('survives a close and reopen, a reload and a new-session reopen', () => {
     let s = run(EMPTY_TABS, member(TA));
     s = run(s, { type: 'close', key: '@trace' }, { type: 'reopenClosed' });
-    expect(s.instances['@trace']).toMatchObject({ from: KA, title: 'Orbit A' });
+    expect(s.instances['@trace']).toMatchObject({ from: KA });
+    expect(s.titles).toEqual({ '@trace': 'Orbit A' });
 
     writeTabs(s, '/t1');
-    expect(readTabs('/t1').instances['@trace']).toEqual({ query: QA, from: KA, title: 'Orbit A' });
+    const back = readTabs('/t1');
+    expect(back.instances['@trace']).toEqual({ query: QA, from: KA });
+    expect(back.titles).toEqual({ '@trace': 'Orbit A' });
 
-    // A title without a member is not stored (it would name nothing).
-    writeTabs({ ...s, instances: { '@trace': { query: QA, title: 'Stray' } } }, '/t2');
-    const raw = JSON.parse(sessionStorage.getItem('canopy-viewer:tabs:/t2')!);
-    expect(raw.instances['@trace']).toEqual({ query: QA });
+    // A stored tool title without a member is not read back (it would name nothing).
+    writeTabs({ ...s, instances: { '@trace': { query: QA } } }, '/t2');
+    expect(readTabs('/t2').titles).toBeUndefined();
 
     const reopened = loadTabs(EMPTY_TABS, null, {
       tools: ['trace'],
@@ -464,7 +472,8 @@ describe('title lifecycle', () => {
         layout: { tile: 't1', tabs: ['@trace'], showing: '@trace' },
       },
     });
-    expect(reopened.state.instances['@trace']).toEqual({ query: QA, from: KA, title: 'Orbit A' });
+    expect(reopened.state.instances['@trace']).toEqual({ query: QA, from: KA });
+    expect(reopened.state.titles).toEqual({ '@trace': 'Orbit A' });
   });
 });
 
@@ -492,11 +501,8 @@ describe('a config-default instance shows the member a save stores for it', () =
   it('a member open with the default focuses the live instance, titled', () => {
     const s = run(live(), { type: 'openMember', member: DEFAULT_MEMBER, defaultQuery: DEF });
     expect(s.keys).toEqual(['@trace']);
-    expect(s.instances['@trace']).toMatchObject({
-      query: null,
-      from: KDEF,
-      title: 'Default orbit',
-    });
+    expect(s.instances['@trace']).toMatchObject({ query: null, from: KDEF });
+    expect(s.titles).toEqual({ '@trace': 'Default orbit' });
   });
 
   it('Open all after save focuses, no duplicate (the toolQuery resolver)', () => {
@@ -509,7 +515,8 @@ describe('a config-default instance shows the member a save stores for it', () =
     expect(plan.skipped).toEqual([]);
     expect(plan.state.keys).toEqual(['@trace', 'a/1']);
     expect(plan.keyOf.get(KDEF)).toBe('@trace');
-    expect(plan.state.instances['@trace']).toMatchObject({ from: KDEF, title: 'Default orbit' });
+    expect(plan.state.instances['@trace']).toMatchObject({ from: KDEF });
+    expect(plan.state.titles).toEqual({ '@trace': 'Default orbit' });
   });
 
   it('Open all after save focuses, no duplicate (membersSaved records the member)', () => {
@@ -519,11 +526,8 @@ describe('a config-default instance shows the member a save stores for it', () =
       type: 'membersSaved',
       entries: [{ key: '@trace', from: KDEF, title: 'Default orbit' }],
     });
-    expect(s.instances['@trace']).toMatchObject({
-      query: null,
-      from: KDEF,
-      title: 'Default orbit',
-    });
+    expect(s.instances['@trace']).toMatchObject({ query: null, from: KDEF });
+    expect(s.titles).toEqual({ '@trace': 'Default orbit' });
     // ... so Open all of the saved collection focuses it even without the resolver.
     const plan = planOpenMany(s, [DEFAULT_MEMBER], { screens: [], tools: ['trace'] });
     expect(plan.state.keys).toEqual(['@trace']);
@@ -542,7 +546,7 @@ describe('a config-default instance shows the member a save stores for it', () =
     expect(same).toBe(s);
     s = run(s, { type: 'membersSaved', entries: [{ key: '@trace', from: KA }] });
     expect(s.instances['@trace']).toEqual(expect.objectContaining({ from: KA }));
-    expect(s.instances['@trace']!.title).toBeUndefined();
+    expect(s.titles?.['@trace']).toBeUndefined();
   });
 });
 
@@ -603,19 +607,20 @@ describe('a screen member names its tab', () => {
   });
 
   it('survives a close and reopen, a reload and a new-session reopen', () => {
+    // One field titles both kinds: the screen's and the tool's member names.
+    const BOTH = { 'a/1': 'Injection overview', '@trace': 'Orbit A' };
     let s = run(EMPTY_TABS, member(NAMED), member(TA, true));
+    expect(s.titles).toEqual(BOTH);
     s = run(s, { type: 'close', key: 'a/1' });
     expect(s.titles?.['a/1']).toBeUndefined();
     s = run(s, { type: 'reopenClosed' });
-    expect(s.titles).toEqual({ 'a/1': 'Injection overview' });
+    expect(s.titles).toEqual(BOTH);
 
     writeTabs(s, '/s1');
-    expect(readTabs('/s1').titles).toEqual({ 'a/1': 'Injection overview' });
+    expect(readTabs('/s1').titles).toEqual(BOTH);
     // A closed named tab keeps its name on the stored closedStack.
     writeTabs(run(s, { type: 'close', key: 'a/1' }), '/s3');
-    expect(run(readTabs('/s3'), { type: 'reopenClosed' }).titles).toEqual({
-      'a/1': 'Injection overview',
-    });
+    expect(run(readTabs('/s3'), { type: 'reopenClosed' }).titles).toEqual(BOTH);
 
     const value = dockValue(s);
     expect(value.panels['a/1']).toEqual({ kind: 'screen', title: 'Injection overview' });
@@ -628,6 +633,6 @@ describe('a screen member names its tab', () => {
       tools: ['trace'],
       newSession: true,
     });
-    expect(loaded.state.titles).toEqual({ 'a/1': 'Injection overview' });
+    expect(loaded.state.titles).toEqual(BOTH);
   });
 });

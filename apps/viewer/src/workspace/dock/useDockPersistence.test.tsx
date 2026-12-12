@@ -204,8 +204,8 @@ describe('planDockLoad', () => {
     expect(load.state.instances[TRACE2]).toEqual({
       query: 'pv=SR:A',
       from: 'tool:trace?pv=SR:A',
-      title: 'Ring A',
     });
+    expect(load.state.titles).toEqual({ [TRACE2]: 'Ring A' });
     expect(load.pendingHome).toBeUndefined();
   });
 
@@ -283,7 +283,7 @@ describe('dockValue', () => {
   it('is the holder layout plus one reopen record per open panel', () => {
     const instances: Record<string, ToolInstance> = {
       [TRACE]: { query: 'pv=Y', view: 'v9', epoch: 3 },
-      [TRACE2]: { query: null, from: 'tool:trace' as ToolInstance['from'], title: 'Bare' },
+      [TRACE2]: { query: null, from: 'tool:trace' as ToolInstance['from'] },
       '@correlation': { query: 'x=1' },
     };
     const layout: Layout = {
@@ -293,7 +293,11 @@ describe('dockValue', () => {
         { tile: 't2', tabs: [TRACE2, '@correlation'], showing: TRACE2, size: 0.5 },
       ],
     };
-    const state = fromLayout(layout, 't2', { ...EMPTY_TABS, instances });
+    const state = fromLayout(layout, 't2', {
+      ...EMPTY_TABS,
+      instances,
+      titles: { [TRACE2]: 'Bare' },
+    });
     expect(dockValue(state)).toEqual({
       version: 1,
       layout,
