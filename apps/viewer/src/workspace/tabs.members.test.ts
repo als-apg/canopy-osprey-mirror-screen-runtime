@@ -545,3 +545,89 @@ describe('a config-default instance shows the member a save stores for it', () =
     expect(s.instances['@trace']!.title).toBeUndefined();
   });
 });
+
+// --- a screen member's name is its tab title, as a tool member's is ----------
+
+describe('a screen member names its tab', () => {
+  const NAMED: Member = { screen: 'a/1', name: 'Injection overview' };
+  const SCREENS = [
+    { id: '1', kind: 'ir' as const, title: 'One', category: 'a' },
+    { id: '2', kind: 'ir' as const, title: 'Two', category: 'a' },
+  ];
+
+  it('is the member name on open; an unnamed member of the same screen drops it', () => {
+    let s = run(EMPTY_TABS, member(NAMED));
+    expect(s.titles).toEqual({ 'a/1': 'Injection overview' });
+    s = run(s, member({ ...NAMED, name: 'Renamed' }));
+    expect(s.titles).toEqual({ 'a/1': 'Renamed' });
+    s = run(s, member({ screen: 'a/1' }));
+    expect(s.titles?.['a/1']).toBeUndefined();
+  });
+
+  it('a library open of the open screen keeps it; a replace by another screen drops it', () => {
+    let s = run(EMPTY_TABS, member(NAMED));
+    s = run(s, { type: 'open', key: 'a/1', mode: 'append' });
+    expect(s.titles?.['a/1']).toBe('Injection overview');
+    s = run(s, { type: 'open', key: 'a/2', mode: 'replace' });
+    expect(s.keys).toEqual(['a/2']);
+    expect(s.titles ?? {}).toEqual({});
+    s = run(s, { type: 'historyBack', key: 'a/2' });
+    expect(s.keys).toEqual(['a/1']);
+    expect(s.titles ?? {}).toEqual({});
+  });
+
+  it('Open all records each screen member name', () => {
+    const plan = planOpenMany(EMPTY_TABS, [NAMED, { screen: 'a/2' }], {
+      screens: SCREENS,
+      tools: [],
+    });
+    expect(plan.state.keys).toEqual(['a/1', 'a/2']);
+    expect(plan.state.titles).toEqual({ 'a/1': 'Injection overview' });
+  });
+
+  it('membersSaved records a screen tab name, and drops a missing one', () => {
+    let s = run(EMPTY_TABS, member({ screen: 'a/1' }));
+    s = run(s, {
+      type: 'membersSaved',
+      entries: [{ key: 'a/1', from: memberKey(NAMED), title: 'Injection overview' }],
+    });
+    expect(s.titles).toEqual({ 'a/1': 'Injection overview' });
+    s = run(s, { type: 'membersSaved', entries: [{ key: 'a/1', from: memberKey(NAMED) }] });
+    expect(s.titles?.['a/1']).toBeUndefined();
+    // A key that is not open records nothing.
+    const same = run(s, {
+      type: 'membersSaved',
+      entries: [{ key: 'a/2', from: memberKey({ screen: 'a/2' }), title: 'X' }],
+    });
+    expect(same).toBe(s);
+  });
+
+  it('survives a close and reopen, a reload and a new-session reopen', () => {
+    let s = run(EMPTY_TABS, member(NAMED), member(TA, true));
+    s = run(s, { type: 'close', key: 'a/1' });
+    expect(s.titles?.['a/1']).toBeUndefined();
+    s = run(s, { type: 'reopenClosed' });
+    expect(s.titles).toEqual({ 'a/1': 'Injection overview' });
+
+    writeTabs(s, '/s1');
+    expect(readTabs('/s1').titles).toEqual({ 'a/1': 'Injection overview' });
+    // A closed named tab keeps its name on the stored closedStack.
+    writeTabs(run(s, { type: 'close', key: 'a/1' }), '/s3');
+    expect(run(readTabs('/s3'), { type: 'reopenClosed' }).titles).toEqual({
+      'a/1': 'Injection overview',
+    });
+
+    const value = dockValue(s);
+    expect(value.panels['a/1']).toEqual({ kind: 'screen', title: 'Injection overview' });
+    writeDock('/s4', value);
+    const loaded = planDockLoad({
+      chrome: true,
+      basename: '/s4',
+      stored: EMPTY_TABS,
+      urlKey: null,
+      tools: ['trace'],
+      newSession: true,
+    });
+    expect(loaded.state.titles).toEqual({ 'a/1': 'Injection overview' });
+  });
+});

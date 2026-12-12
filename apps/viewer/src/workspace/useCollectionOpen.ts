@@ -260,6 +260,16 @@ export function useCollectionOpen(
           ...(planned.title !== undefined ? { title: planned.title } : {}),
         });
       }
+      // A screen tab takes its member's name (or loses a stale one), opened
+      // now or already open.
+      for (const member of collection.members) {
+        if (!('screen' in member)) continue;
+        const key = plan.keyOf.get(memberKey(member));
+        if (key === undefined || !step.state.keys.includes(key)) continue;
+        const title = plan.state.titles?.[key];
+        if (step.state.titles?.[key] === title) continue;
+        entries.push({ key, from: memberKey(member), ...(title !== undefined ? { title } : {}) });
+      }
       if (entries.length > 0) dispatch({ type: 'membersSaved', entries });
 
       const nowOpen = new Set(step.state.keys);

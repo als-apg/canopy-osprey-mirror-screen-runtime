@@ -137,6 +137,7 @@ import {
   tabKey,
   tabsReducer,
   withMember,
+  withScreenTitle,
 } from './tabs.js';
 import type { TabsState } from './tabs.js';
 import { MAX_TOOL_INSTANCES, toolKey, toolLabel, toolSpec } from './tools.js';
@@ -513,7 +514,11 @@ export function planOpenMany(
         continue;
       }
       key = resolved.key;
-      next = tabsReducer(next, { type: 'open', key, mode: 'append' });
+      next = withScreenTitle(
+        tabsReducer(next, { type: 'open', key, mode: 'append' }),
+        key,
+        member.name
+      );
     } else {
       const planned = planTool(next, member, from, ctx);
       if ('reason' in planned) {

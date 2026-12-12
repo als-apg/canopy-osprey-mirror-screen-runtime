@@ -359,6 +359,9 @@ function tabTitle(
   views: readonly SavedView[]
 ): string {
   if (isToolKey(key)) return toolTitle(state, views, key);
+  // A screen opened from or saved as a named member is titled by that name.
+  const named = state.titles?.[key];
+  if (named !== undefined) return named;
   const entry = findEntry(manifest, key);
   if (entry) return entry.title;
   const parsed = parseTabKey(key);
@@ -1601,9 +1604,9 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const onSaveCollectionDraft = useCallback(
     async (...args: Parameters<typeof saveCollection>) => {
       const [draft] = args;
-      // The tool tabs the draft holds, paired with their tab keys as the
-      // dialog built them: once saved, each records its member and name, so
-      // its title is the saved name and Open all focuses it.
+      // The tabs the draft holds, paired with their tab keys as the dialog
+      // built them: once saved, each records its member's name (a tool tab
+      // its member too), so its title is the saved name and Open all focuses it.
       const strip = stripMembers(stateRef.current, collectionList, views, {
         toolQuery: collectionToolQuery,
         titleOf: collectionTitleOf,
@@ -1611,7 +1614,6 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       const saved = new Map(draft.members.map((m) => [memberKey(m), m]));
       const entries: SavedTab[] = [];
       strip.members.forEach((m, i) => {
-        if (!('tool' in m)) return;
         const from = memberKey(m);
         const member = saved.get(from);
         if (member === undefined) return;

@@ -122,6 +122,18 @@ describe('stripMembers', () => {
     expect(out.dropped).toEqual([]);
   });
 
+  it("writes a screen tab's member name, absent when it has none", () => {
+    const out = stripMembers(
+      { ...tabs(['ops/main', 'bts/bpm?SECTOR=3']), titles: { 'ops/main': 'Main overview' } },
+      [],
+      []
+    );
+    expect(out.members).toEqual([
+      { screen: 'ops/main', name: 'Main overview' },
+      { screen: 'bts/bpm', macros: { SECTOR: '3' } },
+    ]);
+  });
+
   it('writes a tool instance with its live query, absent only when it and the default are blank', () => {
     const out = stripMembers(
       tabs(['@trace', '@trace/2', '@waveform', '@correlation'], {

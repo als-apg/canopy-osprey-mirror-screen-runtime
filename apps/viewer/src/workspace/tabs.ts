@@ -73,6 +73,13 @@
 // never gain history and a tool `load` is not recorded. Each stack holds at
 // most MAX_HISTORY keys; `settle` drops the history of keys that are not open.
 //
+// `titles[key]` is the name of the collection member an open screen tab was
+// opened from or saved as (a screen member is shown by its own tab key), its
+// tab title: set by a member open (dropped when that member has no name) and
+// by a collection save (`membersSaved`), kept while the key stays open, and
+// gone with the key (a close, a replace, Back/Forward); a close keeps it on
+// the closed entry, so a reopen brings it back. Stored like `history`.
+//
 // `closedStack` is the workspace's one undo store: the last
 // MAX_CLOSED entries, newest last. Each is an engine close record
 // (@slaclab/canopy-dock-engine close: `tab`, `tile`, `tabs` group or `layout` group) with
@@ -91,8 +98,8 @@
 // layout it replaces as a new `layout` group.
 //
 // The URL shows the active tab; the open tabs, the instances and toolMru live
-// in sessionStorage as {keys, active, instances, toolMru, history?,
-// closedStack?} (the last two only when non-empty; a stored entry without an
+// in sessionStorage as {keys, active, instances, toolMru, history?, titles?,
+// closedStack?} (the last three only when non-empty; a stored entry without an
 // id gets one on read, an invalid one is dropped) under
 // storageKey('canopy-viewer:tabs') (storageScope.ts: per mount and host scope,
 // so users served from one origin never share a record). The layout is not
@@ -192,6 +199,8 @@ export interface ClosedPanel {
   instance?: ToolInstance;
   /** A screen's history at the close. */
   history?: TabHistory;
+  /** A screen's member name at the close. */
+  title?: string;
 }
 
 /** The envelope every closedStack entry carries around its engine record. */
@@ -250,6 +259,8 @@ export interface TabsState {
   toolMru: string[];
   /** Per open screen key, its Back/Forward stacks (absent = none). */
   history?: Record<string, TabHistory>;
+  /** Per open screen key, the name of the member it shows (absent = none). */
+  titles?: Record<string, string>;
   /** The last MAX_CLOSED closed entries, newest last (absent = none). */
   closedStack?: ClosedAction[];
   /** The dock's size in px, from `resized` (absent: DEFAULT_DOCK_PX). Never stored. */
@@ -321,7 +332,7 @@ export type TabsAction =
       target?: string;
       defaultQuery?: string;
     }
-  /** After a collection save: each open tool tab records the member it was saved as. */
+  /** After a collection save: each open tab records the member it was saved as (a screen, its name). */
   | { type: 'membersSaved'; entries: readonly SavedTab[] }
   /**
    * Open many (openSet): `members` are tab keys the caller minted;
@@ -351,7 +362,7 @@ export type TabsAction =
   | { type: 'setQuery'; key: string; query: string }
   | { type: 'setView'; key: string; view: string | null };
 
-/** A tool tab a save stored as member `from` named `title` (absent: unnamed). */
+/** A tab a save stored as member `from` named `title` (absent: unnamed). */
 export interface SavedTab {
   key: string;
   from: MemberKey;
@@ -664,7 +675,33 @@ function settle(state: TabsState): TabsState {
       next = { ...next, history };
     }
   }
+  if (next.titles !== undefined) {
+    const gone = Object.keys(next.titles).filter((key) => isToolKey(key) || !open.has(key));
+    if (gone.length > 0) {
+      const titles = { ...next.titles };
+      for (const key of gone) delete titles[key];
+      next = { ...next, titles };
+    }
+  }
   return next;
+}
+
+/**
+ * Open screen `key` is titled `title` (none: no title); unchanged when it
+ * already is, or when `key` is not an open screen.
+ */
+export function withScreenTitle(
+  state: TabsState,
+  key: string,
+  title: string | undefined
+): TabsState {
+  if (isToolKey(key) || !state.keys.includes(key)) return state;
+  const prev = state.titles?.[key];
+  if (prev === title) return state;
+  const titles = { ...state.titles };
+  if (title === undefined || title === '') delete titles[key];
+  else titles[key] = title;
+  return { ...state, titles };
 }
 
 function withInstance(state: TabsState, key: string, instance: ToolInstance): TabsState {
@@ -699,7 +736,8 @@ function openMember(
   if ('screen' in member) {
     const key = screenMemberTabKey(member);
     if (key === null) return state;
-    return reduce(state, { type: 'open', key, mode: newTab ? 'append' : 'replace', target });
+    const next = reduce(state, { type: 'open', key, mode: newTab ? 'append' : 'replace', target });
+    return withScreenTitle(next, key, member.name);
   }
   const { tool } = member;
   if (toolSpec(tool) === undefined) return state;
@@ -862,7 +900,11 @@ function panelsOf(state: TabsState, keys: readonly string[]): Record<string, Clo
     }
     const history = state.history?.[key];
     if (history !== undefined) panel.history = history;
-    if (panel.instance !== undefined || panel.history !== undefined) panels[key] = panel;
+    const title = state.titles?.[key];
+    if (title !== undefined) panel.title = title;
+    if (panel.instance !== undefined || panel.history !== undefined || panel.title !== undefined) {
+      panels[key] = panel;
+    }
   }
   return panels;
 }
@@ -1048,8 +1090,9 @@ export function reopenClosed(state: TabsState, id?: string): ReopenResult {
         epoch,
       });
       next = touch(next, as);
-    } else if (panel?.history !== undefined) {
-      next = withHistory(next, as, panel.history);
+    } else {
+      if (panel?.history !== undefined) next = withHistory(next, as, panel.history);
+      if (panel?.title !== undefined) next = withScreenTitle(next, as, panel.title);
     }
   }
   return { state: next, skipped, entry, reopened };
@@ -1257,7 +1300,10 @@ function reduce(state: TabsState, action: TabsAction, out: StepOut = {}): TabsSt
     case 'membersSaved': {
       let next = state;
       for (const { key, from, title } of action.entries) {
-        if (isToolKey(key) && next.keys.includes(key)) next = withMember(next, key, from, title);
+        if (!next.keys.includes(key)) continue;
+        next = isToolKey(key)
+          ? withMember(next, key, from, title)
+          : withScreenTitle(next, key, title);
       }
       return next;
     }
@@ -1393,7 +1439,7 @@ export interface ReopenPanel {
   view?: string;
   /** A tool's stored member provenance (a member key). */
   from?: string;
-  /** That member's stored name (the tab title). */
+  /** That member's stored name (the tab title), a tool's or a screen's. */
   title?: string;
 }
 
@@ -1482,6 +1528,11 @@ export function loadTabs(
   }
 
   let instances = stored.instances;
+  // Titles of the stored keys that stay open (settle drops the rest).
+  let titles: Record<string, string> = {};
+  for (const [key, title] of Object.entries(stored.titles ?? {})) {
+    if (stored.keys.includes(key)) titles[key] = title;
+  }
   let base: StoredLayout | undefined = options.layout;
   if (options.reopen) {
     const reopened = new Set<string>();
@@ -1508,6 +1559,8 @@ export function loadTabs(
             if (typeof panel.title === 'string' && panel.title !== '') seeded.title = panel.title;
           }
           instances = { ...instances, [key]: seeded };
+        } else if (panel !== undefined && typeof panel.title === 'string' && panel.title !== '') {
+          titles = { ...titles, [key]: panel.title };
         }
       }
       reopened.add(key);
@@ -1534,6 +1587,7 @@ export function loadTabs(
     history,
     closedStack,
   };
+  if (Object.keys(titles).length > 0) rest.titles = titles;
   if (options.oneTile === true) rest.oneTile = true;
   let state: TabsState;
   if (layout === undefined) {
@@ -1731,6 +1785,17 @@ function parseHistories(raw: unknown, keys: readonly string[]): Record<string, T
   return history;
 }
 
+/** The stored member names of the stored screen keys `keys`. */
+function parseTitles(raw: unknown, keys: readonly string[]): Record<string, string> {
+  const titles: Record<string, string> = {};
+  if (!isRecord(raw)) return titles;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key.startsWith('@') || !keys.includes(key)) continue;
+    if (typeof value === 'string' && value !== '') titles[key] = value;
+  }
+  return titles;
+}
+
 const SIDES: readonly string[] = ['left', 'right', 'top', 'bottom'];
 
 /** A stored key in canonical form when it names something that could reopen, else null. */
@@ -1809,8 +1874,11 @@ function parsePanels(raw: unknown, keys: readonly string[]): Record<string, Clos
     } else {
       const history = parseHistory(value.history);
       if (history !== undefined) panel.history = history;
+      if (typeof value.title === 'string' && value.title !== '') panel.title = value.title;
     }
-    if (panel.instance !== undefined || panel.history !== undefined) panels[key] = panel;
+    if (panel.instance !== undefined || panel.history !== undefined || panel.title !== undefined) {
+      panels[key] = panel;
+    }
   }
   return panels;
 }
@@ -1883,6 +1951,8 @@ function parseStored(raw: unknown): TabsState {
   // History and closedStack only when stored (written only when non-empty).
   const history = parseHistories(raw.history, keys);
   if (Object.keys(history).length > 0) parsed.history = history;
+  const titles = parseTitles(raw.titles, keys);
+  if (Object.keys(titles).length > 0) parsed.titles = titles;
   const closedStack = parseClosedStack(raw.closedStack);
   if (closedStack.length > 0) parsed.closedStack = closedStack;
   return parsed;
@@ -1930,6 +2000,7 @@ function storedEntry(entry: ClosedAction): Record<string, unknown> {
     const stored: Record<string, unknown> = {};
     if (panel.instance !== undefined) stored.instance = storedInstance(panel.instance);
     if (panel.history !== undefined) stored.history = panel.history;
+    if (panel.title !== undefined) stored.title = panel.title;
     panels[key] = stored;
   }
   return { ...recordOf(entry), id: entry.id, closedBy: entry.closedBy, panels };
@@ -1945,6 +2016,9 @@ export function writeTabs(state: TabsState, basename = '/'): void {
     const record: Record<string, unknown> = { keys, active, instances, toolMru };
     if (state.history !== undefined && Object.keys(state.history).length > 0) {
       record.history = state.history;
+    }
+    if (state.titles !== undefined && Object.keys(state.titles).length > 0) {
+      record.titles = state.titles;
     }
     const stack = state.closedStack ?? [];
     if (stack.length > 0) record.closedStack = stack.map(storedEntry);

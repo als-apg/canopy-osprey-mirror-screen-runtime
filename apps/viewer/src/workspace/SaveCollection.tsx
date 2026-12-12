@@ -7,7 +7,9 @@
 //
 // The members are the strip tabs in strip order (stripMembers), built again
 // when the operator submits so they are what the strip holds at that moment:
-//   screen tab   {screen: '<category>/<id>', macros?} from its tab key
+//   screen tab   {screen: '<category>/<id>', macros?, name?} from its tab key;
+//                name only for a tab that shows a named member (state.titles):
+//                that member's name (first in GET order), else the recorded one.
 //   tool tab     {tool, query?, name?} with
 //     query      the instance's query, else the tool config's default; absent
 //                only when both are blank. A cleared query ('') over a
@@ -122,6 +124,10 @@ function memberOfTab(
   if (parsed.kind === 'screen') {
     const member: ScreenMember = { screen: `${parsed.category}/${parsed.id}` };
     if (Object.keys(parsed.macros).length > 0) member.macros = { ...parsed.macros };
+    // A tab opened from or saved as a named member keeps that member's name:
+    // its current name (first in GET order), else the one it was opened with.
+    const title = state.titles?.[key];
+    if (title !== undefined) member.name = nameOf(collections, memberKey(member)) ?? title;
     return member;
   }
   const instance = state.instances[key];
