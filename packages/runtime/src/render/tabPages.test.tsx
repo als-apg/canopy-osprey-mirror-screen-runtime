@@ -227,3 +227,86 @@ describe('tab pages with fixed-size buttons (tabWidth)', () => {
     expect(screen.queryByText('Display A')).toBeNull();
   });
 });
+
+describe('a tab bar longer than its widget', () => {
+  const nine = ['0 / a', '0 / b', '0 / c', '1 / a', '1 / b', '1 / c', '2 / a', '2 / b', '2 / c'];
+  function nineTabs(): WidgetNode {
+    return {
+      id: 'tabs',
+      type: 'tabs',
+      props: { tabs: nine, activeTab: 0 },
+      geometry: { x: 10, y: 20, width: 250, height: 200 },
+      children: nine.map((title, i) => page(`p${i}`, `Page ${title}`)),
+    };
+  }
+
+  /** jsdom lays nothing out: give every tab strip a content length and a box. */
+  function stripSize(scroll: number, client: number) {
+    const restore = [
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this.getAttribute('role') === 'tablist' ? scroll : 0;
+      }),
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this.getAttribute('role') === 'tablist' ? client : 0;
+      }),
+    ];
+    return () => restore.forEach((spy) => spy.mockRestore());
+  }
+
+  function show() {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc('s', [nineTabs()])} />
+      </PVServiceProvider>
+    );
+  }
+
+  it('draws its headers above the pages, so a page never covers them', () => {
+    show();
+    const bar = screen.getByRole('tablist').parentElement!;
+    expect(bar.style.zIndex).toBe('1');
+    // Drawn after the page, so above it whatever the page's own stacking.
+    const pageText = screen.getByText('Page 0 / a');
+    expect(pageText.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('gets two scroll arrows when its headers run past it', () => {
+    const restore = stripSize(435, 218);
+    try {
+      show();
+      expect(screen.getByRole('button', { name: 'Scroll tabs back' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Scroll tabs forward' })).toBeTruthy();
+    } finally {
+      restore();
+    }
+  });
+
+  it('gets no arrows when its headers fit', () => {
+    const restore = stripSize(200, 250);
+    try {
+      show();
+      expect(screen.queryByRole('button', { name: /Scroll tabs/ })).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('the arrow keys, Home and End reach every page', () => {
+    show();
+    const tabs = screen.getByRole('tablist');
+    fireEvent.keyDown(tabs, { key: 'End' });
+    expect(screen.getByRole('tab', { name: '2 / c' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('Page 2 / c')).toBeTruthy();
+    fireEvent.keyDown(tabs, { key: 'ArrowLeft' });
+    expect(screen.getByText('Page 2 / b')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: '2 / b' }));
+    fireEvent.keyDown(tabs, { key: 'Home' });
+    expect(screen.getByText('Page 0 / a')).toBeTruthy();
+    fireEvent.keyDown(tabs, { key: 'ArrowRight' });
+    expect(screen.getByText('Page 0 / b')).toBeTruthy();
+  });
+});

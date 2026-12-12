@@ -225,3 +225,10 @@
   /* Subtle highlight around the SVG bounds */
   filter: drop-shadow(0 0 2px rgba(15, 98, 254, 0.4));
 }
+
+/* ── Tab pages ───────────────────────────────────────────────────────────── */
+
+/* A tab bar longer than its widget scrolls with no scrollbar of its own (its arrows scroll it). */
+.canopy-tab-strip::-webkit-scrollbar {
+  display: none;
+}

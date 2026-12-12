@@ -4,8 +4,8 @@
 // which page shows is the state of each rendered instance, so two embeds of
 // one tabbed screen switch independently.
 
-import { Children, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
 /** The page titles of a group's `tabs` prop: a non-empty list of strings, else undefined. */
 export function tabTitles(props: Readonly<Record<string, unknown>>): string[] | undefined {
@@ -21,6 +21,31 @@ const HEADER_COLOR = '#d9d9d9';
 const SELECTED_BAR = 3;
 /** The edge of a tab button and of the body beside fixed-size buttons. */
 const BUTTON_EDGE = '#b5b5b5';
+/** The size of each of the two scroll arrows of a bar whose headers overflow it. */
+const ARROW = 16;
+
+/**
+ * Whether the headers run past the bar (`el`'s content longer than its box
+ * along the bar), measured again whenever the bar or the titles change size.
+ */
+function useOverflow(el: HTMLElement | null, vertical: boolean, titles: string[]): boolean {
+  const [overflow, setOverflow] = useState(false);
+  const key = titles.join('\u0000');
+  useLayoutEffect(() => {
+    if (el === null) return;
+    const measure = () =>
+      setOverflow(
+        vertical ? el.scrollHeight > el.clientHeight + 1 : el.scrollWidth > el.clientWidth + 1
+      );
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    for (const child of Array.from(el.children)) observer.observe(child);
+    return () => observer.disconnect();
+  }, [el, vertical, key]);
+  return overflow;
+}
 
 export interface TabPagesProps {
   titles: string[];
@@ -41,6 +66,12 @@ function colorProp(value: unknown): string | undefined {
  * `tabDirection: 'vertical'`; the body takes the rest, in `backgroundColor`.
  * `activeTab` is the page shown first. A child list that does not match the
  * titles one to one is drawn whole, as a plain group draws it.
+ *
+ * The pages are placed by their own geometry (a converter puts each at the
+ * body); the header bar is drawn above them, so a page never covers it.
+ * Headers longer than the bar scroll, as a Qt tab bar does: two arrows at its
+ * end scroll it, the wheel or a swipe scrolls it, the arrow keys (and Home,
+ * End) move to the next tab, and the selected header is scrolled into view.
  *
  * With `tabWidth` the headers are buttons of `tabWidth` x `tabHeight`, text
  * not turned, `tabSpacing` (default 2) apart, the selected one in
@@ -71,6 +102,80 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
   const body: CSSProperties = vertical
     ? { left: band, top: 0, width: Math.max(0, width - band), height }
     : { left: 0, top: band, width, height: Math.max(0, height - band) };
+
+  // The strip in state (to measure it once it is drawn) and in a ref (to scroll it).
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const setStripEl = useCallback((el: HTMLDivElement | null) => {
+    stripRef.current = el;
+    setStrip(el);
+  }, []);
+  const overflow = useOverflow(strip, vertical, titles);
+  const headers = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // The selected header in view: scroll the strip just enough to show it.
+  useEffect(() => {
+    const strip = stripRef.current;
+    const header = headers.current[active];
+    if (strip === null || !header) return;
+    if (vertical) {
+      const top = header.offsetTop - strip.offsetTop;
+      if (top < strip.scrollTop) strip.scrollTop = top;
+      else if (top + header.offsetHeight > strip.scrollTop + strip.clientHeight)
+        strip.scrollTop = top + header.offsetHeight - strip.clientHeight;
+    } else {
+      const left = header.offsetLeft - strip.offsetLeft;
+      if (left < strip.scrollLeft) strip.scrollLeft = left;
+      else if (left + header.offsetWidth > strip.scrollLeft + strip.clientWidth)
+        strip.scrollLeft = left + header.offsetWidth - strip.clientWidth;
+    }
+  }, [active, vertical, overflow]);
+
+  /** Scroll the strip back (-1) or forward (+1) by most of its length. */
+  const scrollBy = useCallback(
+    (direction: -1 | 1) => {
+      const strip = stripRef.current;
+      if (strip === null) return;
+      const step = Math.max(
+        1,
+        Math.round((vertical ? strip.clientHeight : strip.clientWidth) * 0.8)
+      );
+      if (vertical) strip.scrollTop += direction * step;
+      else strip.scrollLeft += direction * step;
+    },
+    [vertical]
+  );
+
+  const select = (index: number) => {
+    const next = Math.max(0, Math.min(index, titles.length - 1));
+    setActive(next);
+    headers.current[next]?.focus();
+  };
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const back = vertical ? 'ArrowUp' : 'ArrowLeft';
+    const forward = vertical ? 'ArrowDown' : 'ArrowRight';
+    if (event.key === back) select(active - 1);
+    else if (event.key === forward) select(active + 1);
+    else if (event.key === 'Home') select(0);
+    else if (event.key === 'End') select(titles.length - 1);
+    else return;
+    event.preventDefault();
+  };
+
+  const arrow = (direction: -1 | 1): CSSProperties => ({
+    flex: '0 0 auto',
+    ...(vertical ? { width: band, height: ARROW } : { width: ARROW, height: band }),
+    padding: 0,
+    margin: 0,
+    border: `1px solid ${BUTTON_EDGE}`,
+    backgroundColor: HEADER_COLOR,
+    color: '#000000',
+    fontSize: 10,
+    lineHeight: 1,
+    cursor: 'pointer',
+    transform: vertical ? 'rotate(90deg)' : undefined,
+    order: direction,
+  });
 
   const header = (title: string, selected: boolean): CSSProperties => {
     const fill = selected
@@ -129,38 +234,83 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
           backgroundColor: background ?? 'transparent',
         }}
       />
+      {pages.length === titles.length ? pages[active] : pages}
       <div
-        role="tablist"
-        aria-orientation={vertical ? 'vertical' : 'horizontal'}
+        data-tab-bar=""
         style={{
           position: 'absolute',
           left: 0,
           top: 0,
+          // Above the pages: page content never covers the headers.
+          zIndex: 1,
           display: 'flex',
           flexDirection: vertical ? 'column' : 'row',
-          gap: spacing,
           ...(vertical ? { width: band, height } : { height: band, width }),
-          overflow: 'hidden',
           pointerEvents: 'auto',
         }}
       >
-        {titles.map((title, index) => {
-          const selected = index === active;
-          return (
+        <div
+          ref={setStripEl}
+          role="tablist"
+          aria-orientation={vertical ? 'vertical' : 'horizontal'}
+          onKeyDown={onKeyDown}
+          className="canopy-tab-strip"
+          style={{
+            flex: '1 1 auto',
+            ...(vertical ? { width: band } : { height: band }),
+            minWidth: 0,
+            minHeight: 0,
+            display: 'flex',
+            flexDirection: vertical ? 'column' : 'row',
+            gap: spacing,
+            // Scrolls along the bar, with no scrollbar of its own.
+            ...(vertical
+              ? { overflowX: 'hidden', overflowY: 'auto' }
+              : { overflowX: 'auto', overflowY: 'hidden' }),
+            scrollbarWidth: 'none',
+          }}
+        >
+          {titles.map((title, index) => {
+            const selected = index === active;
+            return (
+              <button
+                key={index}
+                ref={(el) => {
+                  headers.current[index] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActive(index)}
+                style={header(title, selected)}
+              >
+                {title}
+              </button>
+            );
+          })}
+        </div>
+        {overflow && (
+          <>
             <button
-              key={index}
               type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => setActive(index)}
-              style={header(title, selected)}
+              aria-label="Scroll tabs back"
+              onClick={() => scrollBy(-1)}
+              style={arrow(-1)}
             >
-              {title}
+              {'\u25C0'}
             </button>
-          );
-        })}
+            <button
+              type="button"
+              aria-label="Scroll tabs forward"
+              onClick={() => scrollBy(1)}
+              style={arrow(1)}
+            >
+              {'\u25B6'}
+            </button>
+          </>
+        )}
       </div>
-      {pages.length === titles.length ? pages[active] : pages}
     </div>
   );
 }
