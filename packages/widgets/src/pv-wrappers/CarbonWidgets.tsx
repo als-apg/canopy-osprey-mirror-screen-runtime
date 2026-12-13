@@ -2092,11 +2092,10 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
   const items = props.customItems as string[];
-  // With no channel there is no value to show: the field opens on an item,
-  // as a Qt combo box shows its current one (`currentIndex`, default 0).
+  // With no channel there is no value to show: the field opens on its first
+  // item, as a Qt combo box shows its current one (index 0 by default).
   const channelless = typeof props.pvName !== 'string' || props.pvName === '';
-  const index = typeof props.currentIndex === 'number' ? Math.trunc(props.currentIndex) : 0;
-  const current = channelless ? (items[index] ?? items[0]) : undefined;
+  const current = channelless ? items[0] : undefined;
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   // Carbon's Dropdown keeps its own description and title on its field button.
