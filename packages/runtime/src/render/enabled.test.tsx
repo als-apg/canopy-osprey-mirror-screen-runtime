@@ -396,3 +396,71 @@ describe('a disabled ancestor', () => {
     expect(btn.getAttribute('aria-disabled')).toBe('true');
   });
 });
+
+describe('a press on a disabled widget', () => {
+  // Any kind of control a screen can disable, beside a live entry that had
+  // the keyboard: the press takes the keyboard from the entry and gives it to
+  // nothing, so typing and Enter afterwards reach no field.
+  const DISABLED_TYPES = [
+    'pv-text-input',
+    'pv-spinbox',
+    'pv-enum-combobox',
+    'pv-slider',
+    'pv-radio-group',
+    'pv-checkbox',
+    'pv-toggle',
+    'pv-scrollbar',
+    'pv-button',
+  ];
+
+  it.each(DISABLED_TYPES)('on %s takes the keyboard from the field that had it', (type) => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'live',
+              type: 'pv-text-input',
+              props: { pv: 'loc://live' },
+              geometry: { x: 10, y: 10, width: 100, height: 30 },
+            },
+            {
+              id: 'w',
+              type,
+              props: { pv: 'loc://v', label: 'Go', customItems: ['a', 'b'], enabled: false },
+              geometry: { x: 150, y: 10, width: 100, height: 30 },
+            } as WidgetNode,
+          ])}
+        />
+      </PVServiceProvider>
+    );
+    const live = document.querySelector<HTMLInputElement>('[data-node-id="live"] input')!;
+    live.focus();
+    expect(document.activeElement).toBe(live);
+    // The press lands on the innermost element of the disabled widget.
+    let target: Element = wrapperOf('w');
+    while (target.firstElementChild !== null) target = target.firstElementChild;
+    const went = fireEvent.mouseDown(target);
+    // Its default, which would focus the widget, is not taken.
+    expect(went).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('on a live widget keeps its default: the browser moves the focus', () => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'w',
+              type: 'pv-text-input',
+              props: { pv: 'loc://v' },
+              geometry: { x: 10, y: 10, width: 100, height: 30 },
+            },
+          ])}
+        />
+      </PVServiceProvider>
+    );
+    expect(fireEvent.mouseDown(document.querySelector('[data-node-id="w"] input')!)).toBe(true);
+  });
+});

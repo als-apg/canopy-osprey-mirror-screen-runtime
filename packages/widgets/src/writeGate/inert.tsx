@@ -68,8 +68,8 @@ export interface InertAttrs {
  * A write-inert widget: `aria-disabled`, the reason as hover (`title`) and as
  * the accessible description (`aria-describedby` to a hidden node, `note`).
  * It stays focusable: inert never uses the HTML `disabled` attribute. (A text
- * field the screen disables takes no focus, as a read-only field with no text
- * cursor; it keeps these attributes.)
+ * field the screen disables is out of the tab order, as a read-only field with
+ * no text cursor; it keeps these attributes.)
  */
 export interface Inert {
   inert: boolean;

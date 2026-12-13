@@ -500,6 +500,29 @@ const FADED_WHEN_DISABLED: ReadonlySet<string> = new Set([
   'shell-command-button',
 ]);
 
+/**
+ * A press on a disabled node (`enabled: false`, or under one): the node takes
+ * no focus, so a read-only field shows no text cursor and no control a focus
+ * ring, and the keyboard leaves whatever had it, as a press beside every
+ * widget does. A field left so puts its channel's value back and writes
+ * nothing; typing and Enter after the press reach no field. Keeping only the
+ * first half (no focus here) would leave the keyboard in the field used
+ * before, and Enter would write that field's channel.
+ */
+const PRESS_TAKES_NO_FOCUS = {
+  onMouseDown: (e: MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  },
+  // The click reaches no widget under the node either: a library control
+  // (Carbon's drop-down) focuses itself on its own click. A disabled node runs
+  // nothing on a click.
+  onClickCapture: (e: MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+  },
+};
+
 /** The count badge of a node with staging actions: its top right corner. */
 const STAGED_COUNT_STYLE: CSSProperties = {
   position: 'absolute',
@@ -1246,7 +1269,14 @@ function MountedNodeView({
     );
 
   return scoped(
-    <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+    <div
+      ref={positionRef}
+      {...attrs}
+      {...pointerHandlers}
+      style={style}
+      onClick={onClick}
+      {...(disabled ? PRESS_TAKES_NO_FOCUS : {})}
+    >
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
         <WidgetComponent
           id={node.id}

@@ -1,9 +1,9 @@
 // A text entry or spin box the screen disables (`enabled: false`) is drawn as
 // Carbon draws a read-only field, not a disabled one: its value keeps the
 // field's colours, the field drops Carbon's fill where the node states none,
-// and it takes no focus (out of the tab order, and a press does not focus it),
-// so it shows no text cursor and no focus ring. It still says it is disabled
-// and why.
+// and it is out of the tab order, so the keyboard does not stop where nothing
+// can be typed (a press on it is the renderer's, which gives the focus to
+// nothing: enabled.test.tsx). It still says it is disabled and why.
 import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, createEvent, fireEvent, render } from '@testing-library/react';
@@ -64,10 +64,9 @@ const WIDGETS = [
 describe.each(WIDGETS)('a disabled %s', (_name, Widget) => {
   const W = Widget as React.FC<WidgetRendererProps>;
 
-  it('takes no focus: out of the tab order, and a press does not focus it', () => {
+  it('is out of the tab order', () => {
     const el = field(W, { enabled: false });
     expect(el.tabIndex).toBe(-1);
-    expect(pressFocuses(el)).toBe(false);
     expect(el.readOnly).toBe(true);
     expect(el.getAttribute('aria-disabled')).toBe('true');
     expect(el.getAttribute('title')).toBe(DISABLED_REASON);

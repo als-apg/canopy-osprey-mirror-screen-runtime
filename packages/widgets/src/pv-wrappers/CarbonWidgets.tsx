@@ -314,24 +314,15 @@ const NO_WRITE_KEY = 'writes on no key: writeOnEnter is false, and the Screen IR
 
 /**
  * The focus props of a field the screen disables (`enabled: false`): Carbon
- * draws it read-only, and it takes no focus, so it shows no text cursor and no
- * focus ring: out of the tab order, and a press does not focus it. Its
- * disabled state and reason stay on it for assistive technology. A field that
- * is inert for another reason (the gate, staging) keeps the focus, so the
- * keyboard reaches its reason.
+ * draws it read-only, and it is out of the tab order, so the keyboard does not
+ * stop where nothing can be typed. A press on it is the renderer's: it gives
+ * the focus to nothing (ScreenRenderer's `pressTakesNoFocus`). Its disabled
+ * state and reason stay on it for assistive technology. A field that is inert
+ * for another reason (the gate, staging) keeps the focus, so the keyboard
+ * reaches its reason.
  */
-function noFocusWhenDisabled(props: Readonly<Record<string, unknown>>): {
-  tabIndex?: number;
-  onMouseDown?: (e: React.MouseEvent) => void;
-} {
-  return isDisabled(props)
-    ? {
-        tabIndex: -1,
-        onMouseDown: (e: React.MouseEvent) => {
-          e.preventDefault();
-        },
-      }
-    : {};
+function noFocusWhenDisabled(props: Readonly<Record<string, unknown>>): { tabIndex?: number } {
+  return isDisabled(props) ? { tabIndex: -1 } : {};
 }
 
 export function CarbonPVTextInput({
