@@ -77,6 +77,17 @@ describe('createDock', () => {
     api.dispose();
   });
 
+  it('takes its root size at once, so a first layout never lands at the tile minimum', () => {
+    const root = mountRoot();
+    Object.defineProperty(root, 'clientWidth', { value: 743 });
+    Object.defineProperty(root, 'clientHeight', { value: 664 });
+    const api = createDock(root);
+    expect([api.width, api.height]).toEqual([743, 664]);
+    api.addPanel({ id: 'screen:a', component: 'placeholder' });
+    expect([api.groups[0]!.width, api.groups[0]!.height]).toEqual([743, 664]);
+    api.dispose();
+  });
+
   it('adds placeholder panels the viewer can mount into', () => {
     const api = createDock(mountRoot());
     const panel = api.addPanel({ id: 'screen:a', component: 'placeholder' });
