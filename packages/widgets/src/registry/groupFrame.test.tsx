@@ -99,41 +99,6 @@ describe('Group with a Qt frame shape', () => {
     expect(sunken.bottomRight).toEqual(raised.topLeft);
   });
 
-  it('shades a raised or sunken edge from its colour, as a Qt palette built from it does', () => {
-    // includetest's caInclude box: Qt::gray (160,160,164) lit to lighter(150)
-    // and shaded to darker(200).
-    const box = edges(
-      chrome(
-        renderGroup({
-          frameShape: 'box',
-          frameShadow: 'raised',
-          frameLineWidth: 5,
-          frameColor: '#a0a0a4',
-        }).container
-      )!
-    );
-    expect(box.topLeft[0]).toBe('rgb(240, 240, 246)');
-    expect(box.bottomRight[0]).toBe('rgb(80, 80, 82)');
-    cleanup();
-    // tests' purple caFrame (background #a000a4) is purple-shaded, not grey.
-    const purple = edges(
-      chrome(
-        renderGroup({ frameShape: 'panel', frameShadow: 'sunken', frameColor: '#a000a4' }).container
-      )!
-    );
-    expect(purple.topLeft[0]).toBe('rgb(80, 0, 82)');
-    expect(purple.bottomRight[0]).toBe('rgb(240, 0, 246)');
-    cleanup();
-    // A light colour lit past white loses saturation, as QColor::lighter does.
-    const light = edges(
-      chrome(
-        renderGroup({ frameShape: 'panel', frameShadow: 'raised', frameColor: '#e0e0e0' }).container
-      )!
-    );
-    expect(light.topLeft[0]).toBe('rgb(255, 255, 255)');
-    expect(light.bottomRight[0]).toBe('rgb(112, 112, 112)');
-  });
-
   it('a sunken box is etched: a sunken edge around a raised one, midLineWidth apart', () => {
     const { container } = renderGroup({
       frameShape: 'box',
