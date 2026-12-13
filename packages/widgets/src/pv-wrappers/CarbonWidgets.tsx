@@ -2142,6 +2142,15 @@ function dropdownColorStyle(props: WidgetProps): CSSProperties {
 }
 
 /**
+ * Marks a dropdown whose node states its fill: read-only, it keeps that fill,
+ * the screen's colour, where Carbon's read-only field drops its own (as a
+ * read-only text entry does).
+ */
+function statedFillAttr(props: WidgetProps): { 'data-stated-fill'?: '' } {
+  return styleProp(props.backgroundColor) !== undefined ? { 'data-stated-fill': '' } : {};
+}
+
+/**
  * A dropdown's box: the authored size, and the font its field and list draw
  * in (`fontSize`, else Phoebus's 14 px; `fontFamily`, weight and slant when
  * stated). The
@@ -2184,6 +2193,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
         ...dropdownColorStyle(props),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
+      {...statedFillAttr(props)}
       {...inert.hover}
     >
       <Dropdown
@@ -2249,6 +2259,7 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
         ...dropdownColorStyle(props),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
+      {...statedFillAttr(props)}
       {...inert.hover}
     >
       <Dropdown

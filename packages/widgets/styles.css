@@ -134,6 +134,11 @@
   font: inherit;
   letter-spacing: inherit;
 }
+/* Read-only with a stated fill: the screen's colour stays, as on a read-only text entry. */
+.carbon-pv-dropdown[data-stated-fill] .cds--dropdown--readonly,
+.carbon-pv-dropdown[data-stated-fill] .cds--dropdown--readonly:hover {
+  background-color: var(--cds-field);
+}
 
 /* A staged value (typed, not yet written): italic, with a bar on the field's left edge. */
 .carbon-pv-input--staged .cds--text-input {

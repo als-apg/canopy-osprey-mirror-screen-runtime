@@ -502,6 +502,40 @@ const FADED_WHEN_DISABLED: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The controls a screen can disable that are drawn read-only, not faded: each
+ * writes a value it also shows. Disabled, each one carries the read-only cue
+ * ({@link readOnlyCue}).
+ */
+const READ_ONLY_CONTROLS: ReadonlySet<string> = new Set([
+  'pv-text-input',
+  'pv-spinbox',
+  'pv-radio-group',
+  'pv-slider',
+  'pv-enum-combobox',
+  'pv-checkbox',
+  'pv-toggle',
+  'pv-scrollbar',
+]);
+
+/**
+ * The read-only cue: a one-pixel dotted frame just inside the control's box,
+ * in the colour its value is drawn in. Carbon marks a read-only control on
+ * its edge (the field's border turns subtle, its fill goes); a node's stated
+ * fill stays, the screen's colour, so the edge is marked on every side, where
+ * it shows on any fill as the value does. It is neither the faded look of a
+ * disabled button nor the dashed no-state cue, and it covers no value.
+ */
+function readOnlyCue(color: string): CSSProperties {
+  return {
+    position: 'absolute',
+    inset: 1,
+    border: `1px dotted ${color}`,
+    boxSizing: 'border-box',
+    pointerEvents: 'none',
+  };
+}
+
+/**
  * A press on a disabled node (`enabled: false`, or under one): the node takes
  * no focus, so a read-only field shows no text cursor and no control a focus
  * ring, and the keyboard leaves whatever had it, as a press beside every
@@ -1298,6 +1332,18 @@ function MountedNodeView({
           {children}
         </WidgetComponent>
       </WidgetErrorBoundary>
+      {disabled && READ_ONLY_CONTROLS.has(node.type) && (
+        <span
+          data-canopy-read-only=""
+          aria-hidden="true"
+          style={readOnlyCue(
+            typeof effective.props.foregroundColor === 'string' &&
+              effective.props.foregroundColor !== ''
+              ? effective.props.foregroundColor
+              : resolveRole(TEXT_ROLE, flat)
+          )}
+        />
+      )}
       {hoverLayer}
     </div>
   );
