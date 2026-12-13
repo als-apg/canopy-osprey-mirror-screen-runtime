@@ -38,6 +38,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   canopyDefaultFlat,
   isSupportedSchemaVersion,
@@ -1593,8 +1594,17 @@ export function ScreenRenderer({
   const stagingStore = useStagingInstance(screen, effectiveMacros);
   const host = useContext(ActionHostContext);
   const rootRef = useRef<HTMLDivElement>(null);
-  // The layer every hover label of the screen is drawn in, above its nodes.
-  const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null);
+  // The layer every hover label of the screen is drawn in, above its nodes and
+  // outside every box that clips them: the top screen's own, in the host's
+  // root (or the page body); an embedded screen draws in the top one's.
+  const outerLabelLayer = useContext(HoverLabelLayerContext);
+  const [ownLabelLayer, setOwnLabelLayer] = useState<HTMLDivElement | null>(null);
+  const [labelHost, setLabelHost] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    if (outerLabelLayer !== null) return;
+    setLabelHost(rootRef.current?.closest('[data-canopy-host-root]') ?? document.body);
+  }, [outerLabelLayer]);
+  const labelLayer = outerLabelLayer ?? ownLabelLayer;
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return undefined;
@@ -1642,11 +1652,16 @@ export function ScreenRenderer({
                           idChain={[]}
                         />
                       </HoverLabelLayerContext.Provider>
-                      <div
-                        ref={setLabelLayer}
-                        data-canopy-hover-labels=""
-                        style={HOVER_LABEL_LAYER_STYLE}
-                      />
+                      {outerLabelLayer === null &&
+                        labelHost !== null &&
+                        createPortal(
+                          <div
+                            ref={setOwnLabelLayer}
+                            data-canopy-hover-labels=""
+                            style={HOVER_LABEL_LAYER_STYLE}
+                          />,
+                          labelHost
+                        )}
                       {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
                       <ScreenMenu store={screenMenu} />
                     </ScreenPVScope>

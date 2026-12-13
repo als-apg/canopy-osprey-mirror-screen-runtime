@@ -181,14 +181,13 @@ describe('clickable areas', () => {
     ]);
     pointerOn(wrapper);
     const label = screen.getByText('Open');
-    const layer = container.querySelector<HTMLElement>('[data-canopy-hover-labels]')!;
-    // In the layer, and in no node: neither a later sibling nor what turns or
-    // clips its own node reaches it.
+    const layer = document.querySelector<HTMLElement>('[data-canopy-hover-labels]')!;
+    // In the layer, and in no node, nor in the screen: neither a later sibling
+    // nor what turns or clips its own node, nor the screen's own box, reaches it.
     expect(layer.contains(label)).toBe(true);
     expect(label.closest('[data-node-id]')).toBeNull();
-    const root = container.querySelector('[data-node-id="root"]')!;
-    expect(root.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(layer.style.zIndex).toBe('1');
+    expect(container.querySelector('.canopy-screen')!.contains(layer)).toBe(false);
+    expect(layer.style.position).toBe('fixed');
     expect(layer.style.pointerEvents).toBe('none');
     // Upright, whatever turns the node.
     expect(label.style.transform).not.toContain('rotate');

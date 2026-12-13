@@ -285,9 +285,9 @@ describe('hover groups', () => {
   });
 
   it('show one label: that of the node the pointer is on', () => {
-    const { wrapper, container } = renderDoc(coilScreen());
+    const { wrapper } = renderDoc(coilScreen());
     pointerOn(wrapper('row'));
-    expect(container.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(1);
     expect(screen.getByText('Row of coil 1')).not.toBeNull();
     // 'Coil 1' is the row's own text; the shape's label of that name is not shown.
     expect(screen.getAllByText('Coil 1')).toHaveLength(1);
@@ -296,7 +296,7 @@ describe('hover groups', () => {
     pointerOff(wrapper('row'));
     pointerOn(wrapper('box'));
     // The hovered node has no label: none is shown.
-    expect(container.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(0);
   });
 
   it('take no pointer without actions, and no pointer cursor: found by position', () => {
@@ -463,8 +463,8 @@ describe('hoverLabelLines', () => {
     { pv: 'DEV:1:Temperature', precision: 2, showUnits: false },
   ];
 
-  const lines = (container: HTMLElement) =>
-    [...container.querySelectorAll('[data-canopy-hover-line]')].map((el) => el.textContent);
+  const lines = () =>
+    [...document.querySelectorAll('[data-canopy-hover-line]')].map((el) => el.textContent);
 
   it('reads text lines and channel lines, and leaves out anything else', () => {
     expect(
@@ -492,18 +492,18 @@ describe('hoverLabelLines', () => {
     service.set('DEV:1:Current', { value: 12.3456, displayValue: '12.346 A', units: 'A' });
     service.set('DEV:1:State', { value: 1, displayValue: 'On', enumChoices: ['Off', 'On'] });
     service.set('DEV:1:Temperature', { value: 31.257, displayValue: '31.3 degC', units: 'degC' });
-    const { wrapper, container } = renderDoc([
+    const { wrapper } = renderDoc([
       node('box', 'rectangle', {
         hoverGroups: ['coil-1'],
         hoverLabel: 'Coil 1',
         hoverLabelLines: LINES,
       }),
     ]);
-    expect(lines(container)).toEqual([]);
+    expect(lines()).toEqual([]);
     pointerOn(wrapper('box'));
-    expect(container.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-canopy-hover-label]')).toHaveLength(1);
     expect(screen.getByText('Coil 1')).not.toBeNull();
-    expect(lines(container)).toEqual([
+    expect(lines()).toEqual([
       'Main circuit',
       // The authored precision, and the channel's unit.
       'Current: 12.3 A',
@@ -516,21 +516,21 @@ describe('hoverLabelLines', () => {
 
   it('follows the channel while the label shows', () => {
     service.set('DEV:1:Current', { value: 1, displayValue: '1 A', units: 'A' });
-    const { wrapper, container } = renderDoc([
+    const { wrapper } = renderDoc([
       node('box', 'rectangle', {
         hoverGroups: ['coil-1'],
         hoverLabelLines: [{ label: 'Current', pv: 'DEV:1:Current', precision: 2 }],
       }),
     ]);
     pointerOn(wrapper('box'));
-    expect(lines(container)).toEqual(['Current: 1.00 A']);
+    expect(lines()).toEqual(['Current: 1.00 A']);
     service.set('DEV:1:Current', { value: 2.5, displayValue: '2.5 A', units: 'A' });
-    expect(lines(container)).toEqual(['Current: 2.50 A']);
+    expect(lines()).toEqual(['Current: 2.50 A']);
   });
 
   it('shows a channel that is down as a text readout does', () => {
     service.set('DEV:1:Current', { connected: false });
-    const { wrapper, container } = renderDoc([
+    const { wrapper } = renderDoc([
       node('box', 'rectangle', {
         hoverGroups: ['coil-1'],
         hoverLabelLines: [
@@ -540,14 +540,14 @@ describe('hoverLabelLines', () => {
       }),
     ]);
     pointerOn(wrapper('box'));
-    expect(lines(container)).toEqual(['Current: ---', 'Never seen: ---']);
-    const value = container.querySelector<HTMLElement>('[data-pv="DEV:1:Current"]')!;
+    expect(lines()).toEqual(['Current: ---', 'Never seen: ---']);
+    const value = document.querySelector<HTMLElement>('[data-pv="DEV:1:Current"]')!;
     expect(value.dataset.pvNostate).toBe('true');
     // Its return shows the value, with no mark left.
     service.set('DEV:1:Current', { value: 3, displayValue: '3 A', units: 'A' });
-    expect(lines(container)[0]).toBe('Current: 3.00 A');
+    expect(lines()[0]).toBe('Current: 3.00 A');
     expect(
-      container.querySelector<HTMLElement>('[data-pv="DEV:1:Current"]')!.dataset.pvNostate
+      document.querySelector<HTMLElement>('[data-pv="DEV:1:Current"]')!.dataset.pvNostate
     ).toBeUndefined();
   });
 
@@ -584,22 +584,22 @@ describe('hoverLabelLines', () => {
 
   it('works on a clickable node without groups, in the screen’s label layer', () => {
     service.set('DEV:1:Current', { value: 4, displayValue: '4 A', units: 'A' });
-    const { wrapper, container } = renderDoc([
+    const { wrapper } = renderDoc([
       node('area', 'rectangle', {
         actions: OPEN_DETAIL,
         hoverLabelLines: [{ label: 'Current', pv: 'DEV:1:Current' }],
       }),
     ]);
     pointerOn(wrapper('area'));
-    expect(lines(container)).toEqual(['Current: 4 A']);
+    expect(lines()).toEqual(['Current: 4 A']);
     expect(
-      container.querySelector('[data-canopy-hover-labels] [data-canopy-hover-label]')
+      document.querySelector('[data-canopy-hover-labels] [data-canopy-hover-label]')
     ).not.toBeNull();
   });
 
   it('shows on a shape, at the point the shape gives the label', () => {
     service.set('DEV:1:Current', { value: 4, displayValue: '4 A', units: 'A' });
-    const { wrapper, container } = renderDoc([
+    const { wrapper } = renderDoc([
       node('shape', 'polygon', {
         points: TRIANGLE,
         hitArea: 'shape',
@@ -609,22 +609,20 @@ describe('hoverLabelLines', () => {
       }),
     ]);
     fireEvent.mouseOver(wrapper('shape').querySelector('[data-canopy-hit]')!);
-    expect(lines(container)).toEqual(['Current: 4 A']);
+    expect(lines()).toEqual(['Current: 4 A']);
     const mark = wrapper('shape').querySelector<HTMLElement>('[data-canopy-hover-label-at]')!;
     expect(mark.style.left).toBe('20px');
     expect(mark.style.top).toBe('10px');
   });
 
   it('shows the lines of a node that is neither clickable nor in a group only while hovered', () => {
-    const { wrapper, container } = renderDoc([
-      node('plain', 'rectangle', { hoverLabelLines: LINES }),
-    ]);
-    expect(lines(container)).toEqual([]);
+    const { wrapper } = renderDoc([node('plain', 'rectangle', { hoverLabelLines: LINES })]);
+    expect(lines()).toEqual([]);
     expect(service.subscribed()).toEqual([]);
     pointerOn(wrapper('plain'));
-    expect(lines(container)).toHaveLength(LINES.length);
+    expect(lines()).toHaveLength(LINES.length);
     pointerOff(wrapper('plain'));
-    expect(lines(container)).toEqual([]);
+    expect(lines()).toEqual([]);
     expect(service.subscribed()).toEqual([]);
   });
 });

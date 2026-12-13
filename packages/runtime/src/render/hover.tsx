@@ -9,10 +9,13 @@
 //   `below`, `left-of`, `right-of`), so that a control keeps its caption or
 //   its value in view. The layer and the label are inert to the pointer, so
 //   clicks still reach the wrapper.
-// - Every label is painted in one layer of the screen, above all its nodes
-//   whatever their order, groups or nesting: the node holds the point the
-//   label is anchored to, and the label is drawn there in the screen's layer,
-//   upright, and moved only as far as it takes to stay in view.
+// - Every label is painted in one layer above the screen, above all its
+//   nodes whatever their order, groups or nesting, and outside every box
+//   that clips them, the screen's own included: the node holds the point the
+//   label is anchored to, and the label is drawn there, upright. A label
+//   wraps to a bounded width, and is moved only as far as it takes to show
+//   whole: inside its screen (or embedded screen) where it fits there, else
+//   inside the visible area around the screen.
 // - A polygon carrying `props.hitArea: 'shape'` is met by the pointer on its
 //   drawn shape and not on its box (the Polygon widget draws the target):
 //   over the inside of a closed polygon, along an open one widened to
@@ -251,22 +254,32 @@ export function hoverLabelPlacement(props: Readonly<Record<string, unknown>>): H
 }
 
 /**
- * The element of a screen its hover labels are drawn in: one layer above all
- * the screen's nodes, embedded screens included. Null outside a screen, where
- * no label is drawn.
+ * The element a screen's hover labels are drawn in: one layer above all the
+ * screen's nodes, embedded screens included, outside the screen's box. Null
+ * outside a screen, where no label is drawn.
  */
 export const HoverLabelLayerContext = createContext<HTMLElement | null>(null);
 
-/** Keeps the label layer above the nodes, whose order is the document's. */
-const LABEL_LAYER_Z = 1;
+/** Keeps the label layer above the page around the screen, as a host's popups are. */
+const LABEL_LAYER_Z = 9000;
 
-/** The style of a screen's hover label layer: over the whole screen, inert. */
+/**
+ * The style of a screen's hover label layer: over the whole display, inert.
+ * The layer is placed in the host's root (or the page body), so that no box
+ * around the screen, nor the screen itself, clips a label.
+ */
 export const HOVER_LABEL_LAYER_STYLE: CSSProperties = {
-  position: 'absolute',
+  position: 'fixed',
   inset: 0,
   pointerEvents: 'none',
   zIndex: LABEL_LAYER_Z,
 };
+
+/**
+ * The widest a hover label is drawn, authored px: past it the text wraps.
+ * About Carbon's tooltip width (18rem at 14 px), at the label's 16 px.
+ */
+export const LABEL_MAX_WIDTH = 320;
 
 /** Room kept between a hover label and the edge of what shows, authored px. */
 const LABEL_EDGE_GAP = 4;
@@ -289,14 +302,49 @@ function shiftInto(low: number, high: number, min: number, max: number): number 
   return high > max ? max - high : 0;
 }
 
+interface Region {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** `region` cut to the box `[left, top, right, bottom]` along the axes asked. */
+function cutTo(region: Region, box: Region, x = true, y = true): void {
+  if (x) {
+    region.left = Math.max(region.left, box.left);
+    region.right = Math.min(region.right, box.right);
+  }
+  if (y) {
+    region.top = Math.max(region.top, box.top);
+    region.bottom = Math.min(region.bottom, box.bottom);
+  }
+}
+
 /**
- * The part of the display a label of the node around `mark` can show in: the
- * screen, cut to every container between the two that clips its content (an
- * embedded screen, a scrolling group). Null when the node is in no screen.
+ * The part of the display a label can show in at all: the label layer, cut
+ * to the viewport and to every box around the layer that clips its content.
  */
-function visibleRegion(
-  mark: HTMLElement
-): { left: number; top: number; right: number; bottom: number } | null {
+function visibleArea(layer: HTMLElement): Region {
+  const { left, top, right, bottom } = layer.getBoundingClientRect();
+  const area = { left, top, right, bottom };
+  cutTo(area, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+  for (let at = layer.parentElement; at !== null; at = at.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(at);
+    const clipsX = overflowX !== '' && overflowX !== 'visible';
+    const clipsY = overflowY !== '' && overflowY !== 'visible';
+    if (clipsX || clipsY) cutTo(area, at.getBoundingClientRect(), clipsX, clipsY);
+  }
+  return area;
+}
+
+/**
+ * The part of its screen a label of the node around `mark` shows in when it
+ * fits there: the screen, cut to every container between the two that clips
+ * its content (an embedded screen, a scrolling group). Null when the node is
+ * in no screen.
+ */
+function screenRegion(mark: HTMLElement): Region | null {
   const screen = mark.closest('.canopy-screen');
   if (screen === null) return null;
   const { left, top, right, bottom } = screen.getBoundingClientRect();
@@ -306,26 +354,20 @@ function visibleRegion(
     const clipsX = overflowX !== '' && overflowX !== 'visible';
     const clipsY = overflowY !== '' && overflowY !== 'visible';
     if (!clipsX && !clipsY) continue;
-    const box = at.getBoundingClientRect();
-    if (clipsX) {
-      region.left = Math.max(region.left, box.left);
-      region.right = Math.min(region.right, box.right);
-    }
-    if (clipsY) {
-      region.top = Math.max(region.top, box.top);
-      region.bottom = Math.min(region.bottom, box.bottom);
-    }
+    cutTo(region, at.getBoundingClientRect(), clipsX, clipsY);
   }
   return region;
 }
 
 /**
  * Draws the label of the node around `mark` in the screen's label layer: on
- * the point `mark` holds, at the node's scale, and moved back inside what
- * shows of the screen where an edge would cut it off. An outside placement
- * first takes the opposite side where its own would cut the label off and the
- * opposite one would not. Positions stay as they are where the layout cannot
- * be measured.
+ * the point `mark` holds, at the node's scale, wrapped to at most
+ * {@link LABEL_MAX_WIDTH} (less where the visible area is narrower), and
+ * moved back inside a region where an edge would cut it off. The region is
+ * what shows of the node's screen where the label fits in it, else the
+ * visible area around the screen. An outside placement first takes the
+ * opposite side where its own would cut the label off and the opposite one
+ * would not. Positions stay as they are where the layout cannot be measured.
  */
 function settleLabel(
   layer: HTMLElement,
@@ -349,9 +391,20 @@ function settleLabel(
     chip.style.top = `${(point.top - frame.top) / zoom}px`;
     chip.style.transform = `${sized}${align}`.trim();
   };
+  const area = visibleArea(layer);
+  const gap = LABEL_EDGE_GAP * zoom;
+  const drawn = scale * zoom;
+  const room = (area.right - area.left - 2 * gap) / drawn;
+  chip.style.maxWidth = `${Math.max(0, Math.min(LABEL_MAX_WIDTH, room))}px`;
   put(anchor);
-  const region = visibleRegion(mark);
-  if (region === null || region.right <= region.left) return;
+  const own = screenRegion(mark);
+  if (own === null || area.right <= area.left) return;
+  cutTo(own, area);
+  const fits = (r: Region) => {
+    const box = chip.getBoundingClientRect();
+    return box.width <= r.right - r.left - 2 * gap && box.height <= r.bottom - r.top - 2 * gap;
+  };
+  const region = fits(own) ? own : area;
   if (placement !== null) {
     const { axis, opposite } = OUTSIDE_PLACEMENTS[placement];
     const isCut = () => {
@@ -366,7 +419,6 @@ function settleLabel(
     }
   }
   const box = chip.getBoundingClientRect();
-  const gap = LABEL_EDGE_GAP * zoom;
   const dx = shiftInto(box.left, box.right, region.left + gap, region.right - gap);
   const dy = shiftInto(box.top, box.bottom, region.top + gap, region.bottom - gap);
   if (dx === 0 && dy === 0) return;
@@ -425,7 +477,12 @@ function HoverLabel({
               background: resolveRole(LABEL_BACKGROUND, flat),
               color: resolveRole(LABEL_TEXT, flat),
               font: '600 16px/1.2 system-ui, sans-serif',
-              whiteSpace: 'nowrap',
+              // As wide as its text up to LABEL_MAX_WIDTH (settleLabel), then
+              // wrapped; a line break in the label starts a new line.
+              width: 'max-content',
+              maxWidth: LABEL_MAX_WIDTH,
+              whiteSpace: 'pre-line',
+              overflowWrap: 'anywhere',
               boxShadow: '0 1px 4px rgba(0, 0, 0, 0.3)',
             }}
           >
