@@ -1282,8 +1282,9 @@ describe('WorkspacePage plot in data browser', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'More' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Plot in Data Browser' }));
     const dialog = await screen.findByRole('dialog');
-    // Grouped per screen instance; the readbacks are preselected.
-    expect(within(dialog).getByText('BPM')).toBeTruthy();
+    // Grouped per screen instance; the readbacks are preselected. The dialog
+    // collects the screen's PVs after it opens, so the list is waited for.
+    expect(await within(dialog).findByText('BPM')).toBeTruthy();
     const box = (name: string) => within(dialog).getByLabelText(name) as HTMLInputElement;
     await waitFor(() => expect(box('TOP:I').checked).toBe(true));
     expect(box('BPM1:X').checked).toBe(true);
