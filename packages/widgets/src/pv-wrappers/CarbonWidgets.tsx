@@ -305,6 +305,11 @@ const STAGED_CONFLICT = 'another entry stages a different value for this channel
 const STAGED_BEING_WRITTEN = 'its staged value is being written';
 /** Why an entry with a `stage` scope and no staging store is inert. */
 const STAGING_UNAVAILABLE = 'this entry stages its value, and staging is not available here';
+/**
+ * Why an entry with `writeOnEnter: false` is inert: the spec's pv-text-input
+ * "Writes on Enter", and names no other key or event that writes.
+ */
+const NO_WRITE_KEY = 'writes on no key: writeOnEnter is false, and the Screen IR declares no other';
 
 export function CarbonPVTextInput({
   id,
@@ -315,10 +320,9 @@ export function CarbonPVTextInput({
 }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
-  // The text being entered, and whether any of it was typed: a draft made only
-  // with the arrow keys is written by Enter alone, never by leaving the field.
-  const [edit, setEdit] = useState<{ text: string; typed: boolean } | null>(null);
-  const draft = edit?.text ?? null;
+  // The text being entered, typed or nudged with the arrow keys: Enter alone
+  // writes it.
+  const [draft, setDraft] = useState<string | null>(null);
   // The text the field showed when it took the focus, kept while the operator
   // is in it with no draft (as Phoebus does): a new value of the channel does
   // not replace it, so a select-all and the typing after it act on the text
@@ -346,6 +350,7 @@ export function CarbonPVTextInput({
   const { store: staging, staged, locked, conflict } = useStaged(scope, pv.address);
   const inert = useInert(
     disabledReason(props) ??
+      (props.writeOnEnter === false ? NO_WRITE_KEY : null) ??
       ownInertReason(gated, pv.address) ??
       (stages && scope === null
         ? STAGE_UNUSABLE
@@ -385,7 +390,7 @@ export function CarbonPVTextInput({
   const commit = useCallback(() => {
     if (draftValue === null || !pv.connected) return;
     if (inert.inert) {
-      setEdit(null);
+      setDraft(null);
       return;
     }
     let value: number | string;
@@ -412,17 +417,8 @@ export function CarbonPVTextInput({
       }
     } else if (entered === undefined) void gated.write(value);
     else void gated.write(value, { entered });
-    setEdit(null);
+    setDraft(null);
   }, [draftValue, numeric, pv.connected, pv.address, gated, inert.inert, staging, scope, stages]);
-
-  const handleBlur = useCallback(() => {
-    // Leaving the field with a draft it cannot write drops the draft, as Escape
-    // does; so does leaving it with a draft only nudged by the arrow keys.
-    // A converted entry that loses the focus puts the channel's value back
-    // (`revertOnBlur`, as Phoebus does) and writes nothing.
-    if (props.revertOnBlur === true || rejected !== null || edit?.typed === false) setEdit(null);
-    else commit();
-  }, [rejected, edit, commit, props.revertOnBlur]);
 
   // Arrow up/down nudge a numeric draft by one unit of its last shown digit
   // (Shift: ten units). Only the draft changes: Enter writes it.
@@ -444,7 +440,7 @@ export function CarbonPVTextInput({
         const next = nudgedExactly(parsed.value, direction * step);
         if (next === null) return;
         const text = exactNumberText(next, precision ?? 0);
-        setEdit((prev) => ({ text, typed: prev?.typed ?? false }));
+        setDraft(text);
         return;
       }
       // A value in a format with a prefix or an exponent: hex and binary step
@@ -454,17 +450,14 @@ export function CarbonPVTextInput({
         const format = numberFormat(props);
         if (format !== 'hex' && format !== 'binary') return;
         const next = parsed.value + direction * (coarse ? 10 : 1);
-        setEdit((prev) => ({
-          text: formatNumber(next, format, precision ?? 0),
-          typed: prev?.typed ?? false,
-        }));
+        setDraft(formatNumber(next, format, precision ?? 0));
         return;
       }
       const dot = shown.indexOf('.');
       const decimals = dot === -1 ? 0 : shown.length - dot - 1;
       const step = 10 ** -decimals * (coarse ? 10 : 1);
       const text = (parsed.value + direction * step).toFixed(decimals);
-      setEdit((prev) => ({ text, typed: prev?.typed ?? false }));
+      setDraft(text);
     },
     [draftValue, held, units, stagedText, precision, pv, props]
   );
@@ -479,17 +472,17 @@ export function CarbonPVTextInput({
         setHeld(null);
         // Escape drops the text being entered; with none, the staged value
         // of this screen instance. Not while a run is writing it.
-        if (edit === null && staging !== null && scope !== null && !inert.inert) {
+        if (draft === null && staging !== null && scope !== null && !inert.inert) {
           staging.drop(scope, pv.address);
         }
-        setEdit(null);
+        setDraft(null);
       }
       if (numeric && !inert.inert && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         nudge(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey);
       }
     },
-    [commit, numeric, inert.inert, nudge, edit, staging, scope, pv.address]
+    [commit, numeric, inert.inert, nudge, draft, staging, scope, pv.address]
   );
 
   const className = [
@@ -533,14 +526,18 @@ export function CarbonPVTextInput({
         size="sm"
         value={draft ?? held ?? shownText}
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-          if (!inert.inert) setEdit({ text: e.target.value, typed: true });
+          if (!inert.inert) setDraft(e.target.value);
         }}
         onFocus={() => {
           if (!inert.inert) setHeld(shownText);
         }}
         onBlur={() => {
+          // The entry "Writes on Enter" (`writeOnEnter`, default true): leaving
+          // the field, by a click elsewhere or Tab, writes or stages nothing and
+          // shows the channel's value again, as caQtDM's caTextEntry and a
+          // single-line Phoebus entry do. `revertOnBlur` asks for the same.
           setHeld(null);
-          handleBlur();
+          setDraft(null);
         }}
         onKeyDown={handleKeyDown}
         disabled={!pv.connected && !!props.pvName}

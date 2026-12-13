@@ -1,7 +1,8 @@
 // A text entry with `showUnits` shows the channel's units after the value and
 // reads a draft that still ends with them without them; with `revertOnBlur`
 // it puts the channel's value back when it loses the focus with an edit Enter
-// did not send, and writes nothing. Without them it behaves as before.
+// did not send, and writes nothing, as every entry now does (only Enter
+// writes). Without `showUnits` it behaves as before.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
@@ -110,11 +111,12 @@ describe('pv-text-input revertOnBlur', () => {
     expect(written()).toEqual([[7]]);
   });
 
-  it('without it, leaving the field writes the typed value, as before', async () => {
+  it('without it, leaving the field writes nothing either: only Enter writes', async () => {
     const el = input({});
     fireEvent.change(el, { target: { value: '7' } });
     fireEvent.blur(el);
     await flush();
-    expect(written()).toEqual([[7]]);
+    expect(written()).toEqual([]);
+    expect(el.value).toBe('5.00');
   });
 });
