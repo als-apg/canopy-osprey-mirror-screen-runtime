@@ -42,6 +42,8 @@ const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
     // caImage, the one caQtDM image, scales its picture to the widget
     // whatever the picture's aspect.
     'image-view': { stretchMode: 'stretch' },
+    // caByte draws its bits as a gap-less row of rectangles filling its box.
+    'pv-byte-led': { square: true },
   },
   'ui-converter': QT_DEFAULTS,
 };

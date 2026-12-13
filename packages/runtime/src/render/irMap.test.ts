@@ -584,3 +584,18 @@ describe('scroll-area', () => {
     });
   });
 });
+
+describe('pv-byte-led shape', () => {
+  it('a caQtDM byte draws square cells unless the IR says otherwise', () => {
+    expect(mapIRWidget('pv-byte-led', { pv: 'X' }, 'caqtdm-converter')?.props.square).toBe(true);
+    expect(
+      mapIRWidget('pv-byte-led', { pv: 'X', square: false }, 'caqtdm-converter')?.props.square
+    ).toBe(false);
+  });
+
+  it('other sources keep the round default', () => {
+    for (const source of [undefined, 'bob-converter', 'edl-converter', 'ui-converter']) {
+      expect(mapIRWidget('pv-byte-led', { pv: 'X' }, source)?.props.square).toBeUndefined();
+    }
+  });
+});
