@@ -36,17 +36,7 @@ describe('irMapManifest', () => {
     expect(m['pv-gauge'].verbatim).toBe(true);
     expect(m['pv-label'].verbatim).toBe(false);
     expect(m['pv-label'].consumes).toContain('precision');
-    expect(m.frame).toEqual({
-      consumes: [
-        'shape',
-        'shadow',
-        'lineWidth',
-        'midLineWidth',
-        'foregroundColor',
-        'backgroundColor',
-      ],
-      verbatim: false,
-    });
+    expect(m.frame).toEqual({ consumes: ['shape', 'shadow'], verbatim: false });
   });
 
   it('has an entry for every type mapIRWidget renders, and keys sorted', () => {
@@ -442,29 +432,30 @@ describe('IR appearance props reach the widgets', () => {
 });
 
 describe('frame', () => {
-  it("hands a frame's shape, shadow, line widths and colours to the group as its frame", () => {
-    expect(
-      mapIRWidget('frame', {
-        shape: 'box',
-        shadow: 'sunken',
-        lineWidth: 2,
-        midLineWidth: 1,
-        foregroundColor: '#123456',
-        backgroundColor: '#c0c0c0',
-      })
-    ).toEqual({
+  it("hands a frame's shape and shadow to the group as its frame", () => {
+    expect(mapIRWidget('frame', { shape: 'box', shadow: 'sunken' })).toEqual({
       type: 'Group',
       props: {
         layoutMode: 'absolute',
         clipChildren: true,
         frameShape: 'box',
         frameShadow: 'sunken',
-        frameLineWidth: 2,
-        frameMidLineWidth: 1,
-        frameColor: '#123456',
-        frameFill: '#c0c0c0',
       },
     });
+  });
+
+  it('reads no line width or colour: the Screen IR declares only shape and shadow', () => {
+    const props = mapIRWidget('frame', {
+      shape: 'box',
+      lineWidth: 2,
+      midLineWidth: 1,
+      foregroundColor: '#123456',
+      backgroundColor: '#c0c0c0',
+    })?.props;
+    for (const key of ['frameLineWidth', 'frameMidLineWidth', 'frameColor', 'frameFill']) {
+      expect(props).not.toHaveProperty(key);
+    }
+    expect(irMapManifest().frame.consumes).toEqual(['shape', 'shadow']);
   });
 
   it('a frame without them is a plain group that clips its children', () => {
@@ -576,12 +567,16 @@ describe('scroll-area', () => {
     });
   });
 
-  it('scrolls as needed and keeps a stated frame', () => {
-    expect(mapIRWidget('scroll-area', { shape: 'no-frame' })?.props).toMatchObject({
-      scrollX: 'auto',
-      scrollY: 'auto',
-      frameShape: 'no-frame',
-    });
+  it("scrolls as needed in QScrollArea's frame: the IR declares no frame for it", () => {
+    expect(mapIRWidget('scroll-area', { shape: 'no-frame', shadow: 'plain' })?.props).toMatchObject(
+      {
+        scrollX: 'auto',
+        scrollY: 'auto',
+        frameShape: 'styled-panel',
+        frameShadow: 'sunken',
+      }
+    );
+    expect(irMapManifest()['scroll-area'].consumes).toEqual(['horizontalPolicy', 'verticalPolicy']);
   });
 });
 

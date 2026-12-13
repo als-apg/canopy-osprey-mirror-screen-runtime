@@ -338,7 +338,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     consumes: ['src', 'stretchMode'],
   },
   // Containers degrade to Group: children + z-order survive, chrome does not,
-  // except a group-box's title, frame and fill, and a Qt frame's edge and fill.
+  // except a group-box's title, frame and fill, and a Qt frame's edge.
   // The Qt containers (frame, qwidget-container; only the Qt front ends emit
   // them) clip their children to their box, as every QWidget does.
   frame: {
@@ -346,21 +346,12 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     map: (ir, p) => {
       p.layoutMode = 'absolute';
       p.clipChildren = true;
+      // The edge in Qt's defaults (1 px lines, the default palette): the
+      // Screen IR's frame declares its shape and shadow only.
       put(p, 'frameShape', str(ir.shape));
       put(p, 'frameShadow', str(ir.shadow));
-      put(p, 'frameLineWidth', num(ir.lineWidth));
-      put(p, 'frameMidLineWidth', num(ir.midLineWidth));
-      put(p, 'frameColor', str(ir.foregroundColor));
-      put(p, 'frameFill', str(ir.backgroundColor));
     },
-    consumes: [
-      'shape',
-      'shadow',
-      'lineWidth',
-      'midLineWidth',
-      'foregroundColor',
-      'backgroundColor',
-    ],
+    consumes: ['shape', 'shadow'],
   },
   // The .ui converter's top-level QWidget wrapper (e.g. `centralwidget`);
   // without this entry its whole subtree becomes an Unknown placeholder.
@@ -397,18 +388,18 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     ],
   },
   // A QScrollArea: a viewport onto its content widget, inside the sunken
-  // styled panel Qt draws by default, with the scrollbars its policies ask
-  // for (absent = as needed).
+  // styled panel Qt draws by default (the Screen IR declares no frame for
+  // it), with the scrollbars its policies ask for (absent = as needed).
   'scroll-area': {
     type: 'Group',
     map: (ir, p) => {
       p.layoutMode = 'absolute';
       p.scrollX = scrollPolicy(ir.horizontalPolicy);
       p.scrollY = scrollPolicy(ir.verticalPolicy);
-      p.frameShape = str(ir.shape) ?? 'styled-panel';
-      p.frameShadow = str(ir.shadow) ?? 'sunken';
+      p.frameShape = 'styled-panel';
+      p.frameShadow = 'sunken';
     },
-    consumes: ['horizontalPolicy', 'verticalPolicy', 'shape', 'shadow'],
+    consumes: ['horizontalPolicy', 'verticalPolicy'],
   },
   tabs: {
     type: 'Group',

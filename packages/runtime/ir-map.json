@@ -40,11 +40,7 @@
   "frame": {
     "consumes": [
       "shape",
-      "shadow",
-      "lineWidth",
-      "midLineWidth",
-      "foregroundColor",
-      "backgroundColor"
+      "shadow"
     ],
     "verbatim": false,
     "displayName": "Frame",
@@ -400,9 +396,7 @@
   "scroll-area": {
     "consumes": [
       "horizontalPolicy",
-      "verticalPolicy",
-      "shape",
-      "shadow"
+      "verticalPolicy"
     ],
     "verbatim": false,
     "displayName": "Scroll Area",
