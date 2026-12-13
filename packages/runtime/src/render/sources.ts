@@ -41,16 +41,16 @@ const CONVERTED_DEFAULTS: Defaults = {
 
 /**
  * Per source type, what an unstated prop means on that tool's screens,
- * beyond {@link CONVERTED_DEFAULTS}.
+ * beyond {@link CONVERTED_DEFAULTS}. Only props the Screen IR declares for
+ * the type, or the viewer read before, are filled: a node may state them.
  */
 const QT_DEFAULTS: Defaults = {
   // Qt draws the selected tab in the style's light face, not in the page's
   // background (Phoebus merges the selected tab with its body).
   tabs: { selectedColor: '#ffffff' },
-  // PyDM's and caQtDM's unlabeled related-display and shell-command buttons
-  // draw an icon (Phoebus and EDM buttons with no text are blank). Before a
-  // label caQtDM draws it only in Menu stacking, which the converter states.
-  'related-display-button': { showIcon: new Unlabeled(true) },
+  // PyDM's and caQtDM's unlabeled shell-command buttons draw an icon
+  // (Phoebus and EDM buttons with no text are blank). Before a label caQtDM
+  // draws it only in Menu stacking, which the converter states.
   'shell-command-button': { showIcon: new Unlabeled(true) },
 };
 
@@ -62,6 +62,24 @@ const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
     'image-view': { stretchMode: 'stretch' },
     // caByte draws its bits as a gap-less row of rectangles filling its box.
     'pv-byte-led': { square: true },
+  },
+  'ui-converter': QT_DEFAULTS,
+};
+
+/**
+ * Per source type, widget props the viewer takes from the source tool alone.
+ * The Screen IR declares none of them for the type, so a node's own value for
+ * one is never read: every screen's is dropped, and the source's set.
+ */
+const QT_LOOKS: Defaults = {
+  // An unlabeled related-display button draws its icon, as PyDM's and
+  // caQtDM's do.
+  'related-display-button': { showIcon: new Unlabeled(true) },
+};
+
+const SOURCE_LOOKS: Readonly<Record<string, Defaults>> = {
+  'caqtdm-converter': {
+    ...QT_LOOKS,
     // caQtDM writes an exponent as printf's %e does (5.66e+01), where
     // Phoebus writes 5.66E1.
     'pv-label': { exponentForm: 'printf' },
@@ -70,8 +88,26 @@ const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
     // pivot, not at the box's foot.
     'pv-meter': { valuePlacement: 'dial' },
   },
-  'ui-converter': QT_DEFAULTS,
+  'ui-converter': QT_LOOKS,
 };
+
+/** Per IR type, the widget props {@link SOURCE_LOOKS} owns on any source. */
+const LOOK_KEYS: ReadonlyMap<string, readonly string[]> = (() => {
+  const keys = new Map<string, Set<string>>();
+  for (const looks of Object.values(SOURCE_LOOKS)) {
+    for (const [type, props] of Object.entries(looks)) {
+      const set = keys.get(type) ?? new Set<string>();
+      for (const key of Object.keys(props)) set.add(key);
+      keys.set(type, set);
+    }
+  }
+  return new Map([...keys].map(([type, set]) => [type, [...set]]));
+})();
+
+/** `value`, or an {@link Unlabeled} one's value when `props` state no label. */
+function resolve(value: unknown, props: Record<string, unknown>): unknown {
+  return value instanceof Unlabeled ? (hasLabel(props) ? undefined : value.value) : value;
+}
 
 /**
  * `irProps` with the source's defaults filled in for `type`: the same object
@@ -91,12 +127,31 @@ export function withSourceDefaults(
     if (defaults === undefined) continue;
     for (const [key, stated] of Object.entries(defaults)) {
       if (irProps[key] !== undefined || (filled !== undefined && key in filled)) continue;
-      const value =
-        stated instanceof Unlabeled ? (hasLabel(irProps) ? undefined : stated.value) : stated;
+      const value = resolve(stated, irProps);
       if (value === undefined) continue;
       filled ??= { ...irProps };
       filled[key] = value;
     }
   }
   return filled ?? irProps;
+}
+
+/**
+ * Set on a mapped widget's `props` the looks its `source` owns for `type`
+ * ({@link SOURCE_LOOKS}), after dropping whatever value for them the node's
+ * `irProps` passed through.
+ */
+export function applySourceLooks(
+  type: string,
+  irProps: Record<string, unknown>,
+  props: Record<string, unknown>,
+  source: string | undefined
+): void {
+  for (const key of LOOK_KEYS.get(type) ?? []) delete props[key];
+  const looks = source === undefined ? undefined : SOURCE_LOOKS[source]?.[type];
+  if (looks === undefined) return;
+  for (const [key, look] of Object.entries(looks)) {
+    const value = resolve(look, irProps);
+    if (value !== undefined) props[key] = value;
+  }
 }

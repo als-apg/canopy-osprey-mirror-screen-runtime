@@ -32,7 +32,7 @@
 import type { WidgetProps, WidgetType } from '@slaclab/canopy-screen-widgets';
 import { isFormulaRef } from '../formulaRef.js';
 import type { IrMeta } from './irMeta.js';
-import { withSourceDefaults } from './sources.js';
+import { applySourceLooks, withSourceDefaults } from './sources.js';
 
 type IRProps = Record<string, unknown>;
 type PropMapper = (ir: IRProps, props: WidgetProps) => void;
@@ -212,10 +212,8 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
         put(p, 'onLabel', str(ir.label));
         put(p, 'offLabel', str(ir.label));
       }
-      // An unlabeled button draws its launcher icon (PyDM, caQtDM).
-      put(p, 'showIcon', bool(ir.showIcon));
     },
-    consumes: ['label', 'file', 'macros', 'showIcon'],
+    consumes: ['label', 'file', 'macros'],
   },
   // No browser analog for spawning a process; degrade to a labeled (inert)
   // button so the button and its label survive rather than becoming Unknown.
@@ -504,7 +502,8 @@ const ALARM_ALIASES: readonly (readonly [irKey: string, widgetKey: string])[] = 
  * registry type + component props. Returns undefined for IR types with no
  * mapping (`unknown-widget` included) — the renderer shows a placeholder.
  * `source` is the screen's `metadata.source.type`: what its tool draws for
- * a prop the node leaves unstated (sources.ts) is filled in first.
+ * a prop the node leaves unstated (sources.ts) is filled in first, and the
+ * looks the viewer takes from the source alone are set last.
  */
 export function mapIRWidget(
   type: string,
@@ -530,6 +529,7 @@ export function mapIRWidget(
   for (const [key, value] of Object.entries(irProps)) {
     if (!consumed.includes(key) && !aliased.includes(key) && !(key in props)) props[key] = value;
   }
+  applySourceLooks(type, irProps, props, source);
   return { type: entry.type, props };
 }
 

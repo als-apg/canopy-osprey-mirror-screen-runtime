@@ -585,57 +585,69 @@ describe('scroll-area', () => {
   });
 });
 
-describe('pv-byte-led shape', () => {
-  it('a caQtDM byte draws square cells unless the IR says otherwise', () => {
+describe('pv-byte-led square', () => {
+  // The Screen IR declares square: a node's own value is read on every
+  // source, and an unstated one is caQtDM's square bits on its screens.
+  it('a caQtDM byte draws square cells unless the node says otherwise', () => {
     expect(mapIRWidget('pv-byte-led', { pv: 'X' }, 'caqtdm-converter')?.props.square).toBe(true);
     expect(
       mapIRWidget('pv-byte-led', { pv: 'X', square: false }, 'caqtdm-converter')?.props.square
     ).toBe(false);
   });
 
-  it('other sources keep the round default', () => {
-    for (const source of [undefined, 'bob-converter', 'edl-converter', 'ui-converter']) {
+  it('other sources read the node and keep the round default', () => {
+    for (const source of [undefined, 'builder', 'bob-converter', 'edl-converter', 'ui-converter']) {
       expect(mapIRWidget('pv-byte-led', { pv: 'X' }, source)?.props.square).toBeUndefined();
+      expect(mapIRWidget('pv-byte-led', { pv: 'X', square: true }, source)?.props.square).toBe(
+        true
+      );
     }
+    expect(irMapManifest()['pv-byte-led'].consumes).toContain('square');
   });
 });
 
-describe('exponent form', () => {
-  it('a caQtDM readout and entry write an exponent as printf does, unless the IR says otherwise', () => {
+describe('looks a converted screen takes from its source alone', () => {
+  // The Screen IR declares none of these props: the viewer derives them from
+  // the screen's source type and never reads a node's own value for one.
+  const OTHERS = [undefined, 'builder', 'bob-converter', 'edl-converter', 'ui-converter'];
+
+  it('a caQtDM readout and entry write an exponent as printf does, whatever the node says', () => {
     for (const type of ['pv-label', 'pv-text-input']) {
       expect(mapIRWidget(type, { pv: 'X' }, 'caqtdm-converter')?.props.exponentForm).toBe('printf');
       expect(
         mapIRWidget(type, { pv: 'X', exponentForm: 'java' }, 'caqtdm-converter')?.props.exponentForm
-      ).toBe('java');
-      for (const source of [undefined, 'bob-converter', 'edl-converter', 'ui-converter']) {
-        expect(mapIRWidget(type, { pv: 'X' }, source)?.props.exponentForm).toBeUndefined();
+      ).toBe('printf');
+      for (const source of OTHERS) {
+        expect(
+          mapIRWidget(type, { pv: 'X', exponentForm: 'printf' }, source)?.props.exponentForm
+        ).toBeUndefined();
       }
     }
   });
-});
 
-describe('meter value placement', () => {
-  it('a caQtDM circular gauge draws its value in the dial unless the IR says otherwise', () => {
+  it('a caQtDM circular gauge draws its value in the dial, whatever the node says', () => {
     expect(mapIRWidget('pv-meter', { pv: 'X' }, 'caqtdm-converter')?.props.valuePlacement).toBe(
       'dial'
     );
     expect(
       mapIRWidget('pv-meter', { pv: 'X', valuePlacement: 'foot' }, 'caqtdm-converter')?.props
         .valuePlacement
-    ).toBe('foot');
-    for (const source of [undefined, 'bob-converter', 'edl-converter', 'ui-converter']) {
-      expect(mapIRWidget('pv-meter', { pv: 'X' }, source)?.props.valuePlacement).toBeUndefined();
+    ).toBe('dial');
+    for (const source of OTHERS) {
+      expect(
+        mapIRWidget('pv-meter', { pv: 'X', valuePlacement: 'dial' }, source)?.props.valuePlacement
+      ).toBeUndefined();
     }
   });
 });
 
 describe('launcher button icons', () => {
   it.each(['related-display-button', 'shell-command-button'])(
-    'a Qt %s shows its icon unless the IR says otherwise',
+    'an unlabeled Qt %s shows its icon',
     (type) => {
       for (const source of ['caqtdm-converter', 'ui-converter']) {
         expect(mapIRWidget(type, {}, source)?.props.showIcon).toBe(true);
-        expect(mapIRWidget(type, { showIcon: false }, source)?.props.showIcon).toBe(false);
+        expect(mapIRWidget(type, { label: '' }, source)?.props.showIcon).toBe(true);
       }
     }
   );
@@ -649,20 +661,33 @@ describe('launcher button icons', () => {
     }
   );
 
-  it.each(['related-display-button', 'shell-command-button'])(
-    'a labelled Qt %s shows its icon only when the IR states it',
-    (type) => {
-      // caQtDM draws the icon before a label only in Menu stacking, which the
-      // converter states; Row and Column launchers draw none.
-      for (const source of ['caqtdm-converter', 'ui-converter']) {
-        expect(mapIRWidget(type, { label: 'Go' }, source)?.props.showIcon).toBeUndefined();
-        expect(mapIRWidget(type, { label: 'Go', showIcon: true }, source)?.props.showIcon).toBe(
-          true
-        );
-        expect(mapIRWidget(type, { label: '' }, source)?.props.showIcon).toBe(true);
-      }
+  it.each(['caqtdm-converter', 'ui-converter'])(
+    'a labelled %s launcher shows no icon unless its shell command states one',
+    (source) => {
+      expect(
+        mapIRWidget('shell-command-button', { label: 'Go' }, source)?.props.showIcon
+      ).toBeUndefined();
+      expect(
+        mapIRWidget('shell-command-button', { label: 'Go', showIcon: true }, source)?.props.showIcon
+      ).toBe(true);
+      expect(mapIRWidget('shell-command-button', { showIcon: false }, source)?.props.showIcon).toBe(
+        false
+      );
     }
   );
+
+  it('a related display reads no showIcon: the Screen IR does not declare it there', () => {
+    for (const source of [undefined, 'bob-converter', 'caqtdm-converter', 'ui-converter']) {
+      expect(
+        mapIRWidget('related-display-button', { label: 'Go', showIcon: true }, source)?.props
+          .showIcon
+      ).toBeUndefined();
+    }
+    expect(
+      mapIRWidget('related-display-button', { showIcon: false }, 'caqtdm-converter')?.props.showIcon
+    ).toBe(true);
+    expect(irMapManifest()['related-display-button'].consumes).not.toContain('showIcon');
+  });
 
   it('a stated showIcon reaches the shell command button', () => {
     expect(mapIRWidget('shell-command-button', { showIcon: true })?.props.showIcon).toBe(true);
