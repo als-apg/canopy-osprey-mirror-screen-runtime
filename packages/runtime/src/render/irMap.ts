@@ -79,6 +79,21 @@ function scrollPolicy(v: unknown): 'scroll' | 'hidden' | 'auto' {
   return v === 'always-on' ? 'scroll' : v === 'always-off' ? 'hidden' : 'auto';
 }
 
+/** The frame shapes and shadows the Screen IR's frame declares. */
+const FRAME_SHAPES: readonly string[] = [
+  'box',
+  'panel',
+  'horizontal-line',
+  'vertical-line',
+  'no-frame',
+];
+const FRAME_SHADOWS: readonly string[] = ['plain', 'raised', 'sunken'];
+
+/** `v` when it is one of the `values` an IR enumeration declares. */
+function declared(values: readonly string[], v: unknown): string | undefined {
+  return typeof v === 'string' && values.includes(v) ? v : undefined;
+}
+
 const FOREGROUND = ['foregroundColor', 'backgroundColor', 'borderColor', 'fontSize', 'fontFamily'];
 function copyAppearance(ir: IRProps, props: WidgetProps): void {
   for (const k of FOREGROUND) put(props, k, ir[k]);
@@ -340,9 +355,11 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       p.layoutMode = 'absolute';
       p.clipChildren = true;
       // The edge in Qt's defaults (1 px lines, the default palette): the
-      // Screen IR's frame declares its shape and shadow only.
-      put(p, 'frameShape', str(ir.shape));
-      put(p, 'frameShadow', str(ir.shadow));
+      // Screen IR's frame declares its shape and shadow only. An unstated
+      // shape is the spec's default panel; a value the spec does not list
+      // draws no edge.
+      put(p, 'frameShape', ir.shape === undefined ? 'panel' : declared(FRAME_SHAPES, ir.shape));
+      put(p, 'frameShadow', declared(FRAME_SHADOWS, ir.shadow));
     },
     consumes: ['shape', 'shadow'],
   },
@@ -380,17 +397,15 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       'titleStyle',
     ],
   },
-  // A QScrollArea: a viewport onto its content widget, inside the sunken
-  // styled panel Qt draws by default (the Screen IR declares no frame for
-  // it), with the scrollbars its policies ask for (absent = as needed).
+  // A QScrollArea: a viewport onto its content widget, with the scrollbars
+  // its policies ask for (absent = as needed). The Group draws it inside
+  // QScrollArea's own edge: the Screen IR declares no frame for it.
   'scroll-area': {
     type: 'Group',
     map: (ir, p) => {
       p.layoutMode = 'absolute';
       p.scrollX = scrollPolicy(ir.horizontalPolicy);
       p.scrollY = scrollPolicy(ir.verticalPolicy);
-      p.frameShape = 'styled-panel';
-      p.frameShadow = 'sunken';
     },
     consumes: ['horizontalPolicy', 'verticalPolicy'],
   },

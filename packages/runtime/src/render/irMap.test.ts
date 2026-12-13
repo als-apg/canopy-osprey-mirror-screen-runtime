@@ -458,11 +458,33 @@ describe('frame', () => {
     expect(irMapManifest().frame.consumes).toEqual(['shape', 'shadow']);
   });
 
-  it('a frame without them is a plain group that clips its children', () => {
+  it("a frame with no shape draws the spec's default, a plain panel", () => {
     expect(mapIRWidget('frame', {})).toEqual({
       type: 'Group',
-      props: { layoutMode: 'absolute', clipChildren: true },
+      props: { layoutMode: 'absolute', clipChildren: true, frameShape: 'panel' },
     });
+  });
+
+  it.each(['box', 'panel', 'horizontal-line', 'vertical-line', 'no-frame'])(
+    'hands on the declared shape %s',
+    (shape) => {
+      expect(mapIRWidget('frame', { shape })?.props.frameShape).toBe(shape);
+    }
+  );
+
+  it.each(['styled-panel', 'win-panel', 'h-line', 'v-line', 'StyledPanel', 3])(
+    'hands on no shape for %s, which the spec does not declare, so no edge is drawn',
+    (shape) => {
+      const props = mapIRWidget('frame', { shape, shadow: 'raised' })?.props;
+      expect(props).not.toHaveProperty('frameShape');
+      expect(props).toMatchObject({ clipChildren: true, frameShadow: 'raised' });
+    }
+  );
+
+  it('hands on no shadow the spec does not declare, so the edge is plain', () => {
+    expect(mapIRWidget('frame', { shape: 'panel', shadow: 'etched' })?.props).not.toHaveProperty(
+      'frameShadow'
+    );
   });
 });
 
@@ -543,21 +565,21 @@ describe('scroll-area', () => {
         layoutMode: 'absolute',
         scrollX: 'scroll',
         scrollY: 'hidden',
-        frameShape: 'styled-panel',
-        frameShadow: 'sunken',
       },
     });
   });
 
-  it("scrolls as needed in QScrollArea's frame: the IR declares no frame for it", () => {
-    expect(mapIRWidget('scroll-area', { shape: 'no-frame', shadow: 'plain' })?.props).toMatchObject(
-      {
-        scrollX: 'auto',
-        scrollY: 'auto',
-        frameShape: 'styled-panel',
-        frameShadow: 'sunken',
-      }
-    );
+  it('scrolls as needed for an unstated or undeclared policy', () => {
+    expect(
+      mapIRWidget('scroll-area', { horizontalPolicy: 'as-needed', verticalPolicy: 'auto' })?.props
+    ).toMatchObject({ scrollX: 'auto', scrollY: 'auto' });
+  });
+
+  it("takes no frame from the node: the IR declares no frame for it, so the Group draws QScrollArea's", () => {
+    const props = mapIRWidget('scroll-area', { shape: 'no-frame', shadow: 'plain' })?.props;
+    expect(props).toMatchObject({ scrollX: 'auto', scrollY: 'auto' });
+    expect(props).not.toHaveProperty('frameShape');
+    expect(props).not.toHaveProperty('frameShadow');
     expect(irMapManifest()['scroll-area'].consumes).toEqual(['horizontalPolicy', 'verticalPolicy']);
   });
 });

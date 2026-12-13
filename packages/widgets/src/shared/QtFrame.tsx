@@ -1,14 +1,15 @@
 // The edge a Qt QFrame (and caQtDM's caFrame) draws around its children, from
-// its shape and shadow (QFrame::drawFrame), in Qt's default 1 px lines and
-// palette: the Screen IR's frame declares no line width or colour. It is drawn
-// under the children and takes no pointer.
+// the shape and shadow the Screen IR's frame declares (QFrame::drawFrame), in
+// Qt's default 1 px lines and palette: the IR declares no line width or
+// colour. It is drawn under the children and takes no pointer. A scroll
+// area's own edge is not a frame shape: see ScrollAreaFrame.
 
 import type { CSSProperties, ReactElement } from 'react';
 
 /** Qt's default palette: the lit and the shaded side of a 3D edge. */
 const LIGHT = '#ffffff';
 const DARK = '#a0a0a0';
-/** The edge a styled panel draws in a raised or sunken frame. */
+/** The edge of QScrollArea's sunken styled panel. */
 const STYLED_EDGE = '#a0a0a0';
 
 type Shadow = 'plain' | 'raised' | 'sunken';
@@ -38,10 +39,10 @@ const COVER: CSSProperties = {
 };
 
 /**
- * The frame of a Group whose props name a Qt frame shape (`frameShape`:
- * box, panel, win-panel, styled-panel, h-line, v-line) and `frameShadow`
+ * The frame of a Group whose `frameShape` is one the Screen IR's frame
+ * declares (box, panel, horizontal-line, vertical-line) in its `frameShadow`
  * (plain, the default; raised; sunken); a plain line is in the text colour.
- * No shape, `no-frame` or an unknown one: null.
+ * No shape, `no-frame` or any other value: null.
  */
 export function QtFrame({ props }: { props: Readonly<Record<string, unknown>> }) {
   const shape = props.frameShape;
@@ -76,14 +77,9 @@ export function QtFrame({ props }: { props: Readonly<Record<string, unknown>> })
       );
     case 'panel':
       return edge(shadow === 'plain' ? plain : bevel(line, raised));
-    case 'win-panel':
-      // Always 2 px, whatever the line width.
-      return edge(shadow === 'plain' ? { border: `2px solid ${fg}` } : bevel(2, raised));
-    case 'styled-panel':
-      return edge(shadow === 'plain' ? plain : { border: `1px solid ${STYLED_EDGE}` });
-    case 'h-line':
-    case 'v-line': {
-      const across = shape === 'h-line';
+    case 'horizontal-line':
+    case 'vertical-line': {
+      const across = shape === 'horizontal-line';
       // A plain line is lineWidth thick; a raised or sunken one is two
       // lineWidth lines, shaded and lit, midLineWidth apart.
       const thick = shadow === 'plain' ? line : 2 * line + mid;
@@ -124,23 +120,20 @@ export function QtFrame({ props }: { props: Readonly<Record<string, unknown>> })
   }
 }
 
+/** How far {@link ScrollAreaFrame} reaches in from the box: where the viewport starts. */
+export const SCROLL_AREA_FRAME_WIDTH = 1;
+
 /**
- * How far the edge {@link QtFrame} draws for `props` reaches in from the box
- * (QFrame::frameWidth): where a viewport inside the frame starts.
+ * The edge QScrollArea draws by default, a sunken styled panel: one 1 px
+ * line in the palette's shade. The Screen IR's scroll-area declares no frame,
+ * so every scroll area draws this one.
  */
-export function qtFrameWidth(props: Readonly<Record<string, unknown>>): number {
-  const shaded = props.frameShadow === 'raised' || props.frameShadow === 'sunken';
-  const line = LINE;
-  switch (props.frameShape) {
-    case 'box':
-      return shaded ? 2 * line + MID : line;
-    case 'panel':
-      return line;
-    case 'win-panel':
-      return 2;
-    case 'styled-panel':
-      return shaded ? 1 : line;
-    default:
-      return 0;
-  }
+export function ScrollAreaFrame() {
+  return (
+    <div
+      aria-hidden
+      data-scroll-area-frame
+      style={{ ...COVER, border: `${SCROLL_AREA_FRAME_WIDTH}px solid ${STYLED_EDGE}` }}
+    />
+  );
 }

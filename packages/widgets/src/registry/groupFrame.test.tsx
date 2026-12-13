@@ -116,16 +116,17 @@ describe('Group with a Qt frame shape', () => {
     expect(edges(inner).topLeft).toEqual(edges(outer).bottomRight);
   });
 
-  it('a styled panel draws a 1 px edge, raised or sunken alike', () => {
-    for (const frameShadow of ['raised', 'sunken']) {
-      const el = chrome(renderGroup({ frameShape: 'styled-panel', frameShadow }).container)!;
-      expect(edges(el)).toMatchObject({ width: '1px', style: 'solid' });
+  it('draws nothing for a shape the Screen IR does not declare', () => {
+    for (const frameShape of ['styled-panel', 'win-panel', 'h-line', 'v-line']) {
+      expect(chrome(renderGroup({ frameShape, frameShadow: 'raised' }).container)).toBeNull();
       cleanup();
     }
   });
 
-  it('an h-line is a line across the middle; a sunken one two-tone', () => {
-    const el = chrome(renderGroup({ frameShape: 'h-line', frameShadow: 'sunken' }).container)!;
+  it('a horizontal-line is a line across the middle; a sunken one two-tone', () => {
+    const el = chrome(
+      renderGroup({ frameShape: 'horizontal-line', frameShadow: 'sunken' }).container
+    )!;
     expect(el.style.top).toBe('50%');
     expect(el.style.left).toBe('0px');
     expect(el.style.right).toBe('0px');
@@ -134,8 +135,8 @@ describe('Group with a Qt frame shape', () => {
     expect(el.style.borderTopColor).not.toBe(el.style.borderBottomColor);
   });
 
-  it('a v-line is a line down the middle', () => {
-    const el = chrome(renderGroup({ frameShape: 'v-line' }).container)!;
+  it('a vertical-line is a line down the middle', () => {
+    const el = chrome(renderGroup({ frameShape: 'vertical-line' }).container)!;
     expect(el.style.left).toBe('50%');
     expect(el.style.top).toBe('0px');
     expect(el.style.bottom).toBe('0px');
@@ -147,5 +148,19 @@ describe('Group with a Qt frame shape', () => {
     const group = container.firstElementChild as HTMLElement;
     expect(chrome(container)!.style.pointerEvents).toBe('none');
     expect(group.lastElementChild!.textContent).toBe('child');
+  });
+});
+
+describe('Group as a scroll area', () => {
+  it("draws QScrollArea's edge, a 1 px line in the shade, and no frame shape", () => {
+    const { container } = renderGroup({ scrollX: 'auto', scrollY: 'scroll', frameShape: 'box' });
+    const edge = container.querySelector<HTMLElement>('[data-scroll-area-frame]')!;
+    expect(edge.style.borderTopWidth).toBe('1px');
+    expect(edge.style.borderTopStyle).toBe('solid');
+    expect(container.querySelector('[data-frame-shape]')).toBeNull();
+  });
+
+  it('a group that does not scroll draws no scroll edge', () => {
+    expect(renderGroup({}).container.querySelector('[data-scroll-area-frame]')).toBeNull();
   });
 });

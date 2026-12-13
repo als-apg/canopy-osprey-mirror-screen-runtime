@@ -119,7 +119,7 @@ test('a scroll area cuts its content, scrolls it and spills over nothing @embed'
   const area = (await node(page, 'scroll').boundingBox())!;
 
   // Its frame: a sunken styled panel, as QScrollArea draws by default.
-  await expect(node(page, 'scroll').locator('[data-frame-shape="styled-panel"]')).toHaveCount(1);
+  await expect(node(page, 'scroll').locator('[data-scroll-area-frame]')).toHaveCount(1);
 
   // The content under the viewport does not reach the button below it.
   const below = (await node(page, 'below').boundingBox())!;

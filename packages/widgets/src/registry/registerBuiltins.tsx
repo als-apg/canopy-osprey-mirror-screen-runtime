@@ -30,7 +30,7 @@ import { useFitText } from '../shared/useFitText.js';
 import { textFace } from '../shared/textFace.js';
 import type { WidgetProps } from '../types.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
-import { QtFrame, qtFrameWidth } from '../shared/QtFrame.js';
+import { QtFrame, SCROLL_AREA_FRAME_WIDTH, ScrollAreaFrame } from '../shared/QtFrame.js';
 import { QtScrollViewport } from '../shared/QtScrollViewport.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
@@ -202,7 +202,8 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
   const border = isEditing ? `1px dashed ${isSelected ? '#0f62fe' : '#525252'}` : 'none';
   const title = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
   const background = colorProp(props.backgroundColor);
-  // A converted scroll area: its children in a scrolling viewport.
+  // A converted scroll area: its children in a scrolling viewport, inside
+  // QScrollArea's own edge.
   const scrolls = props.scrollX !== undefined || props.scrollY !== undefined;
   return (
     <div
@@ -218,14 +219,14 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
         overflow: props.clipChildren === true || scrolls ? 'clip' : undefined,
       }}
     >
-      <QtFrame props={props} />
+      {scrolls ? <ScrollAreaFrame /> : <QtFrame props={props} />}
       <GroupChrome props={props} title={title} />
       {scrolls ? (
         // A scroll area's viewport, inside its frame: its children are cut
         // at it and scroll under it, with the bars `scrollX` / `scrollY`
         // ask for drawn beside it.
         <QtScrollViewport
-          inset={qtFrameWidth(props)}
+          inset={SCROLL_AREA_FRAME_WIDTH}
           width={layout.width}
           height={layout.height}
           scrollX={scrollOverflow(props.scrollX)}
