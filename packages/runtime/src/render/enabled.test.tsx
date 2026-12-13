@@ -464,3 +464,54 @@ describe('a press on a disabled widget', () => {
     expect(fireEvent.mouseDown(document.querySelector('[data-node-id="w"] input')!)).toBe(true);
   });
 });
+
+describe('the reason a disabled node gives', () => {
+  const REASON = 'Read-only: caQtDM writes within user limits the Screen IR cannot state';
+
+  function renderDisabled(type: string, props: Record<string, PropertyValue>) {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'w',
+              type,
+              props: { pv: 'loc://v', label: 'Go', enabled: false, ...props },
+              geometry: { x: 10, y: 10, width: 100, height: 30 },
+            } as WidgetNode,
+          ])}
+        />
+      </PVServiceProvider>
+    );
+  }
+
+  /** Every hover (`title`) and accessible description (`aria-describedby`) under the node. */
+  function reasons(): string[] {
+    const node = wrapperOf('w');
+    const all = [node, ...node.querySelectorAll<HTMLElement>('*')];
+    const out = new Set<string>();
+    for (const el of all) {
+      const title = el.getAttribute('title');
+      if (title !== null) out.add(title);
+      const described = el.getAttribute('aria-describedby');
+      for (const id of described?.split(/\s+/) ?? []) {
+        const text = document.getElementById(id)?.textContent;
+        if (text) out.add(text);
+      }
+    }
+    return [...out];
+  }
+
+  it.each(['pv-text-input', 'pv-spinbox', 'pv-radio-group', 'pv-slider', 'pv-button'])(
+    '%s with a hoverLabel: the label is its one reason, hover and description alike',
+    (type) => {
+      renderDisabled(type, { hoverLabel: REASON, hoverLabelAlways: true });
+      expect(reasons()).toEqual([REASON]);
+    }
+  );
+
+  it('without a hoverLabel it says it is disabled on this screen', () => {
+    renderDisabled('pv-text-input', {});
+    expect(reasons()).toEqual([DISABLED_REASON]);
+  });
+});

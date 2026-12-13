@@ -31,7 +31,10 @@ export function ownInertReason(gated: GatedWrite, address: string): string | nul
  */
 export const ENABLED_PROP = 'enabled';
 
-/** The reason a disabled widget shows as its hover and description. */
+/**
+ * The reason a disabled widget shows as its hover and description, where the
+ * host gives none of its own (see {@link disabledReason}).
+ */
 export const DISABLED_REASON = 'Disabled on this screen';
 
 /**
@@ -46,9 +49,13 @@ export function isDisabled(props: Readonly<Record<string, unknown>>): boolean {
   return typeof enabled !== 'string' || !/^(true|yes|1)$/i.test(enabled.trim());
 }
 
-/** {@link DISABLED_REASON} when `props` disable the widget, else null. */
+/**
+ * Why `props` disable the widget, else null: the host's reason when it sets
+ * one (the renderer gives a disabled node's own hover label), else
+ * {@link DISABLED_REASON}.
+ */
 export function disabledReason(props: Readonly<Record<string, unknown>>): string | null {
-  return isDisabled(props) ? DISABLED_REASON : null;
+  return isDisabled(props) ? (hostInertReason(props) ?? DISABLED_REASON) : null;
 }
 
 /** The host-set inert reason of `props`, or null. */

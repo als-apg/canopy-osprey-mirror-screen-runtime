@@ -845,8 +845,11 @@ function MountedNodeView({
   // A node whose password cannot be asked for here runs none of its actions.
   const password = writePasswordOf(effective.props);
   const passwordReason = actions.length > 0 ? passwordUnavailable(gate, password) : null;
+  // A disabled node that carries a hover label (a converter's reason, such as
+  // why a caQtDM control is read-only here) gives that label as its one
+  // reason: its hover, and the description assistive technology reads.
   const actionsInert = disabled
-    ? DISABLED_REASON
+    ? (hoverLabel(effective.props) ?? DISABLED_REASON)
     : writesInert !== null && hasMachineWrite(actions, macros)
       ? writesInert
       : beingWritten
