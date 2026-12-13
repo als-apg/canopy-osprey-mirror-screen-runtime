@@ -18,7 +18,7 @@ import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { useRenderProfile } from '../renderMode.js';
 import type { RenderProfile } from '../renderMode.js';
 import type { WidgetProps } from '../types.js';
-import { useFitText } from '../shared/useFitText.js';
+import { MIN_FONT_SIZE, useFitText } from '../shared/useFitText.js';
 import { useResolveAsset } from '../assets.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import type { WriteWhat } from '../writeGate/useGatedWrite.js';
@@ -562,6 +562,49 @@ function LaunchGlyph({ size }: { size: number }) {
   );
 }
 
+/** The space between a launcher's icon and its label, in px. */
+const ICON_GAP = 4;
+
+/** The size of the icon a launcher `height` px high draws before its label. */
+function labelIconSize(height: number): number {
+  return Math.max(10, Math.min(16, height - 6));
+}
+
+/**
+ * The room beside the icon for a launcher's label, in px: the box less the
+ * icon, the gap and a 2 px margin on each side.
+ */
+function labelRoom(width: number, height: number): number {
+  return width - labelIconSize(height) - ICON_GAP - 4;
+}
+
+/**
+ * A launcher's label beside its icon: the font steps down from `fontSize`
+ * until the whole label fits the room the icon leaves, as caQtDM's push
+ * buttons scale their font to their box; at the smallest font it is cut.
+ */
+function IconLabel({
+  text,
+  fontSize,
+  room,
+}: {
+  text: string;
+  fontSize: number;
+  room: number;
+}): React.ReactElement {
+  const { ref, fontSize: fitted } = useFitText<HTMLSpanElement>(fontSize, [text, room]);
+  return (
+    <span
+      data-launcher-label
+      style={{ marginLeft: ICON_GAP, maxWidth: room, minWidth: 0, overflow: 'hidden' }}
+    >
+      <span ref={ref} style={{ display: 'inline-block', whiteSpace: 'nowrap', fontSize: fitted }}>
+        {text}
+      </span>
+    </span>
+  );
+}
+
 /** PVButton — push or toggle button writing to a Control PV */
 export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps) {
   const controlPV = usePV(props.controlPV as string | undefined);
@@ -722,6 +765,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       : (stateBg ?? baseBg);
 
   let label: React.ReactNode;
+  // The accessible name of a button whose label is not drawn.
+  let hiddenLabel: string | undefined;
   if (labelType === 'pvState') {
     // displayValue maps enum ordinals to their state strings (EDM parity).
     label = readbackPV.connected ? readbackPV.displayValue : '';
@@ -731,14 +776,24 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   } else if (hasAuthoredLabel) {
     label = isOn ? (onLabel ?? authoredLabel ?? '') : (offLabel ?? authoredLabel ?? '');
     // A launcher with showIcon draws its icon before the label (caQtDM's
-    // Menu-stacked related display and shell command, PyDM's buttons).
+    // Menu-stacked shell command, PyDM's buttons), the label fitted to the
+    // room beside it; a box too small for any label there draws the icon
+    // alone, as caQtDM draws a launcher with no label.
     if (props.showIcon === true) {
-      label = (
-        <>
-          <LaunchGlyph size={Math.max(10, Math.min(16, layout.height - 6))} />
-          <span style={{ marginLeft: 4, whiteSpace: 'nowrap', overflow: 'hidden' }}>{label}</span>
-        </>
-      );
+      const text = String(label);
+      const room = labelRoom(layout.width, layout.height);
+      const glyph = <LaunchGlyph size={labelIconSize(layout.height)} />;
+      if (room < MIN_FONT_SIZE) {
+        label = glyph;
+        hiddenLabel = text;
+      } else {
+        label = (
+          <>
+            {glyph}
+            <IconLabel text={text} fontSize={fontSize} room={room} />
+          </>
+        );
+      }
     }
   } else {
     // Unlabeled: a small or showIcon button is a launcher/glyph → draw an icon;
@@ -767,6 +822,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       {...pressHandlers}
       {...inert.attrs}
       {...noStateAttr(nostate)}
+      aria-label={hiddenLabel}
       style={{
         width: layout.width,
         height: layout.height,

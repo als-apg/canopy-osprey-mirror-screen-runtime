@@ -30,9 +30,12 @@ const base = {
   isEditing: false,
 } as unknown as WidgetRendererProps;
 
-function button(props: Record<string, unknown>): HTMLElement {
+function button(
+  props: Record<string, unknown>,
+  layout: WidgetRendererProps['layout'] = base.layout
+): HTMLElement {
   const Comp = W.CarbonPVButton as React.FC<WidgetRendererProps>;
-  const { container } = render(<Comp {...base} props={props} />);
+  const { container } = render(<Comp {...base} layout={layout} props={props} />);
   return container.querySelector('button') as HTMLElement;
 }
 
@@ -57,5 +60,16 @@ describe('PVButton launch icon', () => {
     const el = button({ showIcon: true });
     expect(el.querySelector('svg')).not.toBeNull();
     expect(el.textContent).toBe('');
+  });
+
+  it('draws the icon alone, named by its label, where no label fits beside it', () => {
+    // object_quad's 20x20 shell command: caQtDM shows the icon only.
+    const el = button(
+      { label: 'hook', showIcon: true, fontSize: 8 },
+      { x: 0, y: 0, width: 20, height: 20 }
+    );
+    expect(el.querySelector('svg')).not.toBeNull();
+    expect(el.textContent).toBe('');
+    expect(el.getAttribute('aria-label')).toBe('hook');
   });
 });
