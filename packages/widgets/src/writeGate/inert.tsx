@@ -24,8 +24,9 @@ export function ownInertReason(gated: GatedWrite, address: string): string | nul
 
 /**
  * The node prop a screen sets to `false` to disable a widget (Phoebus
- * `enabled`, also the target of a rule): it writes nothing and runs no
- * action, renders inert and is drawn faded. Absent leaves the widget as it
+ * `enabled`, also the target of a rule): it writes nothing, runs no
+ * action and renders inert: a button is drawn faded (Carbon's disabled look),
+ * a field read-only at full contrast. Absent leaves the widget as it
  * is; see {@link isDisabled} for the values that enable it.
  */
 export const ENABLED_PROP = 'enabled';
@@ -66,7 +67,9 @@ export interface InertAttrs {
 /**
  * A write-inert widget: `aria-disabled`, the reason as hover (`title`) and as
  * the accessible description (`aria-describedby` to a hidden node, `note`).
- * It stays focusable: inert never uses the HTML `disabled` attribute.
+ * It stays focusable: inert never uses the HTML `disabled` attribute. (A text
+ * field the screen disables takes no focus, as a read-only field with no text
+ * cursor; it keeps these attributes.)
  */
 export interface Inert {
   inert: boolean;

@@ -35,6 +35,7 @@ import { textFace } from '../shared/textFace.js';
 import {
   disabledReason,
   hostInertReason,
+  isDisabled,
   ownInertReason,
   useInert,
   useInertOnInner,
@@ -311,6 +312,28 @@ const STAGING_UNAVAILABLE = 'this entry stages its value, and staging is not ava
  */
 const NO_WRITE_KEY = 'writes on no key: writeOnEnter is false, and the Screen IR declares no other';
 
+/**
+ * The focus props of a field the screen disables (`enabled: false`): Carbon
+ * draws it read-only, and it takes no focus, so it shows no text cursor and no
+ * focus ring: out of the tab order, and a press does not focus it. Its
+ * disabled state and reason stay on it for assistive technology. A field that
+ * is inert for another reason (the gate, staging) keeps the focus, so the
+ * keyboard reaches its reason.
+ */
+function noFocusWhenDisabled(props: Readonly<Record<string, unknown>>): {
+  tabIndex?: number;
+  onMouseDown?: (e: React.MouseEvent) => void;
+} {
+  return isDisabled(props)
+    ? {
+        tabIndex: -1,
+        onMouseDown: (e: React.MouseEvent) => {
+          e.preventDefault();
+        },
+      }
+    : {};
+}
+
 export function CarbonPVTextInput({
   id,
   layout,
@@ -542,6 +565,7 @@ export function CarbonPVTextInput({
         onKeyDown={handleKeyDown}
         disabled={!pv.connected && !!props.pvName}
         readOnly={isEditing || inert.inert}
+        {...noFocusWhenDisabled(props)}
         style={inputStyle}
       />
       {inert.note}
@@ -1172,6 +1196,7 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
         title={rejected ?? inert.attrs.title}
         value={shown}
         readOnly={isEditing || inert.inert}
+        {...noFocusWhenDisabled(props)}
         onChange={(e) => {
           if (!inert.inert) setDraft(e.target.value);
         }}
@@ -1192,7 +1217,11 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
           fontVariantNumeric: 'tabular-nums',
           fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
           color: fg,
-          backgroundColor: bg ?? 'var(--cds-field, #ffffff)',
+          // Read-only, it drops Carbon's fill, as a Carbon read-only field does.
+          backgroundColor: bg ?? (inert.inert ? 'transparent' : 'var(--cds-field, #ffffff)'),
+          // No text cursor where no text can be typed.
+          cursor: inert.inert ? 'default' : undefined,
+          caretColor: inert.inert ? 'transparent' : undefined,
           textAlign: props.align as CSSProperties['textAlign'],
         }}
       />

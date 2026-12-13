@@ -1,5 +1,7 @@
 // A node the screen disables (`enabled: false`, static or by a rule) runs no
-// action, its widget writes nothing, and it is drawn faded. A node that does
+// action and its widget writes nothing. A button is drawn faded, Carbon's
+// disabled look; every other widget shows a value or a drawing and is drawn
+// at full opacity, read-only, so its value stays readable. A node that does
 // not set `enabled` renders and runs as before.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -153,6 +155,90 @@ describe('enabled', () => {
   });
 });
 
+describe('a disabled widget that shows a value', () => {
+  const VALUE_TYPES = [
+    'pv-text-input',
+    'pv-spinbox',
+    'pv-enum-combobox',
+    'pv-slider',
+    'pv-radio-group',
+    'pv-checkbox',
+    'pv-toggle',
+    'pv-label',
+    'pv-led',
+  ];
+
+  it.each(VALUE_TYPES)('%s is drawn read-only at full opacity, not faded', (type) => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'w',
+              type,
+              props: { pv: 'loc://v', enabled: false },
+              geometry: { x: 10, y: 10, width: 100, height: 30 },
+            } as WidgetNode,
+          ])}
+        />
+      </PVServiceProvider>
+    );
+    expect(wrapperOf('w').getAttribute('aria-disabled')).toBe('true');
+    expect(wrapperOf('w').style.opacity).toBe('1');
+  });
+
+  it.each(['pv-button', 'related-display-button', 'shell-command-button'])(
+    '%s, a button, keeps the disabled fade',
+    (type) => {
+      render(
+        <PVServiceProvider service={service}>
+          <ScreenRenderer
+            screen={doc([
+              {
+                id: 'w',
+                type,
+                props: { pv: 'loc://v', label: 'Go', enabled: false },
+                geometry: { x: 10, y: 10, width: 100, height: 30 },
+              } as WidgetNode,
+            ])}
+          />
+        </PVServiceProvider>
+      );
+      expect(wrapperOf('w').style.opacity).toBe('0.4');
+    }
+  );
+
+  it('a field under a disabled group is not faded either', () => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'g',
+              type: 'group',
+              props: { enabled: false },
+              geometry: { x: 0, y: 0, width: 300, height: 200 },
+              children: [
+                {
+                  id: 'w',
+                  type: 'pv-text-input',
+                  props: { pv: 'loc://v' },
+                  geometry: { x: 10, y: 10, width: 100, height: 30 },
+                },
+              ],
+            } as WidgetNode,
+          ])}
+        />
+      </PVServiceProvider>
+    );
+    expect(wrapperOf('g').style.opacity).toBe('1');
+    expect(wrapperOf('w').style.opacity).toBe('1');
+    expect(document.querySelector('[data-node-id="w"] input')?.getAttribute('aria-disabled')).toBe(
+      'true'
+    );
+  });
+});
+
 describe('enabled written as text', () => {
   it.each([
     ['false', { enabled: 'false' }, {}],
@@ -250,9 +336,11 @@ describe('a disabled ancestor', () => {
     }
     await new Promise((r) => setTimeout(r, 0));
     expect(put).not.toHaveBeenCalled();
-    // The group is drawn faded; what is under it is not faded twice.
-    expect(wrapperOf('g').style.opacity).toBe('0.4');
-    expect(wrapperOf('b1').style.opacity).toBe('1');
+    // Each button under the group is drawn faded, once; the groups are not.
+    expect(wrapperOf('g').style.opacity).toBe('1');
+    expect(wrapperOf('inner').style.opacity).toBe('1');
+    expect(wrapperOf('b1').style.opacity).toBe('0.4');
+    expect(wrapperOf('b2').style.opacity).toBe('0.4');
   });
 
   it('a group a rule disables disables the nodes under it', async () => {

@@ -483,8 +483,22 @@ const NOTHING_STAGED = 'nothing staged';
 /** The hover of a node whose staging scope a run is writing now. */
 const STAGED_BEING_WRITTEN = 'the staged values are being written';
 
-/** How opaque a disabled node (`enabled: false`) is drawn: JavaFX's disabled look. */
+/** How opaque a disabled button (`enabled: false`) is drawn: JavaFX's disabled look. */
 const DISABLED_OPACITY = 0.4;
+
+/**
+ * The types drawn faded when the screen disables a node: the buttons, which Carbon gives
+ * a disabled look and no read-only one. Every other widget shows a value or a
+ * drawing and is drawn read-only at full opacity, as Carbon draws a read-only
+ * field, so its value keeps its contrast; a container is not faded, and each
+ * node under it is drawn by this rule.
+ */
+const FADED_WHEN_DISABLED: ReadonlySet<string> = new Set([
+  'pv-button',
+  'regular-button',
+  'related-display-button',
+  'shell-command-button',
+]);
 
 /** The count badge of a node with staging actions: its top right corner. */
 const STAGED_COUNT_STYLE: CSSProperties = {
@@ -1131,9 +1145,9 @@ function MountedNodeView({
   style.opacity = 1 - transparency / 100;
   // A part of the hovered drawing with no highlight steps back.
   if (hoverGroup.role === 'dimmed') style.opacity *= DIMMED_OPACITY;
-  // A disabled node is drawn faded, as a disabled control is; what is under
-  // it is faded with it, not twice.
-  if (ownDisabled && !ancestorDisabled) style.opacity *= DISABLED_OPACITY;
+  // A disabled button is drawn faded, as a disabled control is; any other
+  // disabled node is drawn read-only by its widget, at full opacity.
+  if (disabled && FADED_WHEN_DISABLED.has(node.type)) style.opacity *= DISABLED_OPACITY;
   // The nodes under this one are disabled with it.
   const scoped = (element: ReactNode): ReactNode =>
     disabled && !ancestorDisabled ? (

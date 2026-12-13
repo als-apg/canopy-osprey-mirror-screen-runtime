@@ -105,6 +105,11 @@
   font-family: var(--canopy-font-screen, var(--canopy-font-mono));
   font-size: 0.8125rem;
 }
+/* Read-only (Carbon's read-only field, set while the entry cannot write): no text cursor where no text can be typed. */
+.carbon-pv-input .cds--text-input-wrapper--readonly .cds--text-input {
+  cursor: default;
+  caret-color: transparent;
+}
 
 /* ── PV Dropdown ─────────────────────────────────────────────────────────── */
 
