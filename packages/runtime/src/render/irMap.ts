@@ -487,6 +487,29 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
   },
 };
 
+/**
+ * Widget props that only a mapper sets: the viewer's own Qt container chrome
+ * (clipping, scrolling, a frame's edge) and a button's launch icon. The
+ * Screen IR declares none of them except where an IR type consumes one
+ * (shell-command-button's showIcon), so a node's own value for one is dropped
+ * before mapping and never reaches the widget through the pass-through.
+ */
+const MAPPER_ONLY: Partial<Record<WidgetType, readonly string[]>> = {
+  Group: ['clipChildren', 'scrollX', 'scrollY', 'frameShape', 'frameShadow'],
+  PVButton: ['showIcon'],
+};
+
+/** `irProps` without the {@link MAPPER_ONLY} keys `entry` does not consume. */
+function withoutMapperOnly(entry: TypeMapEntry, irProps: IRProps): IRProps {
+  const drop = (MAPPER_ONLY[entry.type] ?? []).filter(
+    (key) => key in irProps && !entry.consumes.includes(key)
+  );
+  if (drop.length === 0) return irProps;
+  const kept = { ...irProps };
+  for (const key of drop) delete kept[key];
+  return kept;
+}
+
 // IR alarm flags → the widget set's names. The IR (widget registry qtPropMap)
 // calls PyDM's alarmSensitiveContent `alarmSensitive` (EDM fgAlarm) and
 // alarmSensitiveBorder `alarmBorder`. Translated only when present — the
@@ -511,7 +534,7 @@ export function mapIRWidget(
 ): MappedWidget | undefined {
   const entry = TYPE_MAP[type];
   if (!entry) return undefined;
-  const irProps = withSourceDefaults(type, stated, source);
+  const irProps = withoutMapperOnly(entry, withSourceDefaults(type, stated, source));
 
   const props: WidgetProps = {};
   entry.map(irProps, props);

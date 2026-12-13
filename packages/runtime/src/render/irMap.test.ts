@@ -692,3 +692,54 @@ describe('launcher button icons', () => {
     expect(mapIRWidget('shell-command-button', { showIcon: true })?.props.showIcon).toBe(true);
   });
 });
+
+describe('props only a mapper sets', () => {
+  // The Group's Qt chrome and a button's launch icon are the viewer's own:
+  // the Screen IR declares none of them on these types, so a node's own value
+  // is never passed through to the widget.
+  const CHROME = {
+    clipChildren: true,
+    scrollX: 'scroll',
+    scrollY: 'scroll',
+    frameShape: 'box',
+    frameShadow: 'sunken',
+  };
+
+  it.each(['group', 'group-box', 'tabs', 'qwidget-container'])(
+    '%s takes no clipping, scrolling or frame from its node',
+    (type) => {
+      const props = mapIRWidget(type, { ...CHROME, clipChildren: false })?.props;
+      for (const key of ['scrollX', 'scrollY', 'frameShape', 'frameShadow']) {
+        expect(props).not.toHaveProperty(key);
+      }
+      expect(props?.clipChildren).toBe(type === 'qwidget-container' ? true : undefined);
+    }
+  );
+
+  it("a frame's edge comes from its shape and shadow, not from the Group's names", () => {
+    const props = mapIRWidget('frame', { ...CHROME, shape: 'no-frame' })?.props;
+    expect(props).toMatchObject({ clipChildren: true, frameShape: 'no-frame' });
+    expect(props).not.toHaveProperty('frameShadow');
+    expect(props).not.toHaveProperty('scrollX');
+  });
+
+  it("a scroll area's bars come from its policies, not from the Group's names", () => {
+    const props = mapIRWidget('scroll-area', { ...CHROME, verticalPolicy: 'always-off' })?.props;
+    expect(props).toMatchObject({ scrollX: 'auto', scrollY: 'hidden' });
+    for (const key of ['clipChildren', 'frameShape', 'frameShadow']) {
+      expect(props).not.toHaveProperty(key);
+    }
+  });
+
+  it.each(['pv-button', 'regular-button'])(
+    '%s reads no showIcon: the Screen IR does not declare it there',
+    (type) => {
+      for (const source of [undefined, 'bob-converter', 'caqtdm-converter']) {
+        expect(mapIRWidget(type, { showIcon: true }, source)?.props).not.toHaveProperty('showIcon');
+        expect(
+          mapIRWidget(type, { label: 'Go', showIcon: true }, source)?.props
+        ).not.toHaveProperty('showIcon');
+      }
+    }
+  );
+});
