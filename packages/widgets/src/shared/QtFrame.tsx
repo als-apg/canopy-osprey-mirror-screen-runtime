@@ -1,6 +1,7 @@
 // The edge a Qt QFrame (and caQtDM's caFrame) draws around its children, from
-// its shape, shadow and line widths (QFrame::drawFrame). It is drawn under
-// the children and takes no pointer.
+// its shape and shadow (QFrame::drawFrame), in Qt's default 1 px lines and
+// palette: the Screen IR's frame declares no line width or colour. It is drawn
+// under the children and takes no pointer.
 
 import type { CSSProperties, ReactElement } from 'react';
 
@@ -12,10 +13,9 @@ const STYLED_EDGE = '#a0a0a0';
 
 type Shadow = 'plain' | 'raised' | 'sunken';
 
-/** A non-negative number prop, else `fallback`. */
-function width(value: unknown, fallback: number): number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
-}
+/** QFrame's default lineWidth and midLineWidth, in px. */
+const LINE = 1;
+const MID = 0;
 
 /** A border of `w` px: lit above and left, shaded below and right (raised), or the reverse. */
 function bevel(w: number, raised: boolean): CSSProperties {
@@ -39,21 +39,17 @@ const COVER: CSSProperties = {
 
 /**
  * The frame of a Group whose props name a Qt frame shape (`frameShape`:
- * box, panel, win-panel, styled-panel, h-line, v-line), with `frameShadow`
- * (plain, the default; raised; sunken), `frameLineWidth` (default 1),
- * `frameMidLineWidth` (default 0) and `frameColor` (a plain frame's line,
- * default the text colour). No shape, `no-frame` or an unknown one: null.
+ * box, panel, win-panel, styled-panel, h-line, v-line) and `frameShadow`
+ * (plain, the default; raised; sunken); a plain line is in the text colour.
+ * No shape, `no-frame` or an unknown one: null.
  */
 export function QtFrame({ props }: { props: Readonly<Record<string, unknown>> }) {
   const shape = props.frameShape;
   const shadow: Shadow =
     props.frameShadow === 'raised' || props.frameShadow === 'sunken' ? props.frameShadow : 'plain';
-  const line = width(props.frameLineWidth, 1);
-  const mid = width(props.frameMidLineWidth, 0);
-  const fg =
-    typeof props.frameColor === 'string' && props.frameColor !== ''
-      ? props.frameColor
-      : 'currentColor';
+  const line = LINE;
+  const mid = MID;
+  const fg = 'currentColor';
   const plain: CSSProperties = { border: `${line}px solid ${fg}` };
   const raised = shadow === 'raised';
 
@@ -134,10 +130,10 @@ export function QtFrame({ props }: { props: Readonly<Record<string, unknown>> })
  */
 export function qtFrameWidth(props: Readonly<Record<string, unknown>>): number {
   const shaded = props.frameShadow === 'raised' || props.frameShadow === 'sunken';
-  const line = width(props.frameLineWidth, 1);
+  const line = LINE;
   switch (props.frameShape) {
     case 'box':
-      return shaded ? 2 * line + width(props.frameMidLineWidth, 0) : line;
+      return shaded ? 2 * line + MID : line;
     case 'panel':
       return line;
     case 'win-panel':

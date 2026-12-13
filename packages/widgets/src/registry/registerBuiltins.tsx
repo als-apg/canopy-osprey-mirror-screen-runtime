@@ -201,8 +201,7 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
   // them, and the outlines read as authored dashed rectangles.
   const border = isEditing ? `1px dashed ${isSelected ? '#0f62fe' : '#525252'}` : 'none';
   const title = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
-  const background =
-    colorProp(props.frameFill) ?? colorProp(props.backgroundColor);
+  const background = colorProp(props.backgroundColor);
   // A converted scroll area: its children in a scrolling viewport.
   const scrolls = props.scrollX !== undefined || props.scrollY !== undefined;
   return (
