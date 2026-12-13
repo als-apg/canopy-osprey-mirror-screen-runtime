@@ -32,7 +32,6 @@ import {
 } from '../staging/staging.js';
 import { parseNumericEntry } from './numericEntry.js';
 import { textFace } from '../shared/textFace.js';
-import { qtDarker } from '../shared/QtFrame.js';
 import {
   disabledReason,
   hostInertReason,
@@ -778,7 +777,6 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         fontSize,
         ...textFace(props),
         border: 'none',
-        ...statedBorder(props, backgroundColor),
         ...alarmFrame,
         borderRadius: 2,
         cursor: isEditing ? 'default' : inert.inert ? 'not-allowed' : 'pointer',
@@ -1772,27 +1770,6 @@ export function CarbonPVThermometer({ layout, props, isEditing }: WidgetRenderer
       />
     </div>
   );
-}
-
-const BORDER_STYLES = new Set(['solid', 'outset', 'inset']);
-
-/**
- * The border a button's props state: `borderWidth` px in `borderStyle`
- * (solid, outset, inset) and `borderColor`. An outset or inset border with no
- * colour takes its background darkened as caQtDM's caMessageButton shades
- * its edge (`darker(150)`). Nothing stated: nothing.
- */
-function statedBorder(props: WidgetProps, background: string | undefined): CSSProperties {
-  const width = props.borderWidth;
-  const style = props.borderStyle;
-  if (typeof width !== 'number' || !(width > 0)) return {};
-  if (typeof style !== 'string' || !BORDER_STYLES.has(style)) return {};
-  const stated = styleProp(props.borderColor);
-  const color =
-    stated ??
-    (style !== 'solid' && background !== undefined ? qtDarker(background, 150) : undefined) ??
-    '#a0a0a0';
-  return { border: `${width}px ${style} ${color}`, boxSizing: 'border-box' };
 }
 
 /** PVLed — Custom LED indicator (no Carbon equivalent) */

@@ -81,15 +81,6 @@ export function qtShades(color: string | undefined): Shades {
   return { light: rgb({ h: c.h, s, v }), dark: rgb({ ...c, v: c.v / 2 }) };
 }
 
-/**
- * `color` darkened as QColor::darker(`factor`) darkens it (the value divided
- * by factor / 100), or undefined for a colour that is not `#rrggbb`.
- */
-export function qtDarker(color: string, factor: number): string | undefined {
-  const c = hsv(color);
-  return c === null ? undefined : rgb({ ...c, v: (c.v * 100) / factor });
-}
-
 /** A border of `w` px: lit above and left, shaded below and right (raised), or the reverse. */
 function bevel(w: number, raised: boolean, shades: Shades): CSSProperties {
   const [topLeft, bottomRight] = raised ? [shades.light, shades.dark] : [shades.dark, shades.light];
