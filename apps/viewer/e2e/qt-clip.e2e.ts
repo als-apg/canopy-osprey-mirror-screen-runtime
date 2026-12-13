@@ -95,17 +95,33 @@ test('a Qt frame clips its children; its drop-down list is not cut @embed', asyn
   expect(await nodeAt(page, frame.x + frame.width - 10, overhang.y + 15)).toBe('overhang');
   expect(await nodeAt(page, frame.x + frame.width + 10, overhang.y + 15)).not.toBe('overhang');
 
-  // The menu's list opens whole, below the frame's foot.
-  await node(page, 'menu').getByRole('combobox').click();
-  const last = page.getByRole('option', { name: 'E' });
-  await expect(last).toBeVisible();
-  const option = (await last.boundingBox())!;
+  // The menu's list opens whole, below the frame's foot. Carbon places the list
+  // in two passes (its first frame is off to the right of the field), so the
+  // list is read once it sits under its field, and it is measured and
+  // hit-tested in one go.
+  const field = node(page, 'menu').getByRole('combobox');
+  await field.click();
+  await expect(page.getByRole('option', { name: 'E' })).toBeVisible();
+  await expect
+    .poll(() =>
+      field.evaluate((el) => {
+        const option = [...document.querySelectorAll('[role="option"]')].find(
+          (o) => o.textContent === 'E'
+        );
+        if (!option) return null;
+        const box = option.getBoundingClientRect();
+        const hit = document
+          .elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          ?.closest('[role="option"]')?.textContent;
+        return {
+          underField: Math.abs(box.left - el.getBoundingClientRect().left) < 1,
+          hit,
+        };
+      })
+    )
+    .toMatchObject({ underField: true, hit: 'E' });
+  const option = (await page.getByRole('option', { name: 'E' }).boundingBox())!;
   expect(option.y).toBeGreaterThan(frame.y + frame.height);
-  const hit = await page.evaluate(
-    ([px, py]) => document.elementFromPoint(px, py)?.closest('[role="option"]')?.textContent,
-    [option.x + option.width / 2, option.y + option.height / 2]
-  );
-  expect(hit).toBe('E');
 });
 
 test('a Phoebus group draws its children whole @embed', async ({ page }) => {
