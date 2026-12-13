@@ -42,7 +42,9 @@ const CONVERTED_DEFAULTS: Defaults = {
 /**
  * Per source type, what an unstated prop means on that tool's screens,
  * beyond {@link CONVERTED_DEFAULTS}. Only props the Screen IR declares for
- * the type, or the viewer read before, are filled: a node may state them.
+ * the type are filled: a node may state them. The one exception is
+ * image-view's stretchMode, the viewer's name for the stretch the Screen IR
+ * calls fit, until the two names are reconciled.
  */
 const QT_DEFAULTS: Defaults = {
   // Qt draws the selected tab in the style's light face, not in the page's
