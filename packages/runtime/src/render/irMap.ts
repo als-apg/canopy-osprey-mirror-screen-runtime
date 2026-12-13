@@ -159,6 +159,8 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       copyAppearance(ir, p);
       put(p, 'precision', num(ir.precision));
       put(p, 'precisionFromPV', bool(ir.precisionFromPV));
+      // "Writes on Enter": false names no key that writes (the entry is inert).
+      put(p, 'writeOnEnter', bool(ir.writeOnEnter));
     },
     consumes: [
       'pv',
@@ -167,6 +169,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       'confirmMessage',
       'precision',
       'precisionFromPV',
+      'writeOnEnter',
       ...FOREGROUND,
     ],
   },

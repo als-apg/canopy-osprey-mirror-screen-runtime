@@ -319,6 +319,7 @@
       "confirmMessage",
       "precision",
       "precisionFromPV",
+      "writeOnEnter",
       "foregroundColor",
       "backgroundColor",
       "borderColor",

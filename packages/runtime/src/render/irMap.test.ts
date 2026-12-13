@@ -259,6 +259,20 @@ describe('mapIRWidget contract', () => {
     );
   });
 
+  it('reads writeOnEnter on pv-text-input as the spec types it: a boolean', () => {
+    expect(mapIRWidget('pv-text-input', { pv: 'X', writeOnEnter: false })?.props).toMatchObject({
+      writeOnEnter: false,
+    });
+    expect(mapIRWidget('pv-text-input', { pv: 'X', writeOnEnter: true })?.props).toMatchObject({
+      writeOnEnter: true,
+    });
+    // Not a boolean: the spec's default (true), so the widget gets none.
+    expect(mapIRWidget('pv-text-input', { pv: 'X', writeOnEnter: 'no' })?.props).not.toHaveProperty(
+      'writeOnEnter'
+    );
+    expect(irMapManifest()['pv-text-input'].consumes).toContain('writeOnEnter');
+  });
+
   it('puts transparent and the state images on pv-button', () => {
     const m = mapIRWidget('pv-button', {
       pv: 'X',
