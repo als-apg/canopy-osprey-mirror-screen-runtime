@@ -499,11 +499,39 @@ const MAPPER_ONLY: Partial<Record<WidgetType, readonly string[]>> = {
   PVButton: ['showIcon'],
 };
 
-/** `irProps` without the {@link MAPPER_ONLY} keys `entry` does not consume. */
-function withoutMapperOnly(entry: TypeMapEntry, irProps: IRProps): IRProps {
-  const drop = (MAPPER_ONLY[entry.type] ?? []).filter(
-    (key) => key in irProps && !entry.consumes.includes(key)
-  );
+/** The Group's fill, frame line, title and title font. */
+const GROUP_CHROME: readonly string[] = [
+  'label',
+  'foregroundColor',
+  'lineColor',
+  'backgroundColor',
+  'fontSize',
+  'fontWeight',
+  'fontStyle',
+  'titleStyle',
+];
+
+/**
+ * Per IR type, Group props the Screen IR does not declare for it: the Qt
+ * containers declare none of the Group's chrome (a group-box, a group and a
+ * tab widget declare theirs), so a node's own value for one is dropped
+ * before mapping, and a Qt frame never fills through the Group's fill.
+ */
+const UNDECLARED: Readonly<Record<string, readonly string[]>> = {
+  frame: GROUP_CHROME,
+  'qwidget-container': GROUP_CHROME,
+  'scroll-area': GROUP_CHROME,
+};
+
+/**
+ * `irProps` without the {@link MAPPER_ONLY} keys `entry` does not consume
+ * and the {@link UNDECLARED} keys of `type`.
+ */
+function withoutMapperOnly(type: string, entry: TypeMapEntry, irProps: IRProps): IRProps {
+  const drop = [
+    ...(MAPPER_ONLY[entry.type] ?? []).filter((key) => !entry.consumes.includes(key)),
+    ...(UNDECLARED[type] ?? []),
+  ].filter((key) => key in irProps);
   if (drop.length === 0) return irProps;
   const kept = { ...irProps };
   for (const key of drop) delete kept[key];
@@ -534,7 +562,7 @@ export function mapIRWidget(
 ): MappedWidget | undefined {
   const entry = TYPE_MAP[type];
   if (!entry) return undefined;
-  const irProps = withoutMapperOnly(entry, withSourceDefaults(type, stated, source));
+  const irProps = withoutMapperOnly(type, entry, withSourceDefaults(type, stated, source));
 
   const props: WidgetProps = {};
   entry.map(irProps, props);

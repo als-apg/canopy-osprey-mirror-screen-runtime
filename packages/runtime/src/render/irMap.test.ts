@@ -693,6 +693,53 @@ describe('launcher button icons', () => {
   });
 });
 
+describe("the Group's fill, frame and title", () => {
+  // The Screen IR declares them on a group-box, a group's fill and frame
+  // line, and a tab widget's page colour and font size; a Qt container
+  // (frame, qwidget-container, scroll-area) declares none of them, so its
+  // node's own value never reaches the Group.
+  const GROUP_CHROME = {
+    label: 'Title',
+    foregroundColor: '#ff0000',
+    lineColor: '#00ff00',
+    backgroundColor: '#0000ff',
+    fontSize: 20,
+    fontWeight: 'bold',
+    fontStyle: 'italic',
+    titleStyle: 'bar',
+  };
+
+  it.each(['frame', 'qwidget-container', 'scroll-area'])(
+    'a %s takes no fill, frame line, title or font from its node',
+    (type) => {
+      for (const source of [undefined, 'caqtdm-converter', 'ui-converter']) {
+        const props = mapIRWidget(type, GROUP_CHROME, source)?.props;
+        for (const key of Object.keys(GROUP_CHROME)) expect(props).not.toHaveProperty(key);
+      }
+    }
+  );
+
+  it('a group-box keeps all of them', () => {
+    const props = mapIRWidget('group-box', {
+      ...GROUP_CHROME,
+      label: undefined,
+      title: 'T',
+    })?.props;
+    expect(props).toMatchObject({ ...GROUP_CHROME, label: 'T' });
+  });
+
+  it('a group keeps its fill and frame line, and a tab widget its page colour', () => {
+    expect(mapIRWidget('group', GROUP_CHROME)?.props).toMatchObject({
+      lineColor: '#00ff00',
+      backgroundColor: '#0000ff',
+    });
+    expect(mapIRWidget('tabs', GROUP_CHROME)?.props).toMatchObject({
+      backgroundColor: '#0000ff',
+      fontSize: 20,
+    });
+  });
+});
+
 describe('props only a mapper sets', () => {
   // The Group's Qt chrome and a button's launch icon are the viewer's own:
   // the Screen IR declares none of them on these types, so a node's own value
