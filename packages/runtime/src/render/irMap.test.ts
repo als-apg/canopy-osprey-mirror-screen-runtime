@@ -467,30 +467,12 @@ describe('frame', () => {
 });
 
 describe('pv-enum-combobox', () => {
-  it('reads its colours and font, as the manifest says', () => {
-    expect(
-      mapIRWidget('pv-enum-combobox', {
-        pv: 'X:MODE',
-        foregroundColor: '#ffff00',
-        backgroundColor: '#ff5500',
-        fontSize: 11,
-      })
-    ).toEqual({
+  it('declares only its channel: its colours pass through unlisted, as before', () => {
+    expect(mapIRWidget('pv-enum-combobox', { pv: 'X:MODE', backgroundColor: '#ff5500' })).toEqual({
       type: 'PVDropdown',
-      props: {
-        pvName: 'X:MODE',
-        foregroundColor: '#ffff00',
-        backgroundColor: '#ff5500',
-        fontSize: 11,
-      },
+      props: { pvName: 'X:MODE', backgroundColor: '#ff5500' },
     });
-    expect(irMapManifest()['pv-enum-combobox'].consumes).toEqual([
-      'pv',
-      'foregroundColor',
-      'backgroundColor',
-      'fontSize',
-      'fontFamily',
-    ]);
+    expect(irMapManifest()['pv-enum-combobox'].consumes).toEqual(['pv']);
   });
 });
 

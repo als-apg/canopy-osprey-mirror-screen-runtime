@@ -2049,9 +2049,7 @@ export function CarbonPVDropdown(rendererProps: WidgetRendererProps) {
 /**
  * A dropdown's authored colours as the Carbon variables its field and list
  * read: `backgroundColor` the field, `foregroundColor` the text and arrow.
- * Carbon clears a read-only field; `--canopy-dropdown-fill` is what
- * styles.css paints it in instead. Neither set: {} (Carbon's own field,
- * unchanged).
+ * Neither set: {} (Carbon's own field, unchanged).
  */
 function dropdownColorStyle(props: WidgetProps): CSSProperties {
   const style: Record<string, string> = {};
@@ -2061,7 +2059,6 @@ function dropdownColorStyle(props: WidgetProps): CSSProperties {
     style['--cds-field'] = bg;
     style['--cds-field-hover'] = bg;
     style['--cds-layer'] = bg;
-    style['--canopy-dropdown-fill'] = bg;
   }
   if (fg !== undefined) {
     style['--cds-text-primary'] = fg;

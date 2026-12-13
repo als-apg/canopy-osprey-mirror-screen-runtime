@@ -243,15 +243,8 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
   },
   'pv-enum-combobox': {
     type: 'PVDropdown',
-    map: (ir, p) => {
-      put(p, 'pvName', str(ir.pv));
-      // The field's colours and font (read-only fields included).
-      put(p, 'foregroundColor', str(ir.foregroundColor));
-      put(p, 'backgroundColor', str(ir.backgroundColor));
-      put(p, 'fontSize', num(ir.fontSize));
-      put(p, 'fontFamily', str(ir.fontFamily));
-    },
-    consumes: ['pv', 'foregroundColor', 'backgroundColor', 'fontSize', 'fontFamily'],
+    map: (ir, p) => put(p, 'pvName', str(ir.pv)),
+    consumes: ['pv'],
   },
   'pv-slider': {
     type: 'PVSlider',
