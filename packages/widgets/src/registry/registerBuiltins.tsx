@@ -683,6 +683,16 @@ export function registerBuiltinWidgets() {
       { key: 'numBits', label: 'Num Bits', type: 'number', section: 'behavior', min: 1, max: 32 },
       { key: 'startBit', label: 'Start Bit', type: 'number', section: 'behavior', min: 0, max: 31 },
       { key: 'bigEndian', label: 'Big Endian', type: 'boolean', section: 'behavior' },
+      {
+        key: 'orientation',
+        label: 'Orientation',
+        type: 'select',
+        section: 'appearance',
+        options: [
+          { label: 'Horizontal', value: 'horizontal' },
+          { label: 'Vertical', value: 'vertical' },
+        ],
+      },
       { key: 'onColor', label: 'On Color', type: 'color', section: 'appearance' },
       { key: 'offColor', label: 'Off Color', type: 'color', section: 'appearance' },
       ...alarmSchemas,
