@@ -518,7 +518,7 @@ const READ_ONLY_CONTROLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The read-only cue: a one-pixel dotted frame just inside the control's box,
+ * The read-only cue: a two-pixel dotted frame just inside the control's box,
  * in the colour its value is drawn in. Carbon marks a read-only control on
  * its edge (the field's border turns subtle, its fill goes); a node's stated
  * fill stays, the screen's colour, so the edge is marked on every side, where
@@ -529,7 +529,7 @@ function readOnlyCue(color: string): CSSProperties {
   return {
     position: 'absolute',
     inset: 1,
-    border: `1px dotted ${color}`,
+    border: `2px dotted ${color}`,
     boxSizing: 'border-box',
     pointerEvents: 'none',
   };

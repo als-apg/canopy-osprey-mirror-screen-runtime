@@ -2,8 +2,8 @@
 // read-only at rest, without the pointer on it, whatever fill the node
 // states, and alike for every kind of control: each one here is drawn beside
 // a live twin with the same props and value, and the two must not look the
-// same: the read-only one differs along every side of its box, as a frame
-// does. It is not faded (its value keeps its contrast:
+// same: the read-only one differs along every side of its box, as its 2 px
+// dotted frame does. It is not faded (its value keeps its contrast:
 // read-only-contrast.e2e.ts) and does not take the no-state cue.
 //
 // The screen replaces the e2e-panel draft in transit: no fixture file.
@@ -158,6 +158,16 @@ for (const { id } of CASES) {
     const sides = await edgeChange(page, await live.screenshot(), await ro.screenshot());
     for (const side of sides)
       expect(side, `[top, right, bottom, left]: ${sides}`).toBeGreaterThan(0.3);
+    // The cue is a 2 px dotted frame, on every side; the live twin has none.
+    await expect(live.locator('[data-canopy-read-only]')).toHaveCount(0);
+    const frame = await ro.locator('[data-canopy-read-only]').evaluate((el) => {
+      const s = getComputedStyle(el);
+      return ['top', 'right', 'bottom', 'left'].map(
+        (side) =>
+          `${s.getPropertyValue(`border-${side}-width`)} ${s.getPropertyValue(`border-${side}-style`)}`
+      );
+    });
+    expect(frame).toEqual(['2px dotted', '2px dotted', '2px dotted', '2px dotted']);
   });
 }
 
