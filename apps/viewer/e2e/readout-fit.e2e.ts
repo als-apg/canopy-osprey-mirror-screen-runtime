@@ -1,8 +1,9 @@
-// A caQtDM readout too narrow for its value shrinks its font until the whole
-// value shows, as caLineEdit's default font scaling (WidthAndHeight) does; it
-// never ends in an ellipsis. A Phoebus readout keeps its font. The screen is
-// served in place of the E2E panel, so the manifest and the other specs see no
-// new file.
+// A readout set to shrink to fit (the builder's "Shrink to Fit") and too narrow
+// for its value shrinks its font until the whole value shows; it never ends in
+// an ellipsis. A converted readout keeps the font its converter states: the
+// Screen IR has no fit for a pv-label, and most caLineEdits clip
+// (fontScaleMode None). The screen is served in place of the E2E panel, so the
+// manifest and the other specs see no new file.
 
 import { expect, test, type Page } from '@playwright/test';
 
@@ -66,8 +67,8 @@ function value(page: Page) {
   });
 }
 
-test('a caQtDM readout shrinks its font until the whole value shows @embed', async ({ page }) => {
-  await open(page, panel('caqtdm-converter'));
+test('a readout set to shrink to fit shows its whole value @embed', async ({ page }) => {
+  await open(page, panel('screen-builder', { fitText: true }));
   await expect.poll(async () => (await value(page)).text).toBe('56.565676336');
   await expect.poll(async () => (await value(page)).cut).toBe(false);
   const v = await value(page);
@@ -75,9 +76,8 @@ test('a caQtDM readout shrinks its font until the whole value shows @embed', asy
   expect(v.ellipsis).toBe(false);
 });
 
-test('a caQtDM readout the converter states unfitted keeps its font @embed', async ({ page }) => {
-  // caLineEdit with fontScaleMode None: the converter can state it.
-  await open(page, panel('caqtdm-converter', { fitText: false }));
+test('a caQtDM readout keeps the font its converter states @embed', async ({ page }) => {
+  await open(page, panel('caqtdm-converter'));
   await expect.poll(async () => (await value(page)).text).toBe('56.565676336');
   expect((await value(page)).fontSize).toBe(15);
 });

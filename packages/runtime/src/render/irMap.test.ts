@@ -600,21 +600,6 @@ describe('pv-byte-led shape', () => {
   });
 });
 
-describe('pv-label font fit', () => {
-  it('a caQtDM readout shrinks its font to its value unless the IR says otherwise', () => {
-    expect(mapIRWidget('pv-label', { pv: 'X' }, 'caqtdm-converter')?.props.fitText).toBe(true);
-    expect(
-      mapIRWidget('pv-label', { pv: 'X', fitText: false }, 'caqtdm-converter')?.props.fitText
-    ).toBe(false);
-  });
-
-  it('other sources keep their font', () => {
-    for (const source of [undefined, 'bob-converter', 'edl-converter', 'ui-converter']) {
-      expect(mapIRWidget('pv-label', { pv: 'X' }, source)?.props.fitText).toBeUndefined();
-    }
-  });
-});
-
 describe('exponent form', () => {
   it('a caQtDM readout and entry write an exponent as printf does, unless the IR says otherwise', () => {
     for (const type of ['pv-label', 'pv-text-input']) {

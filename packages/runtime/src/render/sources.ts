@@ -62,13 +62,9 @@ const SOURCE_DEFAULTS: Readonly<Record<string, Defaults>> = {
     'image-view': { stretchMode: 'stretch' },
     // caByte draws its bits as a gap-less row of rectangles filling its box.
     'pv-byte-led': { square: true },
-    // caLineEdit and caLineDraw scale their font down until the value fits
-    // the box (fontScaleMode WidthAndHeight, their default); the converter
-    // states the font for the box's height and cannot know the value's width.
-    // A converter that carries fontScaleMode None states `fitText: false`.
     // caQtDM writes an exponent as printf's %e does (5.66e+01), where
     // Phoebus writes 5.66E1.
-    'pv-label': { fitText: true, exponentForm: 'printf' },
+    'pv-label': { exponentForm: 'printf' },
     'pv-text-input': { exponentForm: 'printf' },
     // caCircularGauge draws its value inside the dial, under the needle's
     // pivot, not at the box's foot.
