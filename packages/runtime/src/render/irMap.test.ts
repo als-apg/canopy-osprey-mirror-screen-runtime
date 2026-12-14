@@ -36,7 +36,7 @@ describe('irMapManifest', () => {
     expect(m['pv-gauge'].verbatim).toBe(true);
     expect(m['pv-label'].verbatim).toBe(false);
     expect(m['pv-label'].consumes).toContain('precision');
-    expect(m.frame).toEqual({ consumes: [], verbatim: false });
+    expect(m.frame).toEqual({ consumes: ['shape', 'shadow'], verbatim: false });
   });
 
   it('has an entry for every type mapIRWidget renders, and keys sorted', () => {
@@ -259,6 +259,20 @@ describe('mapIRWidget contract', () => {
     );
   });
 
+  it('reads writeOnEnter on pv-text-input as the spec types it: a boolean', () => {
+    expect(mapIRWidget('pv-text-input', { pv: 'X', writeOnEnter: false })?.props).toMatchObject({
+      writeOnEnter: false,
+    });
+    expect(mapIRWidget('pv-text-input', { pv: 'X', writeOnEnter: true })?.props).toMatchObject({
+      writeOnEnter: true,
+    });
+    // Not a boolean: the spec's default (true), so the widget gets none.
+    expect(mapIRWidget('pv-text-input', { pv: 'X', writeOnEnter: 'no' })?.props).not.toHaveProperty(
+      'writeOnEnter'
+    );
+    expect(irMapManifest()['pv-text-input'].consumes).toContain('writeOnEnter');
+  });
+
   it('puts transparent and the state images on pv-button', () => {
     const m = mapIRWidget('pv-button', {
       pv: 'X',
@@ -429,4 +443,364 @@ describe('IR appearance props reach the widgets', () => {
   it('keeps text-label alignment for StaticLabel', () => {
     expect(mapIRWidget('text-label', { text: 'x', align: 'right' })?.props.align).toBe('right');
   });
+});
+
+describe('frame', () => {
+  it("hands a frame's shape and shadow to the group as its frame", () => {
+    expect(mapIRWidget('frame', { shape: 'box', shadow: 'sunken' })).toEqual({
+      type: 'Group',
+      props: {
+        layoutMode: 'absolute',
+        clipChildren: true,
+        frameShape: 'box',
+        frameShadow: 'sunken',
+      },
+    });
+  });
+
+  it('reads no line width or colour: the Screen IR declares only shape and shadow', () => {
+    const props = mapIRWidget('frame', {
+      shape: 'box',
+      lineWidth: 2,
+      midLineWidth: 1,
+      foregroundColor: '#123456',
+      backgroundColor: '#c0c0c0',
+    })?.props;
+    for (const key of ['frameLineWidth', 'frameMidLineWidth', 'frameColor', 'frameFill']) {
+      expect(props).not.toHaveProperty(key);
+    }
+    expect(irMapManifest().frame.consumes).toEqual(['shape', 'shadow']);
+  });
+
+  it("a frame with no shape draws the spec's default, a plain panel", () => {
+    expect(mapIRWidget('frame', {})).toEqual({
+      type: 'Group',
+      props: { layoutMode: 'absolute', clipChildren: true, frameShape: 'panel' },
+    });
+  });
+
+  it.each(['box', 'panel', 'horizontal-line', 'vertical-line', 'no-frame'])(
+    'hands on the declared shape %s',
+    (shape) => {
+      expect(mapIRWidget('frame', { shape })?.props.frameShape).toBe(shape);
+    }
+  );
+
+  it.each(['styled-panel', 'win-panel', 'h-line', 'v-line', 'StyledPanel', 3])(
+    'hands on no shape for %s, which the spec does not declare, so no edge is drawn',
+    (shape) => {
+      const props = mapIRWidget('frame', { shape, shadow: 'raised' })?.props;
+      expect(props).not.toHaveProperty('frameShape');
+      expect(props).toMatchObject({ clipChildren: true, frameShadow: 'raised' });
+    }
+  );
+
+  it('hands on no shadow the spec does not declare, so the edge is plain', () => {
+    expect(mapIRWidget('frame', { shape: 'panel', shadow: 'etched' })?.props).not.toHaveProperty(
+      'frameShadow'
+    );
+  });
+});
+
+describe('pv-enum-combobox', () => {
+  it('declares only its channel: its colours pass through unlisted, as before', () => {
+    expect(mapIRWidget('pv-enum-combobox', { pv: 'X:MODE', backgroundColor: '#ff5500' })).toEqual({
+      type: 'PVDropdown',
+      props: { pvName: 'X:MODE', backgroundColor: '#ff5500' },
+    });
+    expect(irMapManifest()['pv-enum-combobox'].consumes).toEqual(['pv']);
+  });
+});
+
+describe('what a converter leaves unstated', () => {
+  it('a converted line with no points has an empty point list, so it draws nothing', () => {
+    for (const source of ['caqtdm-converter', 'ui-converter', 'edl-converter', 'bob-converter']) {
+      expect(mapIRWidget('line', { lineStyle: 'solid' }, source)?.props.points).toEqual([]);
+    }
+  });
+
+  it('a native line with no points keeps the builder default', () => {
+    expect(mapIRWidget('line', { lineStyle: 'solid' })?.props).not.toHaveProperty('points');
+    expect(mapIRWidget('line', { lineStyle: 'solid' }, 'builder')?.props).not.toHaveProperty(
+      'points'
+    );
+  });
+
+  it('a stated point list wins over the default', () => {
+    const points = [
+      { x: 0, y: 1 },
+      { x: 5, y: 1 },
+    ];
+    expect(mapIRWidget('line', { points }, 'caqtdm-converter')?.props.points).toEqual(points);
+  });
+});
+
+describe('image-view stretch', () => {
+  it('a caQtDM image with no stretch mode stretches to its box, as caImage draws', () => {
+    expect(mapIRWidget('image-view', { src: 'pvss2.jpg' }, 'caqtdm-converter')?.props).toEqual({
+      filename: 'pvss2.jpg',
+      stretchMode: 'stretch',
+    });
+  });
+
+  it('other sources keep the widget default, and a stated mode wins', () => {
+    for (const source of [undefined, 'builder', 'bob-converter', 'edl-converter', 'ui-converter']) {
+      expect(mapIRWidget('image-view', { src: 'a.png' }, source)?.props).toEqual({
+        filename: 'a.png',
+      });
+    }
+    expect(
+      mapIRWidget('image-view', { src: 'a.png', stretchMode: 'fit' }, 'caqtdm-converter')?.props
+        .stretchMode
+    ).toBe('fit');
+  });
+});
+
+describe('Qt containers clip their children', () => {
+  it.each(['frame', 'qwidget-container'])('%s clips', (type) => {
+    expect(mapIRWidget(type, {})?.props.clipChildren).toBe(true);
+  });
+
+  it.each(['group', 'group-box', 'tabs'])(
+    '%s, which Phoebus and EDM also emit, does not',
+    (type) => {
+      expect(mapIRWidget(type, {})?.props.clipChildren).toBeUndefined();
+    }
+  );
+});
+
+describe('scroll-area', () => {
+  it('is a framed viewport with the bars its policies ask for', () => {
+    expect(
+      mapIRWidget('scroll-area', { horizontalPolicy: 'always-on', verticalPolicy: 'always-off' })
+    ).toEqual({
+      type: 'Group',
+      props: {
+        layoutMode: 'absolute',
+        scrollX: 'scroll',
+        scrollY: 'hidden',
+      },
+    });
+  });
+
+  it('scrolls as needed for an unstated or undeclared policy', () => {
+    expect(
+      mapIRWidget('scroll-area', { horizontalPolicy: 'as-needed', verticalPolicy: 'auto' })?.props
+    ).toMatchObject({ scrollX: 'auto', scrollY: 'auto' });
+  });
+
+  it("takes no frame from the node: the IR declares no frame for it, so the Group draws QScrollArea's", () => {
+    const props = mapIRWidget('scroll-area', { shape: 'no-frame', shadow: 'plain' })?.props;
+    expect(props).toMatchObject({ scrollX: 'auto', scrollY: 'auto' });
+    expect(props).not.toHaveProperty('frameShape');
+    expect(props).not.toHaveProperty('frameShadow');
+    expect(irMapManifest()['scroll-area'].consumes).toEqual(['horizontalPolicy', 'verticalPolicy']);
+  });
+});
+
+describe('pv-byte-led square', () => {
+  // The Screen IR declares square: a node's own value is read on every
+  // source, and an unstated one is caQtDM's square bits on its screens.
+  it('a caQtDM byte draws square cells unless the node says otherwise', () => {
+    expect(mapIRWidget('pv-byte-led', { pv: 'X' }, 'caqtdm-converter')?.props.square).toBe(true);
+    expect(
+      mapIRWidget('pv-byte-led', { pv: 'X', square: false }, 'caqtdm-converter')?.props.square
+    ).toBe(false);
+  });
+
+  it('other sources read the node and keep the round default', () => {
+    for (const source of [undefined, 'builder', 'bob-converter', 'edl-converter', 'ui-converter']) {
+      expect(mapIRWidget('pv-byte-led', { pv: 'X' }, source)?.props.square).toBeUndefined();
+      expect(mapIRWidget('pv-byte-led', { pv: 'X', square: true }, source)?.props.square).toBe(
+        true
+      );
+    }
+    expect(irMapManifest()['pv-byte-led'].consumes).toContain('square');
+  });
+});
+
+describe('looks a converted screen takes from its source alone', () => {
+  // The Screen IR declares none of these props: the viewer derives them from
+  // the screen's source type and never reads a node's own value for one.
+  const OTHERS = [undefined, 'builder', 'bob-converter', 'edl-converter', 'ui-converter'];
+
+  it('a caQtDM readout and entry write an exponent as printf does, whatever the node says', () => {
+    for (const type of ['pv-label', 'pv-text-input']) {
+      expect(mapIRWidget(type, { pv: 'X' }, 'caqtdm-converter')?.props.exponentForm).toBe('printf');
+      expect(
+        mapIRWidget(type, { pv: 'X', exponentForm: 'java' }, 'caqtdm-converter')?.props.exponentForm
+      ).toBe('printf');
+      for (const source of OTHERS) {
+        expect(
+          mapIRWidget(type, { pv: 'X', exponentForm: 'printf' }, source)?.props.exponentForm
+        ).toBeUndefined();
+      }
+    }
+  });
+
+  it('a caQtDM circular gauge draws its value in the dial, whatever the node says', () => {
+    expect(mapIRWidget('pv-meter', { pv: 'X' }, 'caqtdm-converter')?.props.valuePlacement).toBe(
+      'dial'
+    );
+    expect(
+      mapIRWidget('pv-meter', { pv: 'X', valuePlacement: 'foot' }, 'caqtdm-converter')?.props
+        .valuePlacement
+    ).toBe('dial');
+    for (const source of OTHERS) {
+      expect(
+        mapIRWidget('pv-meter', { pv: 'X', valuePlacement: 'dial' }, source)?.props.valuePlacement
+      ).toBeUndefined();
+    }
+  });
+});
+
+describe('launcher button icons', () => {
+  it.each(['related-display-button', 'shell-command-button'])(
+    'an unlabeled Qt %s shows its icon',
+    (type) => {
+      for (const source of ['caqtdm-converter', 'ui-converter']) {
+        expect(mapIRWidget(type, {}, source)?.props.showIcon).toBe(true);
+        expect(mapIRWidget(type, { label: '' }, source)?.props.showIcon).toBe(true);
+      }
+    }
+  );
+
+  it.each(['related-display-button', 'shell-command-button'])(
+    'a Phoebus or EDM %s does not',
+    (type) => {
+      for (const source of [undefined, 'bob-converter', 'edl-converter']) {
+        expect(mapIRWidget(type, {}, source)?.props.showIcon).toBeUndefined();
+      }
+    }
+  );
+
+  it.each(['caqtdm-converter', 'ui-converter'])(
+    'a labelled %s launcher shows no icon unless its shell command states one',
+    (source) => {
+      expect(
+        mapIRWidget('shell-command-button', { label: 'Go' }, source)?.props.showIcon
+      ).toBeUndefined();
+      expect(
+        mapIRWidget('shell-command-button', { label: 'Go', showIcon: true }, source)?.props.showIcon
+      ).toBe(true);
+      expect(mapIRWidget('shell-command-button', { showIcon: false }, source)?.props.showIcon).toBe(
+        false
+      );
+    }
+  );
+
+  it('a related display reads no showIcon: the Screen IR does not declare it there', () => {
+    for (const source of [undefined, 'bob-converter', 'caqtdm-converter', 'ui-converter']) {
+      expect(
+        mapIRWidget('related-display-button', { label: 'Go', showIcon: true }, source)?.props
+          .showIcon
+      ).toBeUndefined();
+    }
+    expect(
+      mapIRWidget('related-display-button', { showIcon: false }, 'caqtdm-converter')?.props.showIcon
+    ).toBe(true);
+    expect(irMapManifest()['related-display-button'].consumes).not.toContain('showIcon');
+  });
+
+  it('a stated showIcon reaches the shell command button', () => {
+    expect(mapIRWidget('shell-command-button', { showIcon: true })?.props.showIcon).toBe(true);
+  });
+});
+
+describe("the Group's fill, frame and title", () => {
+  // The Screen IR declares them on a group-box, a group's fill and frame
+  // line, and a tab widget's page colour and font size; a Qt container
+  // (frame, qwidget-container, scroll-area) declares none of them, so its
+  // node's own value never reaches the Group.
+  const GROUP_CHROME = {
+    label: 'Title',
+    foregroundColor: '#ff0000',
+    lineColor: '#00ff00',
+    backgroundColor: '#0000ff',
+    fontSize: 20,
+    fontWeight: 'bold',
+    fontStyle: 'italic',
+    titleStyle: 'bar',
+  };
+
+  it.each(['frame', 'qwidget-container', 'scroll-area'])(
+    'a %s takes no fill, frame line, title or font from its node',
+    (type) => {
+      for (const source of [undefined, 'caqtdm-converter', 'ui-converter']) {
+        const props = mapIRWidget(type, GROUP_CHROME, source)?.props;
+        for (const key of Object.keys(GROUP_CHROME)) expect(props).not.toHaveProperty(key);
+      }
+    }
+  );
+
+  it('a group-box keeps all of them', () => {
+    const props = mapIRWidget('group-box', {
+      ...GROUP_CHROME,
+      label: undefined,
+      title: 'T',
+    })?.props;
+    expect(props).toMatchObject({ ...GROUP_CHROME, label: 'T' });
+  });
+
+  it('a group keeps its fill and frame line, and a tab widget its page colour', () => {
+    expect(mapIRWidget('group', GROUP_CHROME)?.props).toMatchObject({
+      lineColor: '#00ff00',
+      backgroundColor: '#0000ff',
+    });
+    expect(mapIRWidget('tabs', GROUP_CHROME)?.props).toMatchObject({
+      backgroundColor: '#0000ff',
+      fontSize: 20,
+    });
+  });
+});
+
+describe('props only a mapper sets', () => {
+  // The Group's Qt chrome and a button's launch icon are the viewer's own:
+  // the Screen IR declares none of them on these types, so a node's own value
+  // is never passed through to the widget.
+  const CHROME = {
+    clipChildren: true,
+    scrollX: 'scroll',
+    scrollY: 'scroll',
+    frameShape: 'box',
+    frameShadow: 'sunken',
+  };
+
+  it.each(['group', 'group-box', 'tabs', 'qwidget-container'])(
+    '%s takes no clipping, scrolling or frame from its node',
+    (type) => {
+      const props = mapIRWidget(type, { ...CHROME, clipChildren: false })?.props;
+      for (const key of ['scrollX', 'scrollY', 'frameShape', 'frameShadow']) {
+        expect(props).not.toHaveProperty(key);
+      }
+      expect(props?.clipChildren).toBe(type === 'qwidget-container' ? true : undefined);
+    }
+  );
+
+  it("a frame's edge comes from its shape and shadow, not from the Group's names", () => {
+    const props = mapIRWidget('frame', { ...CHROME, shape: 'no-frame' })?.props;
+    expect(props).toMatchObject({ clipChildren: true, frameShape: 'no-frame' });
+    expect(props).not.toHaveProperty('frameShadow');
+    expect(props).not.toHaveProperty('scrollX');
+  });
+
+  it("a scroll area's bars come from its policies, not from the Group's names", () => {
+    const props = mapIRWidget('scroll-area', { ...CHROME, verticalPolicy: 'always-off' })?.props;
+    expect(props).toMatchObject({ scrollX: 'auto', scrollY: 'hidden' });
+    for (const key of ['clipChildren', 'frameShape', 'frameShadow']) {
+      expect(props).not.toHaveProperty(key);
+    }
+  });
+
+  it.each(['pv-button', 'regular-button'])(
+    '%s reads no showIcon: the Screen IR does not declare it there',
+    (type) => {
+      for (const source of [undefined, 'bob-converter', 'caqtdm-converter']) {
+        expect(mapIRWidget(type, { showIcon: true }, source)?.props).not.toHaveProperty('showIcon');
+        expect(
+          mapIRWidget(type, { label: 'Go', showIcon: true }, source)?.props
+        ).not.toHaveProperty('showIcon');
+      }
+    }
+  );
 });

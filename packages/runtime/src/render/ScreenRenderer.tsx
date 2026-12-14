@@ -22,7 +22,8 @@
 // Presentation: `renderMode` (edm | carbon) is provided to every widget —
 // embedded screens included — through the widget set's RenderModeContext;
 // without the prop an enclosing provider (or the 'edm' default) applies. A
-// converted Phoebus or EDM screen draws its text in the profile's screen font.
+// converted Phoebus, EDM, caQtDM or Qt Designer screen draws its text in the
+// profile's screen font.
 
 import {
   Component,
@@ -37,6 +38,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
   canopyDefaultFlat,
   isSupportedSchemaVersion,
@@ -62,6 +64,7 @@ import {
   PVServiceContext,
   RENDER_PROFILES,
   RenderModeContext,
+  SelfDisabledContext,
   Staging,
   WRITES_INERT_PROP,
   createStagingStore,
@@ -118,11 +121,13 @@ import {
 } from './positionHover.js';
 import { reportOf, useFormulaChannelReport, vectorInputsText } from './vectorInputs.js';
 import { mapIRWidget } from './irMap.js';
+import { CONVERTED_SOURCES } from './sources.js';
 import { ScreenPVScope } from './ScreenPVScope.js';
 import { resolveRole, resolveRoles } from '../theme/resolveRoles.js';
 import { TEXT_ROLE, withDefaultRoles } from '../theme/defaultRoles.js';
 import { SchemeContext } from '../theme/schemeContext.js';
 import { getMode, subscribe as subscribeMode } from '../theme/modeStore.js';
+import { ReadOnlyFrame } from './readOnlyFrame.js';
 import { useSchemeStyleSheet } from '../theme/schemeStyleSheet.js';
 import { rebaseThroughEmbed, resolveAgainstChain } from './resolveRef.js';
 import { embedFit, embedResize } from './embedFit.js';
@@ -242,6 +247,8 @@ interface EmbedContextValue {
   embedIndex: ReadonlyMap<WidgetNode, number>;
   /** The face this screen instance draws in (`screenFontOf`); null = the house fonts. */
   screenFont: string | null;
+  /** This screen instance's `metadata.source.type`; undefined outside a screen. */
+  sourceType?: string;
 }
 
 const NO_EMBEDS: ReadonlyMap<WidgetNode, number> = new Map();
@@ -256,10 +263,10 @@ const EmbedContext = createContext<EmbedContextValue>({
   screenFont: null,
 });
 
-/** Source types whose screens draw in the profile's screen font. */
-const CONVERTED_SOURCES: ReadonlySet<string> = new Set(['bob-converter', 'edl-converter']);
-
-/** The face a screen draws in: the profile's screen font if it was converted from Phoebus or EDM. */
+/**
+ * The face a screen draws in: the profile's screen font if it was converted
+ * from Phoebus, EDM, caQtDM or a Qt Designer file.
+ */
 function screenFontOf(screen: ScreenJSON, mode: RenderMode): string | null {
   return CONVERTED_SOURCES.has(screen.metadata.source.type)
     ? RENDER_PROFILES[mode].screenFont
@@ -307,13 +314,47 @@ const BOX_BASE: CSSProperties = {
   userSelect: 'none',
 };
 
-function PlaceholderBox({ title, detail }: { title: string; detail?: string }) {
+/** The least box height that holds a placeholder's two lines; lower boxes get one. */
+const PLACEHOLDER_TWO_LINES = 36;
+
+/**
+ * A stand-in for a widget the viewer cannot draw: `title` (why) over `detail`
+ * (the class or type). A box too low for both shows the detail alone on one
+ * clipped line; the tooltip always says both.
+ */
+function PlaceholderBox({
+  title,
+  detail,
+  height,
+}: {
+  title: string;
+  detail?: string;
+  height: number;
+}) {
+  const tip = detail ? `${title}: ${detail}` : title;
+  const frame: CSSProperties = { ...BOX_BASE, border: '1px dashed #8d8d8d', color: '#8d8d8d' };
+  if (height < PLACEHOLDER_TWO_LINES) {
+    return (
+      <div
+        data-testid="widget-placeholder"
+        style={{ ...frame, padding: '0 2px', fontSize: Math.max(8, Math.min(11, height - 4)) }}
+        title={tip}
+      >
+        <span
+          style={{
+            maxWidth: '100%',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {detail ?? title}
+        </span>
+      </div>
+    );
+  }
   return (
-    <div
-      data-testid="widget-placeholder"
-      style={{ ...BOX_BASE, border: '1px dashed #8d8d8d', color: '#8d8d8d' }}
-      title={detail ?? title}
-    >
+    <div data-testid="widget-placeholder" style={frame} title={tip}>
       <span>{title}</span>
       {detail && <span style={{ wordBreak: 'break-all' }}>{detail}</span>}
     </div>
@@ -445,8 +486,61 @@ const NOTHING_STAGED = 'nothing staged';
 /** The hover of a node whose staging scope a run is writing now. */
 const STAGED_BEING_WRITTEN = 'the staged values are being written';
 
-/** How opaque a disabled node (`enabled: false`) is drawn: JavaFX's disabled look. */
+/** How opaque a disabled button (`enabled: false`) is drawn: JavaFX's disabled look. */
 const DISABLED_OPACITY = 0.4;
+
+/**
+ * The types drawn faded when the screen disables a node: the buttons, which Carbon gives
+ * a disabled look and no read-only one. Every other widget shows a value or a
+ * drawing and is drawn read-only at full opacity, as Carbon draws a read-only
+ * field, so its value keeps its contrast; a container is not faded, and each
+ * node under it is drawn by this rule.
+ */
+const FADED_WHEN_DISABLED: ReadonlySet<string> = new Set([
+  'pv-button',
+  'regular-button',
+  'related-display-button',
+  'shell-command-button',
+]);
+
+/**
+ * The controls a screen can disable that are drawn read-only, not faded: each
+ * writes a value it also shows. Disabled, each one carries the read-only cue
+ * ({@link ReadOnlyFrame}).
+ */
+const READ_ONLY_CONTROLS: ReadonlySet<string> = new Set([
+  'pv-text-input',
+  'pv-spinbox',
+  'pv-radio-group',
+  'pv-slider',
+  'pv-enum-combobox',
+  'pv-checkbox',
+  'pv-toggle',
+  'pv-scrollbar',
+]);
+
+/**
+ * A press on a disabled node (`enabled: false`, or under one): the node takes
+ * no focus, so a read-only field shows no text cursor and no control a focus
+ * ring, and the keyboard leaves whatever had it, as a press beside every
+ * widget does. A field left so puts its channel's value back and writes
+ * nothing; typing and Enter after the press reach no field. Keeping only the
+ * first half (no focus here) would leave the keyboard in the field used
+ * before, and Enter would write that field's channel.
+ */
+const PRESS_TAKES_NO_FOCUS = {
+  onMouseDown: (e: MouseEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  },
+  // The click reaches no widget under the node either: a library control
+  // (Carbon's drop-down) focuses itself on its own click. A disabled node runs
+  // nothing on a click.
+  onClickCapture: (e: MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation();
+  },
+};
 
 /** The count badge of a node with staging actions: its top right corner. */
 const STAGED_COUNT_STYLE: CSSProperties = {
@@ -728,6 +822,10 @@ function MountedNodeView({
     }
   );
 
+  // Whether the widget disables itself (its channel has not connected, it has
+  // nothing to offer), as it reports through SelfDisabledContext.
+  const [selfDisabled, setSelfDisabled] = useState(false);
+
   if (idChain.includes(node.id)) {
     console.warn(`widget '${node.id}' appears in its own ancestor chain; skipping (cycle)`);
     return null;
@@ -770,8 +868,11 @@ function MountedNodeView({
   // A node whose password cannot be asked for here runs none of its actions.
   const password = writePasswordOf(effective.props);
   const passwordReason = actions.length > 0 ? passwordUnavailable(gate, password) : null;
+  // A disabled node that carries a hover label (a converter's reason, such as
+  // why a caQtDM control is read-only here) gives that label as its one
+  // reason: its hover, and the description assistive technology reads.
   const actionsInert = disabled
-    ? DISABLED_REASON
+    ? (hoverLabel(effective.props) ?? DISABLED_REASON)
     : writesInert !== null && hasMachineWrite(actions, macros)
       ? writesInert
       : beingWritten
@@ -939,6 +1040,7 @@ function MountedNodeView({
     void dispatchActions(chosen, {
       ...host,
       macros,
+      sourceType: embed.sourceType,
       pvService: pvService ?? {
         put: (pv: string) =>
           console.warn(`[canopy-screen-runtime] no PV service; write to '${pv}' ignored`),
@@ -1092,9 +1194,9 @@ function MountedNodeView({
   style.opacity = 1 - transparency / 100;
   // A part of the hovered drawing with no highlight steps back.
   if (hoverGroup.role === 'dimmed') style.opacity *= DIMMED_OPACITY;
-  // A disabled node is drawn faded, as a disabled control is; what is under
-  // it is faded with it, not twice.
-  if (ownDisabled && !ancestorDisabled) style.opacity *= DISABLED_OPACITY;
+  // A disabled button is drawn faded, as a disabled control is; any other
+  // disabled node is drawn read-only by its widget, at full opacity.
+  if (disabled && FADED_WHEN_DISABLED.has(node.type)) style.opacity *= DISABLED_OPACITY;
   // The nodes under this one are disabled with it.
   const scoped = (element: ReactNode): ReactNode =>
     disabled && !ancestorDisabled ? (
@@ -1153,15 +1255,23 @@ function MountedNodeView({
   }
 
   const mapped =
-    node.type === 'unknown-widget' ? undefined : mapIRWidget(node.type, effective.props);
+    node.type === 'unknown-widget'
+      ? undefined
+      : mapIRWidget(node.type, effective.props, embed.sourceType);
   const definition = mapped ? widgetRegistry.get(mapped.type) : undefined;
 
   if (!mapped || !definition) {
+    // An unknown-widget is a class its converter knowingly did not convert;
+    // any other type is one this viewer does not know.
     const original =
       typeof effective.props.originalClass === 'string' ? effective.props.originalClass : node.type;
     return (
       <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
-        <PlaceholderBox title="Unknown widget" detail={original} />
+        <PlaceholderBox
+          title={node.type === 'unknown-widget' ? 'Not converted' : 'Unknown widget'}
+          detail={original}
+          height={effective.geometry.height}
+        />
         {hoverLayer}
       </div>
     );
@@ -1174,6 +1284,14 @@ function MountedNodeView({
   if (node.type === 'polygon' && !takesPointer && widgetProps.hitArea !== undefined) {
     widgetProps = { ...widgetProps, hitArea: undefined };
   }
+  // A control its widget disables is treated as one the screen disables: a
+  // press on it takes no focus, and it carries the read-only frame where no
+  // other cue marks it, that is not while its machine channel connects or
+  // the dashed no-value cue lies on the same edge.
+  const selfOff = selfDisabled && READ_ONLY_CONTROLS.has(node.type) && actions.length === 0;
+  const framed =
+    READ_ONLY_CONTROLS.has(node.type) &&
+    (disabled || (selfOff && (pvState === null || pvState === 'connected')));
   const rendered = renderChildren(node, macros, formulas, chain);
   const children =
     ownDevice !== null && rendered !== undefined ? (
@@ -1185,24 +1303,44 @@ function MountedNodeView({
     );
 
   return scoped(
-    <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
+    <div
+      ref={positionRef}
+      {...attrs}
+      {...pointerHandlers}
+      style={style}
+      onClick={onClick}
+      {...(disabled || selfOff ? PRESS_TAKES_NO_FOCUS : {})}
+    >
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
-        <WidgetComponent
-          id={node.id}
-          type={mapped.type}
-          layout={{
-            x: effective.geometry.x,
-            y: effective.geometry.y,
-            width: effective.geometry.width,
-            height: effective.geometry.height,
-          }}
-          props={widgetProps}
-          isSelected={false}
-          isEditing={false}
-        >
-          {children}
-        </WidgetComponent>
+        <SelfDisabledContext.Provider value={setSelfDisabled}>
+          <WidgetComponent
+            id={node.id}
+            type={mapped.type}
+            layout={{
+              x: effective.geometry.x,
+              y: effective.geometry.y,
+              width: effective.geometry.width,
+              height: effective.geometry.height,
+            }}
+            props={widgetProps}
+            isSelected={false}
+            isEditing={false}
+          >
+            {children}
+          </WidgetComponent>
+        </SelfDisabledContext.Provider>
       </WidgetErrorBoundary>
+      {framed && (
+        <ReadOnlyFrame
+          valueColor={
+            typeof effective.props.foregroundColor === 'string' &&
+            effective.props.foregroundColor !== ''
+              ? effective.props.foregroundColor
+              : resolveRole(TEXT_ROLE, flat)
+          }
+          textColor={resolveRole(TEXT_ROLE, flat)}
+        />
+      )}
       {hoverLayer}
     </div>
   );
@@ -1357,6 +1495,7 @@ function EmbeddedScreenView({
       instanceKey,
       embedIndex: embedIndexOf(screen, macros),
       screenFont,
+      sourceType: screen.metadata.source.type,
     }),
     [embed, screenRef, authoredRef, instanceKey, screen, macros, screenFont]
   );
@@ -1442,6 +1581,7 @@ export function ScreenRenderer({
       instanceKey: '',
       embedIndex: embedIndexOf(screen, effectiveMacros),
       screenFont,
+      sourceType: screen.metadata.source.type,
     }),
     [resolveScreen, maxDepth, screenPath, screen, effectiveMacros, screenFont]
   );
@@ -1497,8 +1637,17 @@ export function ScreenRenderer({
   const stagingStore = useStagingInstance(screen, effectiveMacros);
   const host = useContext(ActionHostContext);
   const rootRef = useRef<HTMLDivElement>(null);
-  // The layer every hover label of the screen is drawn in, above its nodes.
-  const [labelLayer, setLabelLayer] = useState<HTMLDivElement | null>(null);
+  // The layer every hover label of the screen is drawn in, above its nodes and
+  // outside every box that clips them: the top screen's own, in the host's
+  // root (or the page body); an embedded screen draws in the top one's.
+  const outerLabelLayer = useContext(HoverLabelLayerContext);
+  const [ownLabelLayer, setOwnLabelLayer] = useState<HTMLDivElement | null>(null);
+  const [labelHost, setLabelHost] = useState<Element | null>(null);
+  useLayoutEffect(() => {
+    if (outerLabelLayer !== null) return;
+    setLabelHost(rootRef.current?.closest('[data-canopy-host-root]') ?? document.body);
+  }, [outerLabelLayer]);
+  const labelLayer = outerLabelLayer ?? ownLabelLayer;
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return undefined;
@@ -1546,11 +1695,16 @@ export function ScreenRenderer({
                           idChain={[]}
                         />
                       </HoverLabelLayerContext.Provider>
-                      <div
-                        ref={setLabelLayer}
-                        data-canopy-hover-labels=""
-                        style={HOVER_LABEL_LAYER_STYLE}
-                      />
+                      {outerLabelLayer === null &&
+                        labelHost !== null &&
+                        createPortal(
+                          <div
+                            ref={setOwnLabelLayer}
+                            data-canopy-hover-labels=""
+                            style={HOVER_LABEL_LAYER_STYLE}
+                          />,
+                          labelHost
+                        )}
                       {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
                       <ScreenMenu store={screenMenu} />
                     </ScreenPVScope>

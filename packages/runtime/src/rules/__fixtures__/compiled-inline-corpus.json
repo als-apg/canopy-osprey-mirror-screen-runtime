@@ -1,10 +1,25 @@
 {
   "collected": {
-    "literals": 76,
-    "compiled": 44,
+    "literals": 77,
+    "compiled": 45,
     "leftOut": 32
   },
   "rules": {
+    "apps/viewer/e2e/read-only-frame-backdrop.e2e.ts#0": {
+      "kind": "ladder",
+      "targetProperty": "backgroundColor",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} > 0) else (-1)",
+        "bindings": {
+          "0": "loc://bg?type=double&init=0"
+        }
+      },
+      "values": [
+        "#000078"
+      ],
+      "default": "#f5deb3"
+    },
     "packages/runtime/src/pv/usePVLinkState.test.ts#0": {
       "kind": "static",
       "targetProperty": "visible",

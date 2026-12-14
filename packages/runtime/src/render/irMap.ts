@@ -32,6 +32,7 @@
 import type { WidgetProps, WidgetType } from '@slaclab/canopy-screen-widgets';
 import { isFormulaRef } from '../formulaRef.js';
 import type { IrMeta } from './irMeta.js';
+import { applySourceLooks, withSourceDefaults } from './sources.js';
 
 type IRProps = Record<string, unknown>;
 type PropMapper = (ir: IRProps, props: WidgetProps) => void;
@@ -71,6 +72,26 @@ function strings(v: unknown): string[] | undefined {
 
 function put(props: WidgetProps, key: string, value: unknown): void {
   if (value !== undefined) props[key] = value;
+}
+
+/** An IR scrollbar policy as the CSS overflow that draws it. */
+function scrollPolicy(v: unknown): 'scroll' | 'hidden' | 'auto' {
+  return v === 'always-on' ? 'scroll' : v === 'always-off' ? 'hidden' : 'auto';
+}
+
+/** The frame shapes and shadows the Screen IR's frame declares. */
+const FRAME_SHAPES: readonly string[] = [
+  'box',
+  'panel',
+  'horizontal-line',
+  'vertical-line',
+  'no-frame',
+];
+const FRAME_SHADOWS: readonly string[] = ['plain', 'raised', 'sunken'];
+
+/** `v` when it is one of the `values` an IR enumeration declares. */
+function declared(values: readonly string[], v: unknown): string | undefined {
+  return typeof v === 'string' && values.includes(v) ? v : undefined;
 }
 
 const FOREGROUND = ['foregroundColor', 'backgroundColor', 'borderColor', 'fontSize', 'fontFamily'];
@@ -138,6 +159,8 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       copyAppearance(ir, p);
       put(p, 'precision', num(ir.precision));
       put(p, 'precisionFromPV', bool(ir.precisionFromPV));
+      // "Writes on Enter": false names no key that writes (the entry is inert).
+      put(p, 'writeOnEnter', bool(ir.writeOnEnter));
     },
     consumes: [
       'pv',
@@ -146,6 +169,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       'confirmMessage',
       'precision',
       'precisionFromPV',
+      'writeOnEnter',
       ...FOREGROUND,
     ],
   },
@@ -219,6 +243,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
         put(p, 'onLabel', str(ir.label));
         put(p, 'offLabel', str(ir.label));
       }
+      put(p, 'showIcon', bool(ir.showIcon));
     },
     consumes: ['label', 'command', 'showIcon'],
   },
@@ -324,13 +349,22 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     consumes: ['src', 'stretchMode'],
   },
   // Containers degrade to Group: children + z-order survive, chrome does not,
-  // except a group-box's title, frame and fill.
+  // except a group-box's title, frame and fill, and a Qt frame's edge.
+  // The Qt containers (frame, qwidget-container; only the Qt front ends emit
+  // them) clip their children to their box, as every QWidget does.
   frame: {
     type: 'Group',
-    map: (_ir, p) => {
+    map: (ir, p) => {
       p.layoutMode = 'absolute';
+      p.clipChildren = true;
+      // The edge in Qt's defaults (1 px lines, the default palette): the
+      // Screen IR's frame declares its shape and shadow only. An unstated
+      // shape is the spec's default panel; a value the spec does not list
+      // draws no edge.
+      put(p, 'frameShape', ir.shape === undefined ? 'panel' : declared(FRAME_SHAPES, ir.shape));
+      put(p, 'frameShadow', declared(FRAME_SHADOWS, ir.shadow));
     },
-    consumes: [],
+    consumes: ['shape', 'shadow'],
   },
   // The .ui converter's top-level QWidget wrapper (e.g. `centralwidget`);
   // without this entry its whole subtree becomes an Unknown placeholder.
@@ -338,6 +372,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     type: 'Group',
     map: (_ir, p) => {
       p.layoutMode = 'absolute';
+      p.clipChildren = true;
     },
     consumes: [],
   },
@@ -365,12 +400,17 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       'titleStyle',
     ],
   },
+  // A QScrollArea: a viewport onto its content widget, with the scrollbars
+  // its policies ask for (absent = as needed). The Group draws it inside
+  // QScrollArea's own edge: the Screen IR declares no frame for it.
   'scroll-area': {
     type: 'Group',
-    map: (_ir, p) => {
+    map: (ir, p) => {
       p.layoutMode = 'absolute';
+      p.scrollX = scrollPolicy(ir.horizontalPolicy);
+      p.scrollY = scrollPolicy(ir.verticalPolicy);
     },
-    consumes: [],
+    consumes: ['horizontalPolicy', 'verticalPolicy'],
   },
   tabs: {
     type: 'Group',
@@ -450,6 +490,57 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
   },
 };
 
+/**
+ * Widget props that only a mapper sets: the viewer's own Qt container chrome
+ * (clipping, scrolling, a frame's edge) and a button's launch icon. The
+ * Screen IR declares none of them except where an IR type consumes one
+ * (shell-command-button's showIcon), so a node's own value for one is dropped
+ * before mapping and never reaches the widget through the pass-through.
+ */
+const MAPPER_ONLY: Partial<Record<WidgetType, readonly string[]>> = {
+  Group: ['clipChildren', 'scrollX', 'scrollY', 'frameShape', 'frameShadow'],
+  PVButton: ['showIcon'],
+};
+
+/** The Group's fill, frame line, title and title font. */
+const GROUP_CHROME: readonly string[] = [
+  'label',
+  'foregroundColor',
+  'lineColor',
+  'backgroundColor',
+  'fontSize',
+  'fontWeight',
+  'fontStyle',
+  'titleStyle',
+];
+
+/**
+ * Per IR type, Group props the Screen IR does not declare for it: the Qt
+ * containers declare none of the Group's chrome (a group-box, a group and a
+ * tab widget declare theirs), so a node's own value for one is dropped
+ * before mapping, and a Qt frame never fills through the Group's fill.
+ */
+const UNDECLARED: Readonly<Record<string, readonly string[]>> = {
+  frame: GROUP_CHROME,
+  'qwidget-container': GROUP_CHROME,
+  'scroll-area': GROUP_CHROME,
+};
+
+/**
+ * `irProps` without the {@link MAPPER_ONLY} keys `entry` does not consume
+ * and the {@link UNDECLARED} keys of `type`.
+ */
+function withoutMapperOnly(type: string, entry: TypeMapEntry, irProps: IRProps): IRProps {
+  const drop = [
+    ...(MAPPER_ONLY[entry.type] ?? []).filter((key) => !entry.consumes.includes(key)),
+    ...(UNDECLARED[type] ?? []),
+  ].filter((key) => key in irProps);
+  if (drop.length === 0) return irProps;
+  const kept = { ...irProps };
+  for (const key of drop) delete kept[key];
+  return kept;
+}
+
 // IR alarm flags → the widget set's names. The IR (widget registry qtPropMap)
 // calls PyDM's alarmSensitiveContent `alarmSensitive` (EDM fgAlarm) and
 // alarmSensitiveBorder `alarmBorder`. Translated only when present — the
@@ -463,13 +554,18 @@ const ALARM_ALIASES: readonly (readonly [irKey: string, widgetKey: string])[] = 
  * Map an IR node's type + (macro-resolved, rule-patched) props onto a widget
  * registry type + component props. Returns undefined for IR types with no
  * mapping (`unknown-widget` included) — the renderer shows a placeholder.
+ * `source` is the screen's `metadata.source.type`: what its tool draws for
+ * a prop the node leaves unstated (sources.ts) is filled in first, and the
+ * looks the viewer takes from the source alone are set last.
  */
 export function mapIRWidget(
   type: string,
-  irProps: Record<string, unknown>
+  stated: Record<string, unknown>,
+  source?: string
 ): MappedWidget | undefined {
   const entry = TYPE_MAP[type];
   if (!entry) return undefined;
+  const irProps = withoutMapperOnly(type, entry, withSourceDefaults(type, stated, source));
 
   const props: WidgetProps = {};
   entry.map(irProps, props);
@@ -486,6 +582,7 @@ export function mapIRWidget(
   for (const [key, value] of Object.entries(irProps)) {
     if (!consumed.includes(key) && !aliased.includes(key) && !(key in props)) props[key] = value;
   }
+  applySourceLooks(type, irProps, props, source);
   return { type: entry.type, props };
 }
 

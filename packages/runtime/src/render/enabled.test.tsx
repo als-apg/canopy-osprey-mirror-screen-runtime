@@ -1,5 +1,7 @@
 // A node the screen disables (`enabled: false`, static or by a rule) runs no
-// action, its widget writes nothing, and it is drawn faded. A node that does
+// action and its widget writes nothing. A button is drawn faded, Carbon's
+// disabled look; every other widget shows a value or a drawing and is drawn
+// at full opacity, read-only, so its value stays readable. A node that does
 // not set `enabled` renders and runs as before.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -153,6 +155,90 @@ describe('enabled', () => {
   });
 });
 
+describe('a disabled widget that shows a value', () => {
+  const VALUE_TYPES = [
+    'pv-text-input',
+    'pv-spinbox',
+    'pv-enum-combobox',
+    'pv-slider',
+    'pv-radio-group',
+    'pv-checkbox',
+    'pv-toggle',
+    'pv-label',
+    'pv-led',
+  ];
+
+  it.each(VALUE_TYPES)('%s is drawn read-only at full opacity, not faded', (type) => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'w',
+              type,
+              props: { pv: 'loc://v', enabled: false },
+              geometry: { x: 10, y: 10, width: 100, height: 30 },
+            } as WidgetNode,
+          ])}
+        />
+      </PVServiceProvider>
+    );
+    expect(wrapperOf('w').getAttribute('aria-disabled')).toBe('true');
+    expect(wrapperOf('w').style.opacity).toBe('1');
+  });
+
+  it.each(['pv-button', 'related-display-button', 'shell-command-button'])(
+    '%s, a button, keeps the disabled fade',
+    (type) => {
+      render(
+        <PVServiceProvider service={service}>
+          <ScreenRenderer
+            screen={doc([
+              {
+                id: 'w',
+                type,
+                props: { pv: 'loc://v', label: 'Go', enabled: false },
+                geometry: { x: 10, y: 10, width: 100, height: 30 },
+              } as WidgetNode,
+            ])}
+          />
+        </PVServiceProvider>
+      );
+      expect(wrapperOf('w').style.opacity).toBe('0.4');
+    }
+  );
+
+  it('a field under a disabled group is not faded either', () => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'g',
+              type: 'group',
+              props: { enabled: false },
+              geometry: { x: 0, y: 0, width: 300, height: 200 },
+              children: [
+                {
+                  id: 'w',
+                  type: 'pv-text-input',
+                  props: { pv: 'loc://v' },
+                  geometry: { x: 10, y: 10, width: 100, height: 30 },
+                },
+              ],
+            } as WidgetNode,
+          ])}
+        />
+      </PVServiceProvider>
+    );
+    expect(wrapperOf('g').style.opacity).toBe('1');
+    expect(wrapperOf('w').style.opacity).toBe('1');
+    expect(document.querySelector('[data-node-id="w"] input')?.getAttribute('aria-disabled')).toBe(
+      'true'
+    );
+  });
+});
+
 describe('enabled written as text', () => {
   it.each([
     ['false', { enabled: 'false' }, {}],
@@ -250,9 +336,11 @@ describe('a disabled ancestor', () => {
     }
     await new Promise((r) => setTimeout(r, 0));
     expect(put).not.toHaveBeenCalled();
-    // The group is drawn faded; what is under it is not faded twice.
-    expect(wrapperOf('g').style.opacity).toBe('0.4');
-    expect(wrapperOf('b1').style.opacity).toBe('1');
+    // Each button under the group is drawn faded, once; the groups are not.
+    expect(wrapperOf('g').style.opacity).toBe('1');
+    expect(wrapperOf('inner').style.opacity).toBe('1');
+    expect(wrapperOf('b1').style.opacity).toBe('0.4');
+    expect(wrapperOf('b2').style.opacity).toBe('0.4');
   });
 
   it('a group a rule disables disables the nodes under it', async () => {
@@ -306,5 +394,124 @@ describe('a disabled ancestor', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(put).not.toHaveBeenCalled();
     expect(btn.getAttribute('aria-disabled')).toBe('true');
+  });
+});
+
+describe('a press on a disabled widget', () => {
+  // Any kind of control a screen can disable, beside a live entry that had
+  // the keyboard: the press takes the keyboard from the entry and gives it to
+  // nothing, so typing and Enter afterwards reach no field.
+  const DISABLED_TYPES = [
+    'pv-text-input',
+    'pv-spinbox',
+    'pv-enum-combobox',
+    'pv-slider',
+    'pv-radio-group',
+    'pv-checkbox',
+    'pv-toggle',
+    'pv-scrollbar',
+    'pv-button',
+  ];
+
+  it.each(DISABLED_TYPES)('on %s takes the keyboard from the field that had it', (type) => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'live',
+              type: 'pv-text-input',
+              props: { pv: 'loc://live' },
+              geometry: { x: 10, y: 10, width: 100, height: 30 },
+            },
+            {
+              id: 'w',
+              type,
+              props: { pv: 'loc://v', label: 'Go', customItems: ['a', 'b'], enabled: false },
+              geometry: { x: 150, y: 10, width: 100, height: 30 },
+            } as WidgetNode,
+          ])}
+        />
+      </PVServiceProvider>
+    );
+    const live = document.querySelector<HTMLInputElement>('[data-node-id="live"] input')!;
+    live.focus();
+    expect(document.activeElement).toBe(live);
+    // The press lands on the innermost element of the disabled widget.
+    let target: Element = wrapperOf('w');
+    while (target.firstElementChild !== null) target = target.firstElementChild;
+    const went = fireEvent.mouseDown(target);
+    // Its default, which would focus the widget, is not taken.
+    expect(went).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('on a live widget keeps its default: the browser moves the focus', () => {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'w',
+              type: 'pv-text-input',
+              props: { pv: 'loc://v' },
+              geometry: { x: 10, y: 10, width: 100, height: 30 },
+            },
+          ])}
+        />
+      </PVServiceProvider>
+    );
+    expect(fireEvent.mouseDown(document.querySelector('[data-node-id="w"] input')!)).toBe(true);
+  });
+});
+
+describe('the reason a disabled node gives', () => {
+  const REASON = 'Read-only: caQtDM writes within user limits the Screen IR cannot state';
+
+  function renderDisabled(type: string, props: Record<string, PropertyValue>) {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc([
+            {
+              id: 'w',
+              type,
+              props: { pv: 'loc://v', label: 'Go', enabled: false, ...props },
+              geometry: { x: 10, y: 10, width: 100, height: 30 },
+            } as WidgetNode,
+          ])}
+        />
+      </PVServiceProvider>
+    );
+  }
+
+  /** Every hover (`title`) and accessible description (`aria-describedby`) under the node. */
+  function reasons(): string[] {
+    const node = wrapperOf('w');
+    const all = [node, ...node.querySelectorAll<HTMLElement>('*')];
+    const out = new Set<string>();
+    for (const el of all) {
+      const title = el.getAttribute('title');
+      if (title !== null) out.add(title);
+      const described = el.getAttribute('aria-describedby');
+      for (const id of described?.split(/\s+/) ?? []) {
+        const text = document.getElementById(id)?.textContent;
+        if (text) out.add(text);
+      }
+    }
+    return [...out];
+  }
+
+  it.each(['pv-text-input', 'pv-spinbox', 'pv-radio-group', 'pv-slider', 'pv-button'])(
+    '%s with a hoverLabel: the label is its one reason, hover and description alike',
+    (type) => {
+      renderDisabled(type, { hoverLabel: REASON, hoverLabelAlways: true });
+      expect(reasons()).toEqual([REASON]);
+    }
+  );
+
+  it('without a hoverLabel it says it is disabled on this screen', () => {
+    renderDisabled('pv-text-input', {});
+    expect(reasons()).toEqual([DISABLED_REASON]);
   });
 });

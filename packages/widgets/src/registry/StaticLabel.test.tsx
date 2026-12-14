@@ -120,4 +120,10 @@ describe('StaticLabel', () => {
     cleanup();
     expect(renderLabel({ text: 'Value' }, 'carbon').box.style.padding).toBe('0px 4px');
   });
+
+  it('a label with no text draws its box and prints nothing', () => {
+    const { box, text } = renderLabel({ backgroundColor: '#3a5eab' });
+    expect(text.textContent).toBe('');
+    expect(box.style.backgroundColor).toBe('rgb(58, 94, 171)');
+  });
 });

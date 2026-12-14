@@ -115,6 +115,8 @@ export interface PVInfo {
 export interface ActionContext {
   /** Effective macros of the screen hosting the widget. */
   readonly macros: MacroValues;
+  /** The `metadata.source.type` of the screen hosting the widget. */
+  readonly sourceType?: string;
   readonly pvService: {
     put(pvName: string, value: string | number): MaybePromise<unknown>;
   };
@@ -236,24 +238,39 @@ function checkUrl(url: string, ctx: ActionContext): boolean {
  * own); a reference to one in the list stays for the opened screen to read.
  * The file is substituted with what is handed on, the caller's built-ins
  * included.
+ *
+ * From a caQtDM screen (`sourceType`) an empty value is not handed on unless
+ * the action's list states it: caQtDM has no value for a macro its window was
+ * not given (the converter declares those with an empty default), and the
+ * opened screen then keeps its own default or shows the macro, as caQtDM
+ * does, instead of an empty string.
  */
 export function openDisplayTarget(
   action: { file: string; macros?: Readonly<Record<string, string>> },
-  macros: MacroValues
+  macros: MacroValues,
+  sourceType?: string
 ): { file: string; macros: Record<string, string> } {
   const effective: Record<string, string> = {};
   for (const [name, value] of Object.entries(macros)) {
     if (name !== DISPLAY_ID_MACRO && name !== DISPLAY_NAME_MACRO) effective[name] = value;
   }
-  const handed = childMacros(effective, action.macros);
+  const handed: Record<string, string> = { ...childMacros(effective, action.macros) };
+  if (sourceType !== undefined && UNSET_WHEN_EMPTY.has(sourceType)) {
+    for (const [name, value] of Object.entries(handed)) {
+      if (value === '' && action.macros?.[name] !== '') delete handed[name];
+    }
+  }
   return { file: substituteMacros(action.file, { ...macros, ...handed }), macros: handed };
 }
+
+/** Sources whose screens have no value for a macro they hold only as empty. */
+const UNSET_WHEN_EMPTY: ReadonlySet<string> = new Set(['caqtdm-converter']);
 
 async function openDisplay(
   action: Extract<Action, { type: 'open_display' }>,
   ctx: ActionContext
 ): Promise<void> {
-  const { file, macros } = openDisplayTarget(action, ctx.macros);
+  const { file, macros } = openDisplayTarget(action, ctx.macros, ctx.sourceType);
   const base = await ctx.resolveManifest(file);
   if (base === null || base === undefined) {
     ctx.showError(`No screen for ${file}`);

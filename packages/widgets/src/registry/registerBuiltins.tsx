@@ -30,6 +30,8 @@ import { useFitText } from '../shared/useFitText.js';
 import { textFace } from '../shared/textFace.js';
 import type { WidgetProps } from '../types.js';
 import { TabPages, tabTitles } from '../shared/TabPages.js';
+import { QtFrame, SCROLL_AREA_FRAME_WIDTH, ScrollAreaFrame } from '../shared/QtFrame.js';
+import { QtScrollViewport } from '../shared/QtScrollViewport.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
 import { useRenderProfile } from '../renderMode.js';
 
@@ -112,7 +114,9 @@ const FLEX_ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' } a
 const FLEX_VERTICAL = { top: 'flex-start', middle: 'center', bottom: 'flex-end' } as const;
 
 function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
-  const text = (props.text as string) ?? 'Label';
+  // No text prints nothing (a converted empty label or text box); the
+  // builder places new labels with a stated text.
+  const text = typeof props.text === 'string' ? props.text : '';
   const { textInset } = useRenderProfile();
   // IR `align` (EDM/Qt label alignment; absent = left) positions the text
   // block and aligns its lines; `fontFamily` when the IR carries one.
@@ -198,6 +202,9 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
   const border = isEditing ? `1px dashed ${isSelected ? '#0f62fe' : '#525252'}` : 'none';
   const title = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
   const background = colorProp(props.backgroundColor);
+  // A converted scroll area: its children in a scrolling viewport, inside
+  // QScrollArea's own edge.
+  const scrolls = props.scrollX !== undefined || props.scrollY !== undefined;
   return (
     <div
       style={{
@@ -207,10 +214,29 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
         border,
         borderRadius: isEditing ? 2 : 0,
         backgroundColor: background ?? 'transparent',
+        // A converted Qt container cuts its children at its box, as a QWidget
+        // does; `clip`, not `hidden`, so the box never scrolls to a focus.
+        overflow: props.clipChildren === true || scrolls ? 'clip' : undefined,
       }}
     >
+      {scrolls ? <ScrollAreaFrame /> : <QtFrame props={props} />}
       <GroupChrome props={props} title={title} />
-      {children}
+      {scrolls ? (
+        // A scroll area's viewport, inside its frame: its children are cut
+        // at it and scroll under it, with the bars `scrollX` / `scrollY`
+        // ask for drawn beside it.
+        <QtScrollViewport
+          inset={SCROLL_AREA_FRAME_WIDTH}
+          width={layout.width}
+          height={layout.height}
+          scrollX={scrollOverflow(props.scrollX)}
+          scrollY={scrollOverflow(props.scrollY)}
+        >
+          {children}
+        </QtScrollViewport>
+      ) : (
+        children
+      )}
     </div>
   );
 }
@@ -310,6 +336,11 @@ function GroupChrome({ props, title }: { props: WidgetProps; title: string | und
       </legend>
     </fieldset>
   );
+}
+
+/** A Group's `scrollX` / `scrollY` as CSS overflow; anything else scrolls as needed. */
+function scrollOverflow(value: unknown): 'scroll' | 'hidden' | 'auto' {
+  return value === 'scroll' || value === 'hidden' ? value : 'auto';
 }
 
 // ── Register all built-in widgets ───────────────────────────────────────────
@@ -681,6 +712,16 @@ export function registerBuiltinWidgets() {
       { key: 'numBits', label: 'Num Bits', type: 'number', section: 'behavior', min: 1, max: 32 },
       { key: 'startBit', label: 'Start Bit', type: 'number', section: 'behavior', min: 0, max: 31 },
       { key: 'bigEndian', label: 'Big Endian', type: 'boolean', section: 'behavior' },
+      {
+        key: 'orientation',
+        label: 'Orientation',
+        type: 'select',
+        section: 'appearance',
+        options: [
+          { label: 'Horizontal', value: 'horizontal' },
+          { label: 'Vertical', value: 'vertical' },
+        ],
+      },
       { key: 'onColor', label: 'On Color', type: 'color', section: 'appearance' },
       { key: 'offColor', label: 'Off Color', type: 'color', section: 'appearance' },
       ...alarmSchemas,

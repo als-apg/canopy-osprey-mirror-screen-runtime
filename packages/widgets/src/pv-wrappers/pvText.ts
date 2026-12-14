@@ -67,8 +67,25 @@ export function numberFormat(props: Record<string, unknown>): string | undefined
   return typeof format === 'string' && FORMATS.has(format) ? format : undefined;
 }
 
-function exponential(value: number, decimals: number): string {
-  return value.toExponential(decimals).replace('e+', 'E').replace('e', 'E');
+/**
+ * How an exponent is written: `java` as Phoebus's FormatOptionHandler writes
+ * it (`E3`, `E-5`), `printf` as caQtDM's `%e` does (`e+03`, `e-05`).
+ */
+export type ExponentForm = 'java' | 'printf';
+
+/** The exponent form `props` ask for (`exponentForm: 'printf'`), else Phoebus's. */
+export function exponentForm(props: Record<string, unknown>): ExponentForm {
+  return props.exponentForm === 'printf' ? 'printf' : 'java';
+}
+
+function exponentText(power: number, form: ExponentForm): string {
+  if (form === 'java') return `E${power}`;
+  return `e${power < 0 ? '-' : '+'}${String(Math.abs(power)).padStart(2, '0')}`;
+}
+
+function exponential(value: number, decimals: number, form: ExponentForm): string {
+  const [mantissa, power] = value.toExponential(decimals).split('e') as [string, string];
+  return `${mantissa}${exponentText(Number(power), form)}`;
 }
 
 function integerDigits(value: number, radix: 2 | 16, digits: number): string {
@@ -87,20 +104,27 @@ function significant(value: number, digits: number): string {
 }
 
 /** `value` in `format` with `precision` (see {@link numberFormat}). */
-export function formatNumber(value: number, format: string, precision: number): string {
+export function formatNumber(
+  value: number,
+  format: string,
+  precision: number,
+  form: ExponentForm = 'java'
+): string {
   if (!Number.isFinite(value)) return String(value);
   const decimals = Math.max(0, Math.min(MAX_DECIMALS, Math.trunc(precision)));
   switch (format) {
     case 'exponential':
-      return exponential(value, decimals);
+      return exponential(value, decimals, form);
     case 'engineering': {
-      if (value === 0) return exponential(value, decimals);
+      if (value === 0) return exponential(value, decimals, form);
       const power = 3 * Math.floor(Math.log10(Math.abs(value)) / 3);
-      return `${(value / 10 ** power).toFixed(decimals)}E${power}`;
+      return `${(value / 10 ** power).toFixed(decimals)}${exponentText(power, form)}`;
     }
     case 'compact': {
       const size = Math.abs(value);
-      return size > 0.0001 && size < 10000 ? value.toFixed(decimals) : exponential(value, decimals);
+      return size > 0.0001 && size < 10000
+        ? value.toFixed(decimals)
+        : exponential(value, decimals, form);
     }
     case 'significant':
       return significant(value, Math.max(1, decimals));
@@ -138,7 +162,7 @@ export function displayText(pv: PVText, props: Record<string, unknown>): string 
   const text =
     format === undefined
       ? pv.value.toFixed(decimals)
-      : formatNumber(pv.value, format, formatPrecision(pv, props));
+      : formatNumber(pv.value, format, formatPrecision(pv, props), exponentForm(props));
   return pv.units && props.showUnits !== false ? `${text} ${pv.units}` : text;
 }
 
@@ -152,7 +176,8 @@ export function entryText(pv: PVText, props: Record<string, unknown>): string {
   if (label !== undefined) return label;
   if (typeof pv.value !== 'number') return String(pv.value);
   const format = numberFormat(props);
-  if (format !== undefined) return formatNumber(pv.value, format, formatPrecision(pv, props));
+  if (format !== undefined)
+    return formatNumber(pv.value, format, formatPrecision(pv, props), exponentForm(props));
   const decimals = widgetPrecision(props) ?? (pv.precision > 0 ? pv.precision : undefined);
   return decimals === undefined ? String(pv.value) : pv.value.toFixed(decimals);
 }

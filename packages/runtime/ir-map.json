@@ -38,7 +38,10 @@
     "supportsChildren": true
   },
   "frame": {
-    "consumes": [],
+    "consumes": [
+      "shape",
+      "shadow"
+    ],
     "verbatim": false,
     "displayName": "Frame",
     "description": "Plain frame grouping its children.",
@@ -316,6 +319,7 @@
       "confirmMessage",
       "precision",
       "precisionFromPV",
+      "writeOnEnter",
       "foregroundColor",
       "backgroundColor",
       "borderColor",
@@ -387,7 +391,10 @@
     "supportsChildren": false
   },
   "scroll-area": {
-    "consumes": [],
+    "consumes": [
+      "horizontalPolicy",
+      "verticalPolicy"
+    ],
     "verbatim": false,
     "displayName": "Scroll Area",
     "description": "Scrollable area holding child widgets.",

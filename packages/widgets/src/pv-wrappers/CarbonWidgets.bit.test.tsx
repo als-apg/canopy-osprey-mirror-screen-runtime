@@ -167,6 +167,40 @@ describe('a control on a signed word', () => {
     expect(sentWords).toEqual([['W', -1]]);
   });
 
+  it('a fractional value shows and changes the bits of its whole part, as the byte indicator reads it', async () => {
+    // An ao at 48.7: the indicator shows bits 4 and 5 (48); the control on bit 4 shows it set,
+    // and a toggle of bit 0 writes 49.
+    pvState['W'] = { connected: true, value: 48.7 };
+    show(W.CarbonPVByteIndicator, {
+      pvName: 'W',
+      numBits: 8,
+      onColor: '#ff0000',
+      offColor: '#00ff00',
+    });
+    const cells = Array.from(
+      document.querySelectorAll<HTMLElement>('.carbon-pv-byte > div'),
+      (c) => c.style.backgroundColor
+    );
+    const red = 'rgb(255, 0, 0)';
+    expect(cells.flatMap((c, i) => (c === red ? [i] : []))).toEqual([4, 5]);
+    show(W.CarbonPVButton, {
+      controlPV: 'W',
+      readbackPV: 'W',
+      bit: 4,
+      buttonType: 'toggle',
+      label: '4',
+      onColor: '#ff0000',
+      offColor: '#00ff00',
+    });
+    const four = screen.getByRole('button');
+    expect(four.getAttribute('title')).not.toBe(BIT_VALUE_UNKNOWN);
+    expect(four.style.backgroundColor).toBe(red);
+    show(W.CarbonPVButton, { controlPV: 'W', bit: 0, buttonType: 'toggle', label: '0' });
+    fireEvent.click(screen.getByRole('button', { name: '0' }));
+    await flush();
+    expect(sentWords).toEqual([['W', 49]]);
+  });
+
   it('a word out of the 32-bit range writes nothing', async () => {
     pvState['W'] = { connected: true, value: 2 ** 32 };
     show(W.CarbonPVButton, { controlPV: 'W', bit: 0, buttonType: 'toggle', label: 'B' });

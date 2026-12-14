@@ -153,23 +153,56 @@ describe('per-widget-type rendering', () => {
     expect(screen.getByText('Hello')).toBeTruthy();
   });
 
-  it('renders unknown-widget as a placeholder labeled with the original class', () => {
+  /** A screen with one placeholder-bound node in a width x height box. */
+  const placeholderScreen = (
+    type: string,
+    props: Record<string, PropertyValue>,
+    width = 120,
+    height = 40
+  ): ScreenJSON => {
+    const doc = screenWith({ type, props });
+    const node: WidgetNode = { id: 'w-x', type, props, geometry: { x: 10, y: 10, width, height } };
+    return { ...doc, root: { ...doc.root, children: [node] } };
+  };
+
+  it('renders unknown-widget as "Not converted", labeled with the original class', () => {
     render(
       wrap(
         <ScreenRenderer
-          screen={screenWith({
-            type: 'unknown-widget',
-            props: { originalClass: 'activeXYZClass', originalProps: { a: 1 } },
+          screen={placeholderScreen('unknown-widget', {
+            originalClass: 'activeXYZClass',
+            originalProps: { a: 1 },
           })}
         />
       )
     );
-    expect(screen.getByTestId('widget-placeholder').textContent).toContain('activeXYZClass');
+    const box = screen.getByTestId('widget-placeholder');
+    expect(box.textContent).toBe('Not convertedactiveXYZClass');
+    expect(box.title).toBe('Not converted: activeXYZClass');
   });
 
-  it('renders a never-seen IR type as a placeholder labeled with the type', () => {
-    render(wrap(<ScreenRenderer screen={screenWith({ type: 'martian-widget', props: {} })} />));
-    expect(screen.getByTestId('widget-placeholder').textContent).toContain('martian-widget');
+  it('renders a never-seen IR type as "Unknown widget", labeled with the type', () => {
+    render(wrap(<ScreenRenderer screen={placeholderScreen('martian-widget', {})} />));
+    const box = screen.getByTestId('widget-placeholder');
+    expect(box.textContent).toBe('Unknown widgetmartian-widget');
+    expect(box.title).toBe('Unknown widget: martian-widget');
+  });
+
+  it('a placeholder too low for two lines shows the class on one clipped line', () => {
+    const doc = placeholderScreen(
+      'unknown-widget',
+      { originalClass: 'wmSignalPropagator', originalProps: {} },
+      25,
+      25
+    );
+    render(wrap(<ScreenRenderer screen={doc} />));
+    const box = screen.getByTestId('widget-placeholder');
+    const lines = box.querySelectorAll('span');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].textContent).toBe('wmSignalPropagator');
+    expect(lines[0].style.whiteSpace).toBe('nowrap');
+    expect(lines[0].style.textOverflow).toBe('ellipsis');
+    expect(box.title).toBe('Not converted: wmSignalPropagator');
   });
 
   it('resolves image-view src through resolveAsset', () => {

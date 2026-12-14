@@ -128,12 +128,17 @@ describe('text input', () => {
     expect(puts).toEqual({});
   });
 
-  it('runs a non-numeric draft as a string on blur', async () => {
+  it('runs a non-numeric draft as a string on Enter, and nothing on blur', async () => {
     pvState['SIM:SP'] = { connected: true, value: 'A' };
     const { container } = renderGated(W.CarbonPVTextInput, { pvName: 'SIM:SP' });
     const input = container.querySelector('input') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'RESET' } });
     fireEvent.blur(input);
+    await flush();
+    expect(runs).toHaveLength(0);
+    expect(input.value).toBe('A');
+    fireEvent.change(input, { target: { value: 'RESET' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
     await flush();
     expect(written()).toEqual([[{ pv: 'SIM:SP', value: 'RESET' }]]);
   });

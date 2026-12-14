@@ -92,6 +92,30 @@ describe('formatNumber (Phoebus FormatOptionHandler)', () => {
   });
 });
 
+describe('formatNumber with the printf exponent (caQtDM)', () => {
+  it('writes the exponent as printf %e does: e, a sign, at least two digits', () => {
+    expect(formatNumber(56.5656, 'exponential', 2, 'printf')).toBe('5.66e+01');
+    expect(formatNumber(0.000045, 'exponential', 1, 'printf')).toBe('4.5e-05');
+    expect(formatNumber(1.5e123, 'exponential', 1, 'printf')).toBe('1.5e+123');
+    expect(formatNumber(56.5656, 'engineering', 2, 'printf')).toBe('56.57e+00');
+    expect(formatNumber(12345.6, 'engineering', 2, 'printf')).toBe('12.35e+03');
+    expect(formatNumber(0.0123, 'engineering', 1, 'printf')).toBe('12.3e-03');
+    expect(formatNumber(0, 'engineering', 2, 'printf')).toBe('0.00e+00');
+    expect(formatNumber(123456, 'compact', 2, 'printf')).toBe('1.23e+05');
+    // Formats without an exponent are the same in either form.
+    expect(formatNumber(12.5, 'decimal', 2, 'printf')).toBe('12.50');
+  });
+
+  it('is what exponentForm printf asks of a display and an entry', () => {
+    const printf = { format: 'exponential', exponentForm: 'printf', ...own(2) };
+    expect(displayText(pv({ value: 56.5656 }), printf)).toBe('5.66e+01 mrad');
+    expect(entryText(pv({ value: 56.5656 }), printf)).toBe('5.66e+01');
+    expect(displayText(pv({ value: 56.5656 }), { ...printf, exponentForm: 'other' })).toBe(
+      '5.66E1 mrad'
+    );
+  });
+});
+
 describe('the format prop', () => {
   it('is applied with the PV precision when the widget states none, with units', () => {
     expect(displayText(pv({ value: 1234.5, precision: 1 }), { format: 'exponential' })).toBe(

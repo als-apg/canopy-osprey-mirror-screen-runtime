@@ -88,3 +88,26 @@ describe('buildStripOption axis lines of a converted chart', () => {
     expect(o.yAxis[1]!.axisLine.lineStyle.color).toBe('#ff0000');
   });
 });
+
+describe('time labels', () => {
+  const step = (timeRange: number, plotWidth: number) => {
+    const o = buildStripOption({ timeRange }, {}, 1_000_000, undefined, plotWidth) as {
+      xAxis: Obj;
+    };
+    expect(o.xAxis.minInterval).toBe(o.xAxis.maxInterval);
+    return o.xAxis.minInterval as number;
+  };
+
+  it('steps far enough apart that the labels never meet', () => {
+    // tests' caStripPlot_0: 60 s across 923 px of plot.
+    expect(step(60, 923)).toBe(5_000);
+    // Ten minutes in 212 px: three labels at most.
+    expect(step(600, 212)).toBe(300_000);
+  });
+
+  it('keeps a whole second at the least, and hides any label that would still meet', () => {
+    expect(step(5, 2000)).toBe(1_000);
+    const o = buildStripOption({ timeRange: 60 }, {}, 0, undefined, 500) as { xAxis: Obj };
+    expect(o.xAxis.axisLabel).toMatchObject({ hideOverlap: true });
+  });
+});

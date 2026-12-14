@@ -1,5 +1,7 @@
 // A titled Group (a converted group-box) draws its frame and title in the
-// foreground it is given; an untitled Group stays an invisible container.
+// foreground it is given; an untitled Group stays an invisible container. A
+// Group with a frame shape (a converted QFrame / caFrame) draws that frame as
+// Qt does from its shape and shadow, in Qt's default 1 px lines and palette.
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -49,5 +51,116 @@ describe('Group frame', () => {
   it('draws no frame for an untitled group at runtime', () => {
     const { container } = renderGroup({});
     expect(container.querySelector('fieldset')).toBeNull();
+  });
+});
+
+describe('Group with a Qt frame shape', () => {
+  /** The frame's outer edge, or null when it draws none. */
+  const chrome = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>('[data-frame-shape]');
+  const edges = (el: HTMLElement) => ({
+    width: el.style.borderTopWidth,
+    style: el.style.borderTopStyle,
+    topLeft: [el.style.borderTopColor, el.style.borderLeftColor],
+    bottomRight: [el.style.borderBottomColor, el.style.borderRightColor],
+  });
+
+  it('draws nothing without a shape, or with no-frame', () => {
+    expect(chrome(renderGroup({}).container)).toBeNull();
+    cleanup();
+    expect(chrome(renderGroup({ frameShape: 'no-frame' }).container)).toBeNull();
+  });
+
+  it('a plain box is a 1 px line in the foreground', () => {
+    const el = chrome(renderGroup({ frameShape: 'box' }).container)!;
+    expect(edges(el)).toMatchObject({ width: '1px', style: 'solid' });
+    expect(el.style.borderTopColor).toBe('currentcolor');
+  });
+
+  it('reads no line width, colour or fill: the Screen IR declares none for a frame', () => {
+    const { container } = renderGroup({
+      frameShape: 'box',
+      frameLineWidth: 3,
+      frameMidLineWidth: 2,
+      frameColor: '#ff0000',
+      frameFill: '#3a5eab',
+    });
+    const el = chrome(container)!;
+    expect(edges(el)).toMatchObject({ width: '1px', style: 'solid' });
+    expect(el.style.borderTopColor).toBe('currentcolor');
+    expect((container.firstElementChild as HTMLElement).style.backgroundColor).toBe('transparent');
+  });
+
+  it('a raised panel is light above and left, dark below and right; sunken the reverse', () => {
+    const raised = edges(
+      chrome(renderGroup({ frameShape: 'panel', frameShadow: 'raised' }).container)!
+    );
+    expect(raised.width).toBe('1px');
+    expect(raised.topLeft[0]).toBe(raised.topLeft[1]);
+    expect(raised.bottomRight[0]).toBe(raised.bottomRight[1]);
+    expect(raised.topLeft[0]).not.toBe(raised.bottomRight[0]);
+    cleanup();
+    const sunken = edges(
+      chrome(renderGroup({ frameShape: 'panel', frameShadow: 'sunken' }).container)!
+    );
+    expect(sunken.topLeft).toEqual(raised.bottomRight);
+    expect(sunken.bottomRight).toEqual(raised.topLeft);
+  });
+
+  it('a sunken box is etched: a sunken edge around a raised one', () => {
+    const { container } = renderGroup({ frameShape: 'box', frameShadow: 'sunken' });
+    const outer = chrome(container)!;
+    const inner = outer.firstElementChild as HTMLElement;
+    expect(edges(outer).width).toBe('1px');
+    expect(edges(inner).width).toBe('1px');
+    expect(edges(inner).topLeft).toEqual(edges(outer).bottomRight);
+  });
+
+  it('draws nothing for a shape the Screen IR does not declare', () => {
+    for (const frameShape of ['styled-panel', 'win-panel', 'h-line', 'v-line']) {
+      expect(chrome(renderGroup({ frameShape, frameShadow: 'raised' }).container)).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('a horizontal-line is a line across the middle; a sunken one two-tone', () => {
+    const el = chrome(
+      renderGroup({ frameShape: 'horizontal-line', frameShadow: 'sunken' }).container
+    )!;
+    expect(el.style.top).toBe('50%');
+    expect(el.style.left).toBe('0px');
+    expect(el.style.right).toBe('0px');
+    expect(el.style.borderTopWidth).toBe('1px');
+    expect(el.style.borderBottomWidth).toBe('1px');
+    expect(el.style.borderTopColor).not.toBe(el.style.borderBottomColor);
+  });
+
+  it('a vertical-line is a line down the middle', () => {
+    const el = chrome(renderGroup({ frameShape: 'vertical-line' }).container)!;
+    expect(el.style.left).toBe('50%');
+    expect(el.style.top).toBe('0px');
+    expect(el.style.bottom).toBe('0px');
+    expect(el.style.borderLeftWidth).toBe('1px');
+  });
+
+  it('keeps the children above the frame', () => {
+    const { container } = renderGroup({ frameShape: 'box' });
+    const group = container.firstElementChild as HTMLElement;
+    expect(chrome(container)!.style.pointerEvents).toBe('none');
+    expect(group.lastElementChild!.textContent).toBe('child');
+  });
+});
+
+describe('Group as a scroll area', () => {
+  it("draws QScrollArea's edge, a 1 px line in the shade, and no frame shape", () => {
+    const { container } = renderGroup({ scrollX: 'auto', scrollY: 'scroll', frameShape: 'box' });
+    const edge = container.querySelector<HTMLElement>('[data-scroll-area-frame]')!;
+    expect(edge.style.borderTopWidth).toBe('1px');
+    expect(edge.style.borderTopStyle).toBe('solid');
+    expect(container.querySelector('[data-frame-shape]')).toBeNull();
+  });
+
+  it('a group that does not scroll draws no scroll edge', () => {
+    expect(renderGroup({}).container.querySelector('[data-scroll-area-frame]')).toBeNull();
   });
 });

@@ -18,7 +18,7 @@ import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { useRenderProfile } from '../renderMode.js';
 import type { RenderProfile } from '../renderMode.js';
 import type { WidgetProps } from '../types.js';
-import { useFitText } from '../shared/useFitText.js';
+import { MIN_FONT_SIZE, useFitText } from '../shared/useFitText.js';
 import { useResolveAsset } from '../assets.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import type { WriteWhat } from '../writeGate/useGatedWrite.js';
@@ -35,9 +35,11 @@ import { textFace } from '../shared/textFace.js';
 import {
   disabledReason,
   hostInertReason,
+  isDisabled,
   ownInertReason,
   useInert,
   useInertOnInner,
+  useSelfDisabled,
 } from '../writeGate/inert.js';
 import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } from './pvText.js';
 import {
@@ -269,6 +271,10 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
             textAlign: align,
             color: alarm.color,
             fontFamily,
+            // Fitted, the value never shrinks below its text: the row then
+            // overflows and the font steps down until the whole value shows,
+            // and the value is never cut to an ellipsis.
+            ...(fit ? { flex: '1 0 auto', textOverflow: 'clip' } : {}),
           }}
         >
           {value}
@@ -301,6 +307,24 @@ const STAGED_CONFLICT = 'another entry stages a different value for this channel
 const STAGED_BEING_WRITTEN = 'its staged value is being written';
 /** Why an entry with a `stage` scope and no staging store is inert. */
 const STAGING_UNAVAILABLE = 'this entry stages its value, and staging is not available here';
+/**
+ * Why an entry with `writeOnEnter: false` is inert: the spec's pv-text-input
+ * "Writes on Enter", and names no other key or event that writes.
+ */
+const NO_WRITE_KEY = 'writes on no key: writeOnEnter is false, and the Screen IR declares no other';
+
+/**
+ * The focus props of a field the screen disables (`enabled: false`): Carbon
+ * draws it read-only, and it is out of the tab order, so the keyboard does not
+ * stop where nothing can be typed. A press on it is the renderer's: it gives
+ * the focus to nothing (ScreenRenderer's `pressTakesNoFocus`). Its disabled
+ * state and reason stay on it for assistive technology. A field that is inert
+ * for another reason (the gate, staging) keeps the focus, so the keyboard
+ * reaches its reason.
+ */
+function noFocusWhenDisabled(props: Readonly<Record<string, unknown>>): { tabIndex?: number } {
+  return isDisabled(props) ? { tabIndex: -1 } : {};
+}
 
 export function CarbonPVTextInput({
   id,
@@ -311,10 +335,9 @@ export function CarbonPVTextInput({
 }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
-  // The text being entered, and whether any of it was typed: a draft made only
-  // with the arrow keys is written by Enter alone, never by leaving the field.
-  const [edit, setEdit] = useState<{ text: string; typed: boolean } | null>(null);
-  const draft = edit?.text ?? null;
+  // The text being entered, typed or nudged with the arrow keys: Enter alone
+  // writes it.
+  const [draft, setDraft] = useState<string | null>(null);
   // The text the field showed when it took the focus, kept while the operator
   // is in it with no draft (as Phoebus does): a new value of the channel does
   // not replace it, so a select-all and the typing after it act on the text
@@ -342,6 +365,7 @@ export function CarbonPVTextInput({
   const { store: staging, staged, locked, conflict } = useStaged(scope, pv.address);
   const inert = useInert(
     disabledReason(props) ??
+      (props.writeOnEnter === false ? NO_WRITE_KEY : null) ??
       ownInertReason(gated, pv.address) ??
       (stages && scope === null
         ? STAGE_UNUSABLE
@@ -351,6 +375,8 @@ export function CarbonPVTextInput({
             ? STAGED_BEING_WRITTEN
             : null)
   );
+  // Its channel has not connected: the field is disabled (below).
+  useSelfDisabled(!pv.connected && !!props.pvName);
   const precision = widgetPrecision(props) ?? (pv.precision > 0 ? pv.precision : undefined);
   const stagedText = staged === undefined ? null : textOfStaged(staged, precision);
   const alarm = readoutAlarm(pv, props, profile, styleProp(props.foregroundColor));
@@ -381,7 +407,7 @@ export function CarbonPVTextInput({
   const commit = useCallback(() => {
     if (draftValue === null || !pv.connected) return;
     if (inert.inert) {
-      setEdit(null);
+      setDraft(null);
       return;
     }
     let value: number | string;
@@ -408,17 +434,8 @@ export function CarbonPVTextInput({
       }
     } else if (entered === undefined) void gated.write(value);
     else void gated.write(value, { entered });
-    setEdit(null);
+    setDraft(null);
   }, [draftValue, numeric, pv.connected, pv.address, gated, inert.inert, staging, scope, stages]);
-
-  const handleBlur = useCallback(() => {
-    // Leaving the field with a draft it cannot write drops the draft, as Escape
-    // does; so does leaving it with a draft only nudged by the arrow keys.
-    // A converted entry that loses the focus puts the channel's value back
-    // (`revertOnBlur`, as Phoebus does) and writes nothing.
-    if (props.revertOnBlur === true || rejected !== null || edit?.typed === false) setEdit(null);
-    else commit();
-  }, [rejected, edit, commit, props.revertOnBlur]);
 
   // Arrow up/down nudge a numeric draft by one unit of its last shown digit
   // (Shift: ten units). Only the draft changes: Enter writes it.
@@ -440,7 +457,7 @@ export function CarbonPVTextInput({
         const next = nudgedExactly(parsed.value, direction * step);
         if (next === null) return;
         const text = exactNumberText(next, precision ?? 0);
-        setEdit((prev) => ({ text, typed: prev?.typed ?? false }));
+        setDraft(text);
         return;
       }
       // A value in a format with a prefix or an exponent: hex and binary step
@@ -450,17 +467,14 @@ export function CarbonPVTextInput({
         const format = numberFormat(props);
         if (format !== 'hex' && format !== 'binary') return;
         const next = parsed.value + direction * (coarse ? 10 : 1);
-        setEdit((prev) => ({
-          text: formatNumber(next, format, precision ?? 0),
-          typed: prev?.typed ?? false,
-        }));
+        setDraft(formatNumber(next, format, precision ?? 0));
         return;
       }
       const dot = shown.indexOf('.');
       const decimals = dot === -1 ? 0 : shown.length - dot - 1;
       const step = 10 ** -decimals * (coarse ? 10 : 1);
       const text = (parsed.value + direction * step).toFixed(decimals);
-      setEdit((prev) => ({ text, typed: prev?.typed ?? false }));
+      setDraft(text);
     },
     [draftValue, held, units, stagedText, precision, pv, props]
   );
@@ -475,17 +489,17 @@ export function CarbonPVTextInput({
         setHeld(null);
         // Escape drops the text being entered; with none, the staged value
         // of this screen instance. Not while a run is writing it.
-        if (edit === null && staging !== null && scope !== null && !inert.inert) {
+        if (draft === null && staging !== null && scope !== null && !inert.inert) {
           staging.drop(scope, pv.address);
         }
-        setEdit(null);
+        setDraft(null);
       }
       if (numeric && !inert.inert && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
         e.preventDefault();
         nudge(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey);
       }
     },
-    [commit, numeric, inert.inert, nudge, edit, staging, scope, pv.address]
+    [commit, numeric, inert.inert, nudge, draft, staging, scope, pv.address]
   );
 
   const className = [
@@ -529,18 +543,23 @@ export function CarbonPVTextInput({
         size="sm"
         value={draft ?? held ?? shownText}
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-          if (!inert.inert) setEdit({ text: e.target.value, typed: true });
+          if (!inert.inert) setDraft(e.target.value);
         }}
         onFocus={() => {
           if (!inert.inert) setHeld(shownText);
         }}
         onBlur={() => {
+          // The entry "Writes on Enter" (`writeOnEnter`, default true): leaving
+          // the field, by a click elsewhere or Tab, writes or stages nothing and
+          // shows the channel's value again, as caQtDM's caTextEntry and a
+          // single-line Phoebus entry do.
           setHeld(null);
-          handleBlur();
+          setDraft(null);
         }}
         onKeyDown={handleKeyDown}
         disabled={!pv.connected && !!props.pvName}
         readOnly={isEditing || inert.inert}
+        {...noFocusWhenDisabled(props)}
         style={inputStyle}
       />
       {inert.note}
@@ -555,6 +574,49 @@ function LaunchGlyph({ size }: { size: number }) {
       <path d="M26 28H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10v2H6v20h20V16h2v10a2 2 0 0 1-2 2Z" />
       <path d="M20 2v2h6.586L18 12.586 19.414 14 28 5.414V12h2V2H20Z" />
     </svg>
+  );
+}
+
+/** The space between a launcher's icon and its label, in px. */
+const ICON_GAP = 4;
+
+/** The size of the icon a launcher `height` px high draws before its label. */
+function labelIconSize(height: number): number {
+  return Math.max(10, Math.min(16, height - 6));
+}
+
+/**
+ * The room beside the icon for a launcher's label, in px: the box less the
+ * icon, the gap and a 2 px margin on each side.
+ */
+function labelRoom(width: number, height: number): number {
+  return width - labelIconSize(height) - ICON_GAP - 4;
+}
+
+/**
+ * A launcher's label beside its icon: the font steps down from `fontSize`
+ * until the whole label fits the room the icon leaves, as caQtDM's push
+ * buttons scale their font to their box; at the smallest font it is cut.
+ */
+function IconLabel({
+  text,
+  fontSize,
+  room,
+}: {
+  text: string;
+  fontSize: number;
+  room: number;
+}): React.ReactElement {
+  const { ref, fontSize: fitted } = useFitText<HTMLSpanElement>(fontSize, [text, room]);
+  return (
+    <span
+      data-launcher-label
+      style={{ marginLeft: ICON_GAP, maxWidth: room, minWidth: 0, overflow: 'hidden' }}
+    >
+      <span ref={ref} style={{ display: 'inline-block', whiteSpace: 'nowrap', fontSize: fitted }}>
+        {text}
+      </span>
+    </span>
   );
 }
 
@@ -718,6 +780,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       : (stateBg ?? baseBg);
 
   let label: React.ReactNode;
+  // The accessible name of a button whose label is not drawn.
+  let hiddenLabel: string | undefined;
   if (labelType === 'pvState') {
     // displayValue maps enum ordinals to their state strings (EDM parity).
     label = readbackPV.connected ? readbackPV.displayValue : '';
@@ -726,6 +790,26 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     label = authoredLabel ?? '';
   } else if (hasAuthoredLabel) {
     label = isOn ? (onLabel ?? authoredLabel ?? '') : (offLabel ?? authoredLabel ?? '');
+    // A launcher with showIcon draws its icon before the label (caQtDM's
+    // Menu-stacked shell command, PyDM's buttons), the label fitted to the
+    // room beside it; a box too small for any label there draws the icon
+    // alone, as caQtDM draws a launcher with no label.
+    if (props.showIcon === true) {
+      const text = String(label);
+      const room = labelRoom(layout.width, layout.height);
+      const glyph = <LaunchGlyph size={labelIconSize(layout.height)} />;
+      if (room < MIN_FONT_SIZE) {
+        label = glyph;
+        hiddenLabel = text;
+      } else {
+        label = (
+          <>
+            {glyph}
+            <IconLabel text={text} fontSize={fontSize} room={room} />
+          </>
+        );
+      }
+    }
   } else {
     // Unlabeled: a small or showIcon button is a launcher/glyph → draw an icon;
     // anything else stays a blank press target rather than a fabricated caption.
@@ -753,6 +837,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       {...pressHandlers}
       {...inert.attrs}
       {...noStateAttr(nostate)}
+      aria-label={hiddenLabel}
       style={{
         width: layout.width,
         height: layout.height,
@@ -814,15 +899,41 @@ function sliderColorStyle(props: WidgetProps): CSSProperties {
   return style as CSSProperties;
 }
 
-/** PVSlider — Carbon Slider bound to PV */
+/**
+ * The range a slider spans: the authored `minValue`/`maxValue` when they
+ * make one, else the channel's limits when they do, else 0 to 100. A channel
+ * that states no range reports 0 to 0, which spans nothing.
+ */
+function sliderRange(
+  props: WidgetProps,
+  pv: { lowerLimit?: number; upperLimit?: number }
+): { min: number; max: number } {
+  const lower = typeof props.minValue === 'number' ? props.minValue : pv.lowerLimit;
+  const upper = typeof props.maxValue === 'number' ? props.maxValue : pv.upperLimit;
+  if (typeof lower === 'number' && typeof upper === 'number' && lower < upper) {
+    return { min: lower, max: upper };
+  }
+  const { lowerLimit, upperLimit } = pv;
+  if (typeof lowerLimit === 'number' && typeof upperLimit === 'number' && lowerLimit < upperLimit) {
+    return { min: lowerLimit, max: upperLimit };
+  }
+  return { min: 0, max: 100 };
+}
+
+/**
+ * PVSlider — a slider bound to its PV: Carbon's Slider, fitted to its box;
+ * with `orientation: 'vertical'` an upright slider, low at the bottom, that
+ * fills its box (Carbon has none).
+ */
 export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const nostate = noState(props.pvName, pv, isEditing);
-  const min = (props.minValue as number) ?? pv.lowerLimit ?? 0;
-  const max = (props.maxValue as number) ?? pv.upperLimit ?? 100;
+  const { min, max } = sliderRange(props, pv);
+  const vertical = props.orientation === 'vertical';
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  useSelfDisabled(!pv.connected && !!props.pvName);
 
   // The value under the user's hand while dragging or stepping; null when the
   // slider shows the PV. It is written only on drag stop or key-up, and only
@@ -861,6 +972,22 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
     if (e.key.startsWith('Arrow')) commit();
   };
 
+  // The upright slider steps by `increment` (default 1) on the arrow keys,
+  // up and right raising it, and writes on key-up like the Carbon one.
+  const step = typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
+  const handleUprightKey = (e: React.KeyboardEvent) => {
+    const direction =
+      e.key === 'ArrowUp' || e.key === 'ArrowRight'
+        ? 1
+        : e.key === 'ArrowDown' || e.key === 'ArrowLeft'
+          ? -1
+          : 0;
+    if (direction === 0) return;
+    e.preventDefault();
+    const from = localRef.current ?? value;
+    handleChange({ value: Math.min(max, Math.max(min, from + direction * step)) });
+  };
+
   return (
     <div
       className={`carbon-pv-slider ${isSelected ? 'carbon-pv-slider--selected' : ''}`}
@@ -887,6 +1014,72 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
             }}
           />
         </div>
+      ) : vertical && inert.inert ? (
+        // Read-only upright, as Carbon's read-only slider along: the track and
+        // the part filled up to the value, and no thumb. (A range input has no
+        // read-only state; its thumb would stay live.)
+        <div
+          role="slider"
+          className="carbon-pv-slider__upright carbon-pv-slider__upright--readonly"
+          aria-orientation="vertical"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={value}
+          aria-readonly="true"
+          style={{ position: 'relative', width: '100%', height: '100%' }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: 0,
+              bottom: 0,
+              width: 2,
+              transform: 'translateX(-50%)',
+              backgroundColor: 'var(--cds-border-subtle, #8d8d8d)',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              bottom: 0,
+              width: 2,
+              height: `${max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) * 100 : 0}%`,
+              transform: 'translateX(-50%)',
+              backgroundColor: 'var(--cds-layer-selected-inverse, #161616)',
+            }}
+          />
+        </div>
+      ) : vertical ? (
+        <input
+          key={gated.resetKey}
+          id={`pv-slider-${id}`}
+          type="range"
+          className="carbon-pv-slider__upright"
+          min={min}
+          max={max}
+          step={step}
+          value={local ?? value}
+          aria-orientation="vertical"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={local ?? value}
+          aria-readonly={inert.inert || undefined}
+          disabled={!pv.connected && !!props.pvName}
+          onChange={(e) => handleChange({ value: Number(e.currentTarget.value) })}
+          onKeyDown={handleUprightKey}
+          onPointerUp={commit}
+          style={{
+            // Upright, low at the bottom.
+            writingMode: 'vertical-lr',
+            direction: 'rtl',
+            width: '100%',
+            height: '100%',
+            margin: 0,
+            accentColor: styleProp(props.foregroundColor),
+          }}
+        />
       ) : (
         <Slider
           key={gated.resetKey}
@@ -946,6 +1139,10 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
   const nostate = noState(props.pvName, pv, isEditing);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  // Its channel has not connected: disabled, as a text entry is there; it
+  // takes no typing that Enter would drop.
+  const off = !pv.connected && !!props.pvName;
+  useSelfDisabled(off);
   const [draft, setDraft] = useState<string | null>(null);
   const increment =
     typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
@@ -996,6 +1193,7 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
         type="button"
         aria-label="Increase"
         {...inert.attrs}
+        disabled={off}
         style={buttonStyle}
         onClick={() => step(1)}
       >
@@ -1005,6 +1203,7 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
         type="button"
         aria-label="Decrease"
         {...inert.attrs}
+        disabled={off}
         style={buttonStyle}
         onClick={() => step(-1)}
       >
@@ -1035,6 +1234,8 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
         title={rejected ?? inert.attrs.title}
         value={shown}
         readOnly={isEditing || inert.inert}
+        disabled={off}
+        {...noFocusWhenDisabled(props)}
         onChange={(e) => {
           if (!inert.inert) setDraft(e.target.value);
         }}
@@ -1055,7 +1256,11 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
           fontVariantNumeric: 'tabular-nums',
           fontSize: typeof props.fontSize === 'number' ? props.fontSize : undefined,
           color: fg,
-          backgroundColor: bg ?? 'var(--cds-field, #ffffff)',
+          // Read-only, it drops Carbon's fill, as a Carbon read-only field does.
+          backgroundColor: bg ?? (inert.inert ? 'transparent' : 'var(--cds-field, #ffffff)'),
+          // No text cursor where no text can be typed.
+          cursor: inert.inert ? 'default' : undefined,
+          caretColor: inert.inert ? 'transparent' : undefined,
           textAlign: props.align as CSSProperties['textAlign'],
         }}
       />
@@ -1301,6 +1506,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   const current = bitWord(pv.address, pv.connected, pv.value);
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
+  useSelfDisabled(!pv.connected && !held && !!props.pvName);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(
     disabledReason(props) ??
@@ -1515,6 +1721,16 @@ export function CarbonPVTank({ layout, props, isEditing }: WidgetRendererProps) 
   const fontSize = typeof props.fontSize === 'number' ? props.fontSize : 11;
   const fg = styleProp(props.foregroundColor) ?? 'var(--cds-text-primary, #161616)';
   const ticks = scaleTicks(min, max);
+  // The bar is inset so the labels at its ends stay in the box, as Qt's
+  // QwtThermo and Phoebus's tank keep them: across, by half the wider end
+  // label (about 0.6 em a character); down, by half a line.
+  const scaled = props.scaleVisible !== false || props.oppositeScaleVisible === true;
+  const ends = ticks.length === 0 ? [] : [ticks[0]!, ticks[ticks.length - 1]!];
+  const endInset = !scaled
+    ? 0
+    : horizontal
+      ? Math.ceil(Math.max(0, ...ends.map((t) => String(t).length)) * fontSize * 0.3)
+      : Math.ceil(fontSize / 2);
   const scale = (side: 'start' | 'end') => (
     <div
       className="carbon-pv-tank__scale"
@@ -1564,7 +1780,7 @@ export function CarbonPVTank({ layout, props, isEditing }: WidgetRendererProps) 
         display: 'flex',
         flexDirection: horizontal ? 'column' : 'row',
         boxSizing: 'border-box',
-        padding: 2,
+        padding: horizontal ? `2px ${Math.max(2, endInset)}px` : `${Math.max(2, endInset)}px 2px`,
         backgroundColor: styleProp(props.backgroundColor) ?? 'transparent',
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
@@ -1975,6 +2191,15 @@ function dropdownColorStyle(props: WidgetProps): CSSProperties {
 }
 
 /**
+ * Marks a dropdown whose node states its fill: read-only, it keeps that fill,
+ * the screen's colour, where Carbon's read-only field drops its own (as a
+ * read-only text entry does).
+ */
+function statedFillAttr(props: WidgetProps): { 'data-stated-fill'?: '' } {
+  return styleProp(props.backgroundColor) !== undefined ? { 'data-stated-fill': '' } : {};
+}
+
+/**
  * A dropdown's box: the authored size, and the font its field and list draw
  * in (`fontSize`, else Phoebus's 14 px; `fontFamily`, weight and slant when
  * stated). The
@@ -1998,8 +2223,13 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
   const items = props.customItems as string[];
+  // With no channel there is no value to show: the field opens on its first
+  // item, as a Qt combo box shows its current one (index 0 by default).
+  const channelless = typeof props.pvName !== 'string' || props.pvName === '';
+  const current = channelless ? items[0] : undefined;
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  useSelfDisabled(!pv.connected && !!props.pvName);
   // Carbon's Dropdown keeps its own description and title on its field button.
   const boxRef = useRef<HTMLDivElement | null>(null);
   useInertOnInner(boxRef, 'button', inert);
@@ -2013,14 +2243,19 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
         ...dropdownColorStyle(props),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
+      {...statedFillAttr(props)}
       {...inert.hover}
     >
       <Dropdown
         key={gated.resetKey}
         id={`pv-dropdown-${id}`}
+        // The list floats free of the boxes around it, as a Qt popup does: a
+        // container that clips its children never cuts it.
+        autoAlign
         titleText=""
         label={pv.connected ? String(pv.value) : 'Select...'}
         items={items}
+        initialSelectedItem={current}
         itemToString={(item: string) => item}
         size="sm"
         disabled={!pv.connected && !!props.pvName}
@@ -2056,6 +2291,8 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   );
   const boxRef = useRef<HTMLDivElement | null>(null);
   useInertOnInner(boxRef, 'button', inert);
+  // Not connected, or nothing to offer: disabled, as the screen disables a control.
+  useSelfDisabled((!pv.connected && !!props.pvName) || items.length === 0);
 
   // The item of the live value: by index, or by its string.
   const selected =
@@ -2074,10 +2311,14 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
         ...dropdownColorStyle(props),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
+      {...statedFillAttr(props)}
       {...inert.hover}
     >
       <Dropdown
         id={`pv-dropdown-${id}`}
+        // The list floats free of the boxes around it, as a Qt popup does: a
+        // container that clips its children never cuts it.
+        autoAlign
         titleText=""
         label={pv.connected ? String(pv.value) : 'Select...'}
         items={items}
@@ -2152,6 +2393,7 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
 
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  useSelfDisabled(!pv.connected && !!props.pvName);
   const handleChange = useCallback(
     (selection: string | number | undefined) => {
       if (isEditing || inert.inert || typeof selection !== 'number') return;
@@ -2262,6 +2504,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   const off = !pv.connected && !!props.pvName;
+  useSelfDisabled(off);
 
   let selected = -1;
   if (pv.connected) {
@@ -2394,6 +2637,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   const current = bitWord(pv.address, pv.connected, pv.value);
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
+  useSelfDisabled(!pv.connected && !held && !!props.pvName);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(
     disabledReason(props) ??
@@ -2538,7 +2782,7 @@ export function CarbonPVByteIndicator({ layout, props, isEditing }: WidgetRender
   const leds = Array.from({ length: numBits }, (_, i) => {
     // Bit 0 is the LSB. bigEndian renders the high bit first (left or top).
     const index = bigEndian ? numBits - 1 - i : i;
-    const on = ((value >> (startBit + index)) & 1) === 1;
+    const on = bitIsSet(value, startBit + index);
     const x = horizontal ? i * ledW : 0;
     const y = horizontal ? 0 : i * ledH;
     const label = labels[index];
@@ -2724,7 +2968,9 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
       <div
         style={{
           position: 'absolute',
-          bottom: 0,
+          // `valuePlacement: 'dial'`: under the pivot, inside the dial, as
+          // caQtDM's circular gauge draws it; else at the box's foot (EDM).
+          ...(props.valuePlacement === 'dial' ? { top: cy + 5 } : { bottom: 0 }),
           width: '100%',
           textAlign: 'center',
           fontSize: Math.max(9, Math.min(12, h * 0.14)),

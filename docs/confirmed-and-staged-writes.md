@@ -80,7 +80,7 @@ The dialog reads from top to bottom:
    - A momentary button's press and release are one write on the `writes`
      row: `1 · then 0 (release)`.
    - A control on one bit of a word (`bit`) writes that bit: `bit 3 → 1 ·
-     word 13`. The bit's new state is the one asked for at the click. The
+word 13`. The bit's new state is the one asked for at the click. The
      word is the channel's live value with that bit changed: it follows the
      channel while the dialog is open, and the confirm sends the word the
      channel holds at that moment. A bit someone else changed meanwhile is not
@@ -201,8 +201,9 @@ A text entry with a `stage` prop does not write. The prop names a **scope**.
 }
 ```
 
-- **Enter** (or leaving the field with typed text) stages the value. The
-  field then shows the value that will be sent, in italics with a bar on its
+- **Enter** stages the value; leaving the field (a click elsewhere, Tab)
+  stages nothing and drops the typed text, as a text entry writes on Enter
+  alone (`writeOnEnter`). The field then shows the value that will be sent, in italics with a bar on its
   left edge, in place of the live value. What it shows is always exactly
   the value that will be sent, never a rounded one. A number keeps the
   decimals as typed (`2.50`) and is written out in plain decimals (`1e-7`

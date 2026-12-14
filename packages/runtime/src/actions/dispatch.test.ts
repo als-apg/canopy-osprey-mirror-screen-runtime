@@ -241,6 +241,43 @@ describe('dispatchActions', () => {
     expect(openDisplayTarget({ file: 'b.bob' }, macros).macros).toEqual({ P: 'X', S: 'X:1' });
   });
 
+  describe('a caQtDM caller', () => {
+    // tests: NAME, PV1 and QUAD declared with an empty default; the
+    // "Test replaceMacro" button passes NAME=${NAME}.
+    const tests = screenWith([
+      { name: 'NAME', default: '' },
+      { name: 'PV1', default: '' },
+      { name: 'QUAD', default: 'Q1' },
+    ]);
+    const replaceMacro = { file: 'replaceMacro.screen.json', macros: { NAME: '${NAME}' } };
+
+    it('hands on no empty value, so the opened screen keeps its own or shows the macro', async () => {
+      const macros = topScreenMacros(tests, {}, 'WD1');
+      expect(openDisplayTarget(replaceMacro, macros, 'caqtdm-converter').macros).toEqual({
+        QUAD: 'Q1',
+      });
+      const ctx = makeCtx({ macros, sourceType: 'caqtdm-converter' });
+      await dispatchActions([{ type: 'open_display', target: 'window', ...replaceMacro }], ctx);
+      expect(ctx.calls).toEqual(['openWindow /screens/replaceMacro.screen.json?QUAD=Q1']);
+    });
+
+    it('still hands on an empty value its action states', () => {
+      const macros = topScreenMacros(tests, {}, 'WD1');
+      expect(
+        openDisplayTarget({ file: 'b', macros: { BLANK: '' } }, macros, 'caqtdm-converter').macros
+      ).toEqual({ QUAD: 'Q1', BLANK: '' });
+    });
+
+    it('other sources hand on empty values, as Phoebus does', () => {
+      const macros = topScreenMacros(tests, {}, 'WD1');
+      expect(openDisplayTarget(replaceMacro, macros, 'bob-converter').macros).toEqual({
+        NAME: '',
+        PV1: '',
+        QUAD: 'Q1',
+      });
+    });
+  });
+
   it('keeps the names of a chain of opens to their union: a cycle adds none', () => {
     const a = screenWith([{ name: 'P', default: 'X' }]);
     const b = screenWith([{ name: 'Q', default: 'Y' }]);

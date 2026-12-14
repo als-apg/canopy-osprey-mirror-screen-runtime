@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MockPVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
+import type { ReactNode } from 'react';
 import type { PropertyValue, ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
 import { ScreenRenderer } from './ScreenRenderer.js';
 
@@ -51,12 +52,12 @@ function tabsNode(props: Record<string, PropertyValue>): WidgetNode {
   };
 }
 
-function doc(id: string, children: WidgetNode[]): ScreenJSON {
+function doc(id: string, children: WidgetNode[], sourceType = 'hand-authored'): ScreenJSON {
   return {
     schemaVersion: '1.0',
     kind: 'screen',
     id,
-    metadata: { title: id, source: { type: 'hand-authored' }, size: { width: 400, height: 300 } },
+    metadata: { title: id, source: { type: sourceType }, size: { width: 400, height: 300 } },
     macros: [],
     root: {
       id: `${id}-root`,
@@ -225,5 +226,178 @@ describe('tab pages with fixed-size buttons (tabWidth)', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Two' }));
     expect(await screen.findByText('Display B')).toBeTruthy();
     expect(screen.queryByText('Display A')).toBeNull();
+  });
+});
+
+describe('a tab bar longer than its widget', () => {
+  const nine = ['0 / a', '0 / b', '0 / c', '1 / a', '1 / b', '1 / c', '2 / a', '2 / b', '2 / c'];
+  function nineTabs(): WidgetNode {
+    return {
+      id: 'tabs',
+      type: 'tabs',
+      props: { tabs: nine, activeTab: 0 },
+      geometry: { x: 10, y: 20, width: 250, height: 200 },
+      children: nine.map((title, i) => page(`p${i}`, `Page ${title}`)),
+    };
+  }
+
+  /** jsdom lays nothing out: give every tab strip a content length and a box. */
+  function stripSize(scroll: number, client: number) {
+    const restore = [
+      vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this.getAttribute('role') === 'tablist' ? scroll : 0;
+      }),
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this.getAttribute('role') === 'tablist' ? client : 0;
+      }),
+    ];
+    return () => restore.forEach((spy) => spy.mockRestore());
+  }
+
+  function show() {
+    render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer screen={doc('s', [nineTabs()])} />
+      </PVServiceProvider>
+    );
+  }
+
+  it('draws its headers above the pages, so a page never covers them', () => {
+    show();
+    const bar = screen.getByRole('tablist').parentElement!;
+    expect(bar.style.zIndex).toBe('1');
+    // Drawn after the page, so above it whatever the page's own stacking.
+    const pageText = screen.getByText('Page 0 / a');
+    expect(pageText.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('gets two scroll arrows when its headers run past it', () => {
+    const restore = stripSize(435, 218);
+    try {
+      show();
+      expect(screen.getByRole('button', { name: 'Scroll tabs back' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Scroll tabs forward' })).toBeTruthy();
+    } finally {
+      restore();
+    }
+  });
+
+  it('gets no arrows when its headers fit', () => {
+    const restore = stripSize(200, 250);
+    try {
+      show();
+      expect(screen.queryByRole('button', { name: /Scroll tabs/ })).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  it('the arrow keys, Home and End reach every page', () => {
+    show();
+    const tabs = screen.getByRole('tablist');
+    fireEvent.keyDown(tabs, { key: 'End' });
+    expect(screen.getByRole('tab', { name: '2 / c' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('Page 2 / c')).toBeTruthy();
+    fireEvent.keyDown(tabs, { key: 'ArrowLeft' });
+    expect(screen.getByText('Page 2 / b')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: '2 / b' }));
+    fireEvent.keyDown(tabs, { key: 'Home' });
+    expect(screen.getByText('Page 0 / a')).toBeTruthy();
+    fireEvent.keyDown(tabs, { key: 'ArrowRight' });
+    expect(screen.getByText('Page 0 / b')).toBeTruthy();
+  });
+});
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <PVServiceProvider service={service}>{children}</PVServiceProvider>
+);
+
+describe('the selected header', () => {
+  const navy = (sourceType: string) =>
+    doc(
+      'sel',
+      [tabsNode({ tabs: ['graphics', 'monitors'], backgroundColor: '#000078' })],
+      sourceType
+    );
+  const selected = () => screen.getByRole('tab', { selected: true });
+
+  it('is drawn light on a Qt screen, not in the page background (dark text stays readable)', () => {
+    for (const source of ['caqtdm-converter', 'ui-converter']) {
+      render(<ScreenRenderer screen={navy(source)} />, { wrapper });
+      expect(selected().style.backgroundColor).toBe('rgb(255, 255, 255)');
+      cleanup();
+    }
+  });
+
+  it('takes the page background on a Phoebus screen, merging with the body', () => {
+    render(<ScreenRenderer screen={navy('bob-converter')} />, { wrapper });
+    expect(selected().style.backgroundColor).toBe('rgb(0, 0, 120)');
+  });
+
+  it('takes a stated selected colour on any screen', () => {
+    render(
+      <ScreenRenderer
+        screen={doc(
+          'sel',
+          [tabsNode({ tabs: ['a', 'b'], backgroundColor: '#000078', selectedColor: '#fafafa' })],
+          'caqtdm-converter'
+        )}
+      />,
+      { wrapper }
+    );
+    expect(selected().style.backgroundColor).toBe('rgb(250, 250, 250)');
+  });
+});
+
+describe('a stack of pages with no headers (tabHeight 0)', () => {
+  it('draws no edge around its body, as a Qt stacked widget draws none', () => {
+    const { container } = render(
+      <ScreenRenderer
+        screen={doc('stack', [tabsNode({ tabs: ['', ''], tabHeight: 0 })], 'caqtdm-converter')}
+      />,
+      { wrapper }
+    );
+    const body = container.querySelector('[data-tab-pages] > [aria-hidden]') as HTMLElement;
+    expect(body.style.borderStyle === '' || body.style.borderStyle === 'none').toBe(true);
+  });
+
+  // caQtDM's launcher stack (tests > launcher): its 0 px bar was a Tab stop
+  // with no visible focus, and ArrowRight switched to a page caQtDM shows
+  // only on a signal.
+  for (const [what, props] of [
+    ['a 0 px row of headers', { tabs: ['', ''], tabHeight: 0 }],
+    [
+      'a 0 px column of buttons',
+      { tabs: ['', ''], tabWidth: 0, tabHeight: 25, tabDirection: 'vertical' },
+    ],
+  ] as const) {
+    it(`takes no focus and no keys: ${what}`, () => {
+      const { container } = render(
+        <ScreenRenderer screen={doc('stack', [tabsNode(props)], 'caqtdm-converter')} />,
+        { wrapper }
+      );
+      const stack = container.querySelector('[data-tab-pages]') as HTMLElement;
+      const focusable = Array.from(stack.querySelectorAll<HTMLElement>('button, [tabindex]'));
+      expect(focusable.filter((e) => e.tabIndex >= 0)).toEqual([]);
+      expect(stack.querySelector('[role="tablist"], [role="tab"]')).toBeNull();
+      for (const key of ['ArrowRight', 'ArrowDown', 'End'])
+        for (const e of [stack, ...Array.from(stack.querySelectorAll('*'))])
+          fireEvent.keyDown(e, { key });
+      expect(screen.getByText('First page')).toBeTruthy();
+      expect(screen.queryByText('Second page')).toBeNull();
+    });
+  }
+
+  it('a tab widget with headers keeps the edge around its body', () => {
+    const { container } = render(
+      <ScreenRenderer screen={doc('tabbed', [tabsNode({ tabs: ['a', 'b'] })])} />,
+      { wrapper }
+    );
+    const body = container.querySelector('[data-tab-pages] > [aria-hidden]') as HTMLElement;
+    expect(body.style.border).toBe('1px solid rgb(255, 255, 255)');
   });
 });

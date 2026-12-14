@@ -61,9 +61,9 @@ export interface RenderProfile {
   /** Value alignment of a readout without `align`; null = the stylesheet's. */
   readonly readoutAlign: 'left' | null;
   /**
-   * The face a converted Phoebus or EDM screen draws all its text in, readouts
-   * and entries included; null keeps the house fonts. A native screen always
-   * keeps the house fonts.
+   * The face a converted Phoebus, EDM, caQtDM or Qt Designer screen draws all
+   * its text in, readouts and entries included; null keeps the house fonts. A
+   * native screen always keeps the house fonts.
    */
   readonly screenFont: string | null;
 }

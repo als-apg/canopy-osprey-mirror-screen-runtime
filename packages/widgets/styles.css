@@ -105,6 +105,11 @@
   font-family: var(--canopy-font-screen, var(--canopy-font-mono));
   font-size: 0.8125rem;
 }
+/* Read-only (Carbon's read-only field, set while the entry cannot write): no text cursor where no text can be typed. */
+.carbon-pv-input .cds--text-input-wrapper--readonly .cds--text-input {
+  cursor: default;
+  caret-color: transparent;
+}
 
 /* ── PV Dropdown ─────────────────────────────────────────────────────────── */
 
@@ -128,6 +133,11 @@
 .carbon-pv-dropdown .cds--list-box__menu-item {
   font: inherit;
   letter-spacing: inherit;
+}
+/* Read-only with a stated fill: the screen's colour stays, as on a read-only text entry. */
+.carbon-pv-dropdown[data-stated-fill] .cds--dropdown--readonly,
+.carbon-pv-dropdown[data-stated-fill] .cds--dropdown--readonly:hover {
+  background-color: var(--cds-field);
 }
 
 /* A staged value (typed, not yet written): italic, with a bar on the field's left edge. */
@@ -177,9 +187,17 @@
   border-radius: 2px;
 }
 
-/* Carbon Slider overrides to fit widget */
+/* Carbon Slider overrides to fit widget: Carbon's track keeps 12.5rem and a
+   1rem margin either side, which runs past a narrow box. */
 .carbon-pv-slider .cds--slider-container {
   width: 100%;
+  min-width: 0;
+}
+.carbon-pv-slider .cds--slider {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: none;
+  margin: 0 0.5rem;
 }
 .carbon-pv-slider .cds--slider__range-label {
   font-size: 0.625rem;
@@ -219,4 +237,11 @@
 .line-widget--selected {
   /* Subtle highlight around the SVG bounds */
   filter: drop-shadow(0 0 2px rgba(15, 98, 254, 0.4));
+}
+
+/* ── Tab pages ───────────────────────────────────────────────────────────── */
+
+/* A tab bar longer than its widget scrolls with no scrollbar of its own (its arrows scroll it). */
+.canopy-tab-strip::-webkit-scrollbar {
+  display: none;
 }

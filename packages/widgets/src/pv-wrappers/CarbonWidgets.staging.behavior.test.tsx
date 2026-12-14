@@ -140,12 +140,13 @@ describe('a staging text entry', () => {
     expect(store.list('view')).toEqual([{ pv: 'SIM:TXT', value: 'hello', entered: 'hello' }]);
   });
 
-  it('leaving the field with typed text stages it', async () => {
+  it('leaving the field with typed text stages nothing: Enter alone stages', async () => {
     renderEntry({ pvName: 'SIM:SP', stage: 'view' });
     fireEvent.change(input(), { target: { value: '3' } });
     fireEvent.blur(input());
     await flush();
-    expect(store.list('view')).toEqual([{ pv: 'SIM:SP', value: 3, entered: '3' }]);
+    expect(store.list('view')).toEqual([]);
+    expect(input().value).toBe('1');
     expect(runs).toEqual([]);
   });
 

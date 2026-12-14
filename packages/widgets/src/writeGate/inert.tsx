@@ -2,7 +2,7 @@
 // renders inert, stays focusable, and shows the reason as its hover and its
 // accessible description.
 
-import { useId, useLayoutEffect } from 'react';
+import { createContext, useContext, useId, useLayoutEffect } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { GatedWrite } from './useGatedWrite.js';
 
@@ -24,13 +24,17 @@ export function ownInertReason(gated: GatedWrite, address: string): string | nul
 
 /**
  * The node prop a screen sets to `false` to disable a widget (Phoebus
- * `enabled`, also the target of a rule): it writes nothing and runs no
- * action, renders inert and is drawn faded. Absent leaves the widget as it
+ * `enabled`, also the target of a rule): it writes nothing, runs no
+ * action and renders inert: a button is drawn faded (Carbon's disabled look),
+ * a field read-only at full contrast. Absent leaves the widget as it
  * is; see {@link isDisabled} for the values that enable it.
  */
 export const ENABLED_PROP = 'enabled';
 
-/** The reason a disabled widget shows as its hover and description. */
+/**
+ * The reason a disabled widget shows as its hover and description, where the
+ * host gives none of its own (see {@link disabledReason}).
+ */
 export const DISABLED_REASON = 'Disabled on this screen';
 
 /**
@@ -45,9 +49,13 @@ export function isDisabled(props: Readonly<Record<string, unknown>>): boolean {
   return typeof enabled !== 'string' || !/^(true|yes|1)$/i.test(enabled.trim());
 }
 
-/** {@link DISABLED_REASON} when `props` disable the widget, else null. */
+/**
+ * Why `props` disable the widget, else null: the host's reason when it sets
+ * one (the renderer gives a disabled node's own hover label), else
+ * {@link DISABLED_REASON}.
+ */
 export function disabledReason(props: Readonly<Record<string, unknown>>): string | null {
-  return isDisabled(props) ? DISABLED_REASON : null;
+  return isDisabled(props) ? (hostInertReason(props) ?? DISABLED_REASON) : null;
 }
 
 /** The host-set inert reason of `props`, or null. */
@@ -66,7 +74,9 @@ export interface InertAttrs {
 /**
  * A write-inert widget: `aria-disabled`, the reason as hover (`title`) and as
  * the accessible description (`aria-describedby` to a hidden node, `note`).
- * It stays focusable: inert never uses the HTML `disabled` attribute.
+ * It stays focusable: inert never uses the HTML `disabled` attribute. (A text
+ * field the screen disables is out of the tab order, as a read-only field with
+ * no text cursor; it keeps these attributes.)
  */
 export interface Inert {
   inert: boolean;
@@ -121,4 +131,23 @@ export function useInertOnInner(
       }
     };
   });
+}
+
+/**
+ * Where a widget tells its host that it disables itself, whatever its node
+ * says: its channel has not connected (a local channel nothing has written
+ * yet), or it has nothing to offer (a drop-down with no states). The host
+ * treats such a control as one its screen disables: a press on it takes no
+ * focus, and it carries the read-only cue. Null where no host listens.
+ */
+export const SelfDisabledContext = createContext<((disabled: boolean) => void) | null>(null);
+
+/** Tells the host, through {@link SelfDisabledContext}, whether the widget disables itself. */
+export function useSelfDisabled(disabled: boolean): void {
+  const report = useContext(SelfDisabledContext);
+  useLayoutEffect(() => {
+    if (!report) return;
+    report(disabled);
+    return () => report(false);
+  }, [report, disabled]);
 }
