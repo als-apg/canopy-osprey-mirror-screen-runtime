@@ -15,7 +15,8 @@
 //   label is anchored to, and the label is drawn there, upright. A label
 //   wraps to a bounded width, and is moved only as far as it takes to show
 //   whole: inside its screen (or embedded screen) where it fits there, else
-//   inside the visible area around the screen.
+//   inside the visible area around the screen; never outside what shows of
+//   the outermost screen, so not over a host's bar above a scrolled screen.
 // - A polygon carrying `props.hitArea: 'shape'` is met by the pointer on its
 //   drawn shape and not on its box (the Polygon widget draws the target):
 //   over the inside of a closed polygon, along an open one widened to
@@ -339,6 +340,25 @@ function visibleArea(layer: HTMLElement): Region {
 }
 
 /**
+ * `region` cut to every box around the outermost screen holding `mark` that
+ * clips its content: to what shows of that screen at all. A host that
+ * scrolls the screen in a box under its own bar keeps a label below the bar.
+ */
+function cutToHost(region: Region, mark: HTMLElement): void {
+  let outer = mark.closest('.canopy-screen');
+  for (let up = outer?.parentElement?.closest('.canopy-screen'); up; ) {
+    outer = up;
+    up = up.parentElement?.closest('.canopy-screen');
+  }
+  for (let at = outer?.parentElement ?? null; at !== null; at = at.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(at);
+    const clipsX = overflowX !== '' && overflowX !== 'visible';
+    const clipsY = overflowY !== '' && overflowY !== 'visible';
+    if (clipsX || clipsY) cutTo(region, at.getBoundingClientRect(), clipsX, clipsY);
+  }
+}
+
+/**
  * The part of its screen a label of the node around `mark` shows in when it
  * fits there: the screen, cut to every container between the two that clips
  * its content (an embedded screen, a scrolling group). Null when the node is
@@ -365,7 +385,8 @@ function screenRegion(mark: HTMLElement): Region | null {
  * {@link LABEL_MAX_WIDTH} (less where the visible area is narrower), and
  * moved back inside a region where an edge would cut it off. The region is
  * what shows of the node's screen where the label fits in it, else the
- * visible area around the screen. An outside placement first takes the
+ * visible area around the screen, below the host's bar: both are cut to what
+ * shows of the outermost screen. An outside placement first takes the
  * opposite side where its own would cut the label off and the opposite one
  * would not. Positions stay as they are where the layout cannot be measured.
  */
@@ -392,6 +413,7 @@ function settleLabel(
     chip.style.transform = `${sized}${align}`.trim();
   };
   const area = visibleArea(layer);
+  cutToHost(area, mark);
   const gap = LABEL_EDGE_GAP * zoom;
   const drawn = scale * zoom;
   const room = (area.right - area.left - 2 * gap) / drawn;

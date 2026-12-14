@@ -146,3 +146,46 @@ test.describe('a long hover label', () => {
     });
   }
 });
+
+/** A screen taller than the window, with a node whose label goes above it. */
+const TALL = screen('e2e-panel', 600, 1600, [
+  {
+    ...readOnly('scrolled', 200, 300),
+    props: { ...readOnly('scrolled', 0, 0).props, hoverLabelPlacement: 'above' },
+  },
+]);
+
+test('a hover label of a scrolled screen stays below the host bar, in what shows of the screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.route(`**${PREFIX}drafts/e2e-panel.screen.json`, (route) =>
+    route.fulfill({ json: TALL })
+  );
+  await page.goto(`${PREFIX}s/drafts/e2e-panel`);
+  const node = page.locator('[data-node-id="scrolled"]');
+  await expect(node.locator('input')).toBeVisible();
+  // Scroll the screen until the node is `below` px under the top of what
+  // shows of it.
+  const scrollTo = (below: number) =>
+    node.evaluate((el, below) => {
+      let at: HTMLElement | null = el.closest('.canopy-screen');
+      while (at && !/(auto|scroll)/.test(getComputedStyle(at).overflowY)) at = at.parentElement;
+      if (!at) throw new Error('the screen scrolls in no box');
+      at.scrollTop += el.getBoundingClientRect().top - at.getBoundingClientRect().top - below;
+      const box = at.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom };
+    }, below);
+  // The label's height, then the node as far down as that: a label above it
+  // would lie a few px into the host's bar, inside the window.
+  await scrollTo(200);
+  const height = (await (await hover(page, 'scrolled')).boundingBox())!.height;
+  await page.mouse.move(2, 710);
+  const shows = await scrollTo(Math.round(height));
+  expect(shows.top, 'the host shows a bar above the screen').toBeGreaterThan(0);
+  await page.mouse.move(2, 710);
+  const label = await hover(page, 'scrolled');
+  const box = (await label.boundingBox())!;
+  expect(box.y, 'label top').toBeGreaterThanOrEqual(shows.top);
+  expect(box.y + box.height, 'label bottom').toBeLessThanOrEqual(shows.bottom);
+});
