@@ -64,6 +64,7 @@ import {
   PVServiceContext,
   RENDER_PROFILES,
   RenderModeContext,
+  SelfDisabledContext,
   Staging,
   WRITES_INERT_PROP,
   createStagingStore,
@@ -821,6 +822,10 @@ function MountedNodeView({
     }
   );
 
+  // Whether the widget disables itself (its channel has not connected, it has
+  // nothing to offer), as it reports through SelfDisabledContext.
+  const [selfDisabled, setSelfDisabled] = useState(false);
+
   if (idChain.includes(node.id)) {
     console.warn(`widget '${node.id}' appears in its own ancestor chain; skipping (cycle)`);
     return null;
@@ -1279,6 +1284,14 @@ function MountedNodeView({
   if (node.type === 'polygon' && !takesPointer && widgetProps.hitArea !== undefined) {
     widgetProps = { ...widgetProps, hitArea: undefined };
   }
+  // A control its widget disables is treated as one the screen disables: a
+  // press on it takes no focus, and it carries the read-only frame where no
+  // other cue marks it, that is not while its machine channel connects or
+  // the dashed no-value cue lies on the same edge.
+  const selfOff = selfDisabled && READ_ONLY_CONTROLS.has(node.type) && actions.length === 0;
+  const framed =
+    READ_ONLY_CONTROLS.has(node.type) &&
+    (disabled || (selfOff && (pvState === null || pvState === 'connected')));
   const rendered = renderChildren(node, macros, formulas, chain);
   const children =
     ownDevice !== null && rendered !== undefined ? (
@@ -1296,26 +1309,28 @@ function MountedNodeView({
       {...pointerHandlers}
       style={style}
       onClick={onClick}
-      {...(disabled ? PRESS_TAKES_NO_FOCUS : {})}
+      {...(disabled || selfOff ? PRESS_TAKES_NO_FOCUS : {})}
     >
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
-        <WidgetComponent
-          id={node.id}
-          type={mapped.type}
-          layout={{
-            x: effective.geometry.x,
-            y: effective.geometry.y,
-            width: effective.geometry.width,
-            height: effective.geometry.height,
-          }}
-          props={widgetProps}
-          isSelected={false}
-          isEditing={false}
-        >
-          {children}
-        </WidgetComponent>
+        <SelfDisabledContext.Provider value={setSelfDisabled}>
+          <WidgetComponent
+            id={node.id}
+            type={mapped.type}
+            layout={{
+              x: effective.geometry.x,
+              y: effective.geometry.y,
+              width: effective.geometry.width,
+              height: effective.geometry.height,
+            }}
+            props={widgetProps}
+            isSelected={false}
+            isEditing={false}
+          >
+            {children}
+          </WidgetComponent>
+        </SelfDisabledContext.Provider>
       </WidgetErrorBoundary>
-      {disabled && READ_ONLY_CONTROLS.has(node.type) && (
+      {framed && (
         <ReadOnlyFrame
           valueColor={
             typeof effective.props.foregroundColor === 'string' &&

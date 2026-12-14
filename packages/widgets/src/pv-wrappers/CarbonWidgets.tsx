@@ -39,6 +39,7 @@ import {
   ownInertReason,
   useInert,
   useInertOnInner,
+  useSelfDisabled,
 } from '../writeGate/inert.js';
 import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } from './pvText.js';
 import {
@@ -374,6 +375,8 @@ export function CarbonPVTextInput({
             ? STAGED_BEING_WRITTEN
             : null)
   );
+  // Its channel has not connected: the field is disabled (below).
+  useSelfDisabled(!pv.connected && !!props.pvName);
   const precision = widgetPrecision(props) ?? (pv.precision > 0 ? pv.precision : undefined);
   const stagedText = staged === undefined ? null : textOfStaged(staged, precision);
   const alarm = readoutAlarm(pv, props, profile, styleProp(props.foregroundColor));
@@ -930,6 +933,7 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  useSelfDisabled(!pv.connected && !!props.pvName);
 
   // The value under the user's hand while dragging or stepping; null when the
   // slider shows the PV. It is written only on drag stop or key-up, and only
@@ -1135,6 +1139,10 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
   const nostate = noState(props.pvName, pv, isEditing);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  // Its channel has not connected: disabled, as a text entry is there; it
+  // takes no typing that Enter would drop.
+  const off = !pv.connected && !!props.pvName;
+  useSelfDisabled(off);
   const [draft, setDraft] = useState<string | null>(null);
   const increment =
     typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
@@ -1185,6 +1193,7 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
         type="button"
         aria-label="Increase"
         {...inert.attrs}
+        disabled={off}
         style={buttonStyle}
         onClick={() => step(1)}
       >
@@ -1194,6 +1203,7 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
         type="button"
         aria-label="Decrease"
         {...inert.attrs}
+        disabled={off}
         style={buttonStyle}
         onClick={() => step(-1)}
       >
@@ -1224,6 +1234,7 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
         title={rejected ?? inert.attrs.title}
         value={shown}
         readOnly={isEditing || inert.inert}
+        disabled={off}
         {...noFocusWhenDisabled(props)}
         onChange={(e) => {
           if (!inert.inert) setDraft(e.target.value);
@@ -1495,6 +1506,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   const current = bitWord(pv.address, pv.connected, pv.value);
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
+  useSelfDisabled(!pv.connected && !held && !!props.pvName);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(
     disabledReason(props) ??
@@ -2217,6 +2229,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const current = channelless ? items[0] : undefined;
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  useSelfDisabled(!pv.connected && !!props.pvName);
   // Carbon's Dropdown keeps its own description and title on its field button.
   const boxRef = useRef<HTMLDivElement | null>(null);
   useInertOnInner(boxRef, 'button', inert);
@@ -2278,6 +2291,8 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   );
   const boxRef = useRef<HTMLDivElement | null>(null);
   useInertOnInner(boxRef, 'button', inert);
+  // Not connected, or nothing to offer: disabled, as the screen disables a control.
+  useSelfDisabled((!pv.connected && !!props.pvName) || items.length === 0);
 
   // The item of the live value: by index, or by its string.
   const selected =
@@ -2378,6 +2393,7 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
 
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  useSelfDisabled(!pv.connected && !!props.pvName);
   const handleChange = useCallback(
     (selection: string | number | undefined) => {
       if (isEditing || inert.inert || typeof selection !== 'number') return;
@@ -2488,6 +2504,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   const off = !pv.connected && !!props.pvName;
+  useSelfDisabled(off);
 
   let selected = -1;
   if (pv.connected) {
@@ -2620,6 +2637,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   const current = bitWord(pv.address, pv.connected, pv.value);
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
+  useSelfDisabled(!pv.connected && !held && !!props.pvName);
   const gated = useGatedWrite(pv, setsValue(props));
   const inert = useInert(
     disabledReason(props) ??

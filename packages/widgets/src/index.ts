@@ -95,6 +95,7 @@ export type { StagedValue, StagingStore } from './staging/staging.js';
 export {
   DISABLED_REASON,
   ENABLED_PROP,
+  SelfDisabledContext,
   WRITES_INERT_PROP,
   disabledReason,
   isDisabled,
