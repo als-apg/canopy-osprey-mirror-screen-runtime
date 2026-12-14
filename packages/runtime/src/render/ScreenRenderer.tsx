@@ -126,6 +126,7 @@ import { resolveRole, resolveRoles } from '../theme/resolveRoles.js';
 import { TEXT_ROLE, withDefaultRoles } from '../theme/defaultRoles.js';
 import { SchemeContext } from '../theme/schemeContext.js';
 import { getMode, subscribe as subscribeMode } from '../theme/modeStore.js';
+import { ReadOnlyFrame } from './readOnlyFrame.js';
 import { useSchemeStyleSheet } from '../theme/schemeStyleSheet.js';
 import { rebaseThroughEmbed, resolveAgainstChain } from './resolveRef.js';
 import { embedFit, embedResize } from './embedFit.js';
@@ -504,7 +505,7 @@ const FADED_WHEN_DISABLED: ReadonlySet<string> = new Set([
 /**
  * The controls a screen can disable that are drawn read-only, not faded: each
  * writes a value it also shows. Disabled, each one carries the read-only cue
- * ({@link readOnlyCue}).
+ * ({@link ReadOnlyFrame}).
  */
 const READ_ONLY_CONTROLS: ReadonlySet<string> = new Set([
   'pv-text-input',
@@ -516,25 +517,6 @@ const READ_ONLY_CONTROLS: ReadonlySet<string> = new Set([
   'pv-toggle',
   'pv-scrollbar',
 ]);
-
-/**
- * The read-only cue: a two-pixel dotted frame on the edge of the control's
- * box, so its inner edge is two pixels inside it, in the colour its value is
- * drawn in. Carbon marks a read-only control on its edge (the field's border
- * turns subtle, its fill goes); a node's stated fill stays, the screen's
- * colour, so the edge is marked on every side, where it shows on any fill as
- * the value does. It is neither the faded look of a disabled button nor the
- * dashed no-state cue, and it covers no value.
- */
-function readOnlyCue(color: string): CSSProperties {
-  return {
-    position: 'absolute',
-    inset: 0,
-    border: `2px dotted ${color}`,
-    boxSizing: 'border-box',
-    pointerEvents: 'none',
-  };
-}
 
 /**
  * A press on a disabled node (`enabled: false`, or under one): the node takes
@@ -1334,15 +1316,14 @@ function MountedNodeView({
         </WidgetComponent>
       </WidgetErrorBoundary>
       {disabled && READ_ONLY_CONTROLS.has(node.type) && (
-        <span
-          data-canopy-read-only=""
-          aria-hidden="true"
-          style={readOnlyCue(
+        <ReadOnlyFrame
+          valueColor={
             typeof effective.props.foregroundColor === 'string' &&
-              effective.props.foregroundColor !== ''
+            effective.props.foregroundColor !== ''
               ? effective.props.foregroundColor
               : resolveRole(TEXT_ROLE, flat)
-          )}
+          }
+          textColor={resolveRole(TEXT_ROLE, flat)}
         />
       )}
       {hoverLayer}
