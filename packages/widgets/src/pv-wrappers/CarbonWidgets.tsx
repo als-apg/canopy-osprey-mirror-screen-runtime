@@ -1010,6 +1010,43 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
             }}
           />
         </div>
+      ) : vertical && inert.inert ? (
+        // Read-only upright, as Carbon's read-only slider along: the track and
+        // the part filled up to the value, and no thumb. (A range input has no
+        // read-only state; its thumb would stay live.)
+        <div
+          role="slider"
+          className="carbon-pv-slider__upright carbon-pv-slider__upright--readonly"
+          aria-orientation="vertical"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={value}
+          aria-readonly="true"
+          style={{ position: 'relative', width: '100%', height: '100%' }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: 0,
+              bottom: 0,
+              width: 2,
+              transform: 'translateX(-50%)',
+              backgroundColor: 'var(--cds-border-subtle, #8d8d8d)',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              left: '50%',
+              bottom: 0,
+              width: 2,
+              height: `${max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) * 100 : 0}%`,
+              transform: 'translateX(-50%)',
+              backgroundColor: 'var(--cds-layer-selected-inverse, #161616)',
+            }}
+          />
+        </div>
       ) : vertical ? (
         <input
           key={gated.resetKey}
