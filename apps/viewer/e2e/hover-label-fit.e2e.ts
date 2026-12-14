@@ -11,7 +11,6 @@ import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { showHoverDetails } from './hoverDetailsFixture';
 
-test.describe.configure({ timeout: 30_000 });
 test.use({ viewport: { width: 1000, height: 700 } });
 
 test.beforeEach(async ({ page }) => {

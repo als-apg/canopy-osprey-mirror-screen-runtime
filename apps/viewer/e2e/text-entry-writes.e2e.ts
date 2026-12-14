@@ -17,8 +17,6 @@ import type { Locator, Page } from '@playwright/test';
 import { installHareMock, installPvWriteRoute, WRITABLE_PV } from './hostFixture';
 import type { PvWrites } from './hostFixture';
 
-test.describe.configure({ timeout: 30_000 });
-
 const PREFIX = '/x/y';
 const SCREEN = 'drafts/write-probe';
 

@@ -11,7 +11,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 
-test.describe.configure({ timeout: 30_000 });
 test.use({ viewport: { width: 1000, height: 900 } });
 
 const PREFIX = '/x/y/';

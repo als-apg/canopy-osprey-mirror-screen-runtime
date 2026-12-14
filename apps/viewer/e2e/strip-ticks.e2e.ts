@@ -10,7 +10,6 @@ const PANEL = `${PREFIX}embed/drafts/e2e-panel`;
 const W = 1000;
 const H = 600;
 
-test.describe.configure({ timeout: 30_000 });
 test.use({ viewport: { width: 1400, height: 900 } });
 
 const at = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });

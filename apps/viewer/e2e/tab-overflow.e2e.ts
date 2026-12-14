@@ -13,7 +13,6 @@ const W = 400;
 const H = 300;
 const TITLES = ['0 / a', '0 / b', '0 / c', '1 / a', '1 / b', '1 / c', '2 / a', '2 / b', '2 / c'];
 
-test.describe.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1000, height: 700 } });
 
 const at = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });
