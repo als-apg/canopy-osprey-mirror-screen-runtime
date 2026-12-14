@@ -103,32 +103,83 @@ function predominant(fills: readonly RGB[]): RGB {
   return best;
 }
 
-/** The fill drawn at a client point under `node`, from the page down, opaque. */
-function drawnAt(node: HTMLElement, frame: Element, x: number, y: number): RGB {
+/** The node's ancestors, from the page down. */
+function ancestors(node: Element): Element[] {
   const chain: Element[] = [];
-  for (let e: Element | null = node; e; e = e.parentElement) chain.unshift(e);
-  let c: RGB = [255, 255, 255];
-  const paint = (e: Element) => {
-    const bg = parseRgb(getComputedStyle(e).backgroundColor);
-    if (bg && bg[3] > 0) c = over(bg, c);
-  };
-  for (const e of chain) paint(e);
-  // The node's own elements under the point, in document order: the order
-  // they are painted in, one over the other.
-  for (const e of Array.from(node.querySelectorAll('*'))) {
-    if (e === frame || frame.contains(e)) continue;
-    const r = e.getBoundingClientRect();
-    if (x < r.left || x >= r.right || y < r.top || y >= r.bottom) continue;
-    const s = getComputedStyle(e);
-    if (s.visibility === 'hidden' || s.opacity === '0') continue;
-    paint(e);
+  for (let e = node.parentElement; e; e = e.parentElement) chain.unshift(e);
+  return chain;
+}
+
+/**
+ * The elements drawn before `node`, which may lie behind it, in the order
+ * they are painted in, one over the other (tree order: a screen places its
+ * nodes side by side, none above another): each ancestor, then whatever it
+ * holds before the branch that leads to `node`. That is where a container
+ * draws its fill when the fill is a layer of its own beside its children (a
+ * tab container's page fill), and where a shape drawn under a control lies.
+ */
+function drawnBefore(node: Element): Element[] {
+  const out: Element[] = [];
+  for (const a of ancestors(node)) {
+    out.push(a);
+    for (const c of Array.from(a.children)) {
+      if (c.contains(node)) break;
+      out.push(c, ...Array.from(c.querySelectorAll('*')));
+    }
   }
-  return c;
+  return out;
+}
+
+/** An element drawn behind the frame, where its box lies and its fill. */
+interface Layer {
+  readonly box: DOMRect;
+  readonly fill: RGBA;
+  readonly ancestor: boolean;
+}
+
+/**
+ * Whether a layer lies under a point on a side of the frame. A line no
+ * thicker than twice the frame's band across that side (a slider's track,
+ * which runs to the edge and is dark where it is full) crosses the frame and
+ * lies under a dot or two of it, not behind it: the value does not choose the
+ * frame's colour.
+ */
+function under(layer: Layer, x: number, y: number, along: 'x' | 'y', line: number): boolean {
+  const { box } = layer;
+  if (x < box.left || x >= box.right || y < box.top || y >= box.bottom) return false;
+  if (layer.ancestor) return true;
+  return (along === 'x' ? box.width : box.height) > line;
+}
+
+/**
+ * The layers that may lie behind the frame of `node`: those drawn before the
+ * node and its own elements, in paint order, with a fill and over its box.
+ */
+function layersBehind(node: HTMLElement, frame: Element, box: DOMRect): Layer[] {
+  // The node's box holds every point, as its ancestors' do.
+  const chain = new Set([...ancestors(node), node]);
+  const own = Array.from(node.querySelectorAll('*')).filter(
+    (e) => e !== frame && !frame.contains(e)
+  );
+  const out: Layer[] = [];
+  for (const e of [...drawnBefore(node), node, ...own]) {
+    const s = getComputedStyle(e);
+    const fill = parseRgb(s.backgroundColor);
+    if (!fill || fill[3] === 0) continue;
+    const ancestor = chain.has(e);
+    if (!ancestor && (s.visibility === 'hidden' || s.opacity === '0')) continue;
+    const r = e.getBoundingClientRect();
+    if (!ancestor && (r.right <= box.left || r.left >= box.right)) continue;
+    if (!ancestor && (r.bottom <= box.top || r.top >= box.bottom)) continue;
+    out.push({ box: r, fill, ancestor });
+  }
+  return out;
 }
 
 /**
  * The fills under a frame: under the inner pixel of its band, at a quarter,
- * half and three quarters along each side of `node`'s box.
+ * half and three quarters along each side of `node`'s box, each as the
+ * layers drawn there make it, over white.
  */
 function fillsUnder(node: HTMLElement, frame: HTMLElement): RGB[] {
   const box = node.getBoundingClientRect();
@@ -138,13 +189,41 @@ function fillsUnder(node: HTMLElement, frame: HTMLElement): RGB[] {
   // The middle of the inner pixel of the 2 px band, the one between the frame
   // and the value (the outer one lies on the widget's own edge, if it has one).
   const d = 1.5 * k;
-  const points: [number, number][] = [];
+  const line = 4 * k;
+  const points: [number, number, 'x' | 'y'][] = [];
   for (const t of [0.25, 0.5, 0.75]) {
     const x = box.left + box.width * t;
     const y = box.top + box.height * t;
-    points.push([x, box.top + d], [box.right - d, y], [x, box.bottom - d], [box.left + d, y]);
+    points.push(
+      [x, box.top + d, 'x'],
+      [box.right - d, y, 'y'],
+      [x, box.bottom - d, 'x'],
+      [box.left + d, y, 'y']
+    );
   }
-  return points.map(([x, y]) => drawnAt(node, frame, x, y));
+  const layers = layersBehind(node, frame, box);
+  return points.map(([x, y, along]) =>
+    layers.reduce<RGB>(
+      (c, layer) => (under(layer, x, y, along, line) ? over(layer.fill, c) : c),
+      [255, 255, 255]
+    )
+  );
+}
+
+/**
+ * Whether a change to `target` (its style, its class, its children) may
+ * change what is drawn behind the frame of `node`: an ancestor, the node or
+ * an element of its own other than the frame, or an element drawn before the
+ * node over its box.
+ */
+function touchesBackdrop(target: Node, node: HTMLElement, frame: Element): boolean {
+  if (target === frame || frame.contains(target)) return false;
+  if (target.contains(node) || node.contains(target)) return true;
+  if (!(target instanceof Element)) return false;
+  if (!(target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) return false;
+  const r = target.getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+  return r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom;
 }
 
 /** The style of the frame, drawn in `color`. */
@@ -162,9 +241,10 @@ export function readOnlyCue(color: string): CSSProperties {
  * The frame of a read-only control, inside the node's wrapper: in
  * `valueColor` where that reaches 3:1 against what is behind it, else in
  * `textColor`, else in black or white. It is measured after every render of
- * the node, after the widget redraws itself (its value comes, its field takes
- * its fill) and the fill has faded in, when the node's box changes (a hidden
- * page shown), and after a change of mode.
+ * the node, after anything behind the frame changes (the widget redraws
+ * itself, a rule recolours a container's fill, the theme the page's) and a
+ * fill has faded in, when the node's box changes (a hidden page shown), and
+ * after a change of mode.
  */
 export function ReadOnlyFrame({
   valueColor,
@@ -209,21 +289,23 @@ export function ReadOnlyFrame({
     const unsubscribe = subscribeMode(later);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
     if (node) observer?.observe(node);
-    // A widget redraws itself, not through the node: a change in its elements,
-    // not the frame's own.
+    // A widget redraws itself, not through the node (its value comes, its
+    // field takes its fill); a rule recolours a container's fill, a theme
+    // the page's: a change to anything behind the frame but the frame.
     const redrawn =
       typeof MutationObserver === 'undefined'
         ? null
         : new MutationObserver((records) => {
-            if (records.some((r) => r.target !== ref.current)) later();
+            const frame = ref.current;
+            if (!node || !frame) return;
+            if (records.some((r) => touchesBackdrop(r.target, node, frame))) later();
           });
-    if (node)
-      redrawn?.observe(node, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        attributeFilter: ['style', 'class'],
-      });
+    redrawn?.observe(document.documentElement, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['style', 'class'],
+    });
     // Carbon fades a field's fill in: measured once it has.
     node?.addEventListener('transitionend', later);
     node?.addEventListener('transitioncancel', later);
