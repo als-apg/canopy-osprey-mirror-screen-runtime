@@ -168,6 +168,24 @@ for (const { id } of CASES) {
       );
     });
     expect(frame).toEqual(['2px dotted', '2px dotted', '2px dotted', '2px dotted']);
+    // It lies on the box's edge, so its inner edge is 2 px inside the box,
+    // and no nearer the value than that. (The screen is scaled to the
+    // window: client rects are brought back to the screen's own pixels.)
+    const inner = await ro.locator('[data-canopy-read-only]').evaluate((el) => {
+      const node = el.closest('[data-node-id]') as HTMLElement;
+      const box = node.getBoundingClientRect();
+      const k = box.width / node.offsetWidth;
+      const f = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      const w = (side: string) => parseFloat(s.getPropertyValue(`border-${side}-width`));
+      return [
+        (f.top - box.top) / k + w('top'),
+        (box.right - f.right) / k + w('right'),
+        (box.bottom - f.bottom) / k + w('bottom'),
+        (f.left - box.left) / k + w('left'),
+      ].map((px) => Math.round(px * 100) / 100);
+    });
+    expect(inner, '[top, right, bottom, left] inset of the inner edge').toEqual([2, 2, 2, 2]);
   });
 }
 
