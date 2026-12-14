@@ -163,10 +163,11 @@ test.describe('workspace tree', () => {
     // The internal category is dropped, with one warning.
     await expect(tree(page).getByText('Internal Screen')).toHaveCount(0);
     await expect(tree(page).getByText('@internal')).toHaveCount(0);
-    await page.waitForTimeout(1_500); // across at least one manifest poll
-    expect(
-      warnings.filter((w) => w.includes('dropping internal categories @internal'))
-    ).toHaveLength(1);
+    const dropped = () =>
+      warnings.filter((w) => w.includes('dropping internal categories @internal')).length;
+    await expect.poll(dropped).toBeGreaterThan(0);
+    await page.waitForTimeout(1_500); // no second warning across a manifest poll
+    expect(dropped()).toBe(1);
 
     // A non-ir entry is a disabled leaf that opens nothing.
     const legacy = tree(page).getByRole('treeitem', { name: 'Legacy Wrapper', exact: true });

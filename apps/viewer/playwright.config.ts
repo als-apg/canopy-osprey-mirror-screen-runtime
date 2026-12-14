@@ -5,9 +5,16 @@
 // Specs are named *.e2e.ts so vitest's default include (*.test.* / *.spec.*)
 // never collects them.
 
+import { createHash } from 'node:crypto';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
-const port = Number(process.env.E2E_PORT ?? 4179);
+// Each checkout gets its own port, so runs from two checkouts on one host
+// never share a server. E2E_PORT overrides it.
+const checkout = dirname(fileURLToPath(import.meta.url));
+const derivedPort = 20_000 + (createHash('sha256').update(checkout).digest().readUInt16BE(0) % 10_000);
+const port = Number(process.env.E2E_PORT ?? derivedPort);
 const origin = `http://127.0.0.1:${port}`;
 
 export default defineConfig({
@@ -36,7 +43,10 @@ export default defineConfig({
     command: 'node e2e/server.mjs',
     url: `${origin}/x/y/health`,
     env: { E2E_PORT: String(port), E2E_PREFIX: '/x/y' },
-    reuseExistingServer: !process.env.CI,
+    // A server already on the port may serve another checkout's build, so a
+    // run starts its own and fails if the port is taken. E2E_REUSE=1 reuses a
+    // server you started yourself (node e2e/server.mjs with the same E2E_PORT).
+    reuseExistingServer: process.env.E2E_REUSE === '1',
     stdout: 'ignore',
     stderr: 'pipe',
   },

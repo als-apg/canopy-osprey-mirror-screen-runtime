@@ -9,7 +9,6 @@ import { expect, test, type Page } from '@playwright/test';
 const PREFIX = '/x/y/';
 const PANEL = `${PREFIX}embed/drafts/e2e-panel`;
 
-test.describe.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1000, height: 700 } });
 
 const at = (x: number, y: number, width: number, height: number) => ({ x, y, width, height });

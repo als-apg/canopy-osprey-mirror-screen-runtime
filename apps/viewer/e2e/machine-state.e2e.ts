@@ -650,12 +650,17 @@ test.describe('machine toasts', () => {
         }
         await page.waitForTimeout(200);
       }
-      // A reachability change inside the limiter's window lands at its end.
+      // A reachability change inside the limiter's window lands at its end:
+      // hold past that window, then give a late timer its time to fire.
       await page.waitForTimeout(want.length > 0 ? 10_500 : 500);
-      const shown = await page.evaluate(
-        () => (window as unknown as { __machineToasts: string[] }).__machineToasts
-      );
-      expect([...shown].sort()).toEqual([...want].sort());
+      await expect
+        .poll(async () => {
+          const shown = await page.evaluate(
+            () => (window as unknown as { __machineToasts: string[] }).__machineToasts
+          );
+          return [...shown].sort();
+        })
+        .toEqual([...want].sort());
     });
   }
 

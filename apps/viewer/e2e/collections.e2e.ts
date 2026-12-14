@@ -28,8 +28,6 @@ import {
   sidebarOption,
 } from './dockHelpers';
 
-test.describe.configure({ timeout: 20_000 });
-
 const TRACE_PATH = '/x/y/trace/';
 const DOCK_KEY = 'canopy-workspace-dock:/x/y';
 const SHOW_SUB_SCREENS = 'canopy-viewer:show-sub-screens';

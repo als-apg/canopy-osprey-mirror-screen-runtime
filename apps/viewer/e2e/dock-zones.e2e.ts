@@ -197,8 +197,9 @@ for (const [name, layout] of [
         await page.mouse.up();
         await expect.poll(async () => layoutShape(await dockLayout(page))).toBe(SHAPES[name][zone]);
         await expect.poll(() => dropPreview(page), 'no highlight left behind').toBeNull();
-        await page.waitForTimeout(300);
-        expectSameRect(lit!.rect, await tileRectOf(page, X), `${zone}: landed vs highlighted`);
+        await expect(async () =>
+          expectSameRect(lit!.rect, await tileRectOf(page, X), `${zone}: landed vs highlighted`)
+        ).toPass();
       });
     }
   });
@@ -241,8 +242,9 @@ test.describe('the dock zones, the real pointer', () => {
     await expect
       .poll(async () => layoutShape(await dockLayout(page)))
       .toBe(`column[row[${A},${B}],${X}]`);
-    await page.waitForTimeout(300);
-    expectSameRect(lit!.rect, await tileRectOf(page, X), 'strip: landed vs highlighted');
+    await expect(async () =>
+      expectSameRect(lit!.rect, await tileRectOf(page, X), 'strip: landed vs highlighted')
+    ).toPass();
   });
 
   test('the top strip sits under the header row: the header adds a tab, past it is the edge', async ({
@@ -268,8 +270,9 @@ test.describe('the dock zones, the real pointer', () => {
     await expect
       .poll(async () => layoutShape(await dockLayout(page)))
       .toBe(`column[${X},row[${A},${B}]]`);
-    await page.waitForTimeout(300);
-    expectSameRect(lit!.rect, await tileRectOf(page, X), 'top strip: landed vs highlighted');
+    await expect(async () =>
+      expectSameRect(lit!.rect, await tileRectOf(page, X), 'top strip: landed vs highlighted')
+    ).toPass();
   });
 
   test('a whole tile dropped on its neighbour lands holding the highlight', async ({ page }) => {
@@ -288,9 +291,10 @@ test.describe('the dock zones, the real pointer', () => {
     await expect
       .poll(async () => layoutShape(await dockLayout(page)))
       .toBe(`column[${A}*|${X},${B}]`);
-    await page.waitForTimeout(300);
-    const landed = (await tileRectOf(page, B))!;
-    expect(contains(landed, lit!.rect), JSON.stringify([landed, lit!.rect])).toBe(true);
+    await expect(async () => {
+      const landed = (await tileRectOf(page, B))!;
+      expect(contains(landed, lit!.rect), JSON.stringify([landed, lit!.rect])).toBe(true);
+    }).toPass();
   });
 
   test('the toolbar beside the tabs adds a tab', async ({ page }) => {

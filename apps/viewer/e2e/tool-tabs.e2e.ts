@@ -20,8 +20,6 @@ const PREFIX = '/x/y/';
 // (src/storageScope.ts); under /x/y that is `canopy-viewer:tabs:/x/y`.
 const TABS = 'canopy-viewer:tabs:/x/y';
 
-test.describe.configure({ timeout: 15_000 });
-
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Screens' });
 const toolFrame = (page: Page, key: string) => page.locator(`iframe[data-tab-key="${key}"]`);
 const viewItem = (page: Page, name: string) =>

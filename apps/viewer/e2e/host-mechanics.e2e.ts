@@ -269,7 +269,8 @@ test.describe('host stylesheet mechanics', () => {
       const warnings = canopyWarnings(page);
       await installHost(page, { sheets: 'synthetic', scenario });
       await openProbePage(page, DARK);
-      await page.waitForTimeout(250);
+      await expect.poll(() => warnings.length).toBeGreaterThan(0);
+      await page.waitForTimeout(250); // no second warning
 
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toMatch(text);
