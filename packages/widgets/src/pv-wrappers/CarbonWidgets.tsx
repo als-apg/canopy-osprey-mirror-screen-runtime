@@ -549,7 +549,7 @@ export function CarbonPVTextInput({
           // The entry "Writes on Enter" (`writeOnEnter`, default true): leaving
           // the field, by a click elsewhere or Tab, writes or stages nothing and
           // shows the channel's value again, as caQtDM's caTextEntry and a
-          // single-line Phoebus entry do. `revertOnBlur` asks for the same.
+          // single-line Phoebus entry do.
           setHeld(null);
           setDraft(null);
         }}
