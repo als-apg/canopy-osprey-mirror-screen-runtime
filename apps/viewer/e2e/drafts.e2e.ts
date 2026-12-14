@@ -1,5 +1,5 @@
-// The Drafts section in a browser: the draft store's screens come first in
-// the tree, each with a chip; a host entry of config.json that annotates the
+// The Drafts section in a browser: the draft store's screens come right under
+// Tools in the tree, each with a chip; a host entry of config.json that annotates the
 // drafts draws no section and turns the chip, the second line and the link of
 // the drafts it names; the strip under the page head of an open draft says
 // the same and stays out of a print and of the chrome-less page a screenshot is taken from. The
@@ -52,9 +52,10 @@ const IN_REVIEW = {
 };
 
 test.describe('the Drafts section', () => {
-  test('lists the drafts first, as plain drafts without a host', async ({ page }) => {
+  test('lists the drafts right under Tools, as plain drafts without a host', async ({ page }) => {
     await page.goto(`${PREFIX}embed/`);
-    await expect(branches(page).first()).toHaveText('Drafts');
+    await expect(branches(page).first()).toHaveText('Tools');
+    await expect(branches(page).nth(1)).toHaveText('Drafts');
     await expect(section(page)).toHaveAttribute('data-drafts-annotations', 'none');
     await expect(row(page, PANEL)).toHaveAttribute('data-draft-state', 'draft');
     await expect(row(page, PANEL).locator('.draft-chip')).toHaveText('Draft');

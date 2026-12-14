@@ -1,4 +1,4 @@
-// The Drafts branch of the Browse tree: first in the tree, one row per screen
+// The Drafts branch of the Browse tree: under Tools, one row per screen
 // of the draft store under its title, each with a chip ("Draft", or the state
 // the embedding host gives it), the host's detail as a second line and its
 // link at the row's end. The drafts are listed nowhere else in the tree, the

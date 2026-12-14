@@ -1,6 +1,6 @@
 // The section rules with and without the compactSidebar host capability
 // (under the one-row sidebar header, or standalone): the Browse tree orders
-// its branches Pinned, Recent, the ticked collections, Browse, Tools in both;
+// its branches Tools, Drafts, Pinned, Recent, the ticked collections, Browse in both;
 // Pinned always renders while the collections are on (empty, it holds an
 // inert placeholder row); Recent starts expanded, carries no count and keeps
 // Clear recent on its header menu. In compact mode Browse folds single-child
@@ -9,7 +9,7 @@
 // A Recent row shows where its screen is, and the tabs of one page are one row.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import type { ManifestScreen } from '../api.js';
 import { EMPTY_PAGE } from '../pageTabs.js';
@@ -17,14 +17,18 @@ import { resetShowSubScreensStore, setShowSubScreens } from '../screenList.js';
 import { learnPage, resetPlaces } from '../screenPlaces.js';
 import { memberKey } from './collections.js';
 import type { Member } from './collections.js';
+import { MOVE_DOWN_LABEL, MOVE_UP_LABEL } from './CollectionMenu.js';
+import { resetSectionOrderStore } from './sectionOrder.js';
 import {
   BRANCH_RECENT,
+  BRANCH_SCREENS,
   BRANCH_TOOLS,
   BROWSE_LABEL,
   PINNED_LABEL,
   PINNED_PLACEHOLDER,
   RECENT_ALL_MARKER,
   RECENT_LABEL,
+  SECTION_TYPE,
   ScreenTree,
   TOOLS_LABEL,
   collapsedStorageKey,
@@ -161,6 +165,7 @@ function stored(): string[] {
 beforeEach(() => {
   localStorage.clear();
   resetShowSubScreensStore();
+  resetSectionOrderStore();
 });
 
 afterEach(() => {
@@ -170,33 +175,33 @@ afterEach(() => {
 });
 
 describe('compact sections', () => {
-  it('orders Drafts, Pinned, Recent, the ticked collections, Browse and Tools', () => {
+  it('orders Tools, Drafts, Pinned, Recent, the ticked collections and Browse', () => {
     compact({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
     expect(topLabels()).toEqual([
+      TOOLS_LABEL,
       'Drafts',
       PINNED_LABEL,
       RECENT_LABEL,
       'Operations',
       BROWSE_LABEL,
-      TOOLS_LABEL,
     ]);
   });
 
   it('keeps an empty Pinned holding its inert placeholder row', () => {
     compact({ collections: api() });
-    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual([TOOLS_LABEL, 'Drafts', PINNED_LABEL, BROWSE_LABEL]);
     expect(screen.getByText(PINNED_PLACEHOLDER)).toBeTruthy();
   });
 
   it('pin one: Pinned holds it in place of the placeholder', () => {
     compact({ collections: api({ pinned: [OVERVIEW] }) });
-    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual([TOOLS_LABEL, 'Drafts', PINNED_LABEL, BROWSE_LABEL]);
     expect(screen.queryByText(PINNED_PLACEHOLDER)).toBeNull();
   });
 
   it('open two: Recent follows Pinned, expanded, with no count', () => {
     compact({ collections: api({ recent: [OVERVIEW, BTS] }) });
-    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, RECENT_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual([TOOLS_LABEL, 'Drafts', PINNED_LABEL, RECENT_LABEL, BROWSE_LABEL]);
     const recent = branchItem(BRANCH_RECENT);
     expect(recent.getAttribute('aria-expanded')).toBe('true');
     expect(rowOf(recent).querySelector('.nav-tree__count')).toBeNull();
@@ -304,7 +309,7 @@ describe('compact sections', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Clear recent' }));
     expect(live.recentClear).toHaveBeenCalledTimes(1);
     view.update({ collections: { ...live, recent: [] } });
-    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual([TOOLS_LABEL, 'Drafts', PINNED_LABEL, BROWSE_LABEL]);
   });
 
   it('collapsing Recent is remembered across mounts; opening it forgets', () => {
@@ -337,9 +342,9 @@ describe('compact sections', () => {
     expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('without collections the compact tree shows Browse and Tools', () => {
+  it('without collections the compact tree shows Tools and Browse', () => {
     compact();
-    expect(topLabels()).toEqual(['Drafts', BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual([TOOLS_LABEL, 'Drafts', BROWSE_LABEL]);
   });
 });
 
@@ -369,12 +374,12 @@ describe('standard order without the capabilities', () => {
   it('keeps the same order, Recent expanded with no count, and plain folders', () => {
     standalone({ collections: api({ pinned: [OVERVIEW], shown: [OPS], recent: [BTS] }) });
     expect(topLabels()).toEqual([
+      TOOLS_LABEL,
       'Drafts',
       PINNED_LABEL,
       RECENT_LABEL,
       'Operations',
       BROWSE_LABEL,
-      TOOLS_LABEL,
     ]);
     expect(BROWSE_LABEL).toBe('Browse');
     expect(branchItem(BRANCH_RECENT).getAttribute('aria-expanded')).toBe('true');
@@ -384,7 +389,111 @@ describe('standard order without the capabilities', () => {
 
   it('keeps the empty Pinned placeholder', () => {
     standalone({ collections: api() });
-    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+    expect(topLabels()).toEqual([TOOLS_LABEL, 'Drafts', PINNED_LABEL, BROWSE_LABEL]);
     expect(screen.getByText(PINNED_PLACEHOLDER)).toBeTruthy();
+  });
+});
+
+describe('section order', () => {
+  /** A transfer that keeps what a drag writes, as a browser's does. */
+  function transfer() {
+    const data = new Map<string, string>();
+    return {
+      get types() {
+        return [...data.keys()];
+      },
+      setData: (type: string, value: string) => void data.set(type, value),
+      getData: (type: string) => data.get(type) ?? '',
+      dropEffect: 'none',
+      effectAllowed: 'all',
+    };
+  }
+
+  const heading = (label: string) =>
+    rowOf(topItems().find((item) => rowOf(item).textContent?.startsWith(label))!);
+
+  it('a heading dragged onto another puts its section in front of it, and it stays after a reload', () => {
+    const c = api({ pinned: [OVERVIEW], recent: [BTS] });
+    const view = standalone({ collections: c });
+    const moving = transfer();
+    fireEvent.dragStart(heading(BROWSE_LABEL), { dataTransfer: moving });
+    expect(moving.types).toContain(SECTION_TYPE);
+    expect(rowOf(branchItem(BRANCH_SCREENS)).classList.contains('nav-tree__row--dragging')).toBe(
+      true
+    );
+    const target = heading(PINNED_LABEL);
+    // Accepted: the browser is told to allow the drop, and the line shows above Pinned.
+    expect(fireEvent.dragOver(target, { dataTransfer: moving })).toBe(false);
+    expect(target.classList.contains('nav-tree__row--drop-before')).toBe(true);
+    fireEvent.drop(target, { dataTransfer: moving });
+    fireEvent.dragEnd(heading(BROWSE_LABEL));
+    const moved = [TOOLS_LABEL, 'Drafts', BROWSE_LABEL, PINNED_LABEL, RECENT_LABEL];
+    expect(topLabels()).toEqual(moved);
+    view.unmount();
+    standalone({ collections: c });
+    expect(topLabels()).toEqual(moved);
+  });
+
+  it('a drop that would change nothing draws no line and moves nothing', () => {
+    standalone({ collections: api() });
+    const moving = transfer();
+    fireEvent.dragStart(heading('Drafts'), { dataTransfer: moving });
+    const next = heading(PINNED_LABEL);
+    expect(fireEvent.dragOver(next, { dataTransfer: moving })).toBe(true);
+    expect(next.className).not.toMatch(/drop-(before|after)/);
+  });
+
+  it('the last heading takes a drop on its lower half after it', () => {
+    standalone({ collections: api() });
+    const moving = transfer();
+    fireEvent.dragStart(heading(TOOLS_LABEL), { dataTransfer: moving });
+    const last = heading(BROWSE_LABEL);
+    vi.spyOn(last, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 200, 20));
+    // jsdom has no DragEvent, so the pointer's height is set on the event.
+    const at = (event: Event) => {
+      Object.defineProperty(event, 'clientY', { value: 115 });
+      return event;
+    };
+    expect(fireEvent(last, at(createEvent.dragOver(last, { dataTransfer: moving })))).toBe(false);
+    expect(last.classList.contains('nav-tree__row--drop-after')).toBe(true);
+    fireEvent(last, at(createEvent.drop(last, { dataTransfer: moving })));
+    expect(topLabels()).toEqual(['Drafts', PINNED_LABEL, BROWSE_LABEL, TOOLS_LABEL]);
+  });
+
+  it('a member drag is not a section drag', () => {
+    standalone({ collections: api({ pinned: [OVERVIEW] }) });
+    const plain = { types: ['application/x-canopy-dock'], dropEffect: 'none' };
+    expect(fireEvent.dragOver(heading(BROWSE_LABEL), { dataTransfer: plain })).toBe(true);
+  });
+
+  it('Move up and Move down on a heading menu move its section one place', () => {
+    standalone({ collections: api({ recent: [BTS] }) });
+    fireEvent.contextMenu(heading(RECENT_LABEL));
+    fireEvent.click(screen.getByText(MOVE_UP_LABEL));
+    expect(topLabels()).toEqual([TOOLS_LABEL, 'Drafts', RECENT_LABEL, PINNED_LABEL, BROWSE_LABEL]);
+    fireEvent.contextMenu(heading(TOOLS_LABEL));
+    // The first section has no Move up, the last no Move down.
+    expect(screen.queryByText(MOVE_UP_LABEL)).toBeNull();
+    fireEvent.click(screen.getByText(MOVE_DOWN_LABEL));
+    expect(topLabels()).toEqual(['Drafts', TOOLS_LABEL, RECENT_LABEL, PINNED_LABEL, BROWSE_LABEL]);
+    // Recent's own entry stays on its menu.
+    fireEvent.contextMenu(heading(RECENT_LABEL));
+    expect(screen.getByText('Clear recent')).toBeTruthy();
+  });
+
+  it('Alt+Up and Alt+Down move the focused heading', () => {
+    standalone({ collections: api() });
+    fireEvent.keyDown(branchItem(BRANCH_SCREENS), { key: 'ArrowUp', altKey: true });
+    expect(topLabels()).toEqual([TOOLS_LABEL, 'Drafts', BROWSE_LABEL, PINNED_LABEL]);
+    fireEvent.keyDown(branchItem(BRANCH_TOOLS), { key: 'ArrowDown', altKey: true });
+    expect(topLabels()).toEqual(['Drafts', TOOLS_LABEL, BROWSE_LABEL, PINNED_LABEL]);
+  });
+
+  it('a collection ticked later lands after its default neighbour', () => {
+    const view = standalone({ collections: api() });
+    fireEvent.keyDown(branchItem(BRANCH_TOOLS), { key: 'ArrowDown', altKey: true });
+    view.unmount();
+    standalone({ collections: api({ shown: [OPS] }) });
+    expect(topLabels()).toEqual(['Drafts', TOOLS_LABEL, PINNED_LABEL, 'Operations', BROWSE_LABEL]);
   });
 });

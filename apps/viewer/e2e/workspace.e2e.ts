@@ -723,11 +723,11 @@ test.describe('workspace data browser default', () => {
     await expect(anyHead(page)).toHaveCount(0);
     await expect(traceIframe(page)).toHaveAttribute('data-visible', 'true');
 
-    // The top-level branches (no collections served): Drafts, Browse, then Tools.
+    // The top-level branches (no collections served): Tools, Drafts, then Browse.
     const branches = tree(page).locator(
       '[role="tree"] > [role="treeitem"][aria-level="1"] > .nav-tree__row .nav-tree__label'
     );
-    await expect(branches).toHaveText(['Drafts', 'Browse', 'Tools']);
+    await expect(branches).toHaveText(['Tools', 'Drafts', 'Browse']);
     await expect(leaf(page, '@trace')).toContainText('Data Browser (Trace)');
     await expect(leaf(page, '@trace')).toHaveAttribute('aria-selected', 'true');
   });

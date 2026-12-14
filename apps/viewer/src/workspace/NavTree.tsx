@@ -64,8 +64,12 @@
 //               on the moved row once the tree re-renders it elsewhere.
 //   drop        `dropZone` makes the row a drop target for the drags it
 //               `accepts` (checked from the dataTransfer's types on dragover);
-//               the row is outlined while one is over it. `onDragEnd` runs
-//               when a drag from the row ends, dropped or not.
+//               the row is outlined while one is over it. A zone with `edge`
+//               instead draws a line on the row's top or bottom edge, the
+//               side `edge` names for the pointer's half of the row, and
+//               refuses the drag where `edge` gives null; its `onDrop` gets
+//               that side. `onDragEnd` runs when a drag from the row ends,
+//               dropped or not.
 //   breadcrumb  folded folder names (treeCompaction.ts) render muted before
 //               the label, joined by ›, and are part of the row's name.
 //   count       a number after the label (RECENT's size); it is the row's
@@ -173,7 +177,27 @@ export interface NavNode {
 export interface NavDropZone {
   /** Whether a drag carrying this transfer may drop here (types only, on dragover). */
   accepts: (dataTransfer: DataTransfer | null) => boolean;
-  onDrop: (dataTransfer: DataTransfer | null) => void;
+  /**
+   * Where a drop lands for the pointer over the row's lower half or not: a
+   * line on that edge, or null for no drop. Without it the row is outlined.
+   */
+  edge?: (dataTransfer: DataTransfer | null, lowerHalf: boolean) => NavDropEdge | null;
+  onDrop: (dataTransfer: DataTransfer | null, edge?: NavDropEdge) => void;
+}
+
+/** The edge of a row a drop line is drawn on. */
+export type NavDropEdge = 'before' | 'after';
+
+/** The line a zone with `edge` draws, by edge. */
+const DROP_LINE: Record<NavDropEdge, CSSProperties> = {
+  before: { boxShadow: 'inset 0 2px 0 var(--canopy-accent, currentColor)' },
+  after: { boxShadow: 'inset 0 -2px 0 var(--canopy-accent, currentColor)' },
+};
+
+/** Whether a drag event's pointer is over the lower half of `row`. */
+function inLowerHalf(event: ReactDragEvent, row: Element): boolean {
+  const rect = row.getBoundingClientRect();
+  return event.clientY > rect.top + rect.height / 2;
 }
 
 /** What was held when a node was activated. */
@@ -384,6 +408,8 @@ export function NavTree({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   /** The row a drop-zone drag is over, if any. */
   const [dropId, setDropId] = useState<string | null>(null);
+  /** The edge the drop line is on, for a zone with `edge`; null: an outline. */
+  const [dropEdge, setDropEdge] = useState<NavDropEdge | null>(null);
   const treeRef = useRef<HTMLUListElement>(null);
   /** The row to focus once the render that puts it in the DOM has committed. */
   const pendingFocus = useRef<string | null>(null);
@@ -650,7 +676,8 @@ export function NavTree({
       node.detail !== undefined ? 'nav-tree__row--two-line' : '',
       selected ? 'nav-tree__row--selected' : '',
       draggingId === node.id ? 'nav-tree__row--dragging' : '',
-      dropId === node.id ? 'nav-tree__row--drop-target' : '',
+      dropId === node.id && dropEdge === null ? 'nav-tree__row--drop-target' : '',
+      dropId === node.id && dropEdge !== null ? `nav-tree__row--drop-${dropEdge}` : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -711,9 +738,11 @@ export function NavTree({
         <div
           className={rowClasses}
           style={
-            dropId === node.id
-              ? { boxShadow: 'inset 0 0 0 2px var(--canopy-focus, currentColor)' }
-              : undefined
+            dropId !== node.id
+              ? undefined
+              : dropEdge !== null
+                ? DROP_LINE[dropEdge]
+                : { boxShadow: 'inset 0 0 0 2px var(--canopy-focus, currentColor)' }
           }
           draggable={dragSource || undefined}
           onDragStart={
@@ -736,11 +765,20 @@ export function NavTree({
           onDragOver={
             zone
               ? (event: ReactDragEvent) => {
-                  if (!zone.accepts(event.dataTransfer ?? null)) return;
+                  const transfer = event.dataTransfer ?? null;
+                  if (!zone.accepts(transfer)) return;
+                  const edge = zone.edge
+                    ? zone.edge(transfer, inLowerHalf(event, event.currentTarget))
+                    : null;
+                  if (zone.edge && edge === null) {
+                    if (dropId === node.id) setDropId(null);
+                    return;
+                  }
                   event.preventDefault();
                   event.stopPropagation();
                   if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
                   if (dropId !== node.id) setDropId(node.id);
+                  if (dropEdge !== edge) setDropEdge(edge);
                 }
               : undefined
           }
@@ -755,10 +793,15 @@ export function NavTree({
             zone
               ? (event: ReactDragEvent) => {
                   setDropId(null);
-                  if (!zone.accepts(event.dataTransfer ?? null)) return;
+                  const transfer = event.dataTransfer ?? null;
+                  if (!zone.accepts(transfer)) return;
+                  const edge = zone.edge
+                    ? zone.edge(transfer, inLowerHalf(event, event.currentTarget))
+                    : null;
+                  if (zone.edge && edge === null) return;
                   event.preventDefault();
                   event.stopPropagation();
-                  zone.onDrop(event.dataTransfer ?? null);
+                  zone.onDrop(transfer, edge ?? undefined);
                 }
               : undefined
           }

@@ -1,6 +1,12 @@
 // The workspace's sidebar tree: one NavTree whose top-level branches are
-// section captions, in order: Drafts, Pinned, Recent, each shown collection
-// (list order, members in array order), each host section, Browse and Tools.
+// section captions, by default in the order Tools, Drafts, Pinned, Recent,
+// each shown collection (list order, members in array order), each host
+// section and Browse. The operator rearranges them (sectionOrder.ts): a
+// heading drags its section in front of another heading, or after the last
+// one, with a line where it will land and no line for a drop that changes
+// nothing; Move up and Move down on every heading's menu, and Alt+Up /
+// Alt+Down on a focused heading, move it one place. The arrangement is kept
+// per user in this browser and survives a reload.
 // Each section but Drafts and Pinned is omitted when empty; their rows carry the host
 // contract's `.canopy-section-heading` and are drawn as small capitals
 // (ScreenTree.css), still branches for the keyboard. Under the tree a footer
@@ -8,8 +14,8 @@
 // screen.
 //
 //   Drafts       every screen of the `drafts` category (canopy_mcp's draft
-//                store), one row per draft under its title, by title, first
-//                in the tree and nowhere else in it. A row opens the draft
+//                store), one row per draft under its title, by title, by
+//                default right under Tools, and nowhere else in the tree. A row opens the draft
 //                like a member row and carries a chip: "Draft", or the state
 //                the embedding host gives it (draftAnnotations.ts), with the
 //                host's detail as a second line after an arrow and, on hover,
@@ -104,7 +110,7 @@
 // tree's own controls row (SidebarQueryContext).
 //
 // Host sections (`hostSections`, config.json): one branch per section the
-// embedding host names, after the collections and before Browse and Tools,
+// embedding host names, after the collections and before Browse,
 // in the given order, captioned like the others. Its rows are what the
 // section's URL answers (hostSections.ts): the note first, when one is
 // given, then the items. An item with a screen opens
@@ -183,6 +189,13 @@ import { storageKey } from '../storageScope.js';
 import { DRAFT_STATE, NO_DRAFT_ANNOTATIONS, draftLinkLabel } from './draftAnnotations.js';
 import type { DraftAnnotations } from './draftAnnotations.js';
 import { openHostLink, sectionsToDraw, useHostSections } from './hostSections.js';
+import {
+  moveSection,
+  orderedSections,
+  placeSection,
+  setSectionOrder,
+  useSectionOrder,
+} from './sectionOrder.js';
 import type { HostSectionItem } from './hostSections.js';
 import {
   CODE_SCREEN,
@@ -207,7 +220,7 @@ import {
 } from './CollectionMenu.js';
 import type { BrowserDrag } from './dock/useDockBridge.js';
 import { NavTree } from './NavTree.js';
-import type { NavActivation, NavNode } from './NavTree.js';
+import type { NavActivation, NavDropEdge, NavNode } from './NavTree.js';
 import type { SavedView } from './savedViews.js';
 import { instanceShowsMember, screenMemberTabKey, tabKey } from './tabs.js';
 import type { OpenMode, TabsState } from './tabs.js';
@@ -253,6 +266,8 @@ export type BrowseCollections = Pick<
 
 /** The dataTransfer type of a member drag that reorders its collection. */
 export const REORDER_TYPE = 'application/x-canopy-collection-member';
+/** The dataTransfer type of a heading drag that moves its section; the value is its id. */
+export const SECTION_TYPE = 'application/x-canopy-sidebar-section';
 
 export interface ScreenTreeProps {
   /** The manifest's screens, unfiltered; null before the first manifest. */
@@ -793,6 +808,9 @@ export function ScreenTree({
   const [renaming, setRenaming] = useState<Collection | null>(null);
   /** The member drag that may reorder its collection: its ref and member index. */
   const reorderDrag = useRef<{ ref: string; index: number } | null>(null);
+  /** The section whose heading is being dragged (sectionOrder.ts), or null. */
+  const sectionDrag = useRef<string | null>(null);
+  const sectionOrder = useSectionOrder();
   /** All screens' manual state for this session; null = the default (expanded). */
   const [screensOpen, setScreensOpen] = useState<boolean | null>(null);
   /** The member group the user last activated a row from. */
@@ -1554,6 +1572,8 @@ export function ScreenTree({
   // --- selection branches (rows filtered while searching) ---
 
   const selectionNodes: NavNode[] = [];
+  /** A heading's own menu entries, per branch that has some: its menu is built below. */
+  const headingItems = new Map<string, () => MenuItemSpec[]>();
   if (live) {
     // Pinned and Recent draw only while the sidebar's menu shows them; a
     // hidden one keeps its pins and entries.
@@ -1594,11 +1614,11 @@ export function ScreenTree({
         children: recentRows(
           recentMembers.map((row) => memberNode(GROUP_RECENT, row.member, undefined, row))
         ),
-        onMenu: live.recentClear
-          ? (x, y) =>
-              openMenu(x, y, [{ label: 'Clear recent', run: () => void live.recentClear?.() }])
-          : undefined,
       });
+      if (live.recentClear) {
+        const clear = live.recentClear;
+        headingItems.set(BRANCH_RECENT, () => [{ label: 'Clear recent', run: () => void clear() }]);
+      }
     }
     for (const collection of shown) {
       // A collection whose name matches keeps every member.
@@ -1620,8 +1640,6 @@ export function ScreenTree({
       );
       const group = node.id.slice(COLLECTION_PREFIX.length);
       const open = renaming !== null && renaming.ref === collection.ref ? renaming : null;
-      // openMenu reads the embed anchor only from the context-menu event.
-      // eslint-disable-next-line react-hooks/refs -- never called during render
       selectionNodes.push({
         ...node,
         ...(open
@@ -1642,8 +1660,8 @@ export function ScreenTree({
             editable ? { collection, index: collection.members.indexOf(m) } : undefined
           )
         ),
-        onMenu: (x, y) => openMenu(x, y, items()),
       });
+      headingItems.set(node.id, items);
     }
   }
 
@@ -1787,8 +1805,13 @@ export function ScreenTree({
     });
   }
 
-  // Drafts, Pinned, Recent, the collections, the host sections, Browse, Tools.
-  const nodes: NavNode[] = [...(draftsNode ? [draftsNode] : []), ...selectionNodes, ...hostNodes];
+  // By default Tools, Drafts, Pinned, Recent, the collections, the host
+  // sections and Browse; the operator's arrangement over it (sectionOrder.ts).
+  const defaultNodes: NavNode[] = [
+    ...(draftsNode ? [draftsNode] : []),
+    ...selectionNodes,
+    ...hostNodes,
+  ];
 
   // With a navigation: its tree, then the folders in one last group while
   // "Browse all files" is on or a search is under way.
@@ -1810,7 +1833,7 @@ export function ScreenTree({
           : []),
       ];
   if (screensChildren.length > 0) {
-    nodes.push({
+    defaultNodes.push({
       id: BRANCH_SCREENS,
       label: BROWSE_LABEL,
       className: 'screen-tree__branch screen-tree__heading screen-tree__screens',
@@ -1820,7 +1843,7 @@ export function ScreenTree({
     });
   }
   if (toolNodes.length > 0) {
-    nodes.push({
+    defaultNodes.unshift({
       id: BRANCH_TOOLS,
       label: TOOLS_LABEL,
       className: 'screen-tree__branch screen-tree__heading',
@@ -1829,6 +1852,12 @@ export function ScreenTree({
       children: toolNodes,
     });
   }
+  const nodeById = new Map(defaultNodes.map((node) => [node.id, node]));
+  const shownIds = orderedSections(
+    defaultNodes.map((node) => node.id),
+    sectionOrder
+  );
+  const nodes: NavNode[] = shownIds.map((id) => nodeById.get(id)!);
 
   const screensExpanded = q !== '' || (screensOpen ?? true);
   const expandedIds = new Set<string>();
@@ -1850,20 +1879,76 @@ export function ScreenTree({
   };
   walkExpanded(nodes);
 
-  // Every section header answers a right-click: one with no menu of its own
-  // (Tools, Screens) offers the fold its chevron does, Drafts and a host
-  // section their Refresh first.
+  // Every section header answers a right-click: one with entries of its own
+  // (Recent, a collection) offers those, any other (Tools, Browse) the fold
+  // its chevron does, Drafts and a host section their Refresh first. Each
+  // then offers Move up and Move down, and its heading drags its section in
+  // front of another heading, or after the last one (sectionOrder.ts).
+  const sectionAt = (id: string) => shownIds.indexOf(id);
+  const sectionEdge = (id: string, lowerHalf: boolean): NavDropEdge | null => {
+    const dragged = sectionDrag.current;
+    if (dragged === null || dragged === id) return null;
+    const last = sectionAt(id) === shownIds.length - 1;
+    const edge: NavDropEdge = last && lowerHalf ? 'after' : 'before';
+    // A drop that leaves the order as it is draws no line.
+    const next = shownIds[sectionAt(dragged) + 1] ?? null;
+    if (edge === 'before' ? next === id : next === null) return null;
+    return edge;
+  };
+  const moveSectionBy = (id: string, delta: -1 | 1) =>
+    setSectionOrder(moveSection(sectionOrder, shownIds, id, delta));
   const sections = nodes.map((node): NavNode => {
-    if (node.onMenu || !node.children?.length) return node;
+    const at = sectionAt(node.id);
+    const own = headingItems.get(node.id);
     const open = expandedIds.has(node.id);
     const refresh = branchRefresh.get(node.id);
-    const fold = [
-      ...(refresh ? [{ label: HOST_SECTION_REFRESH, run: refresh }] : []),
-      { label: open ? 'Collapse' : 'Expand', run: () => setExpanded(node.id, !open) },
+    const moves: MenuItemSpec[] = [
+      ...(at > 0 ? [{ label: MOVE_UP_LABEL, run: () => moveSectionBy(node.id, -1) }] : []),
+      ...(at < shownIds.length - 1
+        ? [{ label: MOVE_DOWN_LABEL, run: () => moveSectionBy(node.id, 1) }]
+        : []),
     ];
-    // openMenu reads the embed anchor only from the context-menu event.
-    // eslint-disable-next-line react-hooks/refs -- never called during render
-    return { ...node, onMenu: (x, y) => openMenu(x, y, fold) };
+    const items = (): MenuItemSpec[] => [
+      ...(own
+        ? own()
+        : [
+            ...(refresh ? [{ label: HOST_SECTION_REFRESH, run: refresh }] : []),
+            { label: open ? 'Collapse' : 'Expand', run: () => setExpanded(node.id, !open) },
+          ]),
+      ...moves,
+    ];
+    return {
+      ...node,
+      onMenu: (x, y) => openMenu(x, y, items()),
+      onMove: (delta) => moveSectionBy(node.id, delta),
+      onDragStart: (transfer) => {
+        try {
+          if (transfer) {
+            transfer.effectAllowed = 'move';
+            transfer.setData(SECTION_TYPE, node.id);
+          }
+        } catch {
+          // A transfer that refuses the type: the in-memory drag still moves.
+        }
+        sectionDrag.current = node.id;
+      },
+      onDragEnd: () => {
+        sectionDrag.current = null;
+      },
+      dropZone: {
+        accepts: (transfer) =>
+          sectionDrag.current !== null &&
+          (transfer === null || Array.from(transfer.types ?? []).includes(SECTION_TYPE)),
+        edge: (_transfer, lowerHalf) => sectionEdge(node.id, lowerHalf),
+        onDrop: (_transfer, edge) => {
+          const dragged = sectionDrag.current;
+          sectionDrag.current = null;
+          if (dragged === null || edge === undefined) return;
+          const beforeId = edge === 'before' ? node.id : null;
+          setSectionOrder(placeSection(sectionOrder, shownIds, dragged, beforeId));
+        },
+      },
+    };
   });
 
   // --- aria-selected ---
