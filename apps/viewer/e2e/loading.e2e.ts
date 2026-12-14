@@ -12,7 +12,6 @@ const MANIFEST = `**${PREFIX}drafts/manifest.json*`;
 const PANEL_KEY = 'drafts/e2e-panel';
 const HOST_PAGE = `${PREFIX}__loading-host.html`;
 
-test.describe.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1200, height: 800 } });
 
 const tree = (page: Page) => page.getByRole('navigation', { name: 'Screens' });

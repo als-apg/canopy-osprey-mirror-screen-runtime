@@ -13,7 +13,6 @@ import { openMore, pageHead, seedTabs, zoomControl, zoomPercent } from './dockHe
 
 const PREFIX = '/x/y/';
 
-test.describe.configure({ timeout: 20_000 });
 test.use({ viewport: { width: 1400, height: 850 } });
 
 const leaf = (page: Page, key: string) => page.locator(`[data-screen-key="${key}"]`);

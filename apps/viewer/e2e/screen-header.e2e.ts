@@ -28,7 +28,6 @@ const MACRO_KEY = 'drafts/macro-panel?DEVICE=B';
 // (src/storageScope.ts); under /x/y that is `canopy-viewer:tabs:/x/y`.
 const TABS = 'canopy-viewer:tabs:/x/y';
 
-test.describe.configure({ timeout: 15_000 });
 test.use({ viewport: { width: 1400, height: 850 } });
 
 const head = (page: Page, key = KEY) => pageHead(page, key);
