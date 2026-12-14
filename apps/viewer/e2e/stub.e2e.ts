@@ -4,6 +4,7 @@
 // own probe id, which the server counts per probe.
 
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+import { expectPollsLanded } from './dockHelpers';
 
 const PREFIX = '/x/y/';
 
@@ -80,7 +81,7 @@ test.describe('Trace stub', () => {
       window.postMessage({ type: 'canopy:trace-visibility', visible: false }, location.origin)
     );
     await expect(page.locator('body')).toHaveAttribute('data-visible', 'false');
-    await page.waitForTimeout(300); // let a poll already in flight land
+    await expectPollsLanded(page.locator('body'));
     const paused = await moleCount(request, id);
     await page.waitForTimeout(2_500);
     expect(await moleCount(request, id)).toBe(paused);
@@ -140,7 +141,7 @@ test.describe('Trace stub', () => {
 
     await page.locator('#toggle-trace').click();
     await expect(trace.locator('body')).toHaveAttribute('data-visible', 'false');
-    await page.waitForTimeout(300);
+    await expectPollsLanded(trace.locator('body'));
     const paused = await moleCount(request, id);
     await page.waitForTimeout(2_500);
     expect(await moleCount(request, id)).toBe(paused);

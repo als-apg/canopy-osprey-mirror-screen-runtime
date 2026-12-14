@@ -27,8 +27,10 @@
 //   quick open    primary+K (Meta or Ctrl) pressed in this page posts
 //                 {type:'canopy:quick-open'}, as react-trace's embed bridge
 //                 does; window.__postQuickOpen() posts it on request
-//   __traceStub   { probe, visible, polls, hostbar, received[], invoked[] } for
-//                 specs to inspect
+//   __traceStub   { probe, visible, polls, inFlight, hostbar, received[],
+//                 invoked[] } for specs to inspect; inFlight counts polls sent
+//                 and not yet answered, so 0 means every poll sent has reached
+//                 the server's counter
 //
 // Only messages from window.parent on this page's own origin are accepted.
 
@@ -58,6 +60,7 @@
     probe: probeFrom(window.location.search),
     visible: true,
     polls: 0,
+    inFlight: 0,
     hostbar: new URLSearchParams(window.location.search).get('hostbar') === '1',
     received: [],
     invoked: [],
@@ -80,9 +83,14 @@
     if (!state.visible) return;
     state.polls += 1;
     render();
-    fetch(molesUrl, { cache: 'no-store' }).catch(function () {
-      /* a failed poll is the server's concern; the counter is what specs read */
-    });
+    state.inFlight += 1;
+    fetch(molesUrl, { cache: 'no-store' })
+      .catch(function () {
+        /* a failed poll is the server's concern; the counter is what specs read */
+      })
+      .then(function () {
+        state.inFlight -= 1;
+      });
   }
 
   function post(message) {

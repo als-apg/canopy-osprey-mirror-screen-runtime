@@ -45,6 +45,7 @@ import {
   dockRoot,
   dragTo,
   edgePoint,
+  expectPollsLanded,
   layoutKeys,
   layoutShape,
   newToolTab,
@@ -451,7 +452,7 @@ test.describe('dock persistence', () => {
     await expect(
       page.frameLocator(`iframe[data-tab-key="${CORRELATION}"]`).locator('body')
     ).toHaveAttribute('data-visible', 'false');
-    await page.waitForTimeout(300);
+    await expectPollsLanded(page.frameLocator(`iframe[data-tab-key="${CORRELATION}"]`).locator('body'));
     const corrStopped = await moleCount(request, corrId);
     const traceBefore = await moleCount(request, traceId);
     await page.waitForTimeout(2_500);
