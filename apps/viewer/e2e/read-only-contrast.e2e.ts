@@ -91,6 +91,9 @@ async function open(page: Page): Promise<void> {
     await expect(field(page, `live-${id}`)).toHaveValue(/48\.7/);
     await expect(field(page, `ro-${id}`)).toHaveValue(/48\.7/);
   }
+  // Carbon fades a field's fill in once its value has come: the colours are
+  // read when it has.
+  await page.waitForFunction(() => document.getAnimations().length === 0);
 }
 
 const field = (page: Page, id: string): Locator => page.locator(`[data-node-id="${id}"] input`);
