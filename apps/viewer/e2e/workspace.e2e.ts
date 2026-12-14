@@ -14,6 +14,7 @@ import {
   dockLayout,
   dragTo,
   dragToEdge,
+  expectPollsLanded,
   pageHead,
   tileBar,
   tilesOf,
@@ -1007,7 +1008,7 @@ test.describe('workspace Trace tab', () => {
 test.describe('workspace Trace pause', () => {
   test.describe.configure({ retries: 0 });
 
-  /** Hidden: wait for the stub to report it (or 1.5 s), then no poll for 5 s. */
+  /** Hidden: wait for the stub to report it (or 1.5 s) and its last poll to land, then no poll for 5 s. */
   async function expectPaused(
     page: Page,
     request: APIRequestContext,
@@ -1017,7 +1018,7 @@ test.describe('workspace Trace pause', () => {
     await expect(body.locator('body'))
       .toHaveAttribute('data-visible', 'false', { timeout: 1_500 })
       .catch(() => undefined);
-    await page.waitForTimeout(250); // a poll already in flight lands
+    await expectPollsLanded(body.locator('body'));
     const paused = await moleCount(request, id);
     await page.waitForTimeout(5_000);
     expect(await moleCount(request, id)).toBe(paused);

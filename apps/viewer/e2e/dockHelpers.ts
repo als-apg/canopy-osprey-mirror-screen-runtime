@@ -788,3 +788,15 @@ export async function sidebarEntry(page: Page | Frame, name: string | RegExp): P
   await expect(menu).toBeVisible();
   return menu.getByRole('menuitem', { name });
 }
+
+/**
+ * Resolves once the Trace stub in `body`'s frame has no poll in flight: every
+ * poll it sent has reached the server's counter.
+ */
+export async function expectPollsLanded(body: Locator): Promise<void> {
+  await expect
+    .poll(() =>
+      body.evaluate(() => (window as unknown as { __traceStub: { inFlight: number } }).__traceStub.inFlight)
+    )
+    .toBe(0);
+}
