@@ -1,5 +1,5 @@
-// The Browse tree: Pinned, Recent, the shown
-// collections, Browse and Tools in one NavTree; the Browse branch's session-only
+// The Browse tree: Tools, Pinned, Recent, the shown
+// collections and Browse in one NavTree; the Browse branch's session-only
 // expansion; `<group>:<key>` node ids; the aria-selected rule; no star, Pin and
 // Unpin on the row menus; the section icons of member rows; member and
 // collection row menus; row rules through openMember; the sub-screen toggle
@@ -236,18 +236,18 @@ afterEach(() => {
 });
 
 describe('Browse tree branches', () => {
-  it('orders Pinned, Recent, the shown collections, Browse, Tools', () => {
+  it('orders Tools, Pinned, Recent, the shown collections, Browse', () => {
     tree({
       collections: withPinned([OVERVIEW], { recent: [BTS], shown: [OPS, MINE] }),
     });
     expect(topLabels()).toEqual([
+      'Tools',
       'Drafts',
       'Pinned',
       'Recent',
       'Operations',
       'My panels',
       'Browse',
-      'Tools',
     ]);
     for (const item of topItems()) {
       expect(rowOf(item).classList.contains('canopy-section-heading')).toBe(true);
@@ -268,12 +268,12 @@ describe('Browse tree branches', () => {
     expect(branch('Operations').getAttribute('title')).toContain('Operations');
   });
 
-  it('omits each empty branch but Pinned; without the feature only Browse and Tools', () => {
+  it('omits each empty branch but Pinned; without the feature only Tools and Browse', () => {
     tree({ collections: api() });
-    expect(topLabels()).toEqual(['Drafts', 'Pinned', 'Browse', 'Tools']);
+    expect(topLabels()).toEqual(['Tools', 'Drafts', 'Pinned', 'Browse']);
     cleanup();
     tree({ collections: api({ enabled: false, shown: [OPS], recent: [BTS] }) });
-    expect(topLabels()).toEqual(['Drafts', 'Browse', 'Tools']);
+    expect(topLabels()).toEqual(['Tools', 'Drafts', 'Browse']);
     expect(screen.queryByRole('button', { name: 'Pin' })).toBeNull();
     cleanup();
     tree({ tools: [], screens: [] });
@@ -576,8 +576,12 @@ describe('Browse tree selection', () => {
         '@trace/2': { query: 'pvs=B', from: memberKey(NAMED_TRACE) },
       },
     };
+    // Tools first in the tree, its row is the first occurrence: with Tools
+    // folded, the member is.
+    globalThis.localStorage.setItem(collapsedStorageKey(), JSON.stringify(['branch:tools']));
     tree({ collections: api({ shown: [OPS] }), activeKey: '@trace/2', tabs });
     expect(row('facility:ops', NAMED_TRACE).getAttribute('aria-selected')).toBe('true');
+    globalThis.localStorage.removeItem(collapsedStorageKey());
     // Its Tools row is the candidate when the member is not visible.
     cleanup();
     tree({ collections: api({ shown: [OPS] }), activeKey: '@trace', tabs });

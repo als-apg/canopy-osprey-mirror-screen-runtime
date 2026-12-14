@@ -443,7 +443,7 @@ describe('ScreenTree Tools section', () => {
     expect(document.querySelector('[data-screen-key="@trace"]')).toBeNull();
   });
 
-  it('puts the data browser under a Tools branch below the Browse branch', () => {
+  it('puts the data browser under a Tools branch above the Browse branch', () => {
     render(<ScreenTree screens={SCREENS} tools={TRACE} onOpen={() => {}} />);
     const tools = branch('Tools')!;
     const screens = branch('Browse')!;
@@ -458,7 +458,7 @@ describe('ScreenTree Tools section', () => {
     expect(entry.querySelector('svg')).not.toBeNull();
     const follows = (a: Node, b: Node) =>
       (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
-    expect(follows(screens, tools)).toBe(true);
+    expect(follows(tools, screens)).toBe(true);
     expect(follows(tools, entry)).toBe(true);
     expect(childItems(tools)).toContain(entry);
     expect(descendantItems(screens)).toContain(treeItem('bts'));
@@ -811,7 +811,9 @@ describe('ScreenTree Pinned branch and pinning', () => {
     expect(pinned).not.toBeNull();
     expect(pinned!.id).toBe('screen-tree-' + encodeURIComponent(BRANCH_PINNED));
     // Pinned comes right after Drafts and its one row.
-    expect(labels().slice(0, 3)).toEqual(['Drafts', DRAFTS_EMPTY, 'Pinned']);
+    const shown = labels();
+    const drafts = shown.indexOf('Drafts');
+    expect(shown.slice(drafts, drafts + 3)).toEqual(['Drafts', DRAFTS_EMPTY, 'Pinned']);
     const rows = pinnedRows();
     expect(rows).toHaveLength(1);
     const placeholder = rows[0]!;

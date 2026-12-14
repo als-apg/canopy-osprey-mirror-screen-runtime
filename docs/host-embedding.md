@@ -98,9 +98,10 @@ Every value is rendered as text, never as HTML. An item with neither `href`
 nor `screen` is a row of plain text. An item whose `screen` the library does
 not list opens its `href` instead, or is disabled when it has none.
 
-The sections sit after Drafts and the collections and before Browse and Tools,
-in the order given, and are headings of the same tree: they fold and are remembered like the
-others, the arrow keys walk through them, and the search filters their items
+By default the sections sit after Drafts and the collections and before
+Browse, in the order given, and are headings of the same tree: they fold and
+are remembered like the others, the operator can drag them to another place
+like the others, the arrow keys walk through them, and the search filters their items
 by label and detail. A heading carries a refresh button; Refresh is also on
 its menu (right-click, Shift+F10), which is how the keyboard reaches it. A
 section reads "Loading" until its answer arrives, shows its `note` or "Nothing

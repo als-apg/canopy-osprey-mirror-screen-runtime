@@ -266,8 +266,8 @@ test.describe('Pinned', () => {
     collectionsApi,
   }) => {
     await openWorkspace(page);
-    // Pinned always renders after Drafts, with an inert placeholder while empty; Tools follow Browse.
-    await expect.poll(() => topBranches(page)).toEqual(['Drafts', 'Pinned', 'Browse', 'Tools']);
+    // Pinned always renders after Drafts, with an inert placeholder while empty; Tools come first.
+    await expect.poll(() => topBranches(page)).toEqual(['Tools', 'Drafts', 'Pinned', 'Browse']);
     await expect(
       tree(page).getByText('The pin in the head of a screen keeps it here.')
     ).toBeVisible();
@@ -279,7 +279,7 @@ test.describe('Pinned', () => {
     await page.getByRole('menuitem', { name: 'Pin', exact: true }).click();
 
     await expect(branch(page, 'pinned')).toBeVisible();
-    await expect.poll(() => topBranches(page)).toEqual(['Drafts', 'Pinned', 'Browse', 'Tools']);
+    await expect.poll(() => topBranches(page)).toEqual(['Tools', 'Drafts', 'Pinned', 'Browse']);
     await expect(
       page.locator('li[data-group="pinned"][data-member-key="screen:drafts/e2e-panel"]')
     ).toBeVisible();

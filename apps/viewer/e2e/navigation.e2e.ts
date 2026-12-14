@@ -65,12 +65,12 @@ test.describe('library navigation', () => {
     await withNavigation(page);
     await openWorkspace(page);
     await expect(item(page, 'Browse')).toBeVisible();
-    // Tools follow Browse.
+    // Tools come before Browse, first in the tree.
     const branches = await tree(page)
       .locator('[data-branch]')
       .evaluateAll((els) => els.map((el) => el.getAttribute('data-branch')));
     expect(branches.indexOf('screens')).toBeGreaterThanOrEqual(0);
-    expect(branches.indexOf('tools')).toBeGreaterThan(branches.indexOf('screens'));
+    expect(branches.indexOf('tools')).toBe(0);
     // The third top-level entry (Operations) starts collapsed; the folder tree is not there.
     expect(await screenRows(page)).toEqual([
       'Start here',
