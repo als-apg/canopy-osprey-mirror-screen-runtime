@@ -78,7 +78,8 @@ function colorProp(value: unknown): string | undefined {
  * not turned, `tabSpacing` (default 2) apart, the selected one in
  * `selectedColor`, the others in `deselectedColor` (Phoebus navigation tabs);
  * a vertical column of them is `tabWidth` wide. A button with an empty title
- * keeps its place and is not drawn.
+ * keeps its place and is not drawn. A bar 0 px across (`tabHeight: 0`, or a
+ * column of 0 px buttons: a Qt stacked widget) is not drawn at all.
  */
 export function TabPages({ titles, width, height, props, children }: TabPagesProps) {
   const pages = Children.toArray(children);
@@ -275,83 +276,87 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
         }}
       />
       {pages.length === titles.length ? pages[active] : pages}
-      <div
-        data-tab-bar=""
-        style={{
-          position: 'absolute',
-          left: 0,
-          top: 0,
-          // Above the pages: page content never covers the headers.
-          zIndex: 1,
-          display: 'flex',
-          flexDirection: vertical ? 'column' : 'row',
-          ...(vertical ? { width: band, height } : { height: band, width }),
-          pointerEvents: 'auto',
-        }}
-      >
+      {/* A bar with no extent (a Qt stacked widget) is not drawn: it takes no
+          focus and no keys, and its pages switch only as the screen says. */}
+      {band > 0 && (
         <div
-          ref={setStripEl}
-          role="tablist"
-          aria-orientation={vertical ? 'vertical' : 'horizontal'}
-          onKeyDown={onKeyDown}
-          className="canopy-tab-strip"
+          data-tab-bar=""
           style={{
-            flex: '1 1 auto',
-            ...(vertical ? { width: band } : { height: band }),
-            minWidth: 0,
-            minHeight: 0,
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            // Above the pages: page content never covers the headers.
+            zIndex: 1,
             display: 'flex',
             flexDirection: vertical ? 'column' : 'row',
-            gap: spacing,
-            // Scrolls along the bar, with no scrollbar of its own.
-            ...(vertical
-              ? { overflowX: 'hidden', overflowY: 'auto' }
-              : { overflowX: 'auto', overflowY: 'hidden' }),
-            scrollbarWidth: 'none',
+            ...(vertical ? { width: band, height } : { height: band, width }),
+            pointerEvents: 'auto',
           }}
         >
-          {titles.map((title, index) => {
-            const selected = index === active;
-            return (
+          <div
+            ref={setStripEl}
+            role="tablist"
+            aria-orientation={vertical ? 'vertical' : 'horizontal'}
+            onKeyDown={onKeyDown}
+            className="canopy-tab-strip"
+            style={{
+              flex: '1 1 auto',
+              ...(vertical ? { width: band } : { height: band }),
+              minWidth: 0,
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: vertical ? 'column' : 'row',
+              gap: spacing,
+              // Scrolls along the bar, with no scrollbar of its own.
+              ...(vertical
+                ? { overflowX: 'hidden', overflowY: 'auto' }
+                : { overflowX: 'auto', overflowY: 'hidden' }),
+              scrollbarWidth: 'none',
+            }}
+          >
+            {titles.map((title, index) => {
+              const selected = index === active;
+              return (
+                <button
+                  key={index}
+                  ref={(el) => {
+                    headers.current[index] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => setActive(index)}
+                  style={header(title, selected)}
+                >
+                  {title}
+                </button>
+              );
+            })}
+            {overflow && <div ref={tailRef} aria-hidden style={{ flex: '0 0 0px' }} />}
+          </div>
+          {overflow && (
+            <>
               <button
-                key={index}
-                ref={(el) => {
-                  headers.current[index] = el;
-                }}
                 type="button"
-                role="tab"
-                aria-selected={selected}
-                tabIndex={selected ? 0 : -1}
-                onClick={() => setActive(index)}
-                style={header(title, selected)}
+                aria-label="Scroll tabs back"
+                onClick={() => scrollBy(-1)}
+                style={arrow(-1)}
               >
-                {title}
+                {'\u25C0'}
               </button>
-            );
-          })}
-          {overflow && <div ref={tailRef} aria-hidden style={{ flex: '0 0 0px' }} />}
+              <button
+                type="button"
+                aria-label="Scroll tabs forward"
+                onClick={() => scrollBy(1)}
+                style={arrow(1)}
+              >
+                {'\u25B6'}
+              </button>
+            </>
+          )}
         </div>
-        {overflow && (
-          <>
-            <button
-              type="button"
-              aria-label="Scroll tabs back"
-              onClick={() => scrollBy(-1)}
-              style={arrow(-1)}
-            >
-              {'\u25C0'}
-            </button>
-            <button
-              type="button"
-              aria-label="Scroll tabs forward"
-              onClick={() => scrollBy(1)}
-              style={arrow(1)}
-            >
-              {'\u25B6'}
-            </button>
-          </>
-        )}
-      </div>
+      )}
     </div>
   );
 }

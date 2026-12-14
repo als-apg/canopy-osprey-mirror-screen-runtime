@@ -365,6 +365,33 @@ describe('a stack of pages with no headers (tabHeight 0)', () => {
     expect(body.style.borderStyle === '' || body.style.borderStyle === 'none').toBe(true);
   });
 
+  // caQtDM's launcher stack (tests > launcher): its 0 px bar was a Tab stop
+  // with no visible focus, and ArrowRight switched to a page caQtDM shows
+  // only on a signal.
+  for (const [what, props] of [
+    ['a 0 px row of headers', { tabs: ['', ''], tabHeight: 0 }],
+    [
+      'a 0 px column of buttons',
+      { tabs: ['', ''], tabWidth: 0, tabHeight: 25, tabDirection: 'vertical' },
+    ],
+  ] as const) {
+    it(`takes no focus and no keys: ${what}`, () => {
+      const { container } = render(
+        <ScreenRenderer screen={doc('stack', [tabsNode(props)], 'caqtdm-converter')} />,
+        { wrapper }
+      );
+      const stack = container.querySelector('[data-tab-pages]') as HTMLElement;
+      const focusable = Array.from(stack.querySelectorAll<HTMLElement>('button, [tabindex]'));
+      expect(focusable.filter((e) => e.tabIndex >= 0)).toEqual([]);
+      expect(stack.querySelector('[role="tablist"], [role="tab"]')).toBeNull();
+      for (const key of ['ArrowRight', 'ArrowDown', 'End'])
+        for (const e of [stack, ...Array.from(stack.querySelectorAll('*'))])
+          fireEvent.keyDown(e, { key });
+      expect(screen.getByText('First page')).toBeTruthy();
+      expect(screen.queryByText('Second page')).toBeNull();
+    });
+  }
+
   it('a tab widget with headers keeps the edge around its body', () => {
     const { container } = render(
       <ScreenRenderer screen={doc('tabbed', [tabsNode({ tabs: ['a', 'b'] })])} />,
