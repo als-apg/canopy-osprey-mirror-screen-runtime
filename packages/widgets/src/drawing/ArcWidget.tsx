@@ -50,8 +50,9 @@ export function ArcWidget({ layout, props, isSelected }: WidgetRendererProps) {
     const start = polarPoint(cx, cy, rx, ry, startAngle);
     const end = polarPoint(cx, cy, rx, ry, startAngle + span);
     const largeArc = Math.abs(span) > 180 ? 1 : 0;
-    // SVG sweep-flag is in Y-down coords; flipping to user-facing CCW means sweep=1 for positive span.
-    const sweep = span > 0 ? 1 : 0;
+    // SVG's sweep-flag 1 turns clockwise on screen (y down); a positive span
+    // turns counterclockwise as the user sees it (Qt's drawArc), so it is 0.
+    const sweep = span > 0 ? 0 : 1;
     return `M ${start.x} ${start.y} A ${rx} ${ry} 0 ${largeArc} ${sweep} ${end.x} ${end.y}`;
   }, [cx, cy, rx, ry, startAngle, span, isFullCircle]);
 
@@ -65,7 +66,7 @@ export function ArcWidget({ layout, props, isSelected }: WidgetRendererProps) {
     const start = polarPoint(cx, cy, rx, ry, startAngle);
     const end = polarPoint(cx, cy, rx, ry, startAngle + span);
     const largeArc = Math.abs(span) > 180 ? 1 : 0;
-    const sweep = span > 0 ? 1 : 0;
+    const sweep = span > 0 ? 0 : 1;
     return `M ${cx} ${cy} L ${start.x} ${start.y} A ${rx} ${ry} 0 ${largeArc} ${sweep} ${end.x} ${end.y} Z`;
   }, [fillColor, cx, cy, rx, ry, startAngle, span, isFullCircle]);
 
