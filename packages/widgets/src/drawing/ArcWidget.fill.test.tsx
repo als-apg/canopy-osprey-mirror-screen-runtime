@@ -36,3 +36,34 @@ describe('ArcWidget fill', () => {
     expect(line!.getAttribute('fill')).toBe('none');
   });
 });
+
+describe('ArcWidget direction', () => {
+  /** The `A` command of a path: [largeArc, sweep, endX, endY]. */
+  const arcOf = (d: string) => {
+    const m = / A [\d.]+ [\d.]+ 0 (\d) (\d) ([\d.e-]+) ([\d.e-]+)/.exec(d)!;
+    return [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  };
+
+  it('a positive span turns counterclockwise on screen: 45° to 135° is the top of the circle', () => {
+    // Qt's drawArc (caGraphics Arc) and Phoebus: 0° at 3 o'clock, positive
+    // counterclockwise. SVG's sweep-flag 1 is clockwise on screen, so 0.
+    const svg = draw({ startAngle: 45, spanAngle: 90, lineWidth: 0 });
+    const d = svg.querySelector('path')!.getAttribute('d')!;
+    const [large, sweep, x, y] = arcOf(d);
+    expect([large, sweep]).toEqual([0, 0]);
+    expect(x).toBeCloseTo(50 - 50 * Math.SQRT1_2, 5);
+    expect(y).toBeCloseTo(50 - 50 * Math.SQRT1_2, 5);
+  });
+
+  it('a negative span turns clockwise on screen', () => {
+    const d = draw({ startAngle: 0, spanAngle: -90 }).querySelector('path')!.getAttribute('d')!;
+    expect(arcOf(d)[1]).toBe(1);
+  });
+
+  it('a filled slice turns the same way as its line', () => {
+    const svg = draw({ startAngle: 45, spanAngle: 90, fill: true, fillColor: '#1e90ff' });
+    const [pie, line] = svg.querySelectorAll('path');
+    expect(arcOf(pie!.getAttribute('d')!)[1]).toBe(0);
+    expect(arcOf(line!.getAttribute('d')!)[1]).toBe(0);
+  });
+});
