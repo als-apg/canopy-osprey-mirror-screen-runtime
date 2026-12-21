@@ -26,6 +26,7 @@ import type { WriteBackend } from './writeGate/gate.js';
 import { badgeIdentity, createBackendBadgeStore } from './backendBadge.js';
 import type { BackendBadgeIdentity, BackendBadgeState, BackendBadgeStore } from './backendBadge.js';
 import type { CanopyScreenStatus } from './screenStatus.js';
+import type { ScreenRecordOptions, ScreenRecordTexts } from './record/publish.js';
 
 export interface ViewerServices {
   pv: PVService;
@@ -33,6 +34,12 @@ export interface ViewerServices {
   formulas: FormulaSubscriber | null;
   /** loc:// locals (EDM LOC parity) of `pv`; a screen uses its own scope. */
   locals: LocalPVService;
+  /**
+   * Where the page's values come from, as a screen record names it: `live`
+   * (hare mode), `mock` or `fixture`. Set by createServices in every mode;
+   * services made by hand without it (component tests) read as `mock`.
+   */
+  valueSource?: 'live' | 'mock' | 'fixture';
   /**
    * A fresh loc:// scope for one open screen: its own locals, routed in front
    * of the shared Hare (mock, or fixture) service and the Formula Engine (or local evaluation). The workspace keeps several
@@ -127,12 +134,14 @@ declare global {
     /**
      * Read by headless consumers: `pvStatus` (e.g. screenshotting waits for PV
      * data), `screenStatus` (whether the active screen is drawn, see
-     * screenStatus.ts) and, in hare mode, `backend` (the badge's identity and
-     * link). Each writer merge-assigns its own key.
+     * screenStatus.ts), `screenRecord` (the active screen's record, see
+     * record/publish.ts) and, in hare mode, `backend` (the badge's identity
+     * and link). Each writer merge-assigns its own key.
      */
     __canopy?: {
       pvStatus?: CanopyPVStatus;
       screenStatus?: CanopyScreenStatus;
+      screenRecord?: (options?: ScreenRecordOptions) => ScreenRecordTexts | null;
       backend?: BackendBadgeIdentity;
     };
   }
@@ -188,6 +197,7 @@ export function createServices(
       pv,
       formulas: createFixtureFormulaSubscriber(locals, recorded),
       locals,
+      valueSource: 'fixture',
       screenScope: scopeOver(recorded, (l) => createFixtureFormulaSubscriber(l, recorded)),
     };
   }
@@ -265,6 +275,7 @@ export function createServices(
       pv,
       formulas: createLocalAwareFormulaSubscriber(locals, live),
       locals,
+      valueSource: 'live',
       screenScope: scopeOver(hare, (l) => createLocalAwareFormulaSubscriber(l, live)),
       backend,
       writes,
@@ -288,6 +299,7 @@ export function createServices(
     pv,
     formulas: createLocalAwareFormulaSubscriber(locals, null),
     locals,
+    valueSource: 'mock',
     screenScope: scopeOver(mock, (l) => createLocalAwareFormulaSubscriber(l, null)),
   };
 }

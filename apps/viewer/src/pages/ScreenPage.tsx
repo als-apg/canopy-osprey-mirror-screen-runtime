@@ -30,6 +30,12 @@
 // signal, `drawn` once every channel the screen subscribed to has answered
 // after it, `failed` when the page shows an error panel instead.
 //
+// The active screen is also the one window.__canopy.screenRecord answers for
+// (record/publish.ts): the page builds the record from its live registry (the
+// nodes its renderer mounts), its document, its channels and their
+// baselines, its write gate's log and the backend badge. A screen that failed
+// answers null, one still loading a record of status `unfinished`.
+//
 // Every screen has its head (PageHead.tsx) on the pane's top edge, above the
 // loading bar: the history, the path and title, the identifier and the
 // Notes button, the zoom and the screen actions, and the tabs of its page
@@ -78,6 +84,7 @@ import {
   newDisplayId,
   parseRenderMode,
 } from '@slaclab/canopy-screen-runtime';
+import { LiveRegistry } from '@slaclab/canopy-screen-widgets';
 import type { Manifest, ManifestScreen } from '../api.js';
 import {
   fetchScreenDocument,
@@ -106,7 +113,9 @@ import { usePrintFit } from '../screenActions/print.js';
 import type { ScreenTarget } from '../screenActions/types.js';
 import { useServices } from '../services.js';
 import { fetchManifestShared, loadScreenDocument } from '../screenDocuments.js';
-import { createScreenStatusReporter, trackChannels } from '../screenStatus.js';
+import { createScreenStatusReporter, publishScreenStatus, trackChannels } from '../screenStatus.js';
+import type { CanopyScreenStatus } from '../screenStatus.js';
+import { useRecordProvider } from '../record/publish.js';
 import { SharedManifestContext, useManifestPoll } from '../useManifestPoll.js';
 import { useScreenWriteGate, ScreenWriteGateProvider } from '../writeGate/WriteGateView.js';
 import { createGateRegistry } from '../writeGate/machineToasts.js';
@@ -525,7 +534,16 @@ export function ScreenPage({
   // answered yet are counted, for the screen status below.
   const channels = useMemo(() => trackChannels(scope.pv), [scope]);
   // This screen's status; the active screen's is the page's (screenStatus.ts).
-  const [status] = useState(createScreenStatusReporter);
+  // The status published last is kept for the record: only the active screen
+  // publishes, and only the active screen answers for the record.
+  const [{ status, published }] = useState(() => {
+    const held: { current: CanopyScreenStatus } = { current: 'loading' };
+    const reporter = createScreenStatusReporter((next) => {
+      held.current = next;
+      publishScreenStatus(next);
+    });
+    return { status: reporter, published: held };
+  });
   useLayoutEffect(() => {
     status.setActive(active);
     return () => status.setActive(false);
@@ -558,6 +576,37 @@ export function ScreenPage({
     return gates.add(writeGate);
   }, [gates, writeGate]);
   const [noticeColumn, setNoticeColumn] = useState<HTMLDivElement | null>(null);
+
+  // What the mounted nodes of this screen (and of its embeds) show now: one
+  // registry per open screen, like the scope.
+  const liveRegistry = useMemo(
+    () => new LiveRegistry(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scope]
+  );
+  useRecordProvider(active, () => {
+    if (state.status === 'error' || crashed.current) return null;
+    const drawn = state.status === 'ready' ? published.current : 'loading';
+    if (drawn === 'failed') return null;
+    const badge = services.backend?.getSnapshot() ?? null;
+    return {
+      screenStatus: drawn,
+      valueSource: services.valueSource ?? 'mock',
+      badge,
+      screen: {
+        category: category ?? '',
+        id: id ?? '',
+        rev: state.status === 'ready' ? (state.entry.rev ?? null) : null,
+        macros,
+        document: state.status === 'ready' ? state.screen : null,
+      },
+      nodes: liveRegistry.entries(),
+      channel: (name) => channels.pv.getSnapshot(name),
+      baseline: (name) => channels.baseline(name),
+      openedAt: channels.openedAt,
+      writes: writeGate?.writeLog() ?? [],
+    };
+  });
 
   // The screen's `$(DID)`: one per open screen, the same in the PV list. A new
   // screen in the same page (a page tab or a link followed in place on /s/)
@@ -821,6 +870,7 @@ export function ScreenPage({
         colorScheme={colorScheme}
         renderMode={renderMode}
         hideNode={notesShown ? undefined : isNote}
+        liveRegistry={liveRegistry}
       />
     ) : null;
 

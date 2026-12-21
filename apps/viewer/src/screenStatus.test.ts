@@ -156,6 +156,117 @@ describe('trackChannels', () => {
   });
 });
 
+describe('trackChannels baseline', () => {
+  const at = (iso: string) => () => new Date(iso);
+  const value = (v: number): PVData => ({ ...VALUE, value: v, displayValue: String(v) });
+
+  it('stamps the time the screen was opened, in ISO 8601 UTC', () => {
+    const { service } = silentService();
+    const channels = trackChannels(service, at('2026-12-21T10:00:00.000Z'));
+    expect(channels.openedAt).toBe('2026-12-21T10:00:00.000Z');
+  });
+
+  it('does not take a disconnected first frame as the baseline', () => {
+    const { service, deliver } = silentService();
+    const channels = trackChannels(service);
+    channels.pv.subscribe('A', () => {});
+    deliver('A', DISCONNECTED_PV);
+    expect(channels.baseline('A')).toBeUndefined();
+    deliver('A', value(5));
+    expect(channels.baseline('A')).toEqual({ value: 5 });
+  });
+
+  it('keeps the first connected value while later values arrive', () => {
+    const { service, deliver } = silentService();
+    const channels = trackChannels(service);
+    channels.pv.subscribe('A', () => {});
+    deliver('A', { ...value(1), valueKind: 'scalar' });
+    deliver('A', value(2));
+    deliver('A', DISCONNECTED_PV);
+    deliver('A', value(3));
+    expect(channels.baseline('A')).toEqual({ value: 1, valueKind: 'scalar' });
+  });
+
+  it('has no baseline for a channel that never answers', () => {
+    const { service } = silentService();
+    const channels = trackChannels(service);
+    channels.pv.subscribe('A', () => {});
+    expect(channels.baseline('A')).toBeUndefined();
+    expect(channels.baseline('never-subscribed')).toBeUndefined();
+  });
+
+  it('takes the value of a channel another screen already holds', () => {
+    const { service, deliver } = silentService();
+    deliver('A', value(7));
+    const channels = trackChannels(service);
+    channels.pv.subscribe('A', () => {});
+    deliver('A', value(8));
+    expect(channels.baseline('A')).toEqual({ value: 7 });
+  });
+
+  it('waits for the first connected value of a held channel that is disconnected', () => {
+    const { service, deliver } = silentService();
+    deliver('A', DISCONNECTED_PV);
+    const channels = trackChannels(service);
+    channels.pv.subscribe('A', () => {});
+    expect(channels.baseline('A')).toBeUndefined();
+    deliver('A', value(4));
+    expect(channels.baseline('A')).toEqual({ value: 4 });
+  });
+
+  it('takes a held channel from its snapshot even when the service does not replay it', () => {
+    const { service, deliver } = silentService();
+    deliver('A', value(9));
+    const quiet: PVService = { ...service, subscribe: () => () => {} };
+    const channels = trackChannels(quiet);
+    channels.pv.subscribe('A', () => {});
+    expect(channels.baseline('A')).toEqual({ value: 9 });
+  });
+
+  it('holds the shape only for waveform and image channels', () => {
+    const { service, deliver } = silentService();
+    const channels = trackChannels(service);
+    for (const name of ['W', 'I', 'U', 'S', 'E']) channels.pv.subscribe(name, () => {});
+    deliver('W', { ...VALUE, value: [1, 2, 3], valueKind: 'waveform' });
+    deliver('I', { ...VALUE, value: [1, 2, 3, 4, 5, 6], valueKind: 'image' });
+    deliver('U', { ...VALUE, value: ['a', 'b'] });
+    deliver('S', { ...VALUE, value: 'text', valueKind: 'string' });
+    deliver('E', { ...VALUE, value: 2, valueKind: 'enum' });
+    expect(channels.baseline('W')).toEqual({ shape: [3], valueKind: 'waveform' });
+    expect(channels.baseline('I')).toEqual({ shape: [6], valueKind: 'image' });
+    expect(channels.baseline('U')).toEqual({ shape: [2] });
+    expect(channels.baseline('S')).toEqual({ value: 'text', valueKind: 'string' });
+    expect(channels.baseline('E')).toEqual({ value: 2, valueKind: 'enum' });
+  });
+
+  it('keeps the baseline across an operator reload: the same screen subscribes again', () => {
+    const { service, deliver } = silentService();
+    const channels = trackChannels(service, at('2026-12-21T10:00:00.000Z'));
+    const drop = channels.pv.subscribe('A', () => {});
+    deliver('A', value(1));
+    drop();
+    deliver('A', value(2));
+    channels.pv.subscribe('A', () => {});
+    deliver('A', value(3));
+    expect(channels.baseline('A')).toEqual({ value: 1 });
+    expect(channels.openedAt).toBe('2026-12-21T10:00:00.000Z');
+  });
+
+  it('starts a new baseline when another screen is opened', () => {
+    const { service, deliver } = silentService();
+    const first = trackChannels(service, at('2026-12-21T10:00:00.000Z'));
+    first.pv.subscribe('A', () => {});
+    deliver('A', value(1));
+    deliver('A', value(2));
+    const second = trackChannels(service, at('2026-12-21T11:00:00.000Z'));
+    second.pv.subscribe('A', () => {});
+    deliver('A', value(3));
+    expect(first.baseline('A')).toEqual({ value: 1 });
+    expect(second.baseline('A')).toEqual({ value: 2 });
+    expect(second.openedAt).toBe('2026-12-21T11:00:00.000Z');
+  });
+});
+
 describe('createScreenStatusReporter', () => {
   function reporter() {
     const published: CanopyScreenStatus[] = [];

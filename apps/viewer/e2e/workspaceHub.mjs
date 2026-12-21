@@ -16,15 +16,24 @@
 // Two layers:
 //
 //   WorkspaceHub        the hub: claim / report / goodbye / connect /
-//                       disconnect / result for windows, getWorkspace /
-//                       setWorkspace for the agent (the MCP tools' in-process
-//                       calls; there is no HTTP route that accepts commands)
+//                       disconnect / result / answerRecord for windows,
+//                       getWorkspace / setWorkspace / startRead for the agent
+//                       (the MCP tools' in-process calls; there is no HTTP
+//                       route that accepts commands)
 //   routeWorkspace      the HTTP surface on top of it, relative to the
 //                       advertised path: POST claim[?if_vacant=1], PUT active,
 //                       DELETE active?window=, GET events?window=, POST
-//                       active/<windowId>/result, GET '' (the document); the
-//                       cross-site refusal, the 128 KiB body cap and the state
+//                       active/<windowId>/result, POST active/<windowId>/record,
+//                       GET '' (the document); the cross-site refusal, the
+//                       body caps (128 KiB, 1 MiB for a record) and the state
 //                       normalisation live here
+//
+// Record read (capability `record`, announced in the stream's hello). Reading
+// the operator's window is no workspace command: startRead sends the active
+// window's current stream `read_record {id}` and returns the read, whose
+// `outcome` is null while it is open and then {record: <text as received>} or
+// {reason}. It ends no_answer READ_MS after it started, or at once when its
+// stream ends. Batches, results, seq and the document are never touched.
 //
 // Node builtins only, ESM, so server.mjs imports it as is.
 
@@ -45,6 +54,14 @@ export const MAX_MACRO_VALUE = 64;
 export const MAX_TABS = 50;
 export const MAX_LABEL = 120;
 export const MAX_LAYOUT_BYTES = 32 * 1024;
+/** A record read ends no_answer this long after it started. */
+export const READ_MS = 10_000;
+/** The largest record answer body. */
+export const MAX_RECORD_BYTES = 1_048_576;
+/** What a window may answer instead of a record. */
+export const READ_REJECTIONS = ['not_a_screen', 'screen_failed'];
+/** What the stream's hello announces beyond protocol 1. */
+export const CAPABILITIES = ['record'];
 
 export const TOOLS = ['trace', 'correlation', 'waveform'];
 /** A drop's edges and outer sides, and a border's side. */
@@ -658,8 +675,14 @@ function randomEpoch() {
  * document FRONT derives from its collections store; default empty).
  */
 export class WorkspaceHub {
-  constructor({ epoch = randomEpoch(), now = () => Date.now(), context } = {}) {
+  constructor({
+    epoch = randomEpoch(),
+    now = () => Date.now(),
+    context,
+    capabilities = CAPABILITIES,
+  } = {}) {
     this.epoch = epoch;
+    this.capabilities = [...capabilities];
     this._now = now;
     this._context = context ?? (() => ({}));
     this._slot = {
@@ -684,6 +707,10 @@ export class WorkspaceHub {
     this._results = [];
     this._batchN = 0;
     this._commandN = 0;
+    /** Open record reads, by id. */
+    this._reads = new Map();
+    this._readN = 0;
+    this._closed = false;
   }
 
   // --- time ------------------------------------------------------------------
@@ -703,6 +730,10 @@ export class WorkspaceHub {
     const consider = (at, apply) => {
       if (at <= now && (best === null || at < best.at)) best = { at, apply };
     };
+    for (const read of this._reads.values()) {
+      const at = read.started + READ_MS;
+      consider(at, () => this._finishRead(read, { reason: 'no_answer' }));
+    }
     for (const batch of this._batches) {
       if (batch.resolved) continue;
       if (batch.deliveredAt !== null) {
@@ -811,6 +842,7 @@ export class WorkspaceHub {
     if (!stream?.open) return;
     stream.open = false;
     this._streams.delete(windowId);
+    this._endReads(stream);
     if (finalEvent) stream.sink.send(finalEvent);
     stream.sink.end();
   }
@@ -886,10 +918,9 @@ export class WorkspaceHub {
     const stream = { windowId, sink, open: true };
     this._streams.set(windowId, stream);
     this._streamlessSince.delete(windowId);
-    sink.send({
-      event: 'hello',
-      data: { epoch: this.epoch, activeWindow: windowId, seq: this._slot.seq },
-    });
+    const hello = { epoch: this.epoch, activeWindow: windowId, seq: this._slot.seq };
+    if (this.capabilities.length > 0) hello.capabilities = [...this.capabilities];
+    sink.send({ event: 'hello', data: hello });
     this._deliver(windowId, this._now());
     return { status: 200, stream };
   }
@@ -900,6 +931,7 @@ export class WorkspaceHub {
     if (!stream?.open || this._streams.get(stream.windowId) !== stream) return;
     stream.open = false;
     this._streams.delete(stream.windowId);
+    this._endReads(stream);
     this._streamlessSince.set(stream.windowId, this._now());
   }
 
@@ -935,6 +967,63 @@ export class WorkspaceHub {
   /** Shutdown: every stream ends. The hub is not used afterwards (FRONT swaps in a fresh one). */
   close() {
     for (const windowId of [...this._streams.keys()]) this._endStream(windowId, null);
+    for (const read of [...this._reads.values()]) this._finishRead(read, { reason: 'no_answer' });
+    this._closed = true;
+  }
+
+  // --- the record read ---------------------------------------------------------------
+
+  /**
+   * The agent's window read: the read, `{id, window, outcome}`. `outcome` is
+   * already set when the read cannot start (no_window, window_hidden, or
+   * no_answer for a window without a stream); else the active window's stream
+   * got `read_record {id}` and `outcome` is set by its answer or its end.
+   */
+  startRead() {
+    this.tick();
+    const ended = (reason) => ({ id: null, window: null, outcome: { reason } });
+    if (this._closed || !this._present()) return ended('no_window');
+    if (!this._slot.shown) return ended('window_hidden');
+    const windowId = this._slot.activeWindow;
+    const stream = this._streams.get(windowId);
+    if (!stream?.open) return ended('no_answer');
+    this._readN += 1;
+    const read = {
+      id: `r-${this.epoch}-${this._readN}`,
+      window: windowId,
+      stream,
+      started: this._now(),
+      outcome: null,
+    };
+    this._reads.set(read.id, read);
+    stream.sink.send({ event: 'read_record', data: { id: read.id } });
+    return read;
+  }
+
+  /**
+   * POST <ws>/active/<windowId>/record?id=: `record` (the body as text) or
+   * `rejection`, already checked by the route. 409 not_asked unless that window
+   * has an open read under that id.
+   */
+  answerRecord(windowId, readId, { record, rejection } = {}) {
+    this.tick();
+    const read = typeof readId === 'string' ? this._reads.get(readId) : undefined;
+    if (!read || read.window !== windowId) {
+      return error(409, 'not_asked', 'that window has no open read under that id');
+    }
+    this._finishRead(read, record !== undefined ? { record } : { reason: rejection });
+    return { status: 204 };
+  }
+
+  _finishRead(read, outcome) {
+    read.outcome = outcome;
+    this._reads.delete(read.id);
+  }
+
+  _endReads(stream) {
+    for (const read of [...this._reads.values()]) {
+      if (read.stream === stream) this._finishRead(read, { reason: 'no_answer' });
+    }
   }
 
   // --- the agent -------------------------------------------------------------------
@@ -1137,7 +1226,10 @@ export function routeWorkspace(hub, { method, path, headers, body, sink }) {
   const route = url.pathname.slice(1);
   const params = url.searchParams;
   const bytes = bodyBytes(body);
-  if (bytes.length > MAX_BODY_BYTES) return error(413, 'too_large');
+  const recordRoute = /^active\/([^/]+)\/record$/.exec(route);
+  if (bytes.length > (recordRoute ? MAX_RECORD_BYTES : MAX_BODY_BYTES)) {
+    return error(413, 'too_large');
+  }
   const json = () => {
     const parsed = parseJson(bytes);
     return parsed.problem ? { answer: error(400, 'invalid_body', parsed.problem) } : parsed;
@@ -1178,6 +1270,20 @@ export function routeWorkspace(hub, { method, path, headers, body, sink }) {
     const checked = resultBody(parsed.value);
     if (checked.answer) return checked.answer;
     return hub.result(decodeURIComponent(resultRoute[1]), checked.body);
+  }
+  if (recordRoute) {
+    if (method !== 'POST') return error(405, 'method_not_allowed');
+    const rejection = params.get('reject');
+    if (rejection !== null) {
+      if (!READ_REJECTIONS.includes(rejection)) {
+        return error(422, 'invalid_answer', `a rejection is one of ${READ_REJECTIONS.join(', ')}`);
+      }
+      if (bytes.length > 0) return error(422, 'invalid_answer', 'a rejection carries no body');
+    } else if (bytes.length === 0) {
+      return error(422, 'invalid_answer', 'an answer is a record or a rejection');
+    }
+    const answer = rejection !== null ? { rejection } : { record: new TextDecoder().decode(bytes) };
+    return hub.answerRecord(decodeURIComponent(recordRoute[1]), params.get('id'), answer);
   }
   return error(404, 'not_found');
 }

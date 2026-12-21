@@ -12,6 +12,9 @@ unformatted, and some are deliberately malformed).
 
 The commit is the last one that changed the source directory when the copy
 was taken.
+`workspace/routes/record.json` (the window's record answer) was copied from
+canopy's screen-record branch before that branch's commit; refresh the set and
+its commit once it lands.
 
 ## Check and refresh
 

@@ -17,7 +17,8 @@ import { AlarmSeverity, AlarmSeverityName } from '@slaclab/canopy-client';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { useRenderProfile } from '../renderMode.js';
 import type { RenderProfile } from '../renderMode.js';
-import type { WidgetProps } from '../types.js';
+import type { WidgetProps, WidgetType } from '../types.js';
+import { writeDialogAction, writeKind } from '../record/writeKind.js';
 import { MIN_FONT_SIZE, useFitText } from '../shared/useFitText.js';
 import { useResolveAsset } from '../assets.js';
 import { gatedWriteOptions, isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
@@ -42,6 +43,7 @@ import {
   useSelfDisabled,
 } from '../writeGate/inert.js';
 import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } from './pvText.js';
+import { useLiveDisplay, useLiveHidden } from '../record/liveRegistry.js';
 import {
   BIT_NOT_VALID,
   BIT_VALUE_UNKNOWN,
@@ -219,6 +221,7 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
       : alarm.blank
         ? ''
         : '---';
+  useLiveDisplay(pvName, pv.connected ? value : undefined);
   // Default ~13px matches the .carbon-pv-display__value rule (0.8125rem).
   const maxFontSize = (props.fontSize as number) ?? 13;
   const fit = (props.fitText as boolean) ?? false;
@@ -290,12 +293,15 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
 }
 
 /**
- * The gated-write options of a widget that sets its channel to a value the
- * operator chose: what its props ask, and for the confirmation dialog its
- * label and that the run sets a value.
+ * The gated-write options of a widget that writes its `pvName`: what its
+ * props ask, and for the confirmation dialog its label and how the run
+ * writes ({@link writeKind}: a setpoint is set).
  */
-function setsValue(props: WidgetProps) {
-  return gatedWriteOptions(props, { label: props.label, action: 'set' });
+function setsValue(type: WidgetType, props: WidgetProps) {
+  return gatedWriteOptions(props, {
+    label: props.label,
+    action: writeDialogAction(writeKind(type, props, 'pvName')),
+  });
 }
 
 /** PVTextInput — Carbon TextInput bound to PV */
@@ -350,7 +356,7 @@ export function CarbonPVTextInput({
     draft !== null && units !== '' && draft.trimEnd().endsWith(units)
       ? draft.trimEnd().slice(0, -units.length).trimEnd()
       : draft;
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVTextInput', props));
   // An entry with a `stage` scope writes nothing itself: Enter keeps the value
   // in the screen's staging store, the field shows the value that will be
   // sent (marked) in place of the live one, and an `apply_staged` action
@@ -377,6 +383,15 @@ export function CarbonPVTextInput({
   );
   // Its channel has not connected: the field is disabled (below).
   useSelfDisabled(!pv.connected && !!props.pvName);
+  // The text the channel's value is shown as: never a draft or a staged value.
+  useLiveDisplay(
+    props.pvName,
+    pv.connected
+      ? units !== ''
+        ? `${entryText(pv, props)} ${units}`
+        : entryText(pv, props)
+      : undefined
+  );
   const precision = widgetPrecision(props) ?? (pv.precision > 0 ? pv.precision : undefined);
   const stagedText = staged === undefined ? null : textOfStaged(staged, precision);
   const alarm = readoutAlarm(pv, props, profile, styleProp(props.foregroundColor));
@@ -697,14 +712,13 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       : isOn
         ? (onLabel ?? authoredLabel)
         : (offLabel ?? authoredLabel);
+  const controlKind = writeKind('PVButton', props, 'controlPV');
   const gated = useGatedWrite(
     controlPV,
-    gatedWriteOptions(
-      props,
-      buttonType === 'toggle'
-        ? { label: authoredLabel, action: 'set' }
-        : { label: pressedCaption, action: 'press' }
-    )
+    gatedWriteOptions(props, {
+      label: controlKind === 'setpoint' ? authoredLabel : pressedCaption,
+      action: writeDialogAction(controlKind),
+    })
   );
   // Inert for its own control write, or for the actions its host runs on a click.
   const inert = useInert(
@@ -751,15 +765,22 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const showImage = imageSrc !== undefined && failedSrc !== imageSrc;
 
   // Visibility PV: hide at runtime when its value is falsy
-  if (!isEditing && props.visibilityPV && visibilityPV.connected) {
-    const visible =
-      typeof visibilityPV.value === 'number'
-        ? visibilityPV.value !== 0
-        : Boolean(visibilityPV.value);
-    if (!visible) return null;
-  }
+  const hiddenByChannel =
+    !isEditing &&
+    !!props.visibilityPV &&
+    visibilityPV.connected &&
+    !(typeof visibilityPV.value === 'number'
+      ? visibilityPV.value !== 0
+      : Boolean(visibilityPV.value));
   // Invisible toggle: hide at runtime, dim in editor
-  if (!isEditing && invisible) return null;
+  const hidden = hiddenByChannel || (!isEditing && invisible);
+  useLiveHidden(hidden);
+  // A state label shows the readback's value.
+  useLiveDisplay(
+    props.readbackPV,
+    labelType === 'pvState' && readbackPV.connected ? readbackPV.displayValue : undefined
+  );
+  if (hidden) return null;
 
   // Phoebus transparent=true: no painted chrome at all. It short-circuits every
   // background source below; the keyword (not an omitted property) is needed,
@@ -931,7 +952,7 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
   const { min, max } = sliderRange(props, pv);
   const vertical = props.orientation === 'vertical';
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVSlider', props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   useSelfDisabled(!pv.connected && !!props.pvName);
 
@@ -1137,7 +1158,7 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVSpinbox', props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   // Its channel has not connected: disabled, as a text entry is there; it
   // takes no typing that Enter would drop.
@@ -1151,6 +1172,7 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
     pv.connected && typeof pv.value === 'number' && Number.isFinite(pv.value)
       ? pv.value
       : undefined;
+  useLiveDisplay(props.pvName, current !== undefined ? entryText(pv, props) : undefined);
   const entry = draft !== null ? parseNumericEntry(draft) : null;
   const rejected = entry !== null && !entry.ok ? entry.message : null;
 
@@ -1314,7 +1336,7 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVScrollbar', props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   const { min, max, step, page } = scrollbarRange(props, pv);
   const vertical = props.orientation === 'vertical';
@@ -1507,7 +1529,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVToggle', props));
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
@@ -2227,7 +2249,8 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   // item, as a Qt combo box shows its current one (index 0 by default).
   const channelless = typeof props.pvName !== 'string' || props.pvName === '';
   const current = channelless ? items[0] : undefined;
-  const gated = useGatedWrite(pv, setsValue(props));
+  useLiveDisplay(props.pvName, pv.connected ? String(pv.value) : undefined);
+  const gated = useGatedWrite(pv, setsValue('PVDropdown', props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   useSelfDisabled(!pv.connected && !!props.pvName);
   // Carbon's Dropdown keeps its own description and title on its field button.
@@ -2277,7 +2300,7 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   // array, and an open list must not be rebuilt under the operator.
   const strings = JSON.stringify(pv.enumChoices ?? []);
   const items = useMemo(() => enumItems(JSON.parse(strings) as string[]), [strings]);
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVDropdown', props));
   // Nothing to offer: the reason is the cause, not always the channel's list.
   const nothing = !pv.connected
     ? NOT_CONNECTED
@@ -2301,6 +2324,10 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
         typeof pv.value === 'number' ? item.index === pv.value : item.write === pv.value
       )) ||
     null;
+  useLiveDisplay(
+    props.pvName,
+    pv.connected ? (selected !== null ? selected.text : String(pv.value)) : undefined
+  );
 
   return (
     <div
@@ -2390,8 +2417,12 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
       selectedIndex = items.indexOf(pv.value);
     }
   }
+  useLiveDisplay(
+    props.pvName,
+    pv.connected ? (items[selectedIndex] ?? String(pv.value)) : undefined
+  );
 
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVRadioGroup', props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   useSelfDisabled(!pv.connected && !!props.pvName);
   const handleChange = useCallback(
@@ -2501,7 +2532,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const items = phoebusItems(props, pv.enumChoices);
   const vertical = props.orientation === 'vertical';
   const buttons = props.variant === 'buttons';
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVRadioGroup', props));
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   const off = !pv.connected && !!props.pvName;
   useSelfDisabled(off);
@@ -2512,6 +2543,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
     else if (pv.value !== undefined && pv.value !== null)
       selected = items.indexOf(String(pv.value));
   }
+  useLiveDisplay(props.pvName, pv.connected ? (items[selected] ?? String(pv.value)) : undefined);
   const choose = (index: number) => {
     if (isEditing || inert.inert || off || index === selected) return;
     void gated.write(typeof pv.value === 'number' ? index : items[index]);
@@ -2638,7 +2670,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
-  const gated = useGatedWrite(pv, setsValue(props));
+  const gated = useGatedWrite(pv, setsValue('PVCheckbox', props));
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
@@ -2906,6 +2938,7 @@ export function CarbonPVMeter({ layout, props, isEditing }: WidgetRendererProps)
   const nx = cx + r * 0.9 * Math.cos(angle);
   const ny = cy - r * 0.9 * Math.sin(angle);
   const showValue = (props.showValue as boolean) ?? true;
+  useLiveDisplay(props.pvName, showValue && pv.connected ? displayText(pv, props) : undefined);
   const label = props.label as string | undefined;
   // A converted meter carries Phoebus's colours: scale and text in the
   // foreground, its own needle and knob, on its background.

@@ -123,6 +123,29 @@ export type {
   GatedWriteResult,
 } from './writeGate/useGatedWrite.js';
 
+// Write kind: whether a widget's channel is written as a setpoint, a command, or not at all.
+export { writeKind, actionWriteTargets, writeDialogAction } from './record/writeKind.js';
+export type { WriteKind, ActionWriteTarget } from './record/writeKind.js';
+
+// Live registry: what the mounted nodes of a page's screen show now, by widget key.
+export {
+  LiveNodeContext,
+  LiveRegistry,
+  LiveRegistryContext,
+  liveChannels,
+  useLiveDisplay,
+  useLiveHidden,
+  useLiveNode,
+  useLiveTab,
+} from './record/liveRegistry.js';
+export type {
+  LiveChannel,
+  LiveNodeEntry,
+  LiveNodeFacts,
+  LiveNodeHandle,
+  LiveRuleArm,
+} from './record/liveRegistry.js';
+
 export { widgetRegistry } from './registry/WidgetRegistry.js';
 export type {
   WidgetDefinition,

@@ -24,6 +24,16 @@
 // the PUSH_EVENTS it announced in its hello's `capabilities`; they are handed
 // on as they come (onHello, onPush, onStreamClosed) and change nothing here.
 //
+// Record read. A stream whose hello lists the capability `record` may send
+// `read_record {id}`: the hub asks for the record of the screen on screen
+// (recordRead.ts). The window answers on `active/<windowId>/record?id=<id>`
+// with the record's text, or with `&reject=not_a_screen|screen_failed`. The
+// read is no workspace command: it changes no state, does not wait for an idle
+// operator, sends no seq, and never arms the input guard. Its answer is sent
+// once and outside the backoff: a failed answer is not retried (the hub's read
+// ends no_answer) and leaves the claim, report and stream as they are. A
+// stream whose hello does not list `record` gets no answer.
+//
 // Report. Only the active window reports. Changes are throttled (trailing
 // edge, 100 ms quiet, flushed within 250 ms of the first change); a `shown`
 // flip and the end of a batch report at once. Every claim, report and result
@@ -49,6 +59,8 @@ import { readWorkspaceAdvertisement } from '../config.js';
 import type { WorkspaceAdvertisement, WorkspaceConfig } from '../config.js';
 import { helloCapabilities } from '../pushChannel.js';
 import { reduceOversize, type WorkspaceState } from './workspaceState.js';
+import { RECORD_CAPABILITY, answerFor, recordAnswerPath, windowRecord } from './recordRead.js';
+import type { RecordAnswer } from './recordRead.js';
 
 /** Throttle: report after this much quiet ... */
 export const REPORT_QUIET_MS = 100;
@@ -119,6 +131,11 @@ export interface WorkspaceSyncOptions {
   onPush?: (type: string, data: unknown) => void;
   /** Called when the window's stream is closed, for whatever reason. */
   onStreamClosed?: () => void;
+  /**
+   * The answer to a `read_record` event. Default: the page's record provider
+   * (window.__canopy.screenRecord) over the window's current state.
+   */
+  readRecord?: () => RecordAnswer;
 }
 
 /**
@@ -210,6 +227,7 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
   const doc = options.doc ?? (document as unknown as SyncDocument);
   const reread = options.reread ?? (() => readWorkspaceAdvertisement(baseURI));
   const windowId = (options.randomId ?? mintWindowId)();
+  const readRecord = options.readRecord ?? (() => windowRecord(options.getState()));
   let path = options.workspace.path.replace(/\/+$/, '');
 
   let started = false;
@@ -405,6 +423,8 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
         return null;
       }
     };
+    /** The capabilities this stream's hello announced. */
+    let capabilities: string[] = [];
     es.addEventListener('hello', (event) => {
       if (stream !== es) return;
       const hello = data(event) as { activeWindow?: unknown } | null;
@@ -412,7 +432,13 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
         held = true;
         setActive(true);
       }
-      options.onHello?.(helloCapabilities(hello));
+      capabilities = helloCapabilities(hello);
+      options.onHello?.(capabilities);
+    });
+    es.addEventListener('read_record', (event) => {
+      if (stream !== es || stopped || !capabilities.includes(RECORD_CAPABILITY)) return;
+      const id = (data(event) as { id?: unknown } | null)?.id;
+      if (typeof id === 'string' && id !== '') void answerRecord(id);
     });
     for (const type of PUSH_EVENTS) {
       es.addEventListener(type, (event) => {
@@ -443,6 +469,34 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
       setActive(false);
       if (held) void claim(true);
     };
+  }
+
+  // --- record read ----------------------------------------------------------------
+
+  /** Answer one read: once, no seq, no state, no retry (see the header). */
+  async function answerRecord(id: string): Promise<void> {
+    let answer: RecordAnswer;
+    try {
+      answer = readRecord();
+    } catch (e) {
+      // A record that cannot be built is a screen that cannot answer for itself.
+      console.warn('Workspace: the record of the screen could not be built.', e);
+      answer = { reject: 'screen_failed' };
+    }
+    const request = answerFor(answer);
+    const init: RequestInit = { method: 'POST', credentials: 'same-origin' };
+    if (request.body !== undefined) {
+      init.headers = { 'Content-Type': 'application/json' };
+      init.body = request.body;
+    }
+    try {
+      const response = await doFetch(url(recordAnswerPath(windowId, id, request.reject)), init);
+      if (response.status >= 400 && response.status < 500 && response.status !== 404) {
+        await refusedBy('record answer', response);
+      }
+    } catch {
+      // A network failure: the hub's read ends no_answer; nothing here retries it.
+    }
   }
 
   // --- report ---------------------------------------------------------------------
