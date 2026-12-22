@@ -113,3 +113,17 @@ export type {
   ValueSetAction,
   ValueSetStore,
 } from './actions/valueSets.js';
+
+// The screen record (docs/screen-record.md): built from what the page knows,
+// then cut to a byte limit.
+export { buildRecord } from './record/buildRecord.js';
+export type {
+  BuildRecordInput,
+  RecordBadge,
+  RecordBaseline,
+  RecordChannelData,
+  RecordEmbed,
+  RecordWriteLogEntry,
+} from './record/buildRecord.js';
+export { cutRecord, recordBytes } from './record/cutRecord.js';
+export type { ScreenRecord } from './record/types.js';

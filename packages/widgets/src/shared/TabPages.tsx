@@ -2,10 +2,12 @@
 // time, chosen by a row (or column) of tab headers. A group renders as one
 // when its props name the pages (`tabs`, the page titles in child order);
 // which page shows is the state of each rendered instance, so two embeds of
-// one tabbed screen switch independently.
+// one tabbed screen switch independently. The page shown is reported to the
+// screen's live registry.
 
 import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
+import { useLiveTab } from '../record/liveRegistry.js';
 
 /** The page titles of a group's `tabs` prop: a non-empty list of strings, else undefined. */
 export function tabTitles(props: Readonly<Record<string, unknown>>): string[] | undefined {
@@ -85,6 +87,9 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
   const pages = Children.toArray(children);
   const first = typeof props.activeTab === 'number' ? Math.trunc(props.activeTab) : 0;
   const [active, setActive] = useState(Math.max(0, Math.min(first, titles.length - 1)));
+  // The page shown, for the screen's live registry: none while the children
+  // are drawn whole.
+  useLiveTab(pages.length === titles.length ? active : null);
   const tabHeight =
     typeof props.tabHeight === 'number' ? Math.max(0, props.tabHeight) : DEFAULT_TAB_HEIGHT;
   const tabWidth = typeof props.tabWidth === 'number' ? Math.max(0, props.tabWidth) : undefined;

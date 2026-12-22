@@ -70,6 +70,13 @@ export interface WidgetRulesState {
   readonly vectorSources: readonly VectorSource[];
   /** Some rule draws `NO_STATE_COLOR` on the node: the cue must stand out from it. */
   readonly noStateColor: boolean;
+  /**
+   * The active arm of each rule, aligned by index with `rules`: the index of
+   * the condition whose value applies, or `null` when none does (the default
+   * applies, no result yet, a stale result, a formula rule, a rule that
+   * failed to compile).
+   */
+  readonly arms: readonly (number | null)[];
 }
 
 /**
@@ -148,6 +155,36 @@ function selectArms(
     if (result === undefined) return undefined;
     if (rule.kind === 'formula') return result;
     return selectArm(rule, result);
+  });
+}
+
+/**
+ * The active condition index of each rule, aligned by index with `rules`
+ * (see `WidgetRulesState.arms`). A ladder folded at compile time keeps only
+ * its value: its index is the first condition holding that very value, so
+ * of two conditions with one value the first is named.
+ */
+function armIndexes(
+  rules: readonly Rule[] | undefined,
+  compiled: readonly (CompiledRule | undefined)[],
+  live: ReadonlyMap<CompiledRule, LiveState>
+): readonly (number | null)[] {
+  return compiled.map((rule, index) => {
+    if (!rule || rule.kind === 'formula') return null;
+    if (rule.kind === 'static') {
+      const source = rules?.[index];
+      if (!source || 'formula' in source) return null;
+      const arm = source.conditions.findIndex((c) => Object.is(c.value, rule.value));
+      return arm === -1 ? null : arm;
+    }
+    const state = live.get(rule);
+    const result = state === undefined || state.stale ? undefined : state.value;
+    return typeof result === 'number' &&
+      Number.isInteger(result) &&
+      result >= 0 &&
+      result < rule.values.length
+      ? result
+      : null;
   });
 }
 
@@ -273,6 +310,7 @@ export function useWidgetRulesState(
   }, [compiled, subscriber]);
 
   const arms = useMemo(() => selectArms(compiled, live), [compiled, live]);
+  const armIndex = useMemo(() => armIndexes(rules, compiled, live), [rules, compiled, live]);
   // A colour whose rule has no state is the viewer's own no-state colour, not
   // the one the screen authored: that may be the colour of a good state.
   const outputs = useMemo(
@@ -320,8 +358,17 @@ export function useWidgetRulesState(
   );
 
   return useMemo(
-    () => ({ outputs, stale, settled, delivered, vectorSources, problem, noStateColor }),
-    [outputs, stale, settled, delivered, vectorSources, problem, noStateColor]
+    () => ({
+      outputs,
+      stale,
+      settled,
+      delivered,
+      vectorSources,
+      problem,
+      noStateColor,
+      arms: armIndex,
+    }),
+    [outputs, stale, settled, delivered, vectorSources, problem, noStateColor, armIndex]
   );
 }
 

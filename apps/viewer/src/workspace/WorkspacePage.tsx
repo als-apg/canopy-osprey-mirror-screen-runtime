@@ -116,6 +116,7 @@ import { getShowSubScreens, setShowSubScreens, useShowSubScreens } from '../scre
 import { placeTooltip, usePlaces } from '../screenPlaces.js';
 import { getHoverDetails, setHoverDetails, useHoverDetailsShown } from '../hoverDetails.js';
 import { publishScreenStatus } from '../screenStatus.js';
+import { publishScreenRecord } from '../record/publish.js';
 import { useBackendBadge } from '../services.js';
 import { createPushChannel } from '../pushChannel.js';
 import { PREFETCH_TTL_MS, prefetchScreenDocument } from '../screenDocuments.js';
@@ -436,6 +437,9 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const capabilities = useHostCapabilities();
   const { headerOwnedByHost, homeOnFirstOpen } = capabilities;
   const bindingGeneration = useBindingGeneration();
+  // The record of the focused tile's showing tab, null while that is a tool
+  // tab or nothing is open: the screen tab registers itself (ScreenPage).
+  useEffect(publishScreenRecord, []);
 
   // A first visit (nothing stored this session) on a bare /embed/ opens the
   // data browser (with homeOnFirstOpen, the home screen once the manifest is

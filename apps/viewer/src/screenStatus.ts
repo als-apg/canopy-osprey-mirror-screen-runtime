@@ -21,7 +21,7 @@
 // screen on the /s/ route. Every mounted screen keeps its own status; only
 // the active one publishes it.
 
-import type { PVService } from '@slaclab/canopy-client';
+import type { PVData, PVService, ValueKind } from '@slaclab/canopy-client';
 
 /** Whether the active screen is on screen: see the header. */
 export type CanopyScreenStatus = 'loading' | 'drawn' | 'failed';
@@ -32,14 +32,46 @@ export function publishScreenStatus(screenStatus: CanopyScreenStatus): void {
   window.__canopy = { ...window.__canopy, screenStatus };
 }
 
+/**
+ * What a channel held when the screen was opened: the first value it delivered
+ * while connected. A waveform or image channel keeps only its shape (the length
+ * of each dimension); every other channel keeps its value. `valueKind` is the
+ * kind that value was reported with, absent when the source named none.
+ */
+export type ChannelBaseline =
+  | { readonly value: PVData['value']; readonly valueKind?: ValueKind }
+  | { readonly shape: readonly number[]; readonly valueKind?: ValueKind };
+
 /** A PVService that knows which of its channels have not answered yet. */
 export interface ChannelTracker {
   /** `base`, with every subscription watched for its first frame. */
   pv: PVService;
+  /** When the screen was opened (the tracker was made), ISO 8601 UTC. */
+  readonly openedAt: string;
+  /**
+   * The channel's baseline, or undefined while it has delivered no value while
+   * connected. Once taken it never changes for the life of this tracker, which
+   * is the life of the screen's write gate: a reload subscribes again through
+   * the same tracker and keeps it, another screen gets a new tracker.
+   */
+  baseline(pvName: string): ChannelBaseline | undefined;
   /** The subscribed channels that have neither a value nor a disconnect yet. */
   pending(): number;
   /** Called whenever a channel stops being pending. Returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
+}
+
+/** The length of each dimension of an array value; [] for anything else. */
+function shapeOf(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return value.length > 0 ? [value.length, ...shapeOf(value[0])] : [0];
+}
+
+function baselineOf(data: PVData): ChannelBaseline {
+  const kind = data.valueKind === undefined ? {} : { valueKind: data.valueKind };
+  const shaped =
+    data.valueKind === 'waveform' || data.valueKind === 'image' || Array.isArray(data.value);
+  return shaped ? { shape: shapeOf(data.value), ...kind } : { value: data.value, ...kind };
 }
 
 /**
@@ -47,8 +79,19 @@ export interface ChannelTracker {
  * counted. A channel has answered once a listener was called for it or the
  * service holds a snapshot of it: a first value, or a disconnected copy. A
  * channel nobody subscribes to any more is not waited for.
+ *
+ * The tracker also keeps each channel's baseline, the first value it delivers
+ * while connected from now on, on both paths below: a channel another screen
+ * already holds gives its current snapshot when that is connected.
  */
-export function trackChannels(base: PVService): ChannelTracker {
+export function trackChannels(base: PVService, now: () => Date = () => new Date()): ChannelTracker {
+  const openedAt = now().toISOString();
+  const baselines = new Map<string, ChannelBaseline>();
+  const keep = (pvName: string, data: PVData | undefined) => {
+    if (data?.connected === true && !baselines.has(pvName)) {
+      baselines.set(pvName, baselineOf(data));
+    }
+  };
   const answered = new Set<string>();
   /** Live subscriptions per channel that has not answered. */
   const waiting = new Map<string, number>();
@@ -63,12 +106,18 @@ export function trackChannels(base: PVService): ChannelTracker {
   };
 
   const subscribe: PVService['subscribe'] = (pvName, listener) => {
-    if (answered.has(pvName) || base.getSnapshot(pvName) !== undefined) {
+    const snapshot = base.getSnapshot(pvName);
+    if (answered.has(pvName) || snapshot !== undefined) {
       answered.add(pvName);
-      return base.subscribe(pvName, listener);
+      keep(pvName, snapshot);
+      return base.subscribe(pvName, (data) => {
+        keep(pvName, data);
+        listener(data);
+      });
     }
     waiting.set(pvName, (waiting.get(pvName) ?? 0) + 1);
     const unsubscribe = base.subscribe(pvName, (data) => {
+      keep(pvName, data);
       answer(pvName);
       listener(data);
     });
@@ -93,6 +142,8 @@ export function trackChannels(base: PVService): ChannelTracker {
 
   return {
     pv,
+    openedAt,
+    baseline: (pvName) => baselines.get(pvName),
     pending: () => waiting.size,
     subscribe(listener) {
       listeners.add(listener);

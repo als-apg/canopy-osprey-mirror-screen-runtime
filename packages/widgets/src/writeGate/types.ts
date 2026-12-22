@@ -137,6 +137,11 @@ export interface WriteRunOptions {
    * write and those after it are not sent.
    */
   check?: (write: WriteRequest, index: number) => string | null;
+  /**
+   * What made this run ("Apply saved set"), for the gate's log of the writes
+   * it sent: each write the run sends is listed with it. Sends nothing.
+   */
+  via?: string;
 }
 
 /** A plan a press asks the plan queue to take: its name and its arguments by name. */

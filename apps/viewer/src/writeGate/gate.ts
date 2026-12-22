@@ -111,6 +111,10 @@
 //                 nothing sent, nothing shown) and an open password prompt
 //                 (answered false); runs already sending finish without a
 //                 toast.
+//   writeLog()    every write sent to the backend since the gate was made,
+//                 in order, with the gate's outcome. Writes not sent (a
+//                 declined run, a refusal, a check, a bit with no word) are
+//                 not listed. It survives dispose() and activate().
 //
 // Local channels (loc://, formula://) never reach a gate: the widgets' hook and
 // dispatchActions keep them on the instance router.
@@ -140,6 +144,20 @@ import type {
 } from '@slaclab/canopy-screen-widgets';
 import { GUARD_NOTICE, windowGuard } from './guard.js';
 import type { WriteGuard } from './guard.js';
+
+/** One write the gate sent, as its log lists it. */
+export interface WriteLogEntry {
+  /** When it was sent, ISO-8601. */
+  readonly time: string;
+  readonly channel: string;
+  /** The channel's value just before the send, or null when it held none. */
+  readonly old: unknown;
+  /** The value sent: for a write on one bit, the whole word. */
+  readonly value: WriteValue;
+  readonly outcome: WriteOutcomeKind;
+  /** The run's `via` option, or null. */
+  readonly via: string | null;
+}
 
 /** The gate's writes state (the widgets' `WritesState`). */
 type WritesState = ReturnType<NonNullable<WriteGateService['writes']>>;
@@ -311,6 +329,8 @@ export interface ScreenWriteGate extends WriteGateService {
    * the channel holds no 32-bit word. The send computes it the same way.
    */
   sends(write: WriteRequest): WriteValue | null;
+  /** The writes sent since the gate was made, oldest first (a copy). */
+  writeLog(): readonly WriteLogEntry[];
   /** Answer the open dialog `id` (a stale id is ignored). */
   confirm(id: number): void;
   decline(id: number): void;
@@ -794,16 +814,22 @@ export function createWriteGate(
     };
   }
 
+  /** The channel's value now, or undefined while it has none. */
+  function currentOf(pv: string): unknown {
+    try {
+      return backend.currentValue?.(pv);
+    } catch {
+      return undefined;
+    }
+  }
+
   /** What `w` sends if it is sent now; null for a bit write with no word to change. */
   function sends(w: WriteRequest): WriteValue | null {
-    let current: unknown;
-    try {
-      current = backend.currentValue?.(w.pv);
-    } catch {
-      current = undefined;
-    }
-    return valueToSend(w, current);
+    return valueToSend(w, currentOf(w.pv));
   }
+
+  // Every write sent to the backend, oldest first.
+  const log: WriteLogEntry[] = [];
 
   async function send(
     listed: readonly WriteRequest[],
@@ -811,7 +837,8 @@ export function createWriteGate(
     binding: string | null,
     confirmed: boolean,
     strict: boolean,
-    check: WriteRunOptions['check']
+    check: WriteRunOptions['check'],
+    via: string | null
   ): Promise<{ outcomes: WriteOutcome[]; n: number }> {
     const outcomes: WriteOutcome[] = [];
     let n = listed.length;
@@ -835,7 +862,8 @@ export function createWriteGate(
       }
       // The value is computed now: a write on one bit sets or clears its bit
       // in the word the channel holds at this moment, or is not sent.
-      const value = sends(w);
+      const old = currentOf(w.pv);
+      const value = valueToSend(w, old);
       if (value === null) {
         const unknown = refusedHere(BIT_VALUE_UNKNOWN);
         outcomes.push(unknown);
@@ -847,6 +875,7 @@ export function createWriteGate(
       if (confirmed) options.confirmed = true;
       // A backend that throws is one write of unknown outcome: the outcomes
       // already known stay known, and the stop rule decides what follows.
+      const time = new Date().toISOString();
       let o: WriteOutcome;
       try {
         o = localOutcome(await backend.submit(w.pv, value, options));
@@ -854,6 +883,14 @@ export function createWriteGate(
         o = localOutcome(clientOutcome('client-unknown'));
         faulted = true;
       }
+      log.push({
+        time,
+        channel: w.pv,
+        old: old === undefined ? null : old,
+        value,
+        outcome: o.outcome,
+        via,
+      });
       outcomes.push(o);
       prev = o;
       return true;
@@ -955,7 +992,8 @@ export function createWriteGate(
           binding,
           dialog,
           options?.stopUnlessConfirmed === true,
-          options?.check
+          options?.check,
+          options?.via ?? null
         );
         const summary = summarize(outcomes, n, options?.nameStopped === true ? listed : undefined);
         // One write of an item chosen by its index: the toast names the item.
@@ -1077,6 +1115,7 @@ export function createWriteGate(
     getSnapshot: () => state,
     isBusy: () => busy,
     sends,
+    writeLog: () => [...log],
     controlLimits(pv) {
       try {
         return backend.controlLimits?.(pv) ?? null;

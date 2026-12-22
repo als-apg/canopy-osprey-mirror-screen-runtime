@@ -17,6 +17,7 @@ import {
   commandProblem,
   emptyState,
   enqueueProblem,
+  READ_MS,
   routeWorkspace,
   VERBS,
   WorkspaceHub,
@@ -89,6 +90,8 @@ class Replay {
   /** windowId -> events its current stream got since the last connect or receive. */
   buffers = new Map<string, Event[]>();
   streams = new Map<string, unknown>();
+  /** The agent's record reads, oldest first; read_result takes the oldest. */
+  reads: { outcome: Obj | null }[] = [];
 
   request(req: { method: string; path: string; headers?: Obj; body?: string }) {
     const window = new URL(req.path, 'http://x/').searchParams.get('window');
@@ -121,6 +124,17 @@ class Replay {
           if (Object.hasOwn(step, field)) call[field] = step[field];
         }
         return this.hub.setWorkspace(call);
+      }
+      if (action === 'read_record') {
+        this.reads.push(this.hub.startRead() as { outcome: Obj | null });
+        return undefined;
+      }
+      if (action === 'read_result') {
+        this.hub.tick();
+        const read = this.reads.shift();
+        if (!read) throw new Error('read_result without a read');
+        if (read.outcome === null) throw new Error('read_result: the read is still open');
+        return read.outcome;
       }
       throw new Error(`unknown agent action ${action}`);
     }
@@ -160,6 +174,16 @@ class Replay {
       case 'disconnect':
         this.hub.disconnect(this.streams.get(id) as never);
         return undefined;
+      case 'answer': {
+        const query = new URLSearchParams({ id: String(step.id) });
+        if (typeof step.reject === 'string') query.set('reject', step.reject);
+        return this.request({
+          method: 'POST',
+          path: `active/${id}/record?${query.toString()}`,
+          headers: { 'Content-Type': 'application/json' },
+          body: typeof step.record === 'string' ? step.record : undefined,
+        });
+      }
       case 'result':
         return this.request({
           method: 'POST',
@@ -190,6 +214,13 @@ class Replay {
 
 /** A route vector's request body: placeholders resolved, compact JSON, padded with spaces. */
 function requestBody(request: Obj): string | undefined {
+  const padTo = request.padTo as number | undefined;
+  if (typeof request.rawBody === 'string') {
+    // Sent as its UTF-8 bytes, never encoded again; padTo counts bytes.
+    const raw = request.rawBody;
+    const bytes = new TextEncoder().encode(raw).length;
+    return padTo === undefined || padTo <= bytes ? raw : raw + ' '.repeat(padTo - bytes);
+  }
   if (!Object.hasOwn(request, 'body')) return undefined;
   let body = request.body as Obj;
   if (typeof body === 'object' && body !== null && typeof body.$file === 'string') {
@@ -198,7 +229,6 @@ function requestBody(request: Obj): string | undefined {
     body = { ...body, state: resolveState(body.state)! };
   }
   const text = JSON.stringify(body);
-  const padTo = request.padTo as number | undefined;
   return padTo === undefined ? text : text.padEnd(padTo, ' ');
 }
 
@@ -217,6 +247,7 @@ describe('the workspace fixture copy', () => {
         .sort()
         .map((verb) => `commands/${verb}.json`)
     );
+    expect(files('routes')).toContain('routes/record.json');
     for (const name of [
       'collections-shown.json',
       'context.json',
@@ -348,10 +379,14 @@ describe('the stub hub replays every route vector', () => {
           } else if (Object.hasOwn(c, 'optIn') && c.optIn === false) {
             actual = routeWorkspace(null, { method, path }) as unknown as Obj;
           } else {
+            const headers =
+              typeof request.rawBody === 'string'
+                ? { 'Content-Type': 'application/json', ...((request.headers as Obj) ?? {}) }
+                : (request.headers as Obj | undefined);
             actual = replay.request({
               method,
               path,
-              headers: request.headers as Obj | undefined,
+              headers,
               body: requestBody(request),
             }) as unknown as Obj;
           }
@@ -438,6 +473,76 @@ describe('the stub hub over time', () => {
       replay.hub.setWorkspace({ commands: [{ cmd: 'close_all' }], batch_id: id }).batch;
     expect(lookup('b-e1-1')).toMatchObject({ id: null, reason: 'unknown_batch' });
     expect(lookup('b-e1-2')).toMatchObject({ id: 'b-e1-2', status: 'done' });
+  });
+});
+
+describe('the stub hub reads the window', () => {
+  const claimed = (shown = true, connect = true) => {
+    const replay = new Replay();
+    replay.run(
+      [
+        { actor: 'window:A', do: 'claim', seq: 41, shown, state: '$sample' },
+        ...(connect ? [{ actor: 'window:A', do: 'connect' }] : []),
+      ] as Obj[],
+      'setup'
+    );
+    return replay;
+  };
+
+  it('announces the record capability in the hello, and a hub built without it none', () => {
+    const replay = new Replay();
+    replay.run(
+      [{ actor: 'window:A', do: 'claim', seq: 1, shown: true, state: '$empty' }] as Obj[],
+      'claim'
+    );
+    const opened = replay.request({ method: 'GET', path: 'events?window=w-A' }) as unknown as {
+      events: { data: Obj }[];
+    };
+    expect(opened.events[0]!.data.capabilities).toEqual(['record']);
+
+    const bare = new WorkspaceHub({ epoch: 'e1', now: () => 0, capabilities: [] });
+    const body = { windowId: 'w-A', seq: 1, shown: true, state: emptyState() };
+    expect(bare.claim(body).status).toBe(200);
+    const events: { event: string; data: Obj }[] = [];
+    bare.connect('w-A', { send: (e: never) => events.push(e), end: () => {} });
+    expect(Object.hasOwn(events[0]!.data, 'capabilities')).toBe(false);
+  });
+
+  it('ends a read at once without a window, with a hidden one, and without a stream', () => {
+    expect(new Replay().hub.startRead().outcome).toEqual({ reason: 'no_window' });
+    expect(claimed(false).hub.startRead().outcome).toEqual({ reason: 'window_hidden' });
+    expect(claimed(true, false).hub.startRead().outcome).toEqual({ reason: 'no_answer' });
+  });
+
+  it('ends an open read no_answer at its deadline and when the hub closes', () => {
+    const late = claimed();
+    const read = late.hub.startRead();
+    late.clock += READ_MS - 1;
+    late.hub.tick();
+    expect(read.outcome).toBeNull();
+    late.clock += 1;
+    late.hub.tick();
+    expect(read.outcome).toEqual({ reason: 'no_answer' });
+
+    const closing = claimed();
+    const open = closing.hub.startRead();
+    closing.hub.close();
+    expect(open.outcome).toEqual({ reason: 'no_answer' });
+  });
+
+  it('leaves the document as it was', () => {
+    const replay = claimed();
+    const before = replay.hub.getWorkspace();
+    const read = replay.hub.startRead();
+    const answered = replay.request({
+      method: 'POST',
+      path: `active/w-A/record?id=${read.id}`,
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"format":"canopy-screen-record"}',
+    });
+    expect(answered.status).toBe(204);
+    expect(read.outcome).toEqual({ record: '{"format":"canopy-screen-record"}' });
+    expect(replay.hub.getWorkspace()).toEqual(before);
   });
 });
 

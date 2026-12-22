@@ -58,9 +58,12 @@ import {
   CONFIRM_WRITES_PROP,
   DISABLED_REASON,
   ENABLED_PROP,
+  LiveNodeContext,
+  LiveRegistryContext,
   asksToConfirm,
   dialogText,
   isDisabled,
+  liveChannels,
   PVServiceContext,
   RENDER_PROFILES,
   RenderModeContext,
@@ -69,11 +72,14 @@ import {
   WRITES_INERT_PROP,
   createStagingStore,
   passwordUnavailable,
+  useLiveNode,
   useWriteGate,
   widgetRegistry,
   writePasswordOf,
 } from '@slaclab/canopy-screen-widgets';
 import type {
+  LiveNodeFacts,
+  LiveRegistry,
   RenderMode,
   ResolveAsset,
   StagingStore,
@@ -166,6 +172,7 @@ import {
   embedNodeMacros,
   embedOrder,
   isBaseHidden,
+  nodeChannelSources,
   pvRoleOf,
   ruleChannels,
 } from './collectPVs.js';
@@ -223,6 +230,13 @@ export interface ScreenRendererProps {
    * A new function re-renders every node; keep its identity stable.
    */
   hideNode?: (node: WidgetNode) => boolean;
+  /**
+   * The page's live registry: every mounted node of this screen, and of the
+   * screens embedded in it, reports into it under its widget key
+   * (`<instance key>#<node id>`). Absent, an enclosing ScreenRenderer's (or
+   * an enclosing `LiveRegistryContext`'s) applies; with none, nothing reports.
+   */
+  liveRegistry?: LiveRegistry;
 }
 
 interface EmbedContextValue {
@@ -601,6 +615,17 @@ function useStagingInstance(screen: ScreenJSON, macros: MacroValues): StagingSto
 
 const NO_SUBSCRIPTION = () => {};
 
+/** The facts of a node no registry listens to: never reported. */
+const NO_LIVE_FACTS: LiveNodeFacts = {
+  nodeId: '',
+  type: '',
+  parent: null,
+  rules: [],
+  channels: [],
+  visible: false,
+  password: false,
+};
+
 /**
  * Why the gate does not accept machine writes now, or null while it does —
  * always null with no gate, or a gate that makes no statement.
@@ -825,6 +850,49 @@ function MountedNodeView({
   // Whether the widget disables itself (its channel has not connected, it has
   // nothing to offer), as it reports through SelfDisabledContext.
   const [selfDisabled, setSelfDisabled] = useState(false);
+
+  const mapped =
+    node.type === 'unknown-widget'
+      ? undefined
+      : mapIRWidget(node.type, effective.props, embed.sourceType);
+  // The page's live registry: the node reports its facts under its widget
+  // key, also while its rules hide it; its widget and the nodes under it
+  // report through the node's handle.
+  const liveRegistry = useContext(LiveRegistryContext);
+  const liveParent = useContext(LiveNodeContext);
+  const liveKey = `${embed.instanceKey}#${node.id}`;
+  const liveNode = useMemo(
+    () => (liveRegistry === null ? null : { registry: liveRegistry, key: liveKey }),
+    [liveRegistry, liveKey]
+  );
+  useLiveNode(
+    liveNode,
+    liveNode === null
+      ? NO_LIVE_FACTS
+      : {
+          nodeId: node.id,
+          type: node.type,
+          parent: liveParent?.key ?? null,
+          rules: (node.rules ?? []).map((rule, index) => ({
+            prop: rule.targetProperty,
+            arm: rulesLink.arms[index] ?? null,
+          })),
+          channels: liveChannels(
+            // Rule outputs are property values: the props stay IR props.
+            nodeChannelSources(
+              node.type,
+              effective.props as Readonly<Record<string, PropertyValue>>
+            ).map((source) => ({
+              prop: source.key,
+              name: source.name,
+            })),
+            mapped,
+            effective.props
+          ),
+          visible: effective.visible && !idChain.includes(node.id),
+          password: writePasswordOf(effective.props) !== undefined,
+        }
+  );
 
   if (idChain.includes(node.id)) {
     console.warn(`widget '${node.id}' appears in its own ancestor chain; skipping (cycle)`);
@@ -1197,13 +1265,20 @@ function MountedNodeView({
   // A disabled button is drawn faded, as a disabled control is; any other
   // disabled node is drawn read-only by its widget, at full opacity.
   if (disabled && FADED_WHEN_DISABLED.has(node.type)) style.opacity *= DISABLED_OPACITY;
-  // The nodes under this one are disabled with it.
-  const scoped = (element: ReactNode): ReactNode =>
-    disabled && !ancestorDisabled ? (
-      <AncestorDisabledContext.Provider value={true}>{element}</AncestorDisabledContext.Provider>
+  // The nodes under this one are disabled with it, and report under it.
+  const scoped = (element: ReactNode): ReactNode => {
+    const reported =
+      liveNode === null ? (
+        element
+      ) : (
+        <LiveNodeContext.Provider value={liveNode}>{element}</LiveNodeContext.Provider>
+      );
+    return disabled && !ancestorDisabled ? (
+      <AncestorDisabledContext.Provider value={true}>{reported}</AncestorDisabledContext.Provider>
     ) : (
-      element
+      reported
     );
+  };
 
   // The IR root container: a chrome-less positioned box; children only.
   // The converter carries the EDM screen background on the canvas so the page
@@ -1254,10 +1329,6 @@ function MountedNodeView({
     );
   }
 
-  const mapped =
-    node.type === 'unknown-widget'
-      ? undefined
-      : mapIRWidget(node.type, effective.props, embed.sourceType);
   const definition = mapped ? widgetRegistry.get(mapped.type) : undefined;
 
   if (!mapped || !definition) {
@@ -1556,6 +1627,7 @@ export function ScreenRenderer({
   renderMode,
   displayId,
   hideNode,
+  liveRegistry,
 }: ScreenRendererProps) {
   const inheritedMode = useContext(RenderModeContext);
   const mode = renderMode ?? inheritedMode;
@@ -1723,9 +1795,15 @@ export function ScreenRenderer({
       {tree}
     </PositionHoverStoreContext.Provider>
   );
+  const recorded =
+    liveRegistry === undefined ? (
+      hovered
+    ) : (
+      <LiveRegistryContext.Provider value={liveRegistry}>{hovered}</LiveRegistryContext.Provider>
+    );
   // Without a resolver the context's identity default applies.
-  if (!resolveAsset) return hovered;
+  if (!resolveAsset) return recorded;
   return (
-    <AssetResolverContext.Provider value={resolveAsset}>{hovered}</AssetResolverContext.Provider>
+    <AssetResolverContext.Provider value={resolveAsset}>{recorded}</AssetResolverContext.Provider>
   );
 }

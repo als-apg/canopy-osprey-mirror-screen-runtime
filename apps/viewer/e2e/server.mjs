@@ -61,6 +61,9 @@
 //                                                wait_s?}: 200 with the document
 //                                                and its batch
 //   GET  <prefix>/__workspace                  -> the agent's get_workspace
+//   POST <prefix>/__workspace-read             -> the agent's window read:
+//                                                200 {record: <text>} or
+//                                                {reason}, once the read ends
 //
 // Workspace. FRONT's hub replayed by e2e/workspaceHub.mjs, the module vitest
 // holds to the shared fixtures (e2e/fixtures/workspace/), one hub per e2e user
@@ -69,10 +72,14 @@
 // no `workspace` key and every workspace route is a 404, as in FRONT without
 // its opt-in. On, /config.json advertises workspace: {path: 'workspace',
 // protocol: 1} and <prefix>/workspace/... answers the routes the hub module
-// documents (claim, active, events, active/<windowId>/result, the document).
+// documents (claim, active, events, active/<windowId>/result,
+// active/<windowId>/record, the document).
 // Commands reach a window only through the test-only __workspace-enqueue: FRONT
 // has no HTTP route that accepts commands, and the app bundle never calls it.
 // wait_s (0..10, default 0) waits for the batch to resolve before answering.
+// __workspace-read is the record tool's window read: the active window's
+// stream gets read_record, and the answer comes back once the window posts it
+// to active/<windowId>/record or the read ends (at most 10 s).
 //
 // Collections. Playwright runs specs fully parallel against this one process,
 // so every collections answer is keyed by an e2e user: the `canopy-e2e-user`
@@ -925,6 +932,18 @@ async function enqueueWorkspace(req, res, hub) {
   return send(res, 200, JSON.stringify(answer), TYPES['.json']);
 }
 
+/** POST /__workspace-read: the window read, answered once it ends. */
+async function readWorkspaceRecord(req, res, hub) {
+  if (req.method !== 'POST') return send(res, 405, 'POST only', 'text/plain; charset=utf-8');
+  await readBytes(req);
+  const read = hub.startRead();
+  while (read.outcome === null) {
+    await new Promise((wake) => setTimeout(wake, 50));
+    hub.tick();
+  }
+  return send(res, 200, JSON.stringify(read.outcome), TYPES['.json']);
+}
+
 /** <prefix>/workspace[/...]: the hub's HTTP surface, an SSE stream for events. */
 async function handleWorkspace(req, res, url, rest, hub) {
   const bytes = req.method === 'GET' || req.method === 'HEAD' ? undefined : await readBytes(req);
@@ -1017,14 +1036,23 @@ function handle(req, res) {
     path.startsWith('/workspace/') ||
     path === '/__workspace' ||
     path === '/__workspace-reset' ||
-    path === '/__workspace-enqueue'
+    path === '/__workspace-enqueue' ||
+    path === '/__workspace-read'
   ) {
     const user = e2eUserOf(req);
     if (user === null) return send(res, 400, 'bad e2e user', 'text/plain; charset=utf-8');
     if (path === '/__workspace-reset') return resetWorkspace(req, res, url, user);
     const hub = workspaceHubs.get(user);
-    if (path === '/__workspace' || path === '/__workspace-enqueue') {
+    if (
+      path === '/__workspace' ||
+      path === '/__workspace-enqueue' ||
+      path === '/__workspace-read'
+    ) {
       if (hub === undefined) return notFound(res);
+      if (path === '/__workspace-read') {
+        void readWorkspaceRecord(req, res, hub);
+        return;
+      }
       if (path === '/__workspace-enqueue') {
         void enqueueWorkspace(req, res, hub);
         return;
