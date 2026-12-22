@@ -10,7 +10,9 @@
 // scale in effect; its menu holds zoom out and zoom in, which keep it open,
 // and Fit width, Fit page and 100% as a choice of one), Pin, and More: Plot in
 // Data Browser (when there is a data browser) and Copy link first, then
-// Reload, Download screen, Export PNG and Print.
+// Reload, Download screen, Export PNG, Log this screen (when the host has a
+// log), Add to open draft (while the log names one, asked when More opens) and
+// Print.
 //
 // Row 2, only when the page has tabs or a line about the thing: one tab per
 // screen of the page, the open one underlined, and the line about the thing
@@ -68,6 +70,14 @@ import { setNotesShown, useNotesShown } from './notes.js';
 import { pathOf } from './pageTabs.js';
 import type { PageTab, StatedPage } from './pageTabs.js';
 import { EmbedThemeContext } from './pages/EmbedPage.js';
+import { SCREEN_ACTIONS } from './screenActions/actions.js';
+import {
+  ADD_TO_DRAFT_ID,
+  LOG_SCREEN_ID,
+  askOpenDraft,
+  useOpenDraft,
+  withLogActions,
+} from './screenActions/logScreen.js';
 import { openModifier, shortcutBindings, useShortcuts } from './screenActions/shortcuts.js';
 import type { ScreenAction, ScreenTarget } from './screenActions/types.js';
 import { actionLabel, useScreenActions } from './screenActions/useScreenActions.js';
@@ -95,7 +105,7 @@ export const UNPIN_TITLE = 'Unpin: remove from Pinned in the sidebar';
 export const MIN_TITLE_PX = 96;
 
 /** The actions that sit in More at every width, in this order. */
-const MENU_ACTIONS = ['reload', 'download', 'export-png', 'print'];
+const MENU_ACTIONS = ['reload', 'download', 'export-png', LOG_SCREEN_ID, ADD_TO_DRAFT_ID, 'print'];
 /** The actions first in More, with their icons, in this order. */
 const ICON_ACTIONS = ['plot-data-browser', 'copy-link'];
 const ICONS: Record<string, typeof LinkIcon> = {
@@ -398,10 +408,13 @@ function MenuButton({
   className,
   children,
   content,
+  onOpen,
 }: {
   label: string;
   title: string;
   className: string;
+  /** Called when the menu opens. */
+  onOpen?: () => void;
   /** The menu's entries; called while it is open, with the close. */
   children: (close: () => void) => ReactNode;
   content: ReactNode;
@@ -416,6 +429,7 @@ function MenuButton({
   const close = () => setPlace(null);
   const toggle = () => {
     if (place) return close();
+    onOpen?.();
     const rect = button.current?.getBoundingClientRect();
     setPlace({
       x: [rect?.left ?? 0, rect?.right ?? 0],
@@ -632,11 +646,19 @@ export function PageHead({
     }
   }, [tabs]);
 
+  const config = controls?.config;
+  const openDraft = useOpenDraft();
+  const actions = useMemo(
+    () => withLogActions(SCREEN_ACTIONS, config, openDraft),
+    [config, openDraft]
+  );
+  const logPath = config?.screenLog?.path;
   const { available, run, status, view, invoke } = useScreenActions({
     screen: controls ? screen : null,
     zoom: { scale: zoom?.scale ?? 1, fit: zoom?.fit ?? false, fitWidth: zoom?.fitWidth },
-    config: controls?.config,
+    config,
     link,
+    actions,
     plotInDataBrowser: controls?.plotInDataBrowser,
     history: controls?.history,
     relay: controls?.relay ?? null,
@@ -829,6 +851,7 @@ export function PageHead({
             label={MORE_LABEL}
             title={moreTitle}
             className="page-head__icon page-head__more"
+            onOpen={logPath === undefined ? undefined : () => void askOpenDraft(logPath)}
             content={<OverflowMenuHorizontal size={16} aria-hidden="true" />}
           >
             {(close) => (

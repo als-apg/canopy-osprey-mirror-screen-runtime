@@ -39,6 +39,10 @@
 //                for a screen (planQueue.ts), relative to the app. Parsed
 //                exactly like `views`; absent -> a screen's queue_plan
 //                action says that plans cannot be queued.
+//   screenLog    optional { path } of the host's route that puts a screen's
+//                picture and record in its log (screenActions/logScreen.ts),
+//                relative to the app. Parsed exactly like `views`; absent ->
+//                no "Log this screen" and no "Add to open draft".
 //   collections  optional { path } where the server keeps collections
 //                (canopy_mcp: 'collections'); the selection/Pinned/Recent
 //                state lives at '<path>-state'. Parsed exactly like `views`;
@@ -117,6 +121,7 @@ export interface ViewerConfig {
   views?: ViewsConfig;
   valueSets?: ValueSetsConfig;
   plans?: PlansConfig;
+  screenLog?: ScreenLogConfig;
   collections?: CollectionsConfig;
   colorScheme?: FlatScheme;
   backend?: ConfigBackend | null;
@@ -188,6 +193,11 @@ export interface ValueSetsConfig {
 
 export interface PlansConfig {
   /** The route that queues a plan, relative to the viewer (e.g. 'plans/queue'). */
+  path: string;
+}
+
+export interface ScreenLogConfig {
+  /** The route that logs a screen, relative to the viewer (e.g. 'screen-log'). */
   path: string;
 }
 
@@ -401,6 +411,8 @@ export async function loadConfig(baseURI: string = document.baseURI): Promise<Vi
   if (valueSets) config.valueSets = valueSets;
   const plans = parseViews(raw.plans);
   if (plans) config.plans = plans;
+  const screenLog = parseViews(raw.screenLog);
+  if (screenLog) config.screenLog = screenLog;
   const collections = parseCollections(raw.collections);
   if (collections) config.collections = collections;
   if (raw.colorScheme !== undefined) config.colorScheme = parseColorScheme(raw.colorScheme);

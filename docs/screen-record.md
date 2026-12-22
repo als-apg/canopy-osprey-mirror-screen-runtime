@@ -165,6 +165,39 @@ ones. In a headless record `opened` equals `raw` and `writes` is empty.
 Staged values, unsent input, write passwords or their hashes, and
 credentials of any kind.
 
+## Logging a screen
+
+An operator can put a screen in the host's log: **Log this screen** starts a
+new draft with a picture and the record of the screen, **Add to open draft**
+adds both to the draft that is open. They are in the screen's **More** menu
+and, with one tile open, in a header the host draws. Both exist only where the
+viewer's `config.json` names the route:
+
+```json
+{ "screenLog": { "path": "screen-log" } }
+```
+
+`path` is relative to the viewer. The route takes two requests:
+
+- `GET <path>` answers `{ "draft": "<id>" }`, the caller's open draft, or
+  `{ "draft": null }`. The viewer asks when **More** opens and after each of
+  the two actions, and offers **Add to open draft** only while a draft is
+  named.
+- `POST <path>` is a `multipart/form-data` request:
+
+| Part     | Meaning                                                                      |
+| -------- | ---------------------------------------------------------------------------- |
+| `record` | The screen record, `application/json`, at most 1048576 bytes.                |
+| `image`  | The screen as displayed, `image/png`.                                        |
+| `draft`  | The id of the draft to add to. Absent with **Log this screen**: a new draft. |
+
+- **Any 2xx**: picture and record are in the draft. The body is
+  `{ "post": <object> }`; the viewer posts that object unchanged to its parent
+  window, at its own origin, so that the host can open the draft.
+- **Any other status**: nothing was kept. The body says why, as
+  `{ "detail": "<one sentence>" }` or `{ "detail": { "code", "detail" } }`;
+  the viewer shows the sentence.
+
 ## Size
 
 The size of a record is the byte length of its compact UTF-8 JSON: no
