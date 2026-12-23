@@ -21,6 +21,11 @@
 // of status `unfinished` and no widgets. The workspace publishes the function
 // when it mounts, so it is there while a tool tab has the focus; a screen
 // publishes it when it becomes active.
+//
+// An action pressed in a screen's own head needs that screen's record, which
+// is not the active one's when another tile has the focus: screenRecordOf
+// finds it among the mounted screens by category, id and macros, which no two
+// open screens of a page share.
 
 import { useLayoutEffect, useRef } from 'react';
 import { buildRecord, cutRecord } from '@slaclab/canopy-screen-runtime';
@@ -53,6 +58,9 @@ export interface ScreenRecordTexts {
 export type RecordSource = () => Omit<BuildRecordInput, 'origin' | 'now'> | null;
 
 let provider: RecordSource | null = null;
+
+/** The sources of every mounted screen, active or not. */
+const mounted = new Set<RecordSource>();
 
 /**
  * Makes `source` the page's record provider, until the returned function is
@@ -93,6 +101,43 @@ export function screenRecord(
   return { full, inline: JSON.stringify(cutRecord(record, inlineBytes)) };
 }
 
+function sameMacros(
+  a: Readonly<Record<string, string>>,
+  b: Readonly<Record<string, string>>
+): boolean {
+  const names = Object.keys(a);
+  return names.length === Object.keys(b).length && names.every((name) => a[name] === b[name]);
+}
+
+/**
+ * The full record (JSON text, at most RECORD_MAX_BYTES) of the mounted screen
+ * `screen`, whichever screen is active; `null` when it is not mounted or
+ * failed to load.
+ */
+export function screenRecordOf(
+  screen: {
+    readonly category: string;
+    readonly id: string;
+    readonly macros: Readonly<Record<string, string>>;
+  },
+  now: () => Date = () => new Date()
+): string | null {
+  for (const source of mounted) {
+    const input = source();
+    if (
+      input === null ||
+      input.screen.category !== screen.category ||
+      input.screen.id !== screen.id ||
+      !sameMacros(input.screen.macros, screen.macros)
+    ) {
+      continue;
+    }
+    const record = buildRecord({ ...input, origin: 'window', now: now() });
+    return JSON.stringify(cutRecord(record, RECORD_MAX_BYTES));
+  }
+  return null;
+}
+
 /** Merge-assign `screenRecord` onto window.__canopy, beside the status fields. */
 export function publishScreenRecord(): void {
   if (window.__canopy?.screenRecord === screenRecord) return;
@@ -100,14 +145,22 @@ export function publishScreenRecord(): void {
 }
 
 /**
- * Registers `source` as the page's record provider while `active`. The latest
- * `source` is read at each call, so it may be a new function every render.
+ * Registers `source` as the page's record provider while `active`, and for
+ * screenRecordOf while mounted. The latest `source` is read at each call, so
+ * it may be a new function every render.
  */
 export function useRecordProvider(active: boolean, source: RecordSource): void {
   const latest = useRef(source);
   useLayoutEffect(() => {
     latest.current = source;
   });
+  useLayoutEffect(() => {
+    const own: RecordSource = () => latest.current();
+    mounted.add(own);
+    return () => {
+      mounted.delete(own);
+    };
+  }, []);
   useLayoutEffect(() => {
     if (!active) return;
     publishScreenRecord();

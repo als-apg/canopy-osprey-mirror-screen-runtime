@@ -1,6 +1,8 @@
 // The screen actions, in header order. Each entry declares what it needs from
 // the context (isAvailable) and what it does (run); ScreenActionBar renders
-// and binds whatever is available. To add an action, add an entry here.
+// and binds whatever is available. To add an action, add an entry here. The
+// log actions depend on the host's route and are added by the head
+// (withLogActions, logScreen.ts).
 
 import { ChartLineData, Download, Image, Link, Printer, Renew } from '@carbon/icons-react';
 import { captureElementPng } from './capture.js';

@@ -8,7 +8,8 @@
 // (Save view, accent) last.
 //
 //   tool tab, one tile:    subtitle · Search ⌘K · ⋯ · [Save view]
-//   screen tab, one tile:  subtitle · ◀ · ▶ · Reload · Export PNG · Print ·
+//   screen tab, one tile:  subtitle · ◀ · ▶ · Reload · Export PNG ·
+//                          [Log this screen] · [Add to open draft] · Print ·
 //                          [Plot in Data Browser] · Copy link · Search ⌘K · ⋯
 //   ≥ 2 tiles:            subtitle · Search ⌘K · ⋯
 //
@@ -104,13 +105,18 @@ export const COLLECTIONS_LABEL = 'Collections…';
 export const SCREEN_VERB_BUTTONS: readonly { id: string; label: string; shortcut?: string }[] = [
   { id: 'reload', label: 'Reload' },
   { id: 'export-png', label: 'Export PNG', shortcut: 'i' },
+  { id: 'log-screen', label: 'Log this screen' },
+  { id: 'add-to-draft', label: 'Add to open draft' },
   { id: 'print', label: 'Print', shortcut: 'p' },
   { id: 'plot-data-browser', label: 'Plot in Data Browser' },
   { id: 'copy-link', label: 'Copy link' },
 ];
 
-/** Plot in Data Browser is omitted, not disabled, when unavailable (unconfigured). */
-const OMIT_WHEN_UNAVAILABLE = new Set(['plot-data-browser']);
+/**
+ * Omitted, not disabled, when unavailable: Plot in Data Browser and Log this
+ * screen (unconfigured), Add to open draft (no draft open).
+ */
+const OMIT_WHEN_UNAVAILABLE = new Set(['plot-data-browser', 'log-screen', 'add-to-draft']);
 
 // ---- input ----------------------------------------------------------------
 
