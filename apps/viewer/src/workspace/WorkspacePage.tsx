@@ -19,6 +19,10 @@
 //                showing screen reports (title, zoom, open screen).
 //   tool URL     workspaceUrl.ts: only the host's navigate message and its
 //                same-origin framed first load carry a query on /embed/@<tool>.
+//   hand-off     workspaceUrl.ts: the same two alone carry a view and a restore
+//                for a screen (record/viewState.ts). They wait here under the
+//                tab's key, outside the tabs state and so outside the saved
+//                layout, until the mounted screen takes them or the tab closes.
 //   tools        tools.ts, TraceTab.tsx: every open tool instance stays
 //                mounted while it is open, keyed `<key>:<epoch>:<binding
 //                generation>` inside its stable item, and is never moved (a
@@ -116,7 +120,9 @@ import { getShowSubScreens, setShowSubScreens, useShowSubScreens } from '../scre
 import { placeTooltip, usePlaces } from '../screenPlaces.js';
 import { getHoverDetails, setHoverDetails, useHoverDetailsShown } from '../hoverDetails.js';
 import { publishScreenStatus } from '../screenStatus.js';
+import { hasReservedMacro } from '../macros.js';
 import { publishScreenRecord } from '../record/publish.js';
+import type { ScreenHandoff } from '../record/viewState.js';
 import { useBackendBadge } from '../services.js';
 import { createPushChannel } from '../pushChannel.js';
 import { PREFETCH_TTL_MS, prefetchScreenDocument } from '../screenDocuments.js';
@@ -183,6 +189,7 @@ import { reportPageReady } from './host/pageReady.js';
 import {
   framedBySameOrigin,
   keyForUrl,
+  screenHandoffOf,
   toolUrlOf,
   toolUrlOutcome,
   urlForKey,
@@ -413,6 +420,43 @@ function warnRefusedMacros(url: string): boolean {
   return true;
 }
 
+/** The hand-offs waiting for their tab's screen, by tab key. */
+type PendingHandoffs = Readonly<Record<string, ScreenHandoff>>;
+
+/** `pending` without the hand-offs of `keys` (`pending` itself when it has none). */
+function withoutHandoffs(pending: PendingHandoffs, keys: readonly string[]): PendingHandoffs {
+  if (!keys.some((key) => key in pending)) return pending;
+  return Object.fromEntries(Object.entries(pending).filter(([key]) => !keys.includes(key)));
+}
+
+/** `member` ({ref, macros?}) without its ref when a macro has a reserved name. */
+function checkedMember(member: unknown): unknown {
+  if (typeof member !== 'object' || member === null) return member;
+  const { ref, ...rest } = member as Record<string, unknown>;
+  return ref !== undefined && hasReservedMacro(rest.macros) ? rest : member;
+}
+
+/**
+ * `batch` with every screen that carries a `_canopy` macro (open's, a drop's
+ * new one, an open_set member) stripped of its ref: the precheck then refuses
+ * the command `invalid_args`, where the tab key alone would drop the macro and
+ * open the screen as if it had not been asked for.
+ */
+function refusingReservedMacros(batch: BatchEvent): BatchEvent {
+  const commands = batch.commands.map((command) => {
+    const { args } = command;
+    if (args === undefined) return command;
+    const next = { ...(checkedMember(args) as Record<string, unknown>) };
+    const source = next.source as { new?: unknown } | null | undefined;
+    if (typeof source === 'object' && source !== null && 'new' in source) {
+      next.source = { ...source, new: checkedMember(source.new) };
+    }
+    if (Array.isArray(next.members)) next.members = next.members.map(checkedMember);
+    return { ...command, args: next };
+  });
+  return { ...batch, commands };
+}
+
 export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -496,6 +540,18 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     };
   });
   const [state, dispatch] = useReducer(tabsReducer, initial.state);
+
+  const [handoffs, setHandoffs] = useState<PendingHandoffs>(() => {
+    const first = framedBySameOrigin()
+      ? screenHandoffOf(location.pathname + location.search)
+      : null;
+    return first === null ? {} : { [first.key]: first.handoff };
+  });
+  const onHandoffTaken = useCallback(
+    (key: string, handoff: ScreenHandoff) =>
+      setHandoffs((prev) => (prev[key] === handoff ? withoutHandoffs(prev, [key]) : prev)),
+    []
+  );
 
   const warned = useRef(false);
   useEffect(() => {
@@ -768,6 +824,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       if (closing.length === 0) return null;
       const id = mintClosedId(now.closedStack);
       dispatch(make({ id, closedBy }));
+      setHandoffs((prev) => withoutHandoffs(prev, closing));
       offerUndoRef.current(id, closing.length);
       return id;
     },
@@ -1320,7 +1377,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const applier = useRef<((batch: BatchEvent) => Promise<void>) | null>(null);
   const onBatch = useCallback((batch: BatchEvent) => {
     applier.current ??= createBatchApplier(() => applyPort.current!);
-    void applier.current(batch);
+    void applier.current(refusingReservedMacros(batch));
   }, []);
   const workspaceSync = useWorkspaceSync({
     enabled: chrome,
@@ -1559,12 +1616,17 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // The host's in-place navigation (host/useHostNavigation.ts).
   const { runDeepLink } = collections;
   // A tool URL with a query is the host handing over a tab: it goes straight to
-  // the holder, so its query never sits in the router's location.
+  // the holder, so its query never sits in the router's location. A screen's
+  // hand-off waits for its tab, and the router gets the URL without it.
   const navigateReplace = useCallback(
     (to: string) => {
       const toolUrl = toolUrlOf(to);
       if (toolUrl === null) {
-        void navigateRef.current(to, { replace: true });
+        const handed = screenHandoffOf(to);
+        if (handed !== null) {
+          setHandoffs((prev) => ({ ...prev, [handed.key]: handed.handoff }));
+        }
+        void navigateRef.current(handed?.url ?? to, { replace: true });
         return;
       }
       const outcome = toolUrlOutcome(
@@ -2174,6 +2236,8 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                 draft={isDraft(key)}
                 draftAnnotation={draftAnnotations.of(tabScreen(key))}
                 draftSummary={draftAnnotations.draftSummary}
+                handoff={handoffs[key]}
+                onHandoffTaken={onHandoffTaken}
               />
             );
           } else if (placement.showing && isMissing(key)) {
@@ -2237,6 +2301,8 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
           onDrop={onDrop}
           hostFor={hostForTab}
           readiness={readiness}
+          handoff={handoffs[key]}
+          onHandoffTaken={onHandoffTaken}
         />
       ))}
       {state.keys.filter(isToolKey).map((key) => toolFrame(key, showing.includes(key)))}

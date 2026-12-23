@@ -3,11 +3,21 @@
 // when its props name the pages (`tabs`, the page titles in child order);
 // which page shows is the state of each rendered instance, so two embeds of
 // one tabbed screen switch independently. The page shown is reported to the
-// screen's live registry.
+// screen's live registry, which may also ask for one (TabView below): the page
+// a reopened screen showed.
 
-import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import {
+  Children,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { useLiveTab } from '../record/liveRegistry.js';
+import { LiveNodeContext, useLiveTab } from '../record/liveRegistry.js';
+import type { LiveRegistry } from '../record/liveRegistry.js';
 
 /** The page titles of a group's `tabs` prop: a non-empty list of strings, else undefined. */
 export function tabTitles(props: Readonly<Record<string, unknown>>): string[] | undefined {
@@ -15,6 +25,45 @@ export function tabTitles(props: Readonly<Record<string, unknown>>): string[] | 
   return Array.isArray(tabs) && tabs.length > 0 && tabs.every((t) => typeof t === 'string')
     ? (tabs as string[])
     : undefined;
+}
+
+/**
+ * The pages a host asks for, by the container's widget key: optional on its
+ * live registry, as `tabView`. A container takes its page once, when it mounts
+ * or when a new one is asked for.
+ */
+interface TabView {
+  peek(key: string): number | undefined;
+  take(key: string): number | undefined;
+  /** Calls `listener` whenever pages are asked for; returns the unsubscribe. */
+  subscribe(listener: () => void): () => void;
+}
+
+/**
+ * Which of `count` pages shows, and the setter: first the page the host asks
+ * for, else `first`; later, each page it asks for while mounted. An index with
+ * no page is ignored.
+ */
+function useActivePage(count: number, first: number) {
+  const node = useContext(LiveNodeContext);
+  const view = (node?.registry as (LiveRegistry & { tabView?: TabView }) | undefined)?.tabView;
+  const key = node?.key;
+  const [active, setActive] = useState(() => {
+    const asked = view && key !== undefined ? view.peek(key) : undefined;
+    return asked !== undefined && asked >= 0 && asked < count
+      ? asked
+      : Math.max(0, Math.min(first, count - 1));
+  });
+  useLayoutEffect(() => {
+    if (view === undefined || key === undefined) return;
+    const apply = () => {
+      const asked = view.take(key);
+      if (asked !== undefined && asked >= 0 && asked < count) setActive(asked);
+    };
+    apply();
+    return view.subscribe(apply);
+  }, [view, key, count]);
+  return [active, setActive] as const;
 }
 
 const DEFAULT_TAB_HEIGHT = 30;
@@ -66,8 +115,9 @@ function colorProp(value: unknown): string | undefined {
  * The pages (`children`, one per title, in order) under their headers. The
  * headers take `tabHeight` (default 30) at the top, or at the left with
  * `tabDirection: 'vertical'`; the body takes the rest, in `backgroundColor`.
- * `activeTab` is the page shown first. A child list that does not match the
- * titles one to one is drawn whole, as a plain group draws it.
+ * `activeTab` is the page shown first, unless the host asks for another. A
+ * child list that does not match the titles one to one is drawn whole, as a
+ * plain group draws it.
  *
  * The pages are placed by their own geometry (a converter puts each at the
  * body); the header bar is drawn above them, so a page never covers it.
@@ -86,7 +136,7 @@ function colorProp(value: unknown): string | undefined {
 export function TabPages({ titles, width, height, props, children }: TabPagesProps) {
   const pages = Children.toArray(children);
   const first = typeof props.activeTab === 'number' ? Math.trunc(props.activeTab) : 0;
-  const [active, setActive] = useState(Math.max(0, Math.min(first, titles.length - 1)));
+  const [active, setActive] = useActivePage(titles.length, first);
   // The page shown, for the screen's live registry: none while the children
   // are drawn whole.
   useLiveTab(pages.length === titles.length ? active : null);

@@ -1,0 +1,647 @@
+// Restoring a record's setpoints as the operator does it: the host hands over
+// a source with the screen, the page asks the host for its values, and the
+// click writes what the controls on the screen offer. Page, renderer,
+// widgets, write gate and dialog are the real ones; the write backend only
+// notes what it is sent.
+
+import { StrictMode } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { DISCONNECTED_PV, LocalPVService } from '@slaclab/canopy-client';
+import type { PVData, PVListener, PVService, WriteOutcome } from '@slaclab/canopy-client';
+import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
+import '../test/memoryStorage.js';
+import type { Manifest } from '../api.js';
+import { loadConfig } from '../config.js';
+import { EmbedThemeContext } from '../pages/EmbedPage.js';
+import { ScreenPage } from '../pages/ScreenPage.js';
+import { resetScreenDocuments } from '../screenDocuments.js';
+import { ServicesContext } from '../services.js';
+import type { ViewerServices } from '../services.js';
+import { NAVIGATE_MESSAGE } from '../workspace/host/useHostNavigation.js';
+import { WorkspacePage } from '../workspace/WorkspacePage.js';
+import type { WriteBackend } from '../writeGate/gate.js';
+import { ZoomProvider } from '../ZoomContext.js';
+import { BIT_PAUSE_S } from './restore.js';
+
+const BASE = 'http://host/lib';
+const SOURCE = '1-entry-7';
+const CONFIG = { recordRestore: { path: 'record-restore' } };
+
+const MANIFEST: Manifest = {
+  screens: ['top', 'panel'].map((id) => ({
+    id,
+    kind: 'ir' as const,
+    title: id,
+    category: 'lib',
+    path: `screens/${id}.screen.json`,
+  })),
+};
+
+interface TestNode {
+  id: string;
+  type: string;
+  props: Record<string, unknown>;
+  geometry: object;
+  children?: TestNode[];
+}
+const node = (
+  type: string,
+  props: Record<string, unknown>,
+  id: string,
+  children?: TestNode[]
+): TestNode => ({
+  id,
+  type,
+  props,
+  geometry: { x: 10, y: 10, width: 120, height: 30 },
+  ...(children ? { children } : {}),
+});
+const doc = (id: string, children: TestNode[]) => ({
+  schemaVersion: '1.1',
+  kind: 'screen',
+  id,
+  metadata: { title: id, source: { type: 'hand-authored' }, size: { width: 400, height: 300 } },
+  macros: [],
+  root: { ...node('absolute-canvas', {}, 'root', children) },
+});
+
+/** The password is 1234. */
+const HASH = {
+  algorithm: 'sha-256',
+  salt: '012bc6799943663ba590f80a501991b8',
+  digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+};
+
+let docs: Record<string, object>;
+let reply: unknown;
+let replyStatus: number;
+let asked: string[];
+let data: Map<string, PVData>;
+let listeners: Map<string, Set<PVListener>>;
+let binding: string | null;
+let link: boolean;
+let sent: [string, unknown, string | null | undefined][];
+/** What the machine does with a write; by default the channel follows it at once. */
+let onSubmit: (pv: string, value: unknown) => WriteOutcome['outcome'];
+let services: ViewerServices;
+
+function set(pv: string, value: number | string, more: Partial<PVData> = {}): void {
+  const next = {
+    ...DISCONNECTED_PV,
+    connected: true,
+    value,
+    displayValue: String(value),
+    ...more,
+  } as PVData;
+  data.set(pv, next);
+  for (const listener of [...(listeners.get(pv) ?? [])]) listener(next);
+}
+
+/** A reply of the host for the screen `lib/top`. */
+function values(channels: Record<string, unknown>, more: object = {}) {
+  return {
+    source: SOURCE,
+    target: { label: 'VA', binding: 'va@1' },
+    screen: { category: 'lib', id: 'top' },
+    macros: {},
+    values: channels,
+    truncated: false,
+    ...more,
+  };
+}
+const scalar = (raw: unknown, bits: number[] | null = null) => ({
+  kind: 'scalar',
+  raw,
+  display: String(raw),
+  bits,
+});
+
+beforeAll(() => registerBuiltinWidgets());
+
+beforeEach(() => {
+  delete window.__canopy;
+  resetScreenDocuments();
+  sessionStorage.clear();
+  localStorage.clear();
+  docs = {};
+  reply = values({});
+  replyStatus = 200;
+  asked = [];
+  data = new Map();
+  listeners = new Map();
+  binding = 'va@1';
+  link = true;
+  sent = [];
+  onSubmit = (pv, value) => {
+    set(pv, value as number);
+    return 'confirmed';
+  };
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('record-restore')) {
+        asked.push(url);
+        return new Response(JSON.stringify(reply), { status: replyStatus });
+      }
+      const id = /\/screens\/(\w+)\.screen\.json/.exec(url)?.[1];
+      return new Response(JSON.stringify(id === undefined ? MANIFEST : docs[id]), { status: 200 });
+    })
+  );
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const pv: PVService = {
+    subscribe(name, listener) {
+      const held = listeners.get(name) ?? new Set();
+      listeners.set(name, held.add(listener));
+      listener(data.get(name) ?? DISCONNECTED_PV);
+      return () => held.delete(listener);
+    },
+    put: () => {
+      throw new Error('a write went past the gate');
+    },
+    getSnapshot: (name) => data.get(name),
+    connect: () => {},
+    disconnect: () => {},
+    isConnected: true,
+  };
+  const writes: WriteBackend = {
+    heartbeat: () => ({ seen: true, binding }),
+    linkUp: () => link,
+    submit: async (name, value, options) => {
+      sent.push([name, value, options.binding]);
+      const outcome = onSubmit(name, value);
+      // The answer takes a moment, as over the network.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return {
+        outcome,
+        row: outcome as WriteOutcome['row'],
+        code: null,
+        status: null,
+        detail: outcome,
+        coalesced: false,
+      };
+    },
+    onHeartbeat: () => () => {},
+    confirmWrites: () => true,
+    machineLabel: () => 'VA',
+    currentValue: (name) => data.get(name)?.value,
+  };
+  const locals = new LocalPVService();
+  locals.connect();
+  services = {
+    pv,
+    formulas: null,
+    locals,
+    valueSource: 'live',
+    writes,
+    screenScope: () => ({ pv, formulas: null, locals }),
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  delete window.__canopy;
+});
+
+const flush = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+
+function open(query = `_canopyRestore=${SOURCE}`, config: object = CONFIG) {
+  return render(
+    <StrictMode>
+      <ServicesContext.Provider value={services}>
+        <MemoryRouter initialEntries={[`/s/lib/top?${query}`]}>
+          <ScreenPage screensBaseUrl={BASE} chrome category="lib" id="top" config={config} />
+        </MemoryRouter>
+      </ServicesContext.Provider>
+    </StrictMode>
+  );
+}
+
+const bar = () => screen.queryByTestId('canopy-restore-bar');
+const button = () => screen.queryByTestId<HTMLButtonElement>('canopy-restore');
+const says = (text: string) => waitFor(() => expect(bar()?.textContent).toContain(text));
+const drawn = () => waitFor(() => expect(button()?.disabled).toBe(false));
+
+/** The rows of the open dialog: those to write, and those listed with a reason. */
+const rows = () =>
+  screen
+    .queryAllByTestId('canopy-write-select')
+    .map((box) => document.querySelector(`label[for="${box.id}"]`)?.textContent);
+const unwritten = () =>
+  screen
+    .queryAllByTestId('canopy-write-not-restorable')
+    .map((row) => [...row.querySelectorAll('td')].slice(1).map((cell) => cell.textContent));
+
+/** Show `children` with the host's `answer`, and press Restore setpoints. */
+async function press(children: TestNode[], channels: Record<string, unknown>, more?: object) {
+  docs.top = doc('top', children);
+  reply = values(channels, more);
+  open();
+  await drawn();
+  fireEvent.click(button()!);
+  await flush();
+}
+async function confirm() {
+  fireEvent.click(screen.getByTestId('canopy-write-confirm'));
+  // In short steps, so that the page draws what changes between two writes.
+  for (let i = 0; i < 20; i++) {
+    await act(() => new Promise((resolve) => setTimeout(resolve, 5)));
+  }
+}
+
+describe('the restore bar', () => {
+  it('names the source and target and waits for the screen; nothing runs without the click', async () => {
+    docs.top = doc('top', [node('pv-slider', { pv: 'A' }, 'a')]);
+    set('A', 1);
+    reply = values({ A: scalar(5) });
+    open();
+    await says(`Setpoints recorded in ${SOURCE} on VA`);
+    expect(button()!.disabled).toBe(window.__canopy?.screenStatus !== 'drawn');
+    await drawn();
+    expect(window.__canopy?.screenStatus).toBe('drawn');
+    expect(new URL(asked[0]!).pathname).toBe(`/record-restore/${SOURCE}`);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(rows()).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it('is there only with the route and a source', async () => {
+    docs.top = doc('top', [node('pv-slider', { pv: 'A' }, 'a')]);
+    set('A', 1);
+    open(`_canopyRestore=${SOURCE}`, {});
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+    expect(bar()).toBeNull();
+    cleanup();
+    open('');
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+    expect(bar()).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    [{ target: { label: 'Ring', binding: 'sr@4' }, refused: 'other_target' }, 'recorded on Ring'],
+    [{ target: null, refused: 'not_live' }, 'did not come from a live target'],
+    [{ target: { label: 'VA', binding: 'va@1' }, refused: 'draft_screen' }, 'draft screen, on VA'],
+    [{ refused: 'not_found' }, 'was not found'],
+    [{ refused: 7 }, 'no usable answer'],
+  ])('shows the refusal %j', async (answer, text) => {
+    docs.top = doc('top', []);
+    reply = { source: SOURCE, ...answer };
+    open();
+    await says(text);
+    expect(button()).toBeNull();
+  });
+
+  it.each([
+    ['of another source', { source: '2-entry-7' }, 'no usable answer'],
+    ['without a target', { target: null }, 'no usable answer'],
+    ['that does not say whether it was cut', { truncated: null }, 'no usable answer'],
+    ['of another screen', { screen: { category: 'lib', id: 'x' } }, 'on the screen lib/x'],
+    ['with other macros', { macros: { P: 'X' } }, 'other macros'],
+    ['with no setpoint', { values: {} }, 'no setpoint'],
+  ])('offers nothing for a reply %s', async (_what, more, text) => {
+    docs.top = doc('top', [node('pv-slider', { pv: 'A' }, 'a')]);
+    reply = values({ A: scalar(5) }, more);
+    open();
+    await says(text);
+    expect(button()).toBeNull();
+  });
+
+  it('says why the host could not answer', async () => {
+    docs.top = doc('top', []);
+    reply = { detail: { code: 'logbook_down', detail: 'The logbook does not answer' } };
+    replyStatus = 502;
+    open();
+    await says('The logbook does not answer');
+    expect(button()).toBeNull();
+  });
+
+  it('is in a workspace tab too, and each opening by the host asks again', async () => {
+    docs.top = doc('top', [node('pv-slider', { pv: 'A' }, 'a')]);
+    set('A', 1);
+    reply = values({ A: scalar(5) });
+    const frame = document.body.appendChild(document.createElement('iframe'));
+    vi.spyOn(window, 'parent', 'get').mockReturnValue(
+      frame.contentWindow as Window & typeof globalThis
+    );
+    render(
+      <ServicesContext.Provider value={services}>
+        <MemoryRouter initialEntries={['/embed/lib/panel']}>
+          <ZoomProvider>
+            <EmbedThemeContext.Provider
+              value={{ mode: 'dark', id: 'dark', anchorRef: { current: null } }}
+            >
+              <WorkspacePage screensBaseUrl={BASE} config={CONFIG} />
+            </EmbedThemeContext.Provider>
+          </ZoomProvider>
+        </MemoryRouter>
+      </ServicesContext.Provider>
+    );
+    docs.panel = doc('panel', []);
+    const navigate = () =>
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data: { type: NAVIGATE_MESSAGE, url: `/embed/lib/top?_canopyRestore=${SOURCE}` },
+            source: frame.contentWindow,
+            origin: window.location.origin,
+          })
+        );
+      });
+    await flush();
+    navigate();
+    await drawn();
+    expect(asked).toHaveLength(1);
+    navigate();
+    await waitFor(() => expect(asked).toHaveLength(2));
+    await drawn();
+    fireEvent.click(button()!);
+    await waitFor(() => expect(rows()).toEqual(['Write A']));
+    expect(sent).toEqual([]);
+    frame.remove();
+  });
+});
+
+describe('the rows', () => {
+  it('write a whole value through the control on it, one row for two controls', async () => {
+    set('A', 1);
+    await press([node('pv-slider', { pv: 'A' }, 'a'), node('pv-text-input', { pv: 'A' }, 'b')], {
+      A: scalar(5),
+    });
+    expect(rows()).toEqual(['Write A']);
+    expect(unwritten()).toEqual([]);
+    expect(sent).toEqual([]);
+    await confirm();
+    expect(sent).toEqual([['A', 5, 'va@1']]);
+  });
+
+  it('take the next control on the channel when the first cannot write the value', async () => {
+    set('A', 1);
+    await press(
+      [
+        node('pv-slider', { pv: 'A', minValue: 0, maxValue: 3 }, 'a'),
+        node('pv-text-input', { pv: 'A', confirmText: 'Beam will dump.' }, 'b'),
+      ],
+      { A: scalar(5) }
+    );
+    expect(rows()).toEqual(['Write A']);
+    expect(screen.getByTestId('canopy-write-row-text').textContent).toContain('Beam will dump.');
+  });
+
+  it('list every channel no control offers, and never write it', async () => {
+    for (const pv of ['OFF', 'HIDDEN', 'CMD', 'READ', 'NAN', 'A']) set(pv, 1);
+    set('HIDE', 0);
+    await press(
+      [
+        node('pv-slider', { pv: 'A' }, 'a'),
+        node('pv-slider', { pv: 'OFF', enabled: false }, 'off'),
+        node('pv-button', { pv: 'HIDDEN', buttonType: 'toggle', visibilityPV: 'HIDE' }, 'hidden'),
+        node('pv-button', { pv: 'CMD', pressValue: '1' }, 'cmd'),
+        node('pv-label', { pv: 'READ' }, 'read'),
+        node('pv-slider', { pv: 'NAN' }, 'nan'),
+        node('pv-slider', { pv: 'LOST' }, 'lost'),
+      ],
+      {
+        A: scalar(5),
+        OFF: scalar(0),
+        HIDDEN: scalar(0),
+        CMD: scalar(0),
+        READ: scalar(0),
+        ABSENT: scalar(0),
+        NAN: scalar('NaN'),
+        LOST: scalar(0),
+        ODD: { kind: 'waveform', raw: [1], bits: null },
+        NOBITS: scalar(1, []),
+      }
+    );
+    expect(rows()).toEqual(['Write A']);
+    expect(unwritten()).toEqual([
+      ['OFF', expect.stringContaining('Disabled')],
+      ['HIDDEN', expect.stringContaining('not shown')],
+      ['CMD', expect.stringContaining('No control on this screen sets the whole value')],
+      ['READ', expect.stringContaining('No control')],
+      ['ABSENT', expect.stringContaining('No control')],
+      ['NAN', expect.stringContaining('no value that can be written')],
+      ['LOST', expect.stringContaining('not connected')],
+      ['ODD', expect.stringContaining('cannot be read')],
+      ['NOBITS', expect.stringContaining('cannot be read')],
+    ]);
+    await confirm();
+    expect(sent.map(([pv]) => pv)).toEqual(['A']);
+  });
+
+  it('with nothing to write only show the list', async () => {
+    set('A', 1);
+    await press([node('pv-label', { pv: 'A' }, 'a')], { A: scalar(5) }, { truncated: true });
+    expect(unwritten()).toHaveLength(1);
+    expect(screen.getByTestId('canopy-write-notice').textContent).toContain('cut');
+    expect(screen.getByTestId<HTMLButtonElement>('canopy-write-confirm').disabled).toBe(true);
+  });
+
+  it('leave out what the operator deselects', async () => {
+    set('A', 1);
+    set('B', 1);
+    await press([node('pv-slider', { pv: 'A' }, 'a'), node('pv-slider', { pv: 'B' }, 'b')], {
+      A: scalar(5),
+      B: scalar(6),
+    });
+    fireEvent.click(screen.getAllByTestId('canopy-write-select')[0]!);
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['B', 6]]);
+  });
+});
+
+describe('bits', () => {
+  const BIT1 = node('pv-toggle', { pv: 'W', bit: 1 }, 'b1');
+  const BIT2 = node('pv-toggle', { pv: 'W', bit: 2 }, 'b2');
+
+  it('are written one by one, and the word keeps its other bits', async () => {
+    set('W', 0b1000);
+    await press([BIT1, node('pv-text-input', { pv: 'W' }, 'whole')], { W: scalar(0b0011, [1]) });
+    expect(rows()).toEqual(['Write W bit 1']);
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['W', 0b1010]]);
+  });
+
+  it('are never restored as a whole value, nor a whole value as bits', async () => {
+    set('W', 0);
+    set('V', 0);
+    await press(
+      [
+        node('pv-text-input', { pv: 'W' }, 'whole'),
+        node('pv-toggle', { pv: 'V', bit: 1 }, 'v1'),
+        node('pv-button', { pv: 'W', bit: 3, pressValue: '1' }, 'press'),
+      ],
+      { W: scalar(0b1010, [1, 3]), V: scalar(2) }
+    );
+    expect(rows()).toEqual([]);
+    expect(unwritten().map(([name]) => name)).toEqual(['W bit 1', 'W bit 3', 'V']);
+  });
+
+  it('of one channel wait until it shows the bit before', async () => {
+    set('W', 0);
+    // The channel follows a write a little later than the write's answer.
+    onSubmit = (pv, value) => {
+      setTimeout(() => act(() => set(pv, value as number)), 200);
+      return 'confirmed';
+    };
+    await press([BIT1, BIT2], { W: scalar(0b110, [1, 2]) });
+    expect(rows()).toEqual(['Write W bit 1', 'Write W bit 2']);
+    await confirm();
+    expect(sent.map(([, value]) => value)).toEqual([0b010]);
+    await waitFor(() => expect(sent.map(([, value]) => value)).toEqual([0b010, 0b110]), {
+      timeout: BIT_PAUSE_S * 1000 + 1000,
+    });
+    await waitFor(() => expect(data.get('W')?.value).toBe(0b110));
+  });
+
+  it('stop when the channel does not show the bit before: the next word would undo it', async () => {
+    set('W', 0);
+    onSubmit = () => 'confirmed';
+    await press([BIT1, BIT2], { W: scalar(0b110, [1, 2]) });
+    await confirm();
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('canopy-write-toast').textContent).toContain(
+          'does not show the bit'
+        ),
+      { timeout: BIT_PAUSE_S * 1000 + 1000 }
+    );
+    expect(sent.map(([, value]) => value)).toEqual([0b010]);
+  });
+});
+
+describe('what changes after the reply', () => {
+  const A = node('pv-slider', { pv: 'A' }, 'a');
+  const B = node('pv-slider', { pv: 'B' }, 'b');
+
+  it.each([
+    ['another target', () => (binding = 'sr@1'), 'not the target now'],
+    ['no binding', () => (binding = null), 'not known'],
+    ['a bare state name', () => (binding = 'va'), 'not known'],
+    ['a link that is down', () => (link = false), 'not known'],
+  ])('refuses the click with %s', async (_what, change, text) => {
+    docs.top = doc('top', [A]);
+    set('A', 1);
+    reply = values({ A: scalar(5) });
+    open();
+    await drawn();
+    change();
+    fireEvent.click(button()!);
+    await says(text);
+    expect(rows()).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it('refuses a record without a binding of its own', async () => {
+    set('A', 1);
+    await press([A], { A: scalar(5) }, { target: { label: 'VA', binding: null } });
+    await says('not the target now');
+    expect(sent).toEqual([]);
+  });
+
+  it('takes the same target in another generation', async () => {
+    set('A', 1);
+    binding = 'va@9';
+    await press([A], { A: scalar(5) });
+    await confirm();
+    expect(sent).toEqual([['A', 5, 'va@9']]);
+  });
+
+  it('stops when the binding changes while the dialog is open, its generation included', async () => {
+    set('A', 1);
+    await press([A], { A: scalar(5) });
+    binding = 'va@2';
+    await confirm();
+    expect(sent).toEqual([]);
+  });
+
+  it('stops before the write whose control no longer offers it', async () => {
+    set('A', 1);
+    set('B', 1);
+    onSubmit = (pv, value) => {
+      set(pv, value as number);
+      // The next channel is lost while the first is written.
+      set('B', 1, { connected: false });
+      return 'confirmed';
+    };
+    await press([A, B], { A: scalar(5), B: scalar(6) });
+    await confirm();
+    expect(sent.map(([pv]) => pv)).toEqual(['A']);
+    expect(screen.getByTestId('canopy-write-toast').textContent).toContain('B: not sent');
+  });
+
+  it('stops after a write that is not confirmed', async () => {
+    set('A', 1);
+    set('B', 1);
+    onSubmit = () => 'mismatch';
+    await press([A, B], { A: scalar(5), B: scalar(6) });
+    await confirm();
+    expect(sent.map(([pv]) => pv)).toEqual(['A']);
+  });
+});
+
+describe('passwords', () => {
+  const locked = (pv: string) => node('pv-slider', { pv, writePasswordHash: HASH }, pv);
+  const prompts = () => screen.queryAllByTestId('canopy-password-dialog').length;
+
+  it('are asked one after another before the dialog; a cancelled one is not written', async () => {
+    set('A', 1);
+    set('B', 1);
+    await press([locked('A'), locked('B')], { A: scalar(5), B: scalar(6) });
+    expect(prompts()).toBe(1);
+    expect(button()!.disabled).toBe(true);
+    expect(rows()).toEqual([]);
+    fireEvent.click(screen.getByTestId('canopy-password-cancel'));
+    await flush();
+    expect(prompts()).toBe(1);
+    expect(rows()).toEqual([]);
+    fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByTestId('canopy-password-submit'));
+    await flush();
+    expect(prompts()).toBe(0);
+    expect(rows()).toEqual(['Write B']);
+    expect(unwritten()).toEqual([['A', expect.stringContaining('password was not given')]]);
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['B', 6]]);
+    await drawn();
+  });
+
+  it('end in no dialog when the target changed meanwhile', async () => {
+    set('A', 1);
+    await press([locked('A')], { A: scalar(5) });
+    binding = 'va@2';
+    fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByTestId('canopy-password-submit'));
+    await says('The target changed');
+    expect(rows()).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('config', () => {
+  it('keeps the route only with a path', async () => {
+    const served = (config: object) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(JSON.stringify(config)))
+      );
+      return loadConfig('http://host/');
+    };
+    expect((await served(CONFIG)).recordRestore).toEqual(CONFIG.recordRestore);
+    expect(await served({ recordRestore: { path: '' } })).not.toHaveProperty('recordRestore');
+  });
+});

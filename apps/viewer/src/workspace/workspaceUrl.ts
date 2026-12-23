@@ -2,8 +2,10 @@
 // /embed/@<tool>[/<n>] (a tool instance) and /embed/<category>/<id>?<macros>
 // (a screen). The workspace writes only the active tab's URL, with `replace`.
 // A query on a tool URL is the host's hand-off and nothing else's: see toolUrlOf.
+// So are the view and the restore on a screen URL: see screenHandoffOf.
 
 import { macrosFromSearch, type MacroRefusal } from '../macros.js';
+import { handoffFromSearch, withoutHandoff, type ScreenHandoff } from '../record/viewState.js';
 import {
   type TabsAction,
   type TabsState,
@@ -134,6 +136,25 @@ export function toolUrlOf(url: string): ToolUrl | null {
   // URLSearchParams would turn it into a query that does.
   const query = isDecodableQuery(kept) ? canonicalQuery(kept) : kept;
   return tool === undefined || query === '' ? null : { tool, query };
+}
+
+/**
+ * What a router-relative URL hands over with the screen it opens
+ * (record/viewState.ts), the key of the screen's tab, and the URL without it.
+ * Null when it names no screen or hands over nothing.
+ *
+ * Read only where toolUrlOf is: the host's navigate message, or a first load
+ * while framedBySameOrigin. From any other URL, and from an action or a
+ * command, the parameters are dropped with the rest of the viewer's own.
+ */
+export function screenHandoffOf(
+  url: string
+): { key: string; handoff: ScreenHandoff; url: string } | null {
+  const key = keyForUrl(url);
+  if (key === null || key.startsWith('@')) return null;
+  const { path, search } = splitUrl(url);
+  const handoff = handoffFromSearch(new URLSearchParams(search));
+  return handoff === null ? null : { key, handoff, url: path + withoutHandoff(search) };
 }
 
 /** `tabs` with its queries canonical, to compare with a hand-off's; nothing stores this copy. */
