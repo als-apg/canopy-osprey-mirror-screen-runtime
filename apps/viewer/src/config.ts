@@ -43,6 +43,10 @@
 //                picture and record in its log (screenActions/logScreen.ts),
 //                relative to the app. Parsed exactly like `views`; absent ->
 //                no "Log this screen" and no "Add to open draft".
+//   recordRestore optional { path } of the host's route that hands over the
+//                setpoints of a screen record (record/restore.ts), relative
+//                to the app. Parsed exactly like `views`; absent -> a screen
+//                the host reopens offers no restore.
 //   collections  optional { path } where the server keeps collections
 //                (canopy_mcp: 'collections'); the selection/Pinned/Recent
 //                state lives at '<path>-state'. Parsed exactly like `views`;
@@ -122,6 +126,7 @@ export interface ViewerConfig {
   valueSets?: ValueSetsConfig;
   plans?: PlansConfig;
   screenLog?: ScreenLogConfig;
+  recordRestore?: RecordRestoreConfig;
   collections?: CollectionsConfig;
   colorScheme?: FlatScheme;
   backend?: ConfigBackend | null;
@@ -198,6 +203,11 @@ export interface PlansConfig {
 
 export interface ScreenLogConfig {
   /** The route that logs a screen, relative to the viewer (e.g. 'screen-log'). */
+  path: string;
+}
+
+export interface RecordRestoreConfig {
+  /** The route that hands over a record's setpoints, relative to the viewer. */
   path: string;
 }
 
@@ -413,6 +423,8 @@ export async function loadConfig(baseURI: string = document.baseURI): Promise<Vi
   if (plans) config.plans = plans;
   const screenLog = parseViews(raw.screenLog);
   if (screenLog) config.screenLog = screenLog;
+  const recordRestore = parseViews(raw.recordRestore);
+  if (recordRestore) config.recordRestore = recordRestore;
   const collections = parseCollections(raw.collections);
   if (collections) config.collections = collections;
   if (raw.colorScheme !== undefined) config.colorScheme = parseColorScheme(raw.colorScheme);

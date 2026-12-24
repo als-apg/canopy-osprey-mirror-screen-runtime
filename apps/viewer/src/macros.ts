@@ -37,6 +37,19 @@ export type MacroIntake =
   | { ok: true; macros: Record<string, string> }
   | { ok: false; refusal: MacroRefusal };
 
+/**
+ * True when `macros` (a workspace command's, of any shape) names one of the
+ * viewer's `_canopy` parameters. A URL's are dropped, for the viewer reads
+ * them itself; a command has no such parameter to set, so it is refused.
+ */
+export function hasReservedMacro(macros: unknown): boolean {
+  return (
+    typeof macros === 'object' &&
+    macros !== null &&
+    Object.keys(macros).some((name) => name.startsWith(RESERVED_PREFIX))
+  );
+}
+
 /** True when the query parameter `name` is a macro, not one of the viewer's own. */
 export function isMacroParam(name: string): boolean {
   return !RESERVED.has(name) && !name.startsWith(RESERVED_PREFIX);

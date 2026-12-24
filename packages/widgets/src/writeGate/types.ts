@@ -59,6 +59,13 @@ export type WriteRequest = WriteContent & {
    * press that states a pause between two of its writes.
    */
   waitBefore?: number;
+  /**
+   * What this write's row says in the confirmation dialog, under its values;
+   * with `kind: 'consequence'` it is marked as a warning, and the confirm
+   * button takes the danger style while the write is among those to be sent.
+   * It is never sent.
+   */
+  say?: Pick<WriteDialogText, 'text' | 'kind'>;
 };
 
 /**
@@ -100,6 +107,22 @@ export interface WriteDialogText {
   action?: 'set' | 'press' | 'apply';
 }
 
+/** A row of the dialog that is only listed: it has no checkbox and is never written. */
+export interface NotRestorableRow {
+  /** What the row names, as text: a channel, or a channel and its bit. */
+  channel: string;
+  /** Why it cannot be written. */
+  reason: string;
+}
+
+/** A dialog whose rows the operator selects, and what it lists beside them. */
+export interface WriteRowSelection {
+  /** Rows shown after the writes, each with its reason. */
+  notRestorable?: readonly NotRestorableRow[];
+  /** One line above the rows. */
+  notice?: string;
+}
+
 export interface WriteRunOptions {
   /**
    * Writes known only after the run has started: a momentary button's release
@@ -116,6 +139,15 @@ export interface WriteRunOptions {
   confirm?: boolean;
   /** What the dialog says, when one opens. It does not open one. */
   dialog?: WriteDialogText;
+  /**
+   * The operator selects in the dialog which of the listed writes are sent.
+   * It opens the dialog, as `confirm` does. All are selected at first; with
+   * none selected the dialog cannot be confirmed. The run is then the
+   * selected writes only, in their order: the others are neither checked nor
+   * sent and have no outcome in the result. A run with no writes still opens
+   * the dialog when it has `notRestorable` rows to list, and ends 'declined'.
+   */
+  select?: WriteRowSelection;
   /**
    * Name the channel in the run's summary when a write was not confirmed, and
    * say whether its value was sent: "<channel>: not sent; <detail> (k of n
@@ -134,7 +166,8 @@ export interface WriteRunOptions {
    * Asked for each listed write just before it is sent, and for all of them
    * when the dialog is confirmed: why the write must not be sent any more
    * (text for the summary), or null. A reason stops the run there; that
-   * write and those after it are not sent.
+   * write and those after it are not sent. `index` is the write's place in
+   * the list given to `run()`, also when only some of them were selected.
    */
   check?: (write: WriteRequest, index: number) => string | null;
   /**

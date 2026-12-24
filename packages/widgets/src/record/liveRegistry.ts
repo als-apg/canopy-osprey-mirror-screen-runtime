@@ -16,11 +16,17 @@
 // node its rules hide) has no entry. The registry holds no staged value and
 // no unsent input: a widget reports the text it formats from the channel's
 // value, never what the operator typed or staged.
+//
+// A widget that writes a setpoint also reports its restore offer
+// (restoreOffer.ts), a function a reader asks for the write of a recorded
+// value. It is read by key, not as part of an entry: an entry stays plain
+// facts, and reporting an offer announces no change.
 
 import { createContext, useContext, useLayoutEffect } from 'react';
 import { widgetBit } from '../pv-wrappers/bits.js';
 import { actionWriteTargets, writeKind } from './writeKind.js';
 import type { WriteKind } from './writeKind.js';
+import type { RestoreOffer, RestoreReport } from './restoreOffer.js';
 
 /** The active arm of one rule: its index in the rule's conditions, `null` when none applies. */
 export interface LiveRuleArm {
@@ -91,6 +97,7 @@ function sameFacts(a: LiveNodeFacts, b: LiveNodeFacts): boolean {
 export class LiveRegistry {
   private readonly nodes = new Map<string, LiveNodeFacts>();
   private readonly widgets = new Map<string, WidgetFacts>();
+  private readonly restores = new Map<string, RestoreReport>();
   private readonly listeners = new Set<() => void>();
   private snapshot: readonly LiveNodeEntry[] | null = NO_ENTRIES;
 
@@ -130,6 +137,27 @@ export class LiveRegistry {
     if (facts.tab === page) return;
     facts.tab = page;
     this.settle(key, facts);
+  }
+
+  /** What the control of node `key` answers a restore with; `null` removes it. */
+  setRestore(key: string, report: RestoreReport | null): void {
+    if (report === null) this.restores.delete(key);
+    else this.restores.set(key, report);
+  }
+
+  /** The restore offer of node `key`: only a mounted control that writes a setpoint has one. */
+  restoreOffer(key: string): RestoreOffer | undefined {
+    return this.restores.get(key)?.offer;
+  }
+
+  /**
+   * Whether a value is staged for `channel` now, in any entry of the page's
+   * screens. A staged value lives only while its entry is mounted, and every
+   * mounted entry reports here.
+   */
+  hasStaged(channel: string): boolean {
+    const name = channel.trim();
+    return [...this.restores.values()].some((r) => r.stagedChannel()?.trim() === name);
   }
 
   /** The entry of node `key`, while it is mounted. */

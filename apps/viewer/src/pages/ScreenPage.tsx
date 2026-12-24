@@ -36,6 +36,13 @@
 // baselines, its write gate's log and the backend badge. A screen that failed
 // answers null, one still loading a record of status `unfinished`.
 //
+// A host may reopen a screen as a record saw it (record/viewState.ts): the
+// workspace passes the hand-off on as `handoff`, a page of its own reads it
+// from its URL. The pages it names go to the tab containers through the live
+// registry; the link that reopens the screen never carries it. With a source
+// to restore setpoints from, the restore bar (record/RestoreBar.tsx) lies
+// above the screen.
+//
 // Every screen has its head (PageHead.tsx) on the pane's top edge, above the
 // loading bar: the history, the path and title, the identifier and the
 // Notes button, the zoom and the screen actions, and the tabs of its page
@@ -84,7 +91,6 @@ import {
   newDisplayId,
   parseRenderMode,
 } from '@slaclab/canopy-screen-runtime';
-import { LiveRegistry } from '@slaclab/canopy-screen-widgets';
 import type { Manifest, ManifestScreen } from '../api.js';
 import {
   fetchScreenDocument,
@@ -116,6 +122,15 @@ import { fetchManifestShared, loadScreenDocument } from '../screenDocuments.js';
 import { createScreenStatusReporter, publishScreenStatus, trackChannels } from '../screenStatus.js';
 import type { CanopyScreenStatus } from '../screenStatus.js';
 import { useRecordProvider } from '../record/publish.js';
+import { RestoreBar } from '../record/RestoreBar.js';
+import {
+  handoffFromSearch,
+  RESTORE_PARAM,
+  ScreenRegistry,
+  VIEW_PARAM,
+  withoutHandoff,
+} from '../record/viewState.js';
+import type { ScreenHandoff } from '../record/viewState.js';
 import { SharedManifestContext, useManifestPoll } from '../useManifestPoll.js';
 import { useScreenWriteGate, ScreenWriteGateProvider } from '../writeGate/WriteGateView.js';
 import { createGateRegistry } from '../writeGate/machineToasts.js';
@@ -198,22 +213,22 @@ function loadId(key: string, reloads: number): string {
   return `${key}|${reloads}`;
 }
 
-/** Which load has settled, readable without re-rendering whoever writes it. */
-interface SettleSignal {
-  get: () => string | null;
-  set: (id: string) => void;
+/** A value of the page, readable without re-rendering whoever writes it. */
+interface Signal<T> {
+  get: () => T;
+  set: (next: T) => void;
   subscribe: (listener: () => void) => () => void;
 }
 
-function createSettleSignal(): SettleSignal {
-  let settled: string | null = null;
+function createSignal<T>(initial: T): Signal<T> {
+  let value = initial;
   const listeners = new Set<() => void>();
   return {
-    get: () => settled,
-    set: (id) => {
-      if (id === settled) return;
-      settled = id;
-      for (const listener of listeners) listener();
+    get: () => value,
+    set: (next) => {
+      if (next === value) return;
+      value = next;
+      for (const listener of [...listeners]) listener();
     },
     subscribe: (listener) => {
       listeners.add(listener);
@@ -234,7 +249,8 @@ function ScreenLoading({
   pending,
   status,
 }: {
-  signal: SettleSignal;
+  /** Which load has settled. */
+  signal: Signal<string | null>;
   wanted: string;
   pending: boolean;
   status: LoadState['status'];
@@ -443,6 +459,7 @@ export function ScreenPage({
   id: idProp,
   macros: macrosProp,
   tabKey,
+  handoff: handoffProp,
   zoomable = false,
   onTitle,
   onZoom,
@@ -463,6 +480,8 @@ export function ScreenPage({
   macros?: Record<string, string>;
   /** The workspace tab that shows the screen: its head's controls and its link. */
   tabKey?: string;
+  /** With a tabKey: what the host handed over for the tab. A new object is applied anew. */
+  handoff?: ScreenHandoff;
   /**
    * With chrome={false}: zoom the screen (the host renders the controls from
    * onZoom and the ZoomContext, and owns `?_canopyZoom`).
@@ -474,7 +493,7 @@ export function ScreenPage({
   onZoom?: (scale: number) => void;
   /** Called with the open screen whenever it changes, and null while there is none. */
   onScreen?: (screen: ScreenTarget | null) => void;
-  /** The viewer config, passed on to the head's actions (chrome only). */
+  /** The viewer config, for the head's actions and the restore bar (chrome only). */
   config?: Readonly<Partial<ViewerConfig>>;
   /**
    * Workspace chrome drawn between the head and the screen (the draft strip,
@@ -533,21 +552,21 @@ export function ScreenPage({
   // The scope's PV service as the widgets get it: the channels that have not
   // answered yet are counted, for the screen status below.
   const channels = useMemo(() => trackChannels(scope.pv), [scope]);
-  // This screen's status; the active screen's is the page's (screenStatus.ts).
-  // The status published last is kept for the record: only the active screen
-  // publishes, and only the active screen answers for the record.
-  const [{ status, published }] = useState(() => {
-    const held: { current: CanopyScreenStatus } = { current: 'loading' };
-    const reporter = createScreenStatusReporter((next) => {
-      held.current = next;
-      publishScreenStatus(next);
-    });
-    return { status: reporter, published: held };
+  // This screen's status, kept whether or not the screen is active, for its
+  // record and its restore; the active screen's is the page's
+  // (screenStatus.ts).
+  const [{ status, screenStatus }] = useState(() => {
+    const signal = createSignal<CanopyScreenStatus>('loading');
+    const reporter = createScreenStatusReporter(signal.set);
+    reporter.setActive(true);
+    return { status: reporter, screenStatus: signal };
   });
   useLayoutEffect(() => {
-    status.setActive(active);
-    return () => status.setActive(false);
-  }, [status, active]);
+    if (!active) return;
+    const publish = () => publishScreenStatus(screenStatus.get());
+    publish();
+    return screenStatus.subscribe(publish);
+  }, [screenStatus, active]);
   useEffect(() => () => status.dispose(), [status]);
   // Set when the renderer threw: the error boundary's panel stays up until
   // the page loads another screen.
@@ -580,13 +599,27 @@ export function ScreenPage({
   // What the mounted nodes of this screen (and of its embeds) show now: one
   // registry per open screen, like the scope.
   const liveRegistry = useMemo(
-    () => new LiveRegistry(),
+    () => new ScreenRegistry(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scope]
   );
+  // In the workspace the URL is the active tab's, so only a page of its own
+  // reads a hand-off there.
+  const viewParam = searchParams.get(VIEW_PARAM);
+  const restoreParam = searchParams.get(RESTORE_PARAM);
+  const urlHandoff = useMemo(
+    () => handoffFromSearch(searchParams),
+    // The two values, so that another parameter's change is no new hand-off.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [viewParam, restoreParam]
+  );
+  const handoff = tabKey === undefined ? urlHandoff : (handoffProp ?? null);
+  useLayoutEffect(() => {
+    if (handoff?.tabs) liveRegistry.tabView.open(handoff.tabs);
+  }, [handoff, liveRegistry]);
   useRecordProvider(active, () => {
     if (state.status === 'error' || crashed.current) return null;
-    const drawn = state.status === 'ready' ? published.current : 'loading';
+    const drawn = state.status === 'ready' ? screenStatus.get() : 'loading';
     if (drawn === 'failed') return null;
     const badge = services.backend?.getSnapshot() ?? null;
     return {
@@ -646,7 +679,7 @@ export function ScreenPage({
   });
   const settledFor = useRef<LoadState | null>(null);
   // Tells the loading bar, which alone re-renders for it.
-  const [settleSignal] = useState(createSettleSignal);
+  const [settleSignal] = useState(() => createSignal<string | null>(null));
   useEffect(() => {
     if (state.status === 'loading') {
       crashed.current = false;
@@ -835,7 +868,7 @@ export function ScreenPage({
   // page's own.
   const location = useLocation();
   const href = useHref(
-    tabKey !== undefined ? urlForKey(tabKey) : location.pathname + location.search
+    tabKey !== undefined ? urlForKey(tabKey) : location.pathname + withoutHandoff(location.search)
   );
   const link = useMemo(() => new URL(href, window.location.href).href, [href]);
   // The /s/ page's head binds its own shortcuts.
@@ -900,6 +933,24 @@ export function ScreenPage({
         // Above <main>, not inside it: the zoom fit measures <main>'s client
         // box, so the notice takes its height from the column, not the fit.
         <InvalidScreenNotice path={state.entry.path} problems={state.problems} />
+      )}
+      {handoff !== null && handoff.restore !== null && (
+        // Above <main> for the same reason, and outside the screen's own
+        // element, so no picture of the screen shows it.
+        <RestoreBar
+          handoff={handoff}
+          tabKey={tabKey}
+          config={chrome ? config : undefined}
+          page={{
+            category,
+            id,
+            macros,
+            registry: liveRegistry,
+            gate: writeGate,
+            writes: services.writes,
+          }}
+          status={screenStatus}
+        />
       )}
       <ScreenLoading
         signal={settleSignal}

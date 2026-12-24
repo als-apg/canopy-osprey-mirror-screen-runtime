@@ -1588,6 +1588,253 @@ describe('what the dialog says', () => {
   });
 });
 
+describe('a run whose rows the operator selects', () => {
+  const THREE = [
+    { pv: 'A', value: 1 },
+    { pv: 'B', value: 2 },
+    { pv: 'C', value: 3 },
+  ];
+
+  type RunOptions = NonNullable<Parameters<ScreenWriteGate['run']>[1]>;
+
+  /** Start a run on a bare screen; its result is read by the returned function. */
+  async function open(
+    writes: Parameters<ScreenWriteGate['run']>[0],
+    options: RunOptions = { select: {} }
+  ) {
+    gate = createWriteGate(backend, { screen: 'sr/overview', rev: null });
+    render(
+      <ScreenWriteGateProvider gate={gate}>
+        <span />
+      </ScreenWriteGateProvider>
+    );
+    let result: Awaited<ReturnType<ScreenWriteGate['run']>> | undefined;
+    void gate.run(writes, options).then((r) => {
+      result = r;
+    });
+    await flush();
+    return () => result;
+  }
+
+  const boxes = () => screen.queryAllByTestId('canopy-write-select') as HTMLInputElement[];
+  const confirmButton = () => screen.getByTestId('canopy-write-confirm') as HTMLButtonElement;
+  const danger = () => confirmButton().classList.contains('cds--btn--danger');
+  const texts = (id: string) => screen.queryAllByTestId(id).map((e) => e.textContent);
+
+  it('a run without the option has no checkbox', async () => {
+    await open(THREE, {});
+    expect(dialogs()).toHaveLength(1);
+    expect(boxes()).toEqual([]);
+    await answer('canopy-write-confirm');
+    expect(sent).toHaveLength(3);
+  });
+
+  it('opens the dialog by itself, with every row selected, and sends them all in order', async () => {
+    confirm = false;
+    const result = await open(THREE);
+    expect(dialogs()).toHaveLength(1);
+    expect(boxes().map((b) => b.checked)).toEqual([true, true, true]);
+    expect(screen.getByRole('checkbox', { name: 'Write B' })).toBe(boxes()[1]);
+    expect(sent).toEqual([]);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([
+      ['A', 1],
+      ['B', 2],
+      ['C', 3],
+    ]);
+    expect(sentConfirmed).toEqual([true, true, true]);
+    expect(result()).toHaveLength(3);
+    expect(toasts()).toEqual([['confirmed', 'written']]);
+  });
+
+  it('draws one write as a row with a checkbox too', async () => {
+    await open([{ pv: 'A', value: 1 }]);
+    expect(boxes()).toHaveLength(1);
+    expect(rows()).toEqual([]);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([['A', 1]]);
+  });
+
+  it('with the first of three deselected, checks and sends the other two by their own index', async () => {
+    const asked: Array<[string, number]> = [];
+    const result = await open(THREE, {
+      select: {},
+      check: (w, i) => {
+        asked.push([w.pv, i]);
+        return null;
+      },
+    });
+    expect(screen.getByTestId('canopy-write-title').textContent).toBe('Apply 3 changes?');
+    fireEvent.click(boxes()[0]);
+    expect(boxes().map((b) => b.checked)).toEqual([false, true, true]);
+    expect(screen.getByTestId('canopy-write-title').textContent).toBe('Apply 2 changes?');
+    expect(confirmButton().textContent).toBe('Apply 2');
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([
+      ['B', 2],
+      ['C', 3],
+    ]);
+    // Both when the dialog is confirmed, then each just before it is sent.
+    expect(asked).toEqual([
+      ['B', 1],
+      ['C', 2],
+      ['B', 1],
+      ['C', 2],
+    ]);
+    expect(result()).toHaveLength(2);
+    expect(toasts()).toEqual([['confirmed', 'written']]);
+  });
+
+  it('a deselected row whose check fails stops nothing; selected, it does', async () => {
+    const options: RunOptions = {
+      select: {},
+      nameStopped: true,
+      check: (_w, i) => (i === 0 ? 'the value is no longer the same' : null),
+    };
+    await open(THREE, options);
+    fireEvent.click(boxes()[0]);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([
+      ['B', 2],
+      ['C', 3],
+    ]);
+    cleanup();
+    sent = [];
+    await open(THREE, options);
+    fireEvent.click(boxes()[1]);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([]);
+    expect(toasts()).toEqual([
+      ['refused', 'A: not sent; the value is no longer the same (0 of 2 written)'],
+    ]);
+  });
+
+  it('names the row that a check refused, by its place among the selected', async () => {
+    await open(THREE, {
+      select: {},
+      nameStopped: true,
+      check: (_w, i) => (i === 2 ? 'gone' : null),
+    });
+    fireEvent.click(boxes()[0]);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([]);
+    expect(toasts()).toEqual([['refused', 'C: not sent; gone (0 of 2 written)']]);
+  });
+
+  it('stops at the first selected write that is not confirmed, and counts the selected ones', async () => {
+    answers = [outcome('mismatch', 'readback 9')];
+    await open(THREE, { select: {}, nameStopped: true, stopUnlessConfirmed: true });
+    fireEvent.click(boxes()[0]);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([['B', 2]]);
+    expect(toasts()).toEqual([
+      ['mismatch', 'B: sent, readback differs; readback 9 (1 of 2 written)'],
+    ]);
+  });
+
+  it('with none selected Confirm is disabled and nothing can be sent; reselecting enables it', async () => {
+    const result = await open(THREE);
+    for (const i of [0, 1, 2]) fireEvent.click(boxes()[i]);
+    expect(confirmButton().disabled).toBe(true);
+    // The gate holds the rule, not only the button.
+    act(() => gate.confirm(gate.getSnapshot().dialog!.id));
+    await flush();
+    expect(dialogs()).toHaveLength(1);
+    expect(sent).toEqual([]);
+    fireEvent.click(boxes()[2]);
+    expect(confirmButton().disabled).toBe(false);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([['C', 3]]);
+    expect(result()).toHaveLength(1);
+  });
+
+  it('a target that changes under the selection still sends nothing', async () => {
+    await open(THREE);
+    fireEvent.click(boxes()[0]);
+    await act(async () => {
+      hb = { seen: true, binding: 'machine@2' };
+      for (const l of [...hbListeners]) l(hb);
+    });
+    await flush();
+    expect(dialogs()).toHaveLength(0);
+    expect(sent).toEqual([]);
+  });
+
+  it("shows a row's own text under it, and is in the danger style while a selected row warns", async () => {
+    await open([
+      { pv: 'A', value: 1, say: { text: 'Beam is lost', kind: 'consequence' } },
+      { pv: 'B', value: 2, say: { text: 'Takes a minute' } },
+      { pv: 'C', value: 3 },
+    ]);
+    const said = screen.getAllByTestId('canopy-write-row-text');
+    expect(said.map((e) => [e.getAttribute('data-kind'), e.textContent])).toEqual([
+      ['consequence', 'Beam is lost'],
+      [null, 'Takes a minute'],
+    ]);
+    expect(said.map((e) => e.querySelector('[aria-label="Warning"]') !== null)).toEqual([
+      true,
+      false,
+    ]);
+    const lines = [...document.querySelectorAll('.canopy-write-dialog__columns tbody tr')];
+    expect(lines.map((tr) => tr.contains(said[0]))).toEqual([false, true, false, false, false]);
+    expect(danger()).toBe(true);
+    fireEvent.click(boxes()[0]);
+    expect(danger()).toBe(false);
+    fireEvent.click(boxes()[0]);
+    expect(danger()).toBe(true);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([
+      ['A', 1],
+      ['B', 2],
+      ['C', 3],
+    ]);
+  });
+
+  it("shows a single write's own warning without the option too", async () => {
+    await open([{ pv: 'A', value: 1, say: { kind: 'consequence' } }], {});
+    expect(boxes()).toEqual([]);
+    expect(texts('canopy-write-row-text')).toEqual(['This write has consequences']);
+    expect(danger()).toBe(true);
+  });
+
+  it('lists the rows that cannot be restored with their reason and no checkbox, and a notice', async () => {
+    await open(THREE.slice(0, 1), {
+      select: {
+        notice: 'Recorded 2026-12-01 10:00',
+        notRestorable: [
+          { channel: 'X', reason: 'not connected' },
+          { channel: 'Y bit 3', reason: 'no control on this screen' },
+        ],
+      },
+    });
+    expect(texts('canopy-write-notice')).toEqual(['Recorded 2026-12-01 10:00']);
+    expect(texts('canopy-write-not-restorable')).toEqual([
+      'Xnot restorable: not connected',
+      'Y bit 3not restorable: no control on this screen',
+    ]);
+    expect(boxes()).toHaveLength(1);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([['A', 1]]);
+  });
+
+  it('with only rows that cannot be restored the dialog can be read and closed, not confirmed', async () => {
+    const result = await open([], {
+      select: { notRestorable: [{ channel: 'X', reason: 'not connected' }] },
+    });
+    expect(texts('canopy-write-not-restorable')).toHaveLength(1);
+    expect(confirmButton().disabled).toBe(true);
+    await answer('canopy-write-decline');
+    expect(result()).toBe('declined');
+    expect(sent).toEqual([]);
+  });
+
+  it('with nothing to list at all no dialog opens', async () => {
+    const result = await open([], { select: {} });
+    expect(dialogs()).toHaveLength(0);
+    expect(result()).toEqual([]);
+  });
+});
+
 describe('a run refused before it reached the gate', () => {
   it('is shown as a toast where write results are', async () => {
     renderWidget(W.CarbonPVButton, { controlPV: 'SIM:CMD', pressValue: '2' });

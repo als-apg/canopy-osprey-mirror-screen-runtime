@@ -27,6 +27,16 @@
 // channel with no live value says "not connected". The wording is built in
 // dialogWords.ts.
 //
+// A run with row selection (its `select` option) is always drawn as the table,
+// with a checkbox before each write (`canopy-write-select`): the title, the
+// confirm button and what is sent follow the selection, and the confirm button
+// is disabled with none selected. Its notice (`canopy-write-notice`) stands
+// above the table, and the rows that cannot be restored follow the writes with
+// their reason and no checkbox (`canopy-write-not-restorable`). In any run a
+// write's own text is a row under it (`canopy-write-row-text`, `data-kind`
+// 'consequence' for a warning), and the confirm button is in the danger style
+// while a write that is to be sent warns.
+//
 // Keys: focus starts on Cancel, and nothing makes the confirm button the
 // answer to Enter. Escape and the close mark decline. The dialog opens inside
 // the event that asked for it (a text input's Enter keydown), and the browser
@@ -52,6 +62,7 @@
 // screen, hidden and inert with it.
 
 import {
+  Fragment,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -62,8 +73,10 @@ import {
 } from 'react';
 import type React from 'react';
 import { createPortal } from 'react-dom';
+import { WarningFilled } from '@carbon/icons-react';
 import {
   Button,
+  Checkbox,
   ComposedModal,
   ModalBody,
   ModalFooter,
@@ -94,6 +107,7 @@ import {
 } from './dialogWords.js';
 import { createWriteGate } from './gate.js';
 import type {
+  DialogSelection,
   PasswordPromptState,
   ScreenWriteGate,
   WriteBackend,
@@ -305,20 +319,65 @@ function WriteRows({
   );
 }
 
-/** Several changes as a table: the channel, and right-aligned "now" and "writes". */
+/** The cells of a write whose own text follows: the line is drawn under the text. */
+const TEXT_FOLLOWS: React.CSSProperties = { borderBlockEnd: 'none' };
+const ROW_TEXT: React.CSSProperties = { paddingBlockStart: 0 };
+const ROW_WARNING: React.CSSProperties = {
+  color: 'var(--canopy-status-warning)',
+  marginInlineEnd: '0.5rem',
+  verticalAlign: 'text-bottom',
+};
+const SELECT_CELL: React.CSSProperties = { inlineSize: '2rem', verticalAlign: 'top' };
+const REASON_CELL: React.CSSProperties = { paddingInlineStart: '1.125rem', textAlign: 'end' };
+
+/** Whether a write's own text is a warning. */
+function warns(write: WriteRequest): boolean {
+  return write.say?.kind === 'consequence';
+}
+
+/** Whether a write's row has something of its own to say. */
+function speaks(write: WriteRequest): boolean {
+  return write.say?.text !== undefined || warns(write);
+}
+
+/** What a write says of itself, with a warning mark when it is one. */
+function RowText({ write }: { write: WriteRequest }) {
+  const warning = warns(write);
+  return (
+    <span data-testid="canopy-write-row-text" data-kind={warning ? 'consequence' : undefined}>
+      {warning && <WarningFilled size={16} aria-label="Warning" style={ROW_WARNING} />}
+      {write.say?.text ?? 'This write has consequences'}
+    </span>
+  );
+}
+
+/**
+ * Several changes as a table: the channel, and right-aligned "now" and
+ * "writes". With `selection` each write has a checkbox (`onSelect`), and the
+ * rows that cannot be restored follow.
+ */
 function WritesTable({
+  dialogId,
   writes,
   live,
   gate,
+  selection,
 }: {
+  dialogId: number;
   writes: readonly WriteRequest[];
   live: Live;
   gate: ScreenWriteGate;
+  selection: DialogSelection | null;
 }) {
   return (
     <table className="canopy-write-dialog__writes canopy-write-dialog__columns">
       <thead>
         <tr>
+          {selection !== null && (
+            <th scope="col">
+              <span className="cds--visually-hidden">write</span>
+            </th>
+          )}
           <th scope="col">channel</th>
           <th scope="col" className="canopy-write-dialog__n">
             now
@@ -331,24 +390,61 @@ function WritesTable({
       <tbody>
         {writes.map((w, i) => {
           const data = live(w.pv);
+          const text = speaks(w);
+          const cell = text ? TEXT_FOLLOWS : undefined;
           return (
-            <tr key={i}>
-              <td>
-                <code>{w.pv}</code>
-              </td>
-              <td className="canopy-write-dialog__n">
-                <Now data={data} />
-              </td>
-              <td className="canopy-write-dialog__n">
-                <code>
-                  <Written write={w} unit={unitOf(data)} sends={gate.sends(w)} />
-                  {w.release ? ' (release)' : ''}
-                  {waitNote(w) === null ? '' : ` ${waitNote(w)}`}
-                </code>
-              </td>
-            </tr>
+            <Fragment key={i}>
+              <tr>
+                {selection !== null && (
+                  <td style={{ ...SELECT_CELL, ...cell }}>
+                    <Checkbox
+                      id={`canopy-write-select-${dialogId}-${i}`}
+                      data-testid="canopy-write-select"
+                      hideLabel
+                      labelText={
+                        w.bit === undefined ? `Write ${w.pv}` : `Write ${w.pv} bit ${w.bit.index}`
+                      }
+                      checked={selection.selected[i] === true}
+                      onChange={(_, { checked }) => gate.selectWrite(dialogId, i, checked)}
+                    />
+                  </td>
+                )}
+                <td style={cell}>
+                  <code>{w.pv}</code>
+                </td>
+                <td className="canopy-write-dialog__n" style={cell}>
+                  <Now data={data} />
+                </td>
+                <td className="canopy-write-dialog__n" style={cell}>
+                  <code>
+                    <Written write={w} unit={unitOf(data)} sends={gate.sends(w)} />
+                    {w.release ? ' (release)' : ''}
+                    {waitNote(w) === null ? '' : ` ${waitNote(w)}`}
+                  </code>
+                </td>
+              </tr>
+              {text && (
+                <tr>
+                  {selection !== null && <td style={ROW_TEXT} />}
+                  <td colSpan={3} style={ROW_TEXT}>
+                    <RowText write={w} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
           );
         })}
+        {selection?.notRestorable?.map((row, i) => (
+          <tr key={`not-restorable-${i}`} data-testid="canopy-write-not-restorable">
+            <td style={SELECT_CELL} />
+            <td>
+              <code>{row.channel}</code>
+            </td>
+            <td colSpan={2} className="canopy-write-dialog__none" style={REASON_CELL}>
+              not restorable: {row.reason}
+            </td>
+          </tr>
+        ))}
       </tbody>
     </table>
   );
@@ -399,10 +495,16 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
   const say = dialog.say;
   const consequence = say?.kind === 'consequence';
   const plan = dialog.plan;
+  const selection = dialog.selection;
+  // The writes a confirm sends: what the title and the button speak of.
+  const toSend =
+    selection === null
+      ? dialog.writes
+      : dialog.writes.filter((_, i) => selection.selected[i] === true);
+  const asTable =
+    selection !== null || changeCount(dialog.writes) !== 1 || dialog.writes.some(speaks);
   const title =
-    plan !== null
-      ? planTitle(plan.plan, say)
-      : dialogTitle(dialog.writes, say, (pv) => unitOf(live(pv)));
+    plan !== null ? planTitle(plan.plan, say) : dialogTitle(toSend, say, (pv) => unitOf(live(pv)));
   // Whether Cancel saw the Enter that is down go down on itself.
   const ownEnter = useRef(false);
   return (
@@ -438,9 +540,14 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
             {say.text}
           </p>
         )}
+        {selection?.notice !== undefined && (
+          <p className="canopy-write-dialog__text" data-testid="canopy-write-notice">
+            {selection.notice}
+          </p>
+        )}
         {plan !== null ? (
           <PlanRows plan={plan} />
-        ) : changeCount(dialog.writes) === 1 ? (
+        ) : !asTable ? (
           <WriteRows
             writes={dialog.writes}
             live={live}
@@ -448,7 +555,13 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
             sets={say?.action === 'set' || say?.action === 'apply'}
           />
         ) : (
-          <WritesTable writes={dialog.writes} live={live} gate={gate} />
+          <WritesTable
+            dialogId={dialog.id}
+            writes={dialog.writes}
+            live={live}
+            gate={gate}
+            selection={selection}
+          />
         )}
       </ModalBody>
       <ModalFooter>
@@ -475,12 +588,13 @@ function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDia
           Cancel
         </Button>
         <Button
-          kind={consequence ? 'danger' : 'primary'}
+          kind={consequence || toSend.some(warns) ? 'danger' : 'primary'}
           size="sm"
           data-testid="canopy-write-confirm"
+          disabled={selection !== null && toSend.length === 0}
           onClick={() => gate.confirm(dialog.id)}
         >
-          {plan !== null ? planVerb(say) : dialogVerb(dialog.writes, say)}
+          {plan !== null ? planVerb(say) : dialogVerb(toSend, say)}
         </Button>
       </ModalFooter>
     </ComposedModal>

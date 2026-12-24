@@ -1,0 +1,310 @@
+// The restore offer: what a mounted control answers when asked to write a
+// value a screen record holds for its channel. Every widget that writes a
+// setpoint (writeKind.ts) reports one through `useRestoreOffer`; a reader
+// takes it from the live registry (`restoreOffer(key)`) and asks it once when
+// it lists the rows and again just before each write.
+//
+// An offer sends nothing. It answers with the write the control itself would
+// send for the value, or with the reason it cannot. The reasons are the
+// control's own, read from its latest render: it draws nothing, it is inert
+// for any cause, its channel is local or not connected, a value is staged for
+// the channel, or the value is not one it can send. What cannot be decided is
+// refused.
+//
+//   - A value is never changed to fit: one outside the control's range is
+//     refused, not clamped, and so is one between the steps it moves in.
+//   - An index into named states is offered only while the control names it
+//     as the record does (`display`); without a recorded name it is refused.
+//   - A channel recorded by bits is offered only by the controls on those
+//     bits, one bit each; one recorded whole only by whole-value controls.
+//   - An entry that stages its value (`stage`) never writes, so it offers
+//     nothing.
+//
+// The answer says whether a password is needed and how to ask for it; it
+// carries neither the password nor its hash.
+
+import { useContext, useLayoutEffect, useRef } from 'react';
+import { bitIsSet, withBit } from '../pv-wrappers/bits.js';
+import type { Inert } from '../writeGate/inert.js';
+import type { WriteContent, WriteDialogText, WriteRequest } from '../writeGate/types.js';
+import { isLocalChannel } from '../writeGate/useGatedWrite.js';
+import type { GatedWrite } from '../writeGate/useGatedWrite.js';
+import { LiveNodeContext } from './liveRegistry.js';
+import type { LiveRegistry } from './liveRegistry.js';
+
+/** A channel's recorded setpoint, as the host hands it to the page. */
+export interface RecordedSetpoint {
+  readonly kind: 'scalar' | 'enum' | 'string';
+  readonly raw: number | string;
+  /** The text the recorded controls showed for the value, when they agreed on one. */
+  readonly display?: string | null;
+  /** The bits the channel was recorded by, or null for its whole value. */
+  readonly bits: readonly number[] | null;
+}
+
+/** What a control would send for a recorded value. */
+export interface RestoreRow {
+  /**
+   * The write, with the control's own confirmation text and warning (`say`).
+   * On one bit it names the bit and its state, never the word.
+   */
+  readonly write: WriteRequest;
+  /** Asks for the control's password: false when it was not given. Null when it has none. */
+  readonly askPassword: (() => Promise<boolean>) | null;
+}
+
+export type RestoreAnswer = { readonly row: RestoreRow } | { readonly reason: string };
+
+export type RestoreOffer = (recorded: RecordedSetpoint) => RestoreAnswer;
+
+/** What a control reports into the live registry for a restore. */
+export interface RestoreReport {
+  readonly offer: RestoreOffer;
+  /** The channel this control holds a staged value for now, else null. */
+  readonly stagedChannel: () => string | null;
+}
+
+/** What a control sends for a value: the content of its write, or why it sends none. */
+export type RestoreSend = (
+  raw: number | string,
+  kind: RecordedSetpoint['kind']
+) => (WriteContent & Pick<WriteRequest, 'chosen'>) | { readonly reason: string };
+
+/** A control as its latest render knows itself. */
+export interface RestoreControl {
+  readonly pv: {
+    readonly address: string;
+    readonly connected: boolean;
+    readonly value?: unknown;
+    readonly enumChoices?: readonly string[];
+  };
+  readonly isEditing: boolean | undefined;
+  readonly inert: Pick<Inert, 'inert' | 'reason'>;
+  readonly gated: Pick<GatedWrite, 'askPassword'>;
+  /** What its writes say in the confirmation dialog. */
+  readonly dialog: WriteDialogText | undefined;
+  /** The one bit it writes, when it writes one. */
+  readonly bit?: number;
+  /** The name it shows for state `index`; by default the channel's own. */
+  readonly nameOf?: (index: number) => string | undefined;
+  /** Whether it stages its value instead of writing it, and holds one now. */
+  readonly staging?: { readonly holds: () => boolean };
+  /** Its write of a whole value. */
+  readonly send: RestoreSend;
+}
+
+const NOT_DRAWN = 'The control is not shown on this screen';
+const NOT_LIVE = 'The control does not write here';
+const DISABLED = 'The control is disabled';
+const NO_CHANNEL = 'The control has no channel';
+const LOCAL = 'The channel is local to this screen';
+const NOT_CONNECTED = 'The channel is not connected';
+const STAGED = 'A value is staged for this channel';
+const STAGES_ONLY = 'The control stages its value and never writes it';
+const NO_VALUE = 'The record holds no value that can be written';
+const KIND_CHANGED = 'The channel no longer holds a value of the recorded kind';
+const WHOLE_ONLY = 'The control writes the whole value, and the record holds single bits';
+const BIT_ONLY = 'The control writes one bit, and the record does not hold it';
+const NO_WORD = 'The recorded value is no 32-bit word';
+const NO_NAME = 'The record does not hold one name for this state';
+/** Why a control with a fixed list sends no other value. */
+export const NOT_AN_ENTRY = 'The control has no entry for the recorded value';
+/** Why a control with two states sends no other value. */
+export const NOT_TWO_STATE = 'The control writes only 0 or 1';
+
+/** Why a control that moves in steps does not send a value inside its range. */
+const OFF_STEP = 'The control moves in steps, and none of them is the recorded value';
+
+/** The recorded value when it is one of its kind, else undefined. */
+function rawOf({ kind, raw }: RecordedSetpoint): number | string | undefined {
+  switch (kind) {
+    case 'scalar':
+      return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
+    case 'enum':
+      return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : undefined;
+    case 'string':
+      return typeof raw === 'string' ? raw : undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** Why the control writes nothing now, whatever the value; null when it does. */
+function refusal(registry: LiveRegistry, key: string, control: RestoreControl): string | null {
+  const { pv, inert } = control;
+  if (registry.get(key)?.draws !== true) return NOT_DRAWN;
+  if (control.isEditing) return NOT_LIVE;
+  if (pv.address.trim() === '') return NO_CHANNEL;
+  if (isLocalChannel(pv.address.trim())) return LOCAL;
+  if (!pv.connected) return NOT_CONNECTED;
+  if (registry.hasStaged(pv.address)) return STAGED;
+  if (control.staging !== undefined) return STAGES_ONLY;
+  // The reason may be empty: `inert` decides.
+  if (inert.inert) return inert.reason || DISABLED;
+  return null;
+}
+
+/** Why a state's name does not vouch for `raw`; null when it does, or when it names none. */
+function nameRefusal(
+  { pv, nameOf }: RestoreControl,
+  { kind, display }: RecordedSetpoint,
+  raw: number | string
+): string | null {
+  if (typeof raw !== 'number') return null;
+  if (nameOf === undefined && kind !== 'enum' && pv.enumChoices === undefined) return null;
+  if (typeof display !== 'string') return NO_NAME;
+  const name = nameOf !== undefined ? nameOf(raw) : pv.enumChoices?.[raw];
+  if (name === undefined) return `State ${raw} has no name now, recorded as "${display}"`;
+  return name === display ? null : `State ${raw} is now "${name}", recorded as "${display}"`;
+}
+
+function answer(
+  registry: LiveRegistry,
+  key: string,
+  control: RestoreControl,
+  recorded: RecordedSetpoint
+): RestoreAnswer {
+  const refused = refusal(registry, key, control);
+  if (refused !== null) return { reason: refused };
+  const { pv, bit } = control;
+  const { bits, kind } = recorded;
+  if (bit === undefined ? bits !== null : !Array.isArray(bits) || !bits.includes(bit)) {
+    return { reason: bit === undefined ? WHOLE_ONLY : BIT_ONLY };
+  }
+  const raw = rawOf(recorded);
+  if (raw === undefined) return { reason: NO_VALUE };
+  if (typeof pv.value !== typeof raw) return { reason: KIND_CHANGED };
+  const unnamed = nameRefusal(control, recorded, raw);
+  if (unnamed !== null) return { reason: unnamed };
+
+  let content: ReturnType<RestoreSend>;
+  if (bit === undefined) content = control.send(raw, kind);
+  else if (withBit(raw, bit, true) === null) return { reason: NO_WORD };
+  else content = { bit: { index: bit, on: bitIsSet(raw, bit) } };
+  if ('reason' in content) return content;
+
+  const write: WriteRequest = { pv: pv.address, ...content };
+  const { text, kind: warns } = control.dialog ?? {};
+  if (text !== undefined || warns !== undefined) {
+    write.say = {
+      ...(text !== undefined ? { text } : {}),
+      ...(warns !== undefined ? { kind: warns } : {}),
+    };
+  }
+  return { row: { write, askPassword: control.gated.askPassword } };
+}
+
+/**
+ * The write of a control that sends numbers from `min` to `max`: those
+ * `reaches` answers true for, by default every one.
+ */
+export function sendsWithin(
+  min = -Infinity,
+  max = Infinity,
+  reaches: (value: number) => boolean = () => true
+): RestoreSend {
+  return (raw) => {
+    if (typeof raw !== 'number') return { reason: 'The control writes only numbers' };
+    if (raw >= min && raw <= max) return reaches(raw) ? { value: raw } : { reason: OFF_STEP };
+    return {
+      reason:
+        raw < min
+          ? `${raw} is below the control's lowest value, ${min}`
+          : `${raw} is above the control's highest value, ${max}`,
+    };
+  };
+}
+
+/**
+ * Whether Carbon's Slider, given no `step`, sends `value` between `min` and
+ * `max`. It moves in steps of 1 from `min`, its last step is `max`, and it
+ * rounds what it sends to a whole number.
+ */
+export function carbonSliderReaches(value: number, min: number, max: number): boolean {
+  const last = Math.floor(max - min);
+  if (!Number.isFinite(last)) return false;
+  const near = Math.round(value - min);
+  return [near - 1, near, near + 1, last].some(
+    (i) => i >= 0 && i <= last && Number((i === last ? max : min + i).toFixed(0)) === value
+  );
+}
+
+/** The decimals `value` is written with. */
+function decimalsOf(value: number): number {
+  const [digits = '', exponent = '0'] = String(value).split('e');
+  return Math.max(0, (digits.split('.')[1] ?? '').length - Number(exponent));
+}
+
+/** Whether `value` is `min` plus a whole number of `step`s, as a range input counts them. */
+export function onStepGrid(value: number, min: number, step: number): boolean {
+  const decimals = Math.max(decimalsOf(min), decimalsOf(step));
+  const at = min + Math.round((value - min) / step) * step;
+  return Number.isFinite(at) && decimals <= 100 && Number(at.toFixed(decimals)) === value;
+}
+
+/** Steps followed from one value before the answer is no. */
+const MOST_STEPS = 10_000;
+
+/**
+ * Whether adding or taking away `step` again and again leads from `from` to
+ * exactly `value` without leaving `min` to `max`, where a control clamps.
+ * Added up as the control adds, so a sum that rounds to another number is no.
+ */
+export function stepsLeadTo(
+  value: number,
+  from: number,
+  step: number,
+  min: number,
+  max: number
+): boolean {
+  if (!(from >= min && from <= max)) return false;
+  if (value === from) {
+    // A step away and back.
+    return (
+      (from + step <= max && from + step - step === from) ||
+      (from - step >= min && from - step + step === from)
+    );
+  }
+  const up = value > from;
+  let at = from;
+  for (let i = 0; i < MOST_STEPS && (up ? at < value : at > value); i++) {
+    at += up ? step : -step;
+  }
+  return at === value;
+}
+
+/** The write of a control that sends 1 or 0. */
+export const sendsTwoStates: RestoreSend = (raw) =>
+  raw === 0 || raw === 1 ? { value: raw === 1 ? 1 : 0 } : { reason: NOT_TWO_STATE };
+
+/**
+ * Reports the restore offer of a control that writes a setpoint, while it is
+ * mounted; `null` for one that writes none (a push button). The offer reads
+ * the control as it was last rendered, and refuses once it has unmounted. A
+ * no-op outside a node a registry listens to.
+ */
+export function useRestoreOffer(control: RestoreControl | null): void {
+  const node = useContext(LiveNodeContext);
+  const latest = useRef(control);
+  useLayoutEffect(() => {
+    latest.current = control;
+  });
+  const writes = control !== null;
+  useLayoutEffect(() => {
+    if (!node || !writes) return;
+    const { registry, key } = node;
+    let mounted = true;
+    registry.setRestore(key, {
+      offer: (recorded) =>
+        mounted && latest.current !== null
+          ? answer(registry, key, latest.current, recorded)
+          : { reason: NOT_DRAWN },
+      stagedChannel: () =>
+        latest.current?.staging?.holds() === true ? latest.current.pv.address : null,
+    });
+    return () => {
+      mounted = false;
+      registry.setRestore(key, null);
+    };
+  }, [node, writes]);
+}

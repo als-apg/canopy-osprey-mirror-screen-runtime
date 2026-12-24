@@ -198,6 +198,76 @@ viewer's `config.json` names the route:
   `{ "detail": "<one sentence>" }` or `{ "detail": { "code", "detail" } }`;
   the viewer shows the sentence.
 
+## Restoring setpoints
+
+A host that reopens a recorded screen can offer to write the recorded
+setpoints again. It opens the screen's URL with the recorded macros and two
+more query parameters:
+
+| Parameter        | Meaning                                                                 |
+| ---------------- | ----------------------------------------------------------------------- |
+| `_canopyView`    | The record's `view` as percent-encoded JSON: the tab pages to start on. |
+| `_canopyRestore` | A source id, the host's own name for the record.                        |
+
+With a source id, and a route in the viewer's `config.json`, the screen shows
+a bar that names the source and has the button **Restore setpoints**:
+
+```json
+{ "recordRestore": { "path": "record-restore" } }
+```
+
+`path` is relative to the viewer. The viewer asks `GET <path>/<source id>`
+once each time the host opens the screen. The route answers with the values:
+
+```json
+{
+  "source": "1-entry-7",
+  "target": { "label": "Production", "binding": "prod@3" },
+  "screen": { "category": "library", "id": "sr/rf-overview" },
+  "macros": { "SECTOR": "01" },
+  "values": {
+    "SR01:RF:FREQ:SP": {
+      "kind": "scalar",
+      "raw": 499.642,
+      "display": "499.642 MHz",
+      "bits": null
+    }
+  },
+  "truncated": false
+}
+```
+
+- `values` holds the channels recorded with `write: "setpoint"`. `bits` is
+  `null` for a value recorded whole, else the recorded bits. `display` is left
+  out when the recorded widgets showed different texts.
+- `truncated` is true for a record that was cut; the dialog then says that
+  setpoints may be missing.
+- A record that cannot be restored is answered with `{ "source", "target",
+"refused" }` instead. `refused` is `other_target`, `not_live`,
+  `draft_screen` or `not_found`, and `target` may be left out.
+- Any status other than 2xx says why in `detail`, as the log route does.
+
+The button is enabled once the screen is drawn. Pressing it writes nothing
+yet. The viewer checks that the reply is for this screen, these macros and the
+target the page is on now (the generation after `@` may differ), then asks the
+controls on the screen what they can write:
+
+- A channel is written only through a control that is on the screen now and
+  could send that value by hand. A channel recorded by bits is written bit by
+  bit, and its other bits keep their present state.
+- A channel is listed as **not restorable**, with the reason, when no control
+  offers the value: the control is disabled, hidden or on another tab page,
+  the channel is not connected or has a staged value, the value is outside the
+  control's range, or a state has another name now.
+- A control with a write password asks for it first. Without the password its
+  channel is not written.
+
+The confirmation dialog then lists every write with a checkbox. The confirmed
+writes are sent one after another, and the run stops at the first one that is
+not confirmed, or as soon as the page's target or what a control offers has
+changed. Two bits of one channel are sent a second apart, and the second is
+sent only while the channel shows the first.
+
 ## Size
 
 The size of a record is the byte length of its compact UTF-8 JSON: no

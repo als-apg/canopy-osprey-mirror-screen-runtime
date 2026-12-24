@@ -91,6 +91,14 @@
 //                 screen's title, sentence, button word and kind, the
 //                 widget's label). None of it decides whether a dialog opens
 //                 or what is sent.
+//   selection     a run with the `select` option always opens the dialog, and
+//                 the gate holds which of its writes are selected (all at
+//                 first; selectWrite() changes one). confirm() does nothing
+//                 while none is. The confirmed run is the selected writes, in
+//                 order and under the same stop rule: `check` is asked for
+//                 them only, each with its index in the whole list, and "(k of
+//                 n written)" counts them. The rows it lists as not
+//                 restorable are text, never writes.
 //   bit writes    a write on one bit (`bit`: the bit and the state asked for
 //                 at the click) is sent as the word the channel holds when it
 //                 is sent (`currentValue`) with that bit set or cleared; the
@@ -271,6 +279,17 @@ export interface WriteDialogState {
   readonly targetNotice: WriteTargetNotice;
   /** What the run says in the dialog, or null. */
   readonly say: WriteDialogText | null;
+  /** The rows the operator selects, or null for a run without selection. */
+  readonly selection: DialogSelection | null;
+}
+
+/** What a run's `select` option lists beside its writes. */
+type WriteRowSelection = NonNullable<WriteRunOptions['select']>;
+
+/** What a dialog with row selection lists, and which of its writes are selected. */
+export interface DialogSelection extends WriteRowSelection {
+  /** For each of the dialog's `writes`, whether it is sent on confirm. */
+  readonly selected: readonly boolean[];
 }
 
 /** The open password prompt. */
@@ -331,7 +350,12 @@ export interface ScreenWriteGate extends WriteGateService {
   sends(write: WriteRequest): WriteValue | null;
   /** The writes sent since the gate was made, oldest first (a copy). */
   writeLog(): readonly WriteLogEntry[];
-  /** Answer the open dialog `id` (a stale id is ignored). */
+  /** Select or deselect write `index` of the open dialog `id` (a stale id is ignored). */
+  selectWrite(id: number, index: number, selected: boolean): void;
+  /**
+   * Answer the open dialog `id` (a stale id is ignored, and so is a confirm
+   * with no write selected).
+   */
   confirm(id: number): void;
   decline(id: number): void;
   askPassword(request: PasswordRequest): Promise<boolean>;
@@ -436,7 +460,8 @@ export function summarize(
 }
 
 type DialogAnswer =
-  | { kind: 'confirmed'; binding: string | null }
+  /** `selected`: which of the dialog's writes to send; null for all of them. */
+  | { kind: 'confirmed'; binding: string | null; selected: readonly boolean[] | null }
   | { kind: 'declined' }
   | { kind: 'dropped' }
   | { kind: 'target_changed' }
@@ -448,7 +473,14 @@ interface QueuedDialog {
   writes: readonly WriteRequest[];
   plan: PlanRequest | null;
   say: WriteDialogText | null;
+  selection: DialogSelection | null;
   resolve(answer: DialogAnswer): void;
+}
+
+/** A write of a run and its index in the list given to `run()`. */
+interface ListedWrite {
+  readonly write: WriteRequest;
+  readonly index: number;
 }
 
 interface OpenDialog extends QueuedDialog {
@@ -738,6 +770,7 @@ export function createWriteGate(
         targetKind: backend.targetKind?.() ?? null,
         targetNotice: backend.targetNotice?.() ?? null,
         say: d.say,
+        selection: d.selection,
       },
     });
   }
@@ -745,10 +778,11 @@ export function createWriteGate(
   function askFirst(
     writes: readonly WriteRequest[],
     say: WriteDialogText | null,
-    plan: PlanRequest | null = null
+    { plan = null, select }: { plan?: PlanRequest | null; select?: WriteRowSelection } = {}
   ): Promise<DialogAnswer> {
+    const selection = select === undefined ? null : { ...select, selected: writes.map(() => true) };
     return new Promise((resolve) => {
-      queue.push({ writes, plan, say, resolve });
+      queue.push({ writes, plan, say, selection, resolve });
       pump();
     });
   }
@@ -832,7 +866,7 @@ export function createWriteGate(
   const log: WriteLogEntry[] = [];
 
   async function send(
-    listed: readonly WriteRequest[],
+    listed: readonly ListedWrite[],
     tail: Promise<readonly WriteRequest[]> | undefined,
     binding: string | null,
     confirmed: boolean,
@@ -895,8 +929,8 @@ export function createWriteGate(
       prev = o;
       return true;
     };
-    for (const [i, w] of listed.entries()) {
-      if (!(await sendOne(w, i))) return { outcomes, n };
+    for (const { write, index } of listed) {
+      if (!(await sendOne(write, index))) return { outcomes, n };
     }
     if (tail !== undefined) {
       // Wait for the tail only when a release could still follow.
@@ -928,7 +962,8 @@ export function createWriteGate(
     const listed = [...writes];
     const tail = options?.tail;
     if (!active) return 'declined';
-    if (listed.length === 0 && tail === undefined) return [];
+    const select = options?.select;
+    if (listed.length === 0 && tail === undefined && !select?.notRestorable?.length) return [];
     if (guard.isArmed()) {
       toast({ outcome: 'guarded', text: GUARD_NOTICE });
       return 'declined';
@@ -937,14 +972,15 @@ export function createWriteGate(
     if (refusal !== null) return unsent(refusal, listed.length);
 
     // The run's own request only adds a dialog; it never removes the gate's.
-    const dialog = asks() || options?.confirm === true;
+    const dialog = asks() || options?.confirm === true || select !== undefined;
+    let chosen: readonly ListedWrite[] = listed.map((write, index) => ({ write, index }));
     const multi = listed.length > 1 || tail !== undefined;
     let held = dialog || multi;
     if (held) hold(1);
     try {
       let binding: string | null;
       if (dialog) {
-        const answer = await askFirst(listed, options?.dialog ?? null);
+        const answer = await askFirst(listed, options?.dialog ?? null, { select });
         if (!multi) {
           held = false;
           hold(-1);
@@ -956,16 +992,18 @@ export function createWriteGate(
         }
         if (answer.kind === 'closed') return [localOutcome(clientOutcome('target-changed'))];
         binding = answer.binding;
+        const { selected } = answer;
+        if (selected !== null) chosen = chosen.filter(({ index }) => selected[index] === true);
         // What the operator confirmed must still be what would be sent.
-        for (const [i, w] of listed.entries()) {
-          const gone = unsendable(options?.check, w, i);
+        for (const [at, { write, index }] of chosen.entries()) {
+          const gone = unsendable(options?.check, write, index);
           if (gone === null) continue;
           toast(
             summarize(
               [gone],
-              Math.max(listed.length, 1),
-              options?.nameStopped === true ? listed : undefined,
-              i
+              Math.max(chosen.length, 1),
+              options?.nameStopped === true ? chosen.map(({ write }) => write) : undefined,
+              at
             )
           );
           return [gone];
@@ -987,7 +1025,7 @@ export function createWriteGate(
       }
       try {
         const { outcomes, n } = await send(
-          listed,
+          chosen,
           tail,
           binding,
           dialog,
@@ -995,12 +1033,16 @@ export function createWriteGate(
           options?.check,
           options?.via ?? null
         );
-        const summary = summarize(outcomes, n, options?.nameStopped === true ? listed : undefined);
+        const summary = summarize(
+          outcomes,
+          n,
+          options?.nameStopped === true ? chosen.map(({ write }) => write) : undefined
+        );
         // One write of an item chosen by its index: the toast names the item.
-        const chosen = n === 1 && listed.length === 1 ? listed[0].chosen : undefined;
+        const item = n === 1 && chosen.length === 1 ? chosen[0].write.chosen : undefined;
         toast(
-          summary !== null && chosen !== undefined
-            ? { ...summary, text: `${summary.text}: ${chosen}` }
+          summary !== null && item !== undefined
+            ? { ...summary, text: `${summary.text}: ${item}` }
             : summary
         );
         return outcomes;
@@ -1035,7 +1077,7 @@ export function createWriteGate(
     try {
       let binding: string | null;
       if (dialog) {
-        const answer = await askFirst([], options?.dialog ?? null, request);
+        const answer = await askFirst([], options?.dialog ?? null, { plan: request });
         if (answer.kind === 'declined' || answer.kind === 'dropped') return 'declined';
         if (answer.kind === 'inert') return unqueued(answer.outcome);
         if (answer.kind === 'target_changed') {
@@ -1123,10 +1165,21 @@ export function createWriteGate(
         return null;
       }
     },
+    selectWrite(id, index, selected) {
+      const d = open;
+      if (d === null || d.id !== id || d.selection === null || state.dialog === null) return;
+      d.selection = {
+        ...d.selection,
+        selected: d.selection.selected.map((was, i) => (i === index ? selected : was)),
+      };
+      setState({ ...state, dialog: { ...state.dialog, selection: d.selection } });
+    },
     confirm(id) {
       const d = open;
       if (d === null || d.id !== id) return;
-      closeDialog(verdict(d) ?? { kind: 'confirmed', binding: d.binding });
+      const selected = d.selection?.selected ?? null;
+      if (selected !== null && !selected.includes(true)) return;
+      closeDialog(verdict(d) ?? { kind: 'confirmed', binding: d.binding, selected });
     },
     decline(id) {
       if (open !== null && open.id === id) closeDialog({ kind: 'declined' });

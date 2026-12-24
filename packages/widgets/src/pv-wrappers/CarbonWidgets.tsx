@@ -45,6 +45,16 @@ import {
 import { displayText, entryText, formatNumber, numberFormat, widgetPrecision } from './pvText.js';
 import { useLiveDisplay, useLiveHidden } from '../record/liveRegistry.js';
 import {
+  NOT_AN_ENTRY,
+  carbonSliderReaches,
+  onStepGrid,
+  sendsTwoStates,
+  sendsWithin,
+  stepsLeadTo,
+  useRestoreOffer,
+} from '../record/restoreOffer.js';
+import type { RestoreSend } from '../record/restoreOffer.js';
+import {
   BIT_NOT_VALID,
   BIT_VALUE_UNKNOWN,
   bitIsSet,
@@ -304,6 +314,26 @@ function setsValue(type: WidgetType, props: WidgetProps) {
   });
 }
 
+/** `text` as a field showing `units` after its value reads it: without them. */
+function withoutUnits(text: string, units: string): string {
+  const typed = text.trimEnd();
+  return units !== '' && typed.endsWith(units) ? typed.slice(0, -units.length).trimEnd() : text;
+}
+
+/**
+ * What a text entry sends for `text`: on a `numeric` channel the number it
+ * reads as, or null (nothing is sent); on any other a leading number, else
+ * the text itself.
+ */
+function entryValue(text: string, numeric: boolean): number | string | null {
+  if (numeric) {
+    const parsed = parseNumericEntry(text);
+    return parsed.ok ? parsed.value : null;
+  }
+  const number = parseFloat(text);
+  return isNaN(number) ? text : number;
+}
+
 /** PVTextInput — Carbon TextInput bound to PV */
 /** Why an entry whose `stage` names no scope is inert. */
 const STAGE_UNUSABLE = 'this entry stages its value, and its stage names no scope';
@@ -352,11 +382,9 @@ export function CarbonPVTextInput({
   // With `showUnits` the field shows the channel's units after the value; a
   // draft that still ends with them is read without them.
   const units = props.showUnits === true && pv.units ? pv.units : '';
-  const draftValue =
-    draft !== null && units !== '' && draft.trimEnd().endsWith(units)
-      ? draft.trimEnd().slice(0, -units.length).trimEnd()
-      : draft;
-  const gated = useGatedWrite(pv, setsValue('PVTextInput', props));
+  const draftValue = draft !== null ? withoutUnits(draft, units) : null;
+  const options = setsValue('PVTextInput', props);
+  const gated = useGatedWrite(pv, options);
   // An entry with a `stage` scope writes nothing itself: Enter keeps the value
   // in the screen's staging store, the field shows the value that will be
   // sent (marked) in place of the live one, and an `apply_staged` action
@@ -419,23 +447,39 @@ export function CarbonPVTextInput({
   const entry = numeric && draftValue !== null ? parseNumericEntry(draftValue) : null;
   const rejected = entry !== null && !entry.ok ? entry.message : null;
 
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    ...(stages
+      ? {
+          staging: {
+            holds: () => scope !== null && staging?.get(scope, pv.address) !== undefined,
+          },
+        }
+      : {}),
+    // Only what typing the value and Enter would send, unchanged. A one-line
+    // field takes no line break.
+    send: (raw) => {
+      const text = String(raw);
+      const typed = /[\r\n]/.test(text) ? null : entryValue(withoutUnits(text, units), numeric);
+      return typed === raw
+        ? { value: raw }
+        : { reason: 'Typed into this entry, the recorded value would be sent as another one' };
+    },
+  });
+
   const commit = useCallback(() => {
     if (draftValue === null || !pv.connected) return;
     if (inert.inert) {
       setDraft(null);
       return;
     }
-    let value: number | string;
-    let entered: string | undefined;
-    if (numeric) {
-      const parsed = parseNumericEntry(draftValue);
-      if (!parsed.ok) return; // The field keeps the draft and says why.
-      value = parsed.value;
-      entered = draftValue;
-    } else {
-      const numVal = parseFloat(draftValue);
-      value = isNaN(numVal) ? draftValue : numVal;
-    }
+    const value = entryValue(draftValue, numeric);
+    if (value === null) return; // The field keeps the draft and says why.
+    const entered = numeric ? draftValue : undefined;
     if (stages) {
       // Staged or nothing: an entry that stages never writes. Its password is
       // asked for before the value is staged, as it is before a write.
@@ -713,13 +757,11 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         ? (onLabel ?? authoredLabel)
         : (offLabel ?? authoredLabel);
   const controlKind = writeKind('PVButton', props, 'controlPV');
-  const gated = useGatedWrite(
-    controlPV,
-    gatedWriteOptions(props, {
-      label: controlKind === 'setpoint' ? authoredLabel : pressedCaption,
-      action: writeDialogAction(controlKind),
-    })
-  );
+  const options = gatedWriteOptions(props, {
+    label: controlKind === 'setpoint' ? authoredLabel : pressedCaption,
+    action: writeDialogAction(controlKind),
+  });
+  const gated = useGatedWrite(controlPV, options);
   // Inert for its own control write, or for the actions its host runs on a click.
   const inert = useInert(
     disabledReason(props) ??
@@ -775,6 +817,30 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // Invisible toggle: hide at runtime, dim in editor
   const hidden = hiddenByChannel || (!isEditing && invisible);
   useLiveHidden(hidden);
+  // A whole-value toggle sends the opposite of its readback's state. With no
+  // readback that tells one state from the other it sends the same value on
+  // every press, and offers only that one.
+  const tellsState =
+    readbackPV.connected &&
+    (Number.isFinite(readbackPV.value) || typeof readbackPV.value === 'boolean');
+  const sendsToggled: RestoreSend = (raw, kind) =>
+    tellsState || raw !== (isOn ? 1 : 0)
+      ? sendsTwoStates(raw, kind)
+      : { reason: `With no readback of its state, the button writes only ${isOn ? 0 : 1}` };
+  // Only a toggle sets its channel: a push button's value is never restored.
+  useRestoreOffer(
+    controlKind === 'setpoint'
+      ? {
+          pv: controlPV,
+          isEditing,
+          inert,
+          gated,
+          dialog: options.dialog,
+          bit,
+          send: sendsToggled,
+        }
+      : null
+  );
   // A state label shows the readback's value.
   useLiveDisplay(
     props.readbackPV,
@@ -952,8 +1018,25 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
   const { min, max } = sliderRange(props, pv);
   const vertical = props.orientation === 'vertical';
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
-  const gated = useGatedWrite(pv, setsValue('PVSlider', props));
+  const options = setsValue('PVSlider', props);
+  const gated = useGatedWrite(pv, options);
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  // The upright slider's arrow keys step by `increment` (default 1), and its
+  // drag stops on whole steps from the lowest value.
+  const step = typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    // Upright, an arrow key also stops on the highest value.
+    send: sendsWithin(min, max, (raw) =>
+      vertical
+        ? raw === max || onStepGrid(raw, min, step) || stepsLeadTo(raw, value, step, min, max)
+        : carbonSliderReaches(raw, min, max)
+    ),
+  });
   useSelfDisabled(!pv.connected && !!props.pvName);
 
   // The value under the user's hand while dragging or stepping; null when the
@@ -993,9 +1076,8 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
     if (e.key.startsWith('Arrow')) commit();
   };
 
-  // The upright slider steps by `increment` (default 1) on the arrow keys,
-  // up and right raising it, and writes on key-up like the Carbon one.
-  const step = typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
+  // On the upright slider up and right raise the value; it writes on key-up
+  // like the Carbon one.
   const handleUprightKey = (e: React.KeyboardEvent) => {
     const direction =
       e.key === 'ArrowUp' || e.key === 'ArrowRight'
@@ -1158,7 +1240,8 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
-  const gated = useGatedWrite(pv, setsValue('PVSpinbox', props));
+  const options = setsValue('PVSpinbox', props);
+  const gated = useGatedWrite(pv, options);
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   // Its channel has not connected: disabled, as a text entry is there; it
   // takes no typing that Enter would drop.
@@ -1168,6 +1251,15 @@ export function CarbonPVSpinbox({ id, layout, props, isEditing }: WidgetRenderer
   const increment =
     typeof props.increment === 'number' && props.increment > 0 ? props.increment : 1;
   const { min, max } = spinnerLimits(props, pv);
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    // Any number can be typed, so its step does not matter.
+    send: sendsWithin(min, max),
+  });
   const current =
     pv.connected && typeof pv.value === 'number' && Number.isFinite(pv.value)
       ? pv.value
@@ -1336,7 +1428,8 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
   const nostate = noState(props.pvName, pv, isEditing);
-  const gated = useGatedWrite(pv, setsValue('PVScrollbar', props));
+  const options = setsValue('PVScrollbar', props);
+  const gated = useGatedWrite(pv, options);
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
   const { min, max, step, page } = scrollbarRange(props, pv);
   const vertical = props.orientation === 'vertical';
@@ -1363,6 +1456,29 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   const track = Math.max(0, length - 2 * cross);
   const thumb = Math.min(track, Math.max(Math.min(cross, track), (track * page) / (max - min)));
   const shown = dragged ?? (current === undefined ? undefined : clamp(current));
+  // A thumb with room to move is dragged to any value of the range. One that
+  // fills its track leaves only the steps and the two ends they stop at.
+  const drags = track > thumb && Number.isFinite(max - min);
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    send:
+      current === undefined
+        ? () => ({ reason: 'The current value is not known, so the control writes nothing' })
+        : sendsWithin(
+            min,
+            max,
+            (raw) =>
+              drags ||
+              raw === min ||
+              raw === max ||
+              stepsLeadTo(raw, current, step, min, max) ||
+              stepsLeadTo(raw, min, step, min, max)
+          ),
+  });
   const at = shown === undefined ? 0 : ((shown - min) / (max - min)) * (track - thumb);
 
   // In layout pixels: inside a scaled embed the track is drawn at another size.
@@ -1529,7 +1645,8 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
-  const gated = useGatedWrite(pv, setsValue('PVToggle', props));
+  const options = setsValue('PVToggle', props);
+  const gated = useGatedWrite(pv, options);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
@@ -1538,6 +1655,15 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
         ? BIT_VALUE_UNKNOWN
         : null)
   );
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    bit,
+    send: sendsTwoStates,
+  });
   const label = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
 
   const handleToggle = useCallback(
@@ -2250,8 +2376,24 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const channelless = typeof props.pvName !== 'string' || props.pvName === '';
   const current = channelless ? items[0] : undefined;
   useLiveDisplay(props.pvName, pv.connected ? String(pv.value) : undefined);
-  const gated = useGatedWrite(pv, setsValue('PVDropdown', props));
+  const options = setsValue('PVDropdown', props);
+  const gated = useGatedWrite(pv, options);
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  // It sends an item's text and shows the channel's value as it is: a number
+  // is one of its items only as that text, and an enum's index names no item.
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    send: (raw, kind) => {
+      const text = String(raw);
+      return kind !== 'enum' && pv.enumChoices === undefined && text !== '' && items.includes(text)
+        ? { value: text }
+        : { reason: NOT_AN_ENTRY };
+    },
+  });
   useSelfDisabled(!pv.connected && !!props.pvName);
   // Carbon's Dropdown keeps its own description and title on its field button.
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -2300,7 +2442,8 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   // array, and an open list must not be rebuilt under the operator.
   const strings = JSON.stringify(pv.enumChoices ?? []);
   const items = useMemo(() => enumItems(JSON.parse(strings) as string[]), [strings]);
-  const gated = useGatedWrite(pv, setsValue('PVDropdown', props));
+  const options = setsValue('PVDropdown', props);
+  const gated = useGatedWrite(pv, options);
   // Nothing to offer: the reason is the cause, not always the channel's list.
   const nothing = !pv.connected
     ? NOT_CONNECTED
@@ -2312,6 +2455,21 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
       ownInertReason(gated, pv.address) ??
       (items.length === 0 ? nothing : null)
   );
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    nameOf: (index) => items.find((item) => item.index === index)?.text,
+    send: (raw) => {
+      const item = items.find((i) => (typeof raw === 'number' ? i.index : i.write) === raw);
+      if (item === undefined) return { reason: NOT_AN_ENTRY };
+      return typeof item.write === 'number'
+        ? { value: item.write, chosen: item.text }
+        : { value: item.write };
+    },
+  });
   const boxRef = useRef<HTMLDivElement | null>(null);
   useInertOnInner(boxRef, 'button', inert);
   // Not connected, or nothing to offer: disabled, as the screen disables a control.
@@ -2422,8 +2580,22 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
     pv.connected ? (items[selectedIndex] ?? String(pv.value)) : undefined
   );
 
-  const gated = useGatedWrite(pv, setsValue('PVRadioGroup', props));
+  const options = setsValue('PVRadioGroup', props);
+  const gated = useGatedWrite(pv, options);
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  // It sends an index, never a text.
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    nameOf: (index) => items[index],
+    send: (raw) =>
+      typeof raw === 'number' && items[raw] !== undefined
+        ? { value: raw }
+        : { reason: NOT_AN_ENTRY },
+  });
   useSelfDisabled(!pv.connected && !!props.pvName);
   const handleChange = useCallback(
     (selection: string | number | undefined) => {
@@ -2532,8 +2704,22 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const items = phoebusItems(props, pv.enumChoices);
   const vertical = props.orientation === 'vertical';
   const buttons = props.variant === 'buttons';
-  const gated = useGatedWrite(pv, setsValue('PVRadioGroup', props));
+  const options = setsValue('PVRadioGroup', props);
+  const gated = useGatedWrite(pv, options);
   const inert = useInert(disabledReason(props) ?? ownInertReason(gated, pv.address));
+  // An index to a channel that holds a number, a text to one that holds a text.
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    nameOf: (index) => items[index],
+    send: (raw) =>
+      (typeof raw === 'number' ? items[raw] !== undefined : items.includes(raw))
+        ? { value: raw }
+        : { reason: NOT_AN_ENTRY },
+  });
   const off = !pv.connected && !!props.pvName;
   useSelfDisabled(off);
 
@@ -2670,7 +2856,8 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
-  const gated = useGatedWrite(pv, setsValue('PVCheckbox', props));
+  const options = setsValue('PVCheckbox', props);
+  const gated = useGatedWrite(pv, options);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
@@ -2679,6 +2866,15 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
         ? BIT_VALUE_UNKNOWN
         : null)
   );
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    bit,
+    send: sendsTwoStates,
+  });
 
   const handleChange = useCallback(
     (_: unknown, { checked }: { checked: boolean }) => {

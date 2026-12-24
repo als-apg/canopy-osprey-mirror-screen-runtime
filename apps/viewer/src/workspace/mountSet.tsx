@@ -18,6 +18,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionHostContext } from '@slaclab/canopy-screen-runtime';
 import type { ActionHost } from '@slaclab/canopy-screen-runtime';
 import { ScreenPage } from '../pages/ScreenPage.js';
+import type { ScreenHandoff } from '../record/viewState.js';
 import type { ScreenTarget } from '../screenActions/types.js';
 import { KeyedZoomProvider } from '../ZoomContext.js';
 import type { ZoomStore } from '../ZoomContext.js';
@@ -166,6 +167,10 @@ export function useScreenReports(): {
  * With `draft` (a listed draft, in the workspace's chrome mode) the strip that
  * says what the draft is (DraftStrip.tsx) lies under the screen's head, above
  * the screen, inside its tile, with what the host says about it (`draftAnnotation`, `draftSummary`).
+ *
+ * `handoff` is what the host handed over for the tab (record/viewState.ts),
+ * absent once `onHandoffTaken` has been told of it. The mounted screen keeps
+ * it, so a tab mounted again later opens without it.
  */
 export const MountedScreen = memo(function MountedScreen({
   screensBaseUrl,
@@ -185,6 +190,8 @@ export const MountedScreen = memo(function MountedScreen({
   draft = false,
   draftAnnotation,
   draftSummary,
+  handoff,
+  onHandoffTaken,
 }: {
   screensBaseUrl: string;
   tab: string;
@@ -206,6 +213,9 @@ export const MountedScreen = memo(function MountedScreen({
   /** What the host says about the draft, and about one it says nothing about. */
   draftAnnotation?: DraftAnnotation;
   draftSummary?: string;
+  /** The host's hand-off for the tab, until it is taken. */
+  handoff?: ScreenHandoff;
+  onHandoffTaken?: (key: string, handoff: ScreenHandoff) => void;
 }) {
   const parsed = useMemo(() => parseTabKey(tab), [tab]);
   const onReady = useMemo(
@@ -213,6 +223,11 @@ export const MountedScreen = memo(function MountedScreen({
     [readiness, tab]
   );
   useEffect(() => () => readiness?.forget(tab), [readiness, tab]);
+  const [taken, setTaken] = useState(handoff);
+  if (handoff !== undefined && handoff !== taken) setTaken(handoff);
+  useEffect(() => {
+    if (handoff !== undefined) onHandoffTaken?.(tab, handoff);
+  }, [tab, handoff, onHandoffTaken]);
   // Its own action host, one per mounted key.
   const host = useMemo(() => hostFor(tab), [hostFor, tab]);
   const onLive = useMemo(
@@ -248,6 +263,7 @@ export const MountedScreen = memo(function MountedScreen({
       id={parsed.id}
       macros={parsed.macros}
       tabKey={tab}
+      handoff={taken}
       onReady={onReady}
       underHead={
         draft ? (
