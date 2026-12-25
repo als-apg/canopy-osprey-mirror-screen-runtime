@@ -442,25 +442,6 @@ describe('useGatedWrites — password', () => {
     });
     expect(kinds(log)).toEqual(['ask', 'run', 'put', 'put', 'ask', 'run', 'put', 'put']);
   });
-
-  it('a grant askPassword was given covers exactly the next act', async () => {
-    const log: Event[] = [];
-    const gate = fakeGate(log, 'confirmed', { password: [true, false] });
-    const { result } = render(gate, machineHandles(log), { password: HASH });
-    await act(async () => {
-      expect(await result.current.askPassword!()).toBe(true);
-    });
-    expect(result.current.willAsk()).toBe(false);
-    await act(async () => {
-      await result.current.write(VALUES);
-    });
-    expect(kinds(log)).toEqual(['ask', 'run']);
-    expect(result.current.willAsk()).toBe(true);
-    await act(async () => {
-      expect(await result.current.write(VALUES)).toBe('declined');
-    });
-    expect(kinds(log)).toEqual(['ask', 'run', 'ask']);
-  });
 });
 
 describe('useGatedWrites — willAsk and quiet runs', () => {

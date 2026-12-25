@@ -7,8 +7,7 @@
 //   - one `WriteGateService.run` with one `WriteRequest` per machine channel,
 //     so one confirmation dialog and one block reason over all of them;
 //   - one password prompt for the whole act, a local channel's included; a
-//     grant covers exactly this act, and the next one asks again. A
-//     grant `askPassword` was given covers exactly the next act;
+//     grant covers exactly this act, and the next one asks again;
 //   - inert — nothing written on any channel, no prompt, no run — while any
 //     channel is blank, disconnected or served `writable: false`, and when the
 //     act's values do not match the channels one for one or are not finite
@@ -39,7 +38,7 @@ import {
   runGate,
   runOptions,
   servedNotWritable,
-  useHeldGrant,
+  prompts,
 } from './useGatedWrite.js';
 import type { GatedWriteOptions, GatedWriteResult, WritableHandle } from './useGatedWrite.js';
 import type { WriteRequest, WriteRunOptions, WriteRunResult } from './types.js';
@@ -75,8 +74,6 @@ export interface GatedWrites {
    * when it sent every write).
    */
   write(values: GatedWritesValues, options?: GatedWritesWriteOptions): Promise<GatedWriteResult>;
-  /** Ask for the node's password ahead of the next act; null with none. Writes nothing. */
-  askPassword: (() => Promise<boolean>) | null;
   /** True while an act writes nothing now: the widget renders inert. */
   disabled: boolean;
   /** Why it is disabled; null while not disabled. */
@@ -84,7 +81,7 @@ export interface GatedWrites {
   /**
    * Whether an act now would open a dialog: the gate's confirmation or the
    * node's `confirm` (with a machine channel in the list), or the node's
-   * password not yet granted. An inert act opens none. Read at each call.
+   * password. An inert act opens none. Read at each call.
    */
   willAsk(): boolean;
 }
@@ -169,9 +166,6 @@ export function useGatedWrites(
     return false;
   }, [settle]);
 
-  const held = useHeldGrant(latest, granted);
-  const takeHeld = held.take;
-
   const write = useCallback(
     async (
       values: GatedWritesValues,
@@ -193,8 +187,8 @@ export function useGatedWrites(
         settle(NOTHING_SENT);
         return 'skipped';
       }
-      // One prompt for the whole act; a held grant covers exactly this act.
-      if (password !== undefined && !takeHeld(password) && !(await granted())) return 'declined';
+      // One prompt for the whole act.
+      if (password !== undefined && !(await granted())) return 'declined';
       const hs = ready();
       if (hs === null) {
         settle(NOTHING_SENT);
@@ -234,17 +228,15 @@ export function useGatedWrites(
       if (result !== 'passthrough') settle(result, quiet);
       return result;
     },
-    [settle, granted, takeHeld]
+    [settle, granted]
   );
-
-  const askPassword = password === undefined && blocked === undefined ? null : held.ask;
 
   const willAsk = useCallback((): boolean => {
     const { gate, handles: hs, asks, password, blocked } = latest.current;
     if (blocked !== undefined || inertReason(hs) !== null) return false;
     const anyMachine = hs.some((h) => gateFor(gate, h.address) !== null);
-    return held.prompts(gate, password) || runAsks(anyMachine ? gate : null, asks);
-  }, [held]);
+    return prompts(gate, password) || runAsks(anyMachine ? gate : null, asks);
+  }, []);
 
   // As useGatedWrite: the node's block first, then writes off, then the
   // channels themselves, then the password.
@@ -253,7 +245,7 @@ export function useGatedWrites(
   const reason =
     blocked ?? (writes.disabled ? writes.reason : null) ?? inert ?? unavailable ?? writes.reason;
   return useMemo(
-    () => ({ resetKey, write, askPassword, disabled, reason, willAsk }),
-    [resetKey, write, askPassword, disabled, reason, willAsk]
+    () => ({ resetKey, write, disabled, reason, willAsk }),
+    [resetKey, write, disabled, reason, willAsk]
   );
 }

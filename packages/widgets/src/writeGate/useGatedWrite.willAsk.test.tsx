@@ -105,31 +105,19 @@ describe('useGatedWrite.willAsk', () => {
     expect(hook('formula://x', gate, { confirm: true }).result.current.willAsk()).toBe(false);
   });
 
-  it('is false after the password is granted, and the write that follows asks nothing', async () => {
+  it('a password given to askPassword is for that act alone: the next write asks again', async () => {
     const { gate, asked } = fakeGate(false);
     const { result, puts } = hook('loc://x', gate, WITH_PASSWORD);
-    let given: boolean | undefined;
     await act(async () => {
-      given = await result.current.askPassword!();
+      expect(await result.current.askPassword!()).toBe(true);
     });
-    expect(given).toBe(true);
-    expect(result.current.willAsk()).toBe(false);
+    expect(result.current.willAsk()).toBe(true);
+    expect(asked).toHaveLength(1);
     await act(async () => {
       await result.current.write(3);
     });
-    expect(asked).toHaveLength(1);
+    expect(asked).toHaveLength(2);
     expect(puts).toEqual([3]);
-    // The grant held for that one write: the next asks again.
-    expect(result.current.willAsk()).toBe(true);
-  });
-
-  it('a granted password still asks where the gate confirms', async () => {
-    const { gate } = fakeGate(true);
-    const { result } = hook('SIM:X', gate, WITH_PASSWORD);
-    await act(async () => {
-      await result.current.askPassword!();
-    });
-    expect(result.current.willAsk()).toBe(true);
   });
 
   it('a cancelled prompt grants nothing', async () => {
