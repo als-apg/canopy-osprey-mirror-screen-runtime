@@ -366,11 +366,19 @@ export function CarbonPVTextDisplay({ layout, props, isSelected }: WidgetRendere
         ...authoredFieldStyle(foregroundColor, backgroundColor),
         ...(turnedRow === null
           ? {
-              ...insetStyle,
               // Inside a frame the text keeps clear of it on every side, as
               // caLineDraw insets its text rect by 1 + the frame width
-              // (calinedraw.cpp:641).
-              ...(frameInset !== null ? { padding: frameInset } : {}),
+              // (calinedraw.cpp:641). Stated side by side, never as `padding`:
+              // an inset that changes would undo its left and right.
+              ...insetStyle,
+              ...(frameInset !== null
+                ? {
+                    paddingTop: frameInset,
+                    paddingRight: frameInset,
+                    paddingBottom: frameInset,
+                    paddingLeft: frameInset,
+                  }
+                : {}),
               ...(vertical !== undefined ? { alignItems: vertical } : {}),
             }
           : { position: 'relative', padding: 0 }),

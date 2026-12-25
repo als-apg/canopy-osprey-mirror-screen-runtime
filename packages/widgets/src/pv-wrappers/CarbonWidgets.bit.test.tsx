@@ -589,7 +589,8 @@ describe('a bit cell on a lost word', () => {
     const cell = screen.getByRole('button', { name: '3' });
     expect(cell.getAttribute('data-pv-nostate')).toBe('true');
     expect(cell.style.backgroundColor).toBe('transparent');
-    expect(cell.style.border).toContain('1px solid');
+    expect(cell.style.borderWidth).toBe('1px');
+    expect(cell.style.borderStyle).toBe('solid');
   });
 
   it('keeps an authored background while lost', () => {

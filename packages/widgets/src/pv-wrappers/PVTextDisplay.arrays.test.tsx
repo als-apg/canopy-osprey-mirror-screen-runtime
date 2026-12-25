@@ -249,6 +249,25 @@ describe('horizontal text inside a frame (caLineDraw)', () => {
     expect(boxOf(c).style.padding).toBe('3px');
   });
 
+  it('keeps clear of it when a background colour comes and goes', () => {
+    live(1);
+    const at = (backgroundColor?: string) => (
+      <Display
+        id="w"
+        type={'PVTextDisplay' as WidgetRendererProps['type']}
+        layout={{ x: 0, y: 0, width: 100, height: 25 } as WidgetRendererProps['layout']}
+        props={{ pvName: 'X:ARR', outlineColor: '#000000', outlineWidth: 2, backgroundColor }}
+        isSelected={false}
+        isEditing={false}
+      />
+    );
+    const { container, rerender } = render(at());
+    for (const color of ['#ff0000', undefined]) {
+      rerender(at(color));
+      expect(boxOf(container).style.padding).toBe('3px');
+    }
+  });
+
   it('keeps the profile inset without a frame', () => {
     live(1);
     const c = draw({ foregroundColor: '#000000', align: 'right' }, 100, 25);

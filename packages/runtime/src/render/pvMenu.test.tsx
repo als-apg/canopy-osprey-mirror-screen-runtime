@@ -226,6 +226,17 @@ describe('channel right-click menu', () => {
     expect(correlation.plotY).toHaveBeenCalledWith('B:RB');
   });
 
+  it('marks only the picked channel, and unmarks it when another is picked', () => {
+    render(show([node('plot', 'waveform-plot', { curves: CURVES })], makeHost()));
+    fireEvent.contextMenu(wrapper('plot'));
+    const borders = () => screen.getAllByRole('tab').map((tab) => tab.style.borderColor);
+    const [picked, plain] = borders();
+    expect(plain).not.toBe('');
+    expect(picked).not.toBe(plain);
+    fireEvent.click(screen.getAllByRole('tab')[1]!);
+    expect(borders()).toEqual([plain, picked, plain]);
+  });
+
   it('acts on the channel the switcher picks', () => {
     const host = makeHost({ plotPVs: vi.fn() });
     render(show([node('plot', 'waveform-plot', { curves: CURVES })], host));

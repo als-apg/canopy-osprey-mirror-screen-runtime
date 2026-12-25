@@ -49,6 +49,18 @@ export function askedAlarmFrame(
   return alarmBorderStyle(severity, props.alarmSensitiveBorder === true, profile.alarmPalette);
 }
 
+/**
+ * A widget's own 1 px solid border in `color`, or no border for null, for an
+ * element that also takes {@link askedAlarmFrame}. Never the `border`
+ * shorthand: when an alarm clears, React removes the alarm's width, style and
+ * colour, and the shorthand's go with them.
+ */
+export function ownBorder(color: string | null): CSSProperties {
+  return color === null
+    ? { borderStyle: 'none' }
+    : { borderWidth: 1, borderStyle: 'solid', borderColor: color };
+}
+
 /** caQtDM's AL_WHITE (alarmdefs.h:35): the face of a lost widget in the `white` look. */
 export const WHITE_FACE = '#ffffff';
 

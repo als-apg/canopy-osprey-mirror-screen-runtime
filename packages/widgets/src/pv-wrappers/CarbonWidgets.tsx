@@ -49,6 +49,7 @@ import {
   noState,
   noStateAttr,
   askedAlarmFrame,
+  ownBorder,
   writerOptions,
   noFocusWhenDisabled,
   NO_CHANNEL_WRITES_NOTHING,
@@ -271,7 +272,7 @@ function PlainSpinbox({ id, layout, props, isEditing }: WidgetRendererProps) {
         display: 'flex',
         flexDirection: props.buttonsOnLeft === true ? 'row-reverse' : 'row',
         boxSizing: 'border-box',
-        border: '1px solid var(--cds-border-subtle, #8d8d8d)',
+        ...ownBorder('var(--cds-border-subtle, #8d8d8d)'),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
     >

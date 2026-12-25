@@ -39,6 +39,7 @@ import {
   noState,
   noStateAttr,
   askedAlarmFrame,
+  ownBorder,
   WHITE_FACE,
   writerOptions,
   useSwitchRefusal,
@@ -777,7 +778,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         fontFamily,
         fontSize,
         ...textFace(props),
-        border: lostStateCell ? '1px solid var(--cds-border-subtle, #8d8d8d)' : 'none',
+        ...ownBorder(lostStateCell ? 'var(--cds-border-subtle, #8d8d8d)' : null),
         ...alarmFrame,
         borderRadius: 2,
         cursor: isEditing

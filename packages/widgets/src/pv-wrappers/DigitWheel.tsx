@@ -18,7 +18,13 @@ import type { WidgetProps } from '../types.js';
 import { useGatedWrite } from '../writeGate/useGatedWrite.js';
 import { useLiveDisplay } from '../record/liveRegistry.js';
 import { QT_POINT_PX } from './gaugeParts.js';
-import { WHITE_FACE, askedAlarmFrame, useNumberRefusal, writerOptions } from './widgetCommon.js';
+import {
+  WHITE_FACE,
+  askedAlarmFrame,
+  ownBorder,
+  useNumberRefusal,
+  writerOptions,
+} from './widgetCommon.js';
 import {
   disabledReason,
   hostInertReason,
@@ -824,7 +830,7 @@ export function DigitWheel({ id, layout, props, isEditing }: WidgetRendererProps
         flexDirection: 'row',
         alignItems: 'stretch',
         boxSizing: 'border-box',
-        border: '1px solid var(--cds-border-subtle, #8d8d8d)',
+        ...ownBorder('var(--cds-border-subtle, #8d8d8d)'),
         backgroundColor: whiteOut
           ? WHITE_FACE
           : typeof props.backgroundColor === 'string'

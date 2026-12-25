@@ -9,7 +9,7 @@ import { useRenderProfile } from '../renderMode.js';
 import { useLiveDisplay } from '../record/liveRegistry.js';
 import { bitIsSet, widgetBit } from './bits.js';
 import { styleProp } from '../shared/styleProp.js';
-import { noState, noStateAttr, askedAlarmFrame, labelStyle } from './widgetCommon.js';
+import { noState, noStateAttr, askedAlarmFrame, labelStyle, ownBorder } from './widgetCommon.js';
 
 /**
  * A 50%-alpha glow of `color`. A literal hex keeps the absolute path: an existing hex
@@ -55,7 +55,7 @@ export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
           height: size,
           borderRadius: '50%',
           backgroundColor: 'transparent',
-          border: '1px solid var(--cds-border-subtle, #8d8d8d)',
+          ...ownBorder('var(--cds-border-subtle, #8d8d8d)'),
           boxSizing: 'border-box',
         }}
       />
@@ -74,7 +74,7 @@ export function CarbonPVLed({ layout, props, isEditing }: WidgetRendererProps) {
           ? `0 0 ${size / 2}px ${glowColor(color)}, inset 0 -2px 4px rgba(0,0,0,0.3)`
           : 'inset 0 2px 4px rgba(0,0,0,0.4)',
         transition: 'background-color 0.2s, box-shadow 0.2s',
-        border: `1px solid rgba(255,255,255,0.1)`,
+        ...ownBorder('rgba(255,255,255,0.1)'),
         ...askedAlarmFrame(props, pv.severity, profile),
       }}
     >
@@ -250,7 +250,7 @@ export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRender
               }
             : {}),
           backgroundColor: '#ffffff',
-          border: `1px solid ${lineColor}`,
+          ...ownBorder(lineColor),
         }}
       >
         {reporters}
@@ -265,7 +265,7 @@ export function CarbonPVMultiStateLed({ layout, props, isEditing }: WidgetRender
       style={{
         ...shape,
         backgroundColor: gradient ? 'transparent' : color,
-        border: `1px solid ${lineColor}`,
+        ...ownBorder(lineColor),
         ...(gradient ? { position: 'relative' as const } : {}),
         display: 'flex',
         alignItems: 'center',
