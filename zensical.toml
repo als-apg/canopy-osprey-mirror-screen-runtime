@@ -13,6 +13,7 @@ nav = [
   { "Pages and tabs" = "pages.md" },
   { "Host embedding" = "host-embedding.md" },
   { "Confirmed and staged writes" = "confirmed-and-staged-writes.md" },
+  { "Differences from caQtDM" = "named-differences.md" },
 ]
 
 

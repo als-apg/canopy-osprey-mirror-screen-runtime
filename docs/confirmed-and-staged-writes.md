@@ -85,8 +85,19 @@ word 13`. The bit's new state is the one asked for at the click. The
      channel while the dialog is open, and the confirm sends the word the
      channel holds at that moment. A bit someone else changed meanwhile is not
      flipped back. While the channel holds no word (not connected, no value)
-     the row says `word not known: not sent`, and the confirm sends nothing.
+     the row says `word not known: not sent`, and the confirm sends nothing. The
+     same holds on a channel of named states when the new number is that of no
+     state the channel has at that moment: `no state of the channel: not sent`.
 5. **Cancel** and the **confirm button**, which says the action.
+
+A reload closes the dialog: when the screen reloads itself, the operator
+reloads it, or a draft is drawn anew while the dialog is open, its write is
+dropped and nothing is sent. Writes already being sent go on. A write that
+follows `reload_display` in the same action list is asked for on the screen
+drawn anew. Its dialog stays open when a draft is drawn anew under it; the next
+reload, by the operator or by the screen, closes it. A reload stops no action
+list: a write that follows a `wait` is still made, or asked for, when the
+screen reloads during the wait.
 
 ### Wording it from the screen
 
@@ -182,6 +193,8 @@ screen carries a salted SHA-256 hash of the password, never the password:
   staged; the Apply button asks for its own password, if it has one.
 - A bit control's word is computed when the write is sent, after the password
   and the dialog, as without a password.
+- A reload closes the prompt as it closes the dialog: the write it was asked for
+  is dropped, and the screen drawn anew asks for the password again.
 - Where no prompt can be shown (no write gate, as in mock mode), or for a hash
   this viewer cannot check, the node is inert and its hover says why.
 
@@ -203,9 +216,9 @@ A text entry with a `stage` prop does not write. The prop names a **scope**.
 
 - **Enter** stages the value; leaving the field (a click elsewhere, Tab)
   stages nothing and drops the typed text, as a text entry writes on Enter
-  alone (`writeOnEnter`). The field then shows the value that will be sent, in italics with a bar on its
-  left edge, in place of the live value. What it shows is always exactly
-  the value that will be sent, never a rounded one. A number keeps the
+  alone (`writeOnEnter`). The field then shows the value that will be sent,
+  in italics with a bar on its left edge, in place of the live value. What it
+  shows is always exactly that value, never a rounded one. A number keeps the
   decimals as typed (`2.50`) and is written out in plain decimals (`1e-7`
   shows as `0.0000001`); only a number that would need more than 24
   characters that way is shown with an exponent (`1e-101`).
@@ -215,7 +228,8 @@ A text entry with a `stage` prop does not write. The prop names a **scope**.
 - **Escape** drops the text being typed; pressed again, it drops the staged
   value of this entry and the field shows the live value.
 - Only a value the entry accepts is staged. A numeric entry stages nothing
-  for text that is not a number.
+  for text that is not a number, or for a number outside its limits (see
+  [When the screen refuses a write](#when-the-screen-refuses-a-write)).
 - An entry that stages never writes on its own. Where staging is not
   available (a host that renders the widget without a screen), or where
   `stage` names no scope (empty after macro substitution, not a string), the
@@ -270,6 +284,14 @@ arrive. Then:
 - a message names the channel and says whether its value was sent, for
   example `DEMO:PS2:SETPOINT: not sent; above the limit (1 of 3 written)` or
   `DEMO:PS2:SETPOINT: sent, readback differs; ... (2 of 3 written)`.
+
+**A channel that takes no write stops the whole set at the press.** When a
+channel of the set is not connected, or denies writes, as **Apply** is
+pressed, nothing of the set is sent, no dialog opens and every value stays
+staged. The message is `DEMO:PS2:SETPOINT: The channel is not connected;
+nothing written (0 of 3 written)`, or the same with `The channel does not
+accept writes`. A channel lost after the run began stops the run as above, with
+`DEMO:PS2:SETPOINT: The channel is not connected; not sent (1 of 3 written)`.
 
 If the same channel is staged more than once under one Apply (in two
 embedded screens, say), it is written once when the values agree. When they
@@ -397,7 +419,9 @@ can write them back later:
   in that order, as one run. It always opens the dialog, which shows each
   channel's present value beside the saved one, and it stops at the first
   write that is not confirmed, as an Apply does. If nothing is saved under
-  the name, or a listed channel has no saved value, nothing is written.
+  the name, or a listed channel has no saved value, nothing is written. If a
+  listed channel is not connected or denies writes at the press, nothing is
+  written and no dialog opens.
 - The store only holds values. A restore writes the channels the screen
   lists and no other, whatever the stored set names.
 - In an action list a `restore_values` is a run of its own, like an
@@ -545,17 +569,194 @@ rule. A scope does not reach another tile or window.
 
 Macros are substituted in a scope name, as in any string of a screen.
 
-## Two changes for every screen
+## When the screen refuses a write
 
-Two things changed for writes that use none of the above.
+Some writes stop in the viewer, before a dialog opens. Nothing is written and
+nothing is staged.
 
-- **A fault in the write path is shown.** When the write backend fails
-  outright on a single write (not a refusal, a fault), the viewer now shows a
-  message for it. Before, the write ended as unknown with no message.
-- **Several writes, fault in the middle.** The writes answered before the
-  fault keep their outcomes, and the message counts them
-  ("(k of n written)"). Before, the whole run was reported as one unknown
-  write.
+- **A value outside the entry's limits.** A text entry on a numeric channel
+  can have limits: the ones the screen states (`minValue` and `maxValue`,
+  both needed), or the channel's own display limits (`limitsFromPV: true`).
+  **Enter** on a number outside them writes and stages nothing, and the
+  field says why, for example **Out of range: 0 to 50**. The field keeps the
+  typed text so that you can correct it. The reason is drawn as a hover
+  label is: above the screen, wrapped, in the label's colours, beside the
+  field where it covers no other control, if the screen has such a place.
+  It goes when you change the text or leave the field. On a numeric channel a
+  text that is not a number is refused the same way (**Not a number**, or
+  **Enter a number** for an empty one), and on a channel of named states a
+  text that is neither the label nor the number of a state (**Not a state of
+  this channel**, or **Enter a state**). A text channel takes the text as
+  typed. Both
+  limits are allowed values. Equal limits mean no check, and an entry on a
+  channel of named states, a text channel or a local channel (`loc://`,
+  `formula://`) is not checked. Integer and floating-point channels are
+  checked alike; caQtDM does not check integer ones, so in a converted screen an
+  integer value that caQtDM would write is refused here
+  ([ND-28](named-differences.md#nd-28)).
+- **A widget the screen keeps from writing.** A node with
+  `writesBlockedReason` refuses every write with that sentence, on every
+  channel, local ones included. The widget is inert and its hover gives the
+  sentence; it is checked first, so no password is asked for. A control that
+  switches a tab is the exception: it still switches it and writes nothing
+  (see below). The widget's actions that write (`write_pv`, `apply_staged`,
+  `restore_values`, `queue_plan`) are inert with the same sentence. A screen
+  converter sets it on a widget it cannot let write safely.
+- **A channel that is not connected.** The viewer refuses every new write to a
+  machine channel that is lost or has never connected, from a control and from
+  an action alike. Nothing is sent, then or when the channel comes back, and no
+  dialog opens. A control on such a channel shows the disconnected cue. A
+  control whose own channel is connected, or that has none, and whose actions
+  write to a lost one keeps its look; a press shows a message that names the
+  channel and says `The channel is not connected; nothing written`. If the node
+  has a write password, it is asked for first. A channel lost while the dialog is open is
+  refused at the confirm. A local channel (`loc://`) stays writable, but before
+  anything has written it only a button, a control on one bit or an action
+  writes to it.
+  One write still goes to a lost channel: the release of a momentary button
+  whose press was sent before the channel was lost, so that the press value
+  does not stay. It is not sent when the channel denied writes when it last
+  reported, nor by a control on one bit of a word, because the rest of the word
+  is not known. A release is not sent either to a connected channel that denies
+  writes by then, nor while the viewer itself has no connection to the
+  server; the message then says that 1 of 2 values was written. Nor is a
+  release on one bit sent, on a connected channel too, when the channel changed
+  during the hold so that the release would give no state. In these cases the
+  press value stays until someone writes the channel again.
+- **A channel whose kind of value the control does not write.** The control is
+  inert, drawn as a control the screen disables, and its hover says why. A
+  control that writes one value says **Writes nothing: the channel does not
+  hold a single value** on an array, a table or an image, and **Writes nothing:
+  the kind of value the channel holds is not known** where the source does not
+  state the kind. A slider, scrollbar, spin box or digit wheel says **Writes
+  nothing: the channel does not hold a number** on a text channel or a channel
+  of named states; so does a toggle or check box that states no values of its
+  own on a text channel. A push button whose press has no value for its channel
+  says **Writes nothing: a press has no value its channel takes**. A control
+  that switches a tab still switches it, and writes nothing.
+- **A value that is no state of its channel.** To a channel of named states only
+  its states are written: the number of a state it lists, or the label of one. A
+  control whose next write would be another value is inert, drawn as a control
+  the screen disables, with the hover **The value to write is not a state of the
+  channel**. So a toggle, a check box or a push button with no press value,
+  which writes 1, writes nothing to a channel with one state. A press and its
+  release go together: if either is no state, neither is sent. This is checked
+  again when the press is sent, which may be after it waited for other writes.
+  A radio group or a drop-down whose screen states more items than the channel
+  has states stays live for those that are states, and choosing another shows a
+  message; it is inert when none is. An action (`write_pv`) that writes such a
+  value shows the message. The viewer checks before it asks and again just
+  before it sends.
+- **A channel of named states that lists none.** No number or text is known to
+  be a state of such a channel, so nothing is written to it, by a control or by
+  an action (`write_pv`). The control is inert, drawn as a control the screen
+  disables, with the hover **The channel has no states to choose**; a slider,
+  scrollbar, spin box, digit wheel or control on one bit keeps its own reason.
+  An action shows the reason in a message that names the channel. The viewer
+  checks again just before it sends, so nothing is sent either when the channel
+  loses its states while a dialog is open. The one exception is the release of a
+  momentary button that writes a whole value, when its press was sent before the
+  channel lost its states: it is sent, so that the press value does not stay. A
+  button on one bit gets no release there: the bit stays as the press set it,
+  and the message says that 1 of 2 values was written. In EPICS such a channel
+  is an `mbbo` or `mbbi` record that has state values (`ZRVL`, `ONVL`, …) and no
+  state names. A channel whose states could not be read looks the same. To write
+  to the record, give it state names (`ZRST`, `ONST`, …).
+- **A control on one bit (`bit`).** On a channel of named states it writes the
+  number with its bit changed only when that is the number of one of the states.
+  Else it is inert, drawn as a control the screen disables, with the hover
+  **With this bit changed the value is no state of the channel, so it is not
+  written**. A press is refused too when its release would give no state. A
+  boolean button, check box or slide button converted from Phoebus acts on
+  bit 0 unless its file names another: on a two-state record (`Off`, `On`) it
+  writes 1 at `Off` and 0 at `On`, and with bit 1 it writes nothing. On every
+  channel, a control on one bit is also inert when the channel holds text
+  (**Writes nothing: the channel holds text, which has no bits**), when it holds
+  no 32-bit whole number (**The current value is not known, so one bit of it
+  cannot be set**), and when its `bit` is not a valid bit (**The bit this control sets is
+  not a whole number from 0 to 31**).
+- **A channel that changed after the click.** A dialog, a password prompt, a
+  pause or an Apply can lie between the click and the send, and the channel can
+  be another one by then: its server started again with another record. The
+  viewer reads the kind of the channel and its states again just before it
+  sends. When the channel holds another kind of value, nothing is sent: **The
+  channel holds another kind of value than when the write was asked for, so it
+  is not sent**. On a channel of named states, nothing is sent either when the
+  value no longer names the state it named: **The state this write was asked for
+  is no longer that state of the channel, so it is not sent**. A write stated by
+  the state's label follows the label to its new number. The release of a
+  momentary button goes out to a renamed state, so that the press value does
+  not stay. When the channel lists no states by then, the release of a button
+  that writes a whole value goes out as well, the one value written to such a
+  channel; the release of a button on one bit does not. When the channel lists
+  states and the release's value is none of them, it is not sent: the press
+  value stays, and the message says that 1 of 2 values was written. The entry's
+  limits and the text typed are judged once, on Enter.
+- **A toggle button whose state is not known.** A toggle button with a separate
+  `readbackPV` is inert while that channel is not connected, a `formula://` one
+  without an answer included: which value a click would write depends on the
+  state it shows. It shows the disconnected cue, and its hover says **The
+  current state is not known, so it cannot be switched**. A local readback
+  (`loc://`) that nothing has written yet shows off, and the button writes.
+  A toggle button that states no `readbackPV` always shows off, so each click
+  writes 1; it does not read its state from the channel it writes. On one bit
+  it writes the opposite of that bit in the channel it writes.
+- **A channel that denies writes.** A control whose channel the server
+  serves `writable: false` writes nothing. It shows the not-allowed cursor,
+  its hover says **The channel does not accept writes**, and it is drawn as a
+  control the screen disables (the read-only frame on a converted caQtDM
+  control; [ND-115](named-differences.md#nd-115)). It changes back as soon as
+  the channel accepts writes again. A control that switches a tab is the
+  exception: it still switches, unframed (see below).
+- **A control whose `enabled` rule has no answer.** A control that writes
+  or acts, with a rule on `enabled`, is inert until that rule has a current
+  answer that says enabled: before the first answer, while the formula
+  service is silent, unreachable or failing, when an answer carries no
+  value, and again when a rule that had answered loses its service. It
+  writes nothing and runs no action; a tab sender does not switch. It shows
+  the disconnected cue, and its hover says why (**waiting for an
+  answer from the formula service**, **no answer from the formula
+  service**, or the error). caQtDM lets a message button whose disable
+  channel is lost write ([ND-118](named-differences.md#nd-118)). A rule on
+  `visible` is described in the next item. A rule on any other property does
+  not make the control inert. Without an answer the property keeps its
+  authored value, except a colour: once the answer fails, carries no value or
+  is more than 3 s late, the colour is not the authored one, which may be the
+  colour of a good state. A fill, line or background then takes the viewer's
+  no-state colour, and a text colour the theme's text colour.
+- **A control under a `visible` rule that has no answer.** The rule can be
+  on the control itself or on any container above it (in a converted caQtDM
+  screen it is usually the frame or include around the controls). While the
+  rule has no answer, the control is not drawn, so it cannot be used and
+  writes nothing. The widget or container with the rule is drawn as a dashed
+  outline only, with nothing inside it, and its hover says **shown or hidden
+  by a rule with no answer** and why
+  ([ND-106](named-differences.md#nd-106)). This is the same for a widget
+  that only shows a value and for a container, on a screen from any source.
+  While the screen waits for the first answer, for up to 3 s, the outline is
+  not drawn either. An answer of true draws the widget and makes its
+  controls operable, an answer of false hides it, and when the answer is
+  lost the outline comes back. A widget already hidden by its own
+  `visible: false` or by another rule that has answered stays hidden, with
+  no outline.
+- **A tab switch still happens.** A radio group, dropdown or button that
+  switches the shown tab of a container on its screen switches it even when
+  its own write is refused, declined in the dialog, or off, or its channel
+  denies writes ([ND-117](named-differences.md#nd-117)). With writes off,
+  with a `writesBlockedReason`, or on a channel that denies writes, it does
+  not try to write and shows no message, as a plain control inert for the
+  same reason. Such a control is not
+  announced as disabled: its hover says why it does not write and that it
+  only switches the page. See
+  [Tabs inside a screen](pages.md#tabs-inside-a-screen).
 
-Unchanged: after such a fault nothing more of the run is sent, the release of
-a momentary button included.
+## When the write path fails
+
+The write backend can fail outright on a write: a fault, not a refusal. This
+applies to every write, with or without a dialog or staging.
+
+- The write's outcome is unknown, and the viewer shows a message for it.
+- In a run of several writes, the ones answered before the fault keep their
+  outcomes, and the message counts them ("(k of n written)").
+- Nothing more of the run is sent, the release of a momentary button
+  included.

@@ -182,6 +182,57 @@ on it obeys the `target` of the action.
 - On a widget that shows its actions as a menu, a click with **Cmd** or
   **Ctrl** held opens the menu, as a usual click does.
 
+## Tabs inside a screen
+
+A screen can hold a tab or stacked container: an area that shows one of
+several panels, with a row of tabs or without one. This is not a viewer
+page. Its switch happens inside the one screen, and the head of the screen
+does not change. Below, "the shown tab" is the shown tab of a tab or stacked
+container on a screen.
+
+A radio group, a dropdown or a button on the screen can switch the shown
+tab, and so can a channel that the container follows. A screen converted
+from caQtDM switches it where caQtDM did: a choice, a menu, a message button
+or a calc.
+
+- A click on the sender switches the shown tab first, whatever then becomes
+  of its own write: refused, or declined in the confirmation dialog (see
+  [Confirmed and staged writes](confirmed-and-staged-writes.md#when-the-screen-refuses-a-write)).
+  A sender whose switch hides it, because it sits on a tab it switches away
+  from, still writes, as in caQtDM.
+- While writes are off, a click on the sender switches the shown tab and
+  writes nothing. It does not try to write, so no message appears, as with
+  any other control while writes are off. The message that the write state
+  changed appears only when the state changes between the click and the
+  write. The sender is not announced as disabled: its hover and its
+  description say why it does not write and that it only switches the page.
+  A sender whose node has a `writesBlockedReason` does the same: it switches
+  and shows no message, on any click.
+- A disabled sender does not switch, and neither does a sender whose channel
+  is not connected. A sender with a rule on `enabled` is disabled while that
+  rule has no answer. A sender under a rule on `visible` (its own or a
+  container's) is not drawn while that rule has no answer
+  ([ND-106](named-differences.md#nd-106)). See
+  [Confirmed and staged writes](confirmed-and-staged-writes.md#when-the-screen-refuses-a-write).
+- A sender whose channel denies write access still switches and writes
+  nothing, whatever its kind: its hover says the channel does not accept
+  writes and that it only switches the page, and a dropdown or radio group
+  keeps showing the channel's value. This differs from caQtDM for a dropdown
+  and a button ([ND-117](named-differences.md#nd-117)).
+- A switch to a tab that the container does not have leaves it as it is.
+- Each embed of a screen switches its own tabs. The shown tab stays when the
+  container is hidden, on another tab for example, and shown again. This holds
+  for every container, also one that only its own row of tabs switches. A
+  reload, or the screen opened with other macro values, starts each container
+  again on the tab it shows at open.
+- A screen embedded in another screen does not run while it is hidden. A
+  rise, a fall or a change of the channel that the container follows, which
+  arrives while it is hidden, is not seen then. When the screen is shown
+  again, the first value of the channel is compared with the last one seen,
+  and the container switches if that is a rise, a fall or a change it follows.
+  One that came and went in between is missed. caQtDM keeps an included screen
+  running ([ND-27](named-differences.md#nd-27)).
+
 ## For screen authors
 
 A screen states its page in the `page` prop of its root node:
