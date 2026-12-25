@@ -185,7 +185,11 @@ export interface WriteBackend {
   /** True while the Hare socket is connected. */
   linkUp(): boolean;
   /** `HarePVService.submit()`: never rejects. */
-  submit(pv: string, value: WriteValue, options: SubmitOptions): Promise<SdkWriteOutcome>;
+  submit(
+    pv: string,
+    value: NonNullable<ReturnType<typeof valueToSend>>,
+    options: SubmitOptions
+  ): Promise<SdkWriteOutcome>;
   /** Heartbeat changes: first heartbeat, binding change, socket close. Returns an unsubscribe. */
   onHeartbeat(listener: (state: HareHeartbeatState) => void): () => void;
   /** The live confirmWrites value (pending or failed re-reads read true). */

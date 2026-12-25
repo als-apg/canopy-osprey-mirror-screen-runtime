@@ -10,8 +10,37 @@ import type { WritePasswordHash } from './writePassword.js';
 
 export type { WriteOutcome, WriteOutcomeKind } from '@slaclab/canopy-client';
 
-/** A value a widget writes to a PV. */
-export type WriteValue = number | string | boolean;
+/**
+ * A value a widget writes to a PV: a scalar, or a whole array. An array is
+ * never written to a local channel (`ELEMENT_NOT_LOCAL`).
+ */
+export type WriteValue = number | string | boolean | ReadonlyArray<number | string>;
+
+/**
+ * What a gate sends for one write (`valueToSend`): a scalar, or a whole array
+ * as a fresh, mutable copy, so it is what the SDK's `submit()` takes. The SDK
+ * types and its scalar `put` are untouched.
+ */
+export type SentValue = number | string | boolean | Array<number | string>;
+
+/**
+ * One element of a channel's array, set to `value`: the write of a table
+ * cell. The rest of the array is the channel's when the write is sent
+ * (`valueToSend`), so the other elements are never written back stale.
+ */
+export interface ElementTarget {
+  /** The element, counted from 0. */
+  readonly index: number;
+  readonly value: number;
+}
+
+/** What the gate knows of a channel's readback beside its value, for an element write. */
+export interface Readback {
+  /** The value's kind as the source reports it; an element is written only into a `waveform`. */
+  readonly valueKind?: string | null;
+  /** A server error on the value (an array cut at `max_array_elements`): nothing is written. */
+  readonly error?: string | null;
+}
 
 /**
  * One bit of a channel's word, set (`on`) or cleared: the write of a control
@@ -23,12 +52,28 @@ export interface BitTarget {
   /** The bit, 0 to 31. */
   readonly index: number;
   readonly on: boolean;
+  /**
+   * Send the word as a signed 32-bit value, whatever the sign of the word it
+   * was computed from (a pv-button's `signedWord`): bit 31 set is negative.
+   */
+  readonly signed?: boolean;
 }
 
-/** What one write sends: a value, or one bit of the channel's word. */
+/**
+ * What one write sends: a value, one bit of the channel's word, one element of
+ * its array, or several elements of it. The variants are told apart by key,
+ * never by the value's type.
+ */
 export type WriteContent =
-  | { value: WriteValue; bit?: undefined }
-  | { bit: BitTarget; value?: undefined };
+  | { value: WriteValue; bit?: undefined; element?: undefined; elements?: undefined }
+  | { bit: BitTarget; value?: undefined; element?: undefined; elements?: undefined }
+  | { element: ElementTarget; value?: undefined; bit?: undefined; elements?: undefined }
+  | {
+      elements: ReadonlyArray<ElementTarget>;
+      value?: undefined;
+      bit?: undefined;
+      element?: undefined;
+    };
 
 /** One write of a run. */
 export type WriteRequest = WriteContent & {
@@ -69,13 +114,55 @@ export type WriteRequest = WriteContent & {
 };
 
 /**
- * What `write` sends when the channel holds `current`: its `value`, or for a
- * write on one bit the 32-bit word `current` with that bit set or cleared
- * (signed as `current` is). Null when `current` is no 32-bit word (no value
- * yet, disconnected, text, out of range): a bit write is then not sent.
+ * What `write` sends when the channel holds `current`: its `value` (an array
+ * copied), for a write on one bit the 32-bit word `current` with that bit set
+ * or cleared (signed as `current` is, or always signed with the bit's
+ * `signed`), and for a write on elements the whole array `current` with those
+ * elements set, built now from the readback.
+ *
+ * Null — nothing is sent — for a bit write while `current` is no 32-bit word
+ * (no value yet, disconnected, text, out of range), and for an element write
+ * when `readback` is not given or its `valueKind` is not `waveform`, it
+ * carries a server error, `current` is not an array or holds an element that
+ * is not a number (a string waveform), an index is not an element of it, or a
+ * value is not a finite number.
  */
-export function valueToSend(write: WriteContent, current: unknown): WriteValue | null {
-  return write.bit === undefined ? write.value : withBit(current, write.bit.index, write.bit.on);
+export function valueToSend(
+  write: WriteContent,
+  current: unknown,
+  readback?: Readback
+): SentValue | null {
+  if (write.bit !== undefined) {
+    return withBit(current, write.bit.index, write.bit.on, write.bit.signed === true);
+  }
+  if (write.element !== undefined) return withElements(current, [write.element], readback);
+  if (write.elements !== undefined) return withElements(current, write.elements, readback);
+  const value = write.value;
+  return Array.isArray(value)
+    ? [...(value as ReadonlyArray<number | string>)]
+    : (value as SentValue);
+}
+
+/** The array `current` with `targets` set, or null where an element write sends nothing. */
+function withElements(
+  current: unknown,
+  targets: ReadonlyArray<ElementTarget>,
+  readback: Readback | undefined
+): number[] | null {
+  if (readback === undefined || readback.valueKind !== 'waveform') return null;
+  if (readback.error !== undefined && readback.error !== null) return null;
+  if (!Array.isArray(current) || targets.length === 0) return null;
+  const array: number[] = [];
+  for (const element of current as unknown[]) {
+    if (typeof element !== 'number') return null;
+    array.push(element);
+  }
+  for (const { index, value } of targets) {
+    if (!Number.isInteger(index) || index < 0 || index >= array.length) return null;
+    if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+    array[index] = value;
+  }
+  return array;
 }
 
 /**
@@ -171,6 +258,13 @@ export interface WriteRunOptions {
    */
   check?: (write: WriteRequest, index: number) => string | null;
   /**
+   * An intermediate run of a repeating act (the runs a camera region's drag
+   * makes before the release): no toast when every write was confirmed or a
+   * newer value replaced one (coalesced). A failure still shows its toast. It
+   * changes nothing that is sent.
+   */
+  quiet?: boolean;
+  /**
    * What made this run ("Apply saved set"), for the gate's log of the writes
    * it sent: each write the run sends is listed with it. Sends nothing.
    */
@@ -244,6 +338,12 @@ export interface WriteGateService {
    * cannot ask, and a node with a password then writes nothing.
    */
   askPassword?(request: PasswordRequest): Promise<boolean>;
+  /**
+   * The control limits the machine states for `pv` (its low and high drive
+   * limits), or null while it states none. A gate without it states none for
+   * any channel.
+   */
+  controlLimits?(pv: string): { readonly low: number; readonly high: number } | null;
 }
 
 /** What a password prompt asks for: the node's hash, and what its dialog says. */
@@ -263,6 +363,11 @@ export interface WritesState {
 
 /** The state of a gate that makes no statement, and of every local channel. */
 export const WRITES_LIVE: WritesState = Object.freeze({ disabled: false, reason: null });
+
+/** Whether a write was sent and answered: confirmed, or read back as another value or not at all. */
+export function wasSent(o: WriteOutcome): boolean {
+  return o.outcome === 'confirmed' || o.outcome === 'mismatch' || o.outcome === 'unconfirmed';
+}
 
 /** True when a run sent at least one write and every sent write was confirmed. */
 export function allConfirmed(result: WriteRunResult): boolean {

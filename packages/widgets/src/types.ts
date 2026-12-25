@@ -94,10 +94,13 @@ export const WIDGET_CATALOG = {
     'PVGauge',
     'PVTank',
     'PVThermometer',
+    'PVTable',
+    'WaveformTable',
+    'AnalogClock',
   ],
   drawings: ['Rectangle', 'Ellipse', 'Line', 'Arc', 'Polygon', 'StaticLabel', 'ScreenImage'],
   containers: ['Group', 'EmbeddedScreen'],
-  charts: ['WaveformPlot', 'XYPlot', 'PVArrayPlot', 'StripChart'],
+  charts: ['WaveformPlot', 'XYPlot', 'PVArrayPlot', 'StripChart', 'LiveImage', 'WaterfallPlot'],
 } as const;
 
 export type WidgetType = (typeof WIDGET_CATALOG)[keyof typeof WIDGET_CATALOG][number];

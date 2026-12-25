@@ -322,7 +322,7 @@ describe('useGatedWrite — a widget that asks to confirm', () => {
     ]);
   });
 
-  it('a write that does not ask carries no confirm key, as before', async () => {
+  it('a write that does not ask carries no confirm key', async () => {
     const { gate, runs } = fakeGate('confirmed');
     const { h } = handle('SIM:X');
     for (const options of [undefined, {}, { confirm: false }]) {
@@ -625,6 +625,94 @@ describe('useGatedWrite — writes state', () => {
     });
     expect(runs).toHaveLength(1);
     expect(puts).toEqual([]);
+  });
+
+  describe('skipsWhileOff (a page sender)', () => {
+    it('asks no gate while writes are off, and settles as unwritten', async () => {
+      const { gate, runs } = statedGate(LOCKED);
+      const refused: string[] = [];
+      gate.refused = (text) => void refused.push(text);
+      const { h, puts } = handle('SIM:X');
+      const { result } = renderHook(() => useGatedWrite(h, { skipsWhileOff: true }), {
+        wrapper: withGate(gate),
+      });
+      const before = result.current.resetKey;
+      let written: unknown;
+      let pressed: unknown;
+      await act(async () => {
+        written = await result.current.write(3);
+        pressed = await result.current.press(1, 0, 1);
+      });
+      expect(runs).toEqual([]);
+      expect(refused).toEqual([]);
+      expect(puts).toEqual([]);
+      expect(written).toEqual([]);
+      expect(pressed).toEqual([]);
+      expect(result.current.resetKey).toBeGreaterThan(before);
+    });
+
+    it('goes to the gate while writes are on, and from the moment they come back', async () => {
+      const { gate, runs, set } = statedGate(LIVE);
+      const { h } = handle('SIM:X');
+      const { result } = renderHook(() => useGatedWrite(h, { skipsWhileOff: true }), {
+        wrapper: withGate(gate),
+      });
+      await act(async () => {
+        await result.current.write(3);
+      });
+      expect(runs).toHaveLength(1);
+      act(() => set(LOCKED));
+      await act(async () => {
+        await result.current.write(4);
+      });
+      expect(runs).toHaveLength(1);
+      act(() => set(LIVE));
+      await act(async () => {
+        await result.current.write(5);
+      });
+      expect(runs).toHaveLength(2);
+    });
+
+    it('skips a blocked node silently, as a blocked writer has no write to make', async () => {
+      for (const state of [LIVE, LOCKED]) {
+        const { gate, runs } = statedGate(state);
+        const refused: string[] = [];
+        gate.refused = (text) => void refused.push(text);
+        const { h, puts } = handle('SIM:X');
+        const { result, unmount } = renderHook(
+          () => useGatedWrite(h, { skipsWhileOff: true, blocked: 'Hidden in caQtDM.' }),
+          { wrapper: withGate(gate) }
+        );
+        const before = result.current.resetKey;
+        await act(async () => {
+          await result.current.write(3);
+          await result.current.press(1, 0, 1);
+          await result.current.write(4);
+        });
+        expect(runs).toEqual([]);
+        expect(refused).toEqual([]);
+        expect(puts).toEqual([]);
+        expect(result.current.resetKey).toBeGreaterThan(before);
+        // Still inert for its writes, with its reason.
+        expect(result.current.disabled).toBe(true);
+        expect(result.current.reason).toBe('Hidden in caQtDM.');
+        unmount();
+      }
+    });
+
+    it('still refuses a blocked node that is not a sender with its reason', async () => {
+      const { gate } = statedGate(LIVE);
+      const refused: string[] = [];
+      gate.refused = (text) => void refused.push(text);
+      const { h } = handle('SIM:X');
+      const { result } = renderHook(() => useGatedWrite(h, { blocked: 'Hidden in caQtDM.' }), {
+        wrapper: withGate(gate),
+      });
+      await act(async () => {
+        await result.current.write(3);
+      });
+      expect(refused).toEqual(['Hidden in caQtDM.']);
+    });
   });
 });
 

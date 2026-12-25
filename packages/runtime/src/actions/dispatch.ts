@@ -393,6 +393,8 @@ async function applyStaged(scope: string, ctx: ActionContext): Promise<boolean> 
       for (const group of writes) {
         if (!held(group)) return false;
         const s = group[0]!;
+        // A staged value is typed text, never an array: no array write without the gate.
+        if (typeof s.value === 'object') return false;
         await dispatchLocalWrite(
           ctx,
           s.pv,

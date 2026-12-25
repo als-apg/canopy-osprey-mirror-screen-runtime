@@ -8,6 +8,12 @@
  */
 export const BIT_VALUE_UNKNOWN = 'The current value is not known, so one bit of it cannot be set';
 
+/**
+ * Why a control on one bit writes nothing: its channel is an enum or a string
+ * channel, whose value is no word of bits.
+ */
+export const BIT_NOT_ON_NUMBER = 'One bit can be set only on a numeric channel';
+
 /** Why a control on one bit writes nothing: its `bit` is set but is not a bit. */
 export const BIT_NOT_VALID = 'The bit this control sets is not a whole number from 0 to 31';
 
@@ -38,9 +44,10 @@ export function widgetBit(props: Readonly<Record<string, unknown>>): number | un
 }
 
 /**
- * Whether a control on one bit of the channel at `address` reads a local
- * channel never written (disconnected `loc://`): Phoebus reads such a local
- * as 0, so its word is 0, not unknown.
+ * Whether the channel at `address` is a screen-local one never written (a
+ * disconnected `loc://`): it has no value yet and is not lost, unlike a
+ * machine or `formula://` channel that is not connected. A control on one bit
+ * of it reads the word 0, as Phoebus does, not unknown.
  */
 export function unwrittenLocal(address: string, connected: boolean): boolean {
   return !connected && address.startsWith('loc://');
@@ -82,10 +89,17 @@ export function bitIsSet(value: unknown, bit: number): boolean {
   return w !== null && ((w.bits >>> bit) & 1) === 1;
 }
 
-/** `current` with `bit` set (`on`) or cleared, or null when `current` is no 32-bit word. */
-export function withBit(current: unknown, bit: number, on: boolean): number | null {
+/**
+ * `current` with `bit` set (`on`) or cleared, or null when `current` is no
+ * 32-bit word. The word is written as `current` came in (signed when it was
+ * negative), or with `signed` always as the signed 32-bit word: bit 31 set
+ * is then a negative value (0 → -2147483648), as caQtDM's caByteController
+ * writes it.
+ */
+export function withBit(current: unknown, bit: number, on: boolean, signed = false): number | null {
   const w = word(current);
   if (w === null) return null;
   const mask = (1 << bit) >>> 0;
-  return written(w, on ? w.bits | mask : w.bits & ~mask);
+  const bits = on ? w.bits | mask : w.bits & ~mask;
+  return signed ? bits | 0 : written(w, bits);
 }

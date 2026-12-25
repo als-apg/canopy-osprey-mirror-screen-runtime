@@ -75,6 +75,7 @@ export function unitOf(data: PVData | undefined): string {
 export function writtenText(w: WriteRequest, unit: string): string {
   if (w.bit !== undefined) return bitText(w.bit);
   if (w.chosen !== undefined) return w.chosen;
+  if (w.value === undefined) return NO_VALUE;
   const value = formatValue(w.value);
   return typeof w.value === 'number' && unit !== '' ? `${value} ${unit}` : value;
 }

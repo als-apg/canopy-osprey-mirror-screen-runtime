@@ -850,6 +850,10 @@ function MountedNodeView({
   // Whether the widget disables itself (its channel has not connected, it has
   // nothing to offer), as it reports through SelfDisabledContext.
   const [selfDisabled, setSelfDisabled] = useState(false);
+  const reportSelfDisabled = useCallback(
+    (_key: string, disables: boolean) => setSelfDisabled(disables),
+    []
+  );
 
   const mapped =
     node.type === 'unknown-widget'
@@ -1383,7 +1387,7 @@ function MountedNodeView({
       {...(disabled || selfOff ? PRESS_TAKES_NO_FOCUS : {})}
     >
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
-        <SelfDisabledContext.Provider value={setSelfDisabled}>
+        <SelfDisabledContext.Provider value={reportSelfDisabled}>
           <WidgetComponent
             id={node.id}
             type={mapped.type}
