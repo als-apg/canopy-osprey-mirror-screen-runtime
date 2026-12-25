@@ -527,6 +527,31 @@ describe('bits', () => {
   });
 });
 
+describe('a bit of an enum channel', () => {
+  const BIT = node('pv-toggle', { pv: 'W', bit: 1 }, 'b1');
+  const RECORDED = { kind: 'enum', raw: 2, display: 'C', bits: [1] };
+
+  it('is written where the channel then holds one of its states', async () => {
+    set('W', 0, { enumChoices: ['A', 'B', 'C'] });
+    await press([BIT], { W: RECORDED });
+    expect(rows()).toEqual(['Write W bit 1']);
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['W', 2]]);
+  });
+
+  it.each([
+    ['its value', () => set('W', 1, { enumChoices: ['A', 'B', 'C'] })],
+    ['its states', () => set('W', 0, { enumChoices: ['A', 'B'] })],
+    ['the number of its states', () => set('W', 0, { enumChoices: ['A', 'B', 'C', 'D'] })],
+  ])('is not written once %s changed under the dialog', async (_what, change) => {
+    set('W', 0, { enumChoices: ['A', 'B', 'C'] });
+    await press([BIT], { W: RECORDED });
+    act(change);
+    await confirm();
+    expect(sent).toEqual([]);
+  });
+});
+
 describe('what changes after the reply', () => {
   const A = node('pv-slider', { pv: 'A' }, 'a');
   const B = node('pv-slider', { pv: 'B' }, 'b');

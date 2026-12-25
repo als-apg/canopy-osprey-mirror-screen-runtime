@@ -13,6 +13,14 @@ import type { WriterType } from '../record/writeKind.js';
 import { styleProp } from '../shared/styleProp.js';
 import { textFace } from '../shared/textFace.js';
 import { isDisabled, useSelfDisabled } from '../writeGate/inert.js';
+import {
+  BIT_NOT_ON_TEXT,
+  BIT_NOT_VALID,
+  BIT_VALUE_UNKNOWN,
+  bitNotValid,
+  bitRefusal,
+} from './bits.js';
+import type { BitTarget } from '../writeGate/types.js';
 import { channelKind, holdsNoSingleValue, kindNotStated } from './numericEntry.js';
 
 /**
@@ -147,6 +155,36 @@ export function useNumberRefusal(pv: {
   const reason = pv.address !== '' && (kind === 'string' || kind === 'enum') ? NOT_A_NUMBER : null;
   useSelfDisabled(reason !== null, reason);
   return refusal ?? reason;
+}
+
+/**
+ * Why a control on one bit writes nothing from the word `current`, or null: its
+ * `bit` is no bit, its channel holds text, no word is known, or one of the `targets` its next
+ * gesture writes would be no state of an enum channel ({@link bitRefusal}).
+ * `targets` null: it is on no bit. The host is told, and draws the control
+ * read-only (a lost one tells it so itself), unless `tells` is false (a page
+ * sender, which still switches its page).
+ */
+export function useBitRefusal(
+  pv: { readonly address: string; readonly connected?: boolean; readonly valueKind?: unknown },
+  props: Readonly<Record<string, unknown>>,
+  current: unknown,
+  targets: readonly BitTarget[] | null,
+  tells = true
+): string | null {
+  const reason =
+    pv.address === ''
+      ? null
+      : bitNotValid(props)
+        ? BIT_NOT_VALID
+        : targets === null
+          ? null
+          : channelKind(pv) === 'string'
+            ? BIT_NOT_ON_TEXT
+            : bitRefusal(current, targets);
+  const lost = reason === BIT_VALUE_UNKNOWN && pv.connected !== true;
+  useSelfDisabled(tells && reason !== null && !lost, reason);
+  return reason;
 }
 
 /** Why a toggle is inert while the channel that shows its state is not connected. */

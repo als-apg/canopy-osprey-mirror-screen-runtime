@@ -5,7 +5,7 @@
 // adapts `submit()` to `WriteGateService`; nothing in this package calls it.
 
 import type { WriteOutcome } from '@slaclab/canopy-client';
-import { withBit } from '../pv-wrappers/bits.js';
+import { bitValue } from '../pv-wrappers/bits.js';
 import type { WritePasswordHash } from './writePassword.js';
 
 export type { WriteOutcome, WriteOutcomeKind } from '@slaclab/canopy-client';
@@ -57,6 +57,11 @@ export interface BitTarget {
    * was computed from (a pv-button's `signedWord`): bit 31 set is negative.
    */
   readonly signed?: boolean;
+  /**
+   * On an enum channel, how many states it lists: a word that is the number of
+   * none of them (0 to `states` − 1) is not sent.
+   */
+  readonly states?: number;
 }
 
 /**
@@ -121,7 +126,8 @@ export type WriteRequest = WriteContent & {
  * elements set, built now from the readback.
  *
  * Null — nothing is sent — for a bit write while `current` is no 32-bit word
- * (no value yet, disconnected, text, out of range), and for an element write
+ * (no value yet, disconnected, text, out of range) or the result is no state of
+ * an enum channel (the bit's `states`), and for an element write
  * when `readback` is not given or its `valueKind` is not `waveform`, it
  * carries a server error, `current` is not an array or holds an element that
  * is not a number (a string waveform), an index is not an element of it, or a
@@ -133,7 +139,7 @@ export function valueToSend(
   readback?: Readback
 ): SentValue | null {
   if (write.bit !== undefined) {
-    return withBit(current, write.bit.index, write.bit.on, write.bit.signed === true);
+    return bitValue(current, write.bit);
   }
   if (write.element !== undefined) return withElements(current, [write.element], readback);
   if (write.elements !== undefined) return withElements(current, write.elements, readback);

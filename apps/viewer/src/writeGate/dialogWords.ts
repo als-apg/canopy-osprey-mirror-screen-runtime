@@ -190,12 +190,17 @@ export function bitText(bit: BitTarget): string {
 
 /**
  * Beside a write on one bit: the word it sends if it is sent now (`sends`, the
- * gate's computation over the channel's live value), or that it is not sent
- * while the channel holds no word to change.
+ * gate's computation over the channel's live value), or that it is not sent:
+ * the channel holds no word to change, or (`noState`) the word is no state of
+ * its enum channel.
  */
-export function wordNote(sends: WriteValue | null): string {
-  return sends === null ? WORD_NOT_KNOWN : `word ${formatValue(sends)}`;
+export function wordNote(sends: WriteValue | null, noState: boolean): string {
+  if (sends !== null) return `word ${formatValue(sends)}`;
+  return noState ? WORD_NO_STATE : WORD_NOT_KNOWN;
 }
+
+/** What `wordNote` says on an enum channel while the word is no state. */
+const WORD_NO_STATE = 'no state of the channel: not sent';
 
 /** What `wordNote` says while the channel holds no word. */
 export const WORD_NOT_KNOWN = 'word not known: not sent';

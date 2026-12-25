@@ -1,6 +1,6 @@
 // The push button: write, toggle, momentary and page-sender presses, its icon and its label.
 
-import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { usePV } from '@slaclab/canopy-react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { useRenderProfile } from '../renderMode.js';
@@ -9,6 +9,7 @@ import { FramedLabel, framedInset } from '../shared/framedLabel.js';
 import { useResolveAsset } from '../assets.js';
 import { NOT_CONNECTED_REASON, notConnected, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import type { WriteWhat } from '../writeGate/useGatedWrite.js';
+import type { BitTarget } from '../writeGate/types.js';
 import {
   channelKind,
   isNumberLikeText,
@@ -25,17 +26,7 @@ import {
   ownInertReason,
   useSelfDisabled,
 } from '../writeGate/inert.js';
-import {
-  BIT_NOT_ON_NUMBER,
-  BIT_NOT_VALID,
-  BIT_VALUE_UNKNOWN,
-  bitIsSet,
-  bitNotValid,
-  bitWord,
-  unwrittenLocal,
-  widgetBit,
-  withBit,
-} from './bits.js';
+import { bitIsSet, bitTarget, bitWord, unwrittenLocal, widgetBit } from './bits.js';
 import {
   noState,
   noStateAttr,
@@ -44,6 +35,7 @@ import {
   WHITE_FACE,
   writerOptions,
   STATE_UNKNOWN,
+  useBitRefusal,
   useSwitchRefusal,
 } from './widgetCommon.js';
 import { writerKind } from '../record/writeKind.js';
@@ -216,13 +208,8 @@ export const PRESS_WRITES_NOTHING = 'Writes nothing: a press has no value its ch
  */
 export const DRIVES_NOTHING = 'Drives nothing here: no channel';
 
-/**
- * A pv-button's write of one bit: set (`on`) or cleared, the word sent signed
- * with `signedWord`.
- */
-function bitWrite(index: number, on: boolean, signedWord: boolean): WriteWhat {
-  return { index, on, ...(signedWord ? { signed: true } : {}) };
-}
+const isBit = (what: WriteWhat | undefined): what is BitTarget =>
+  typeof what === 'object' && 'on' in what;
 
 /** PVButton — push or toggle button writing to a Control PV */
 export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps) {
@@ -273,13 +260,6 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       : typeof readbackPV.value === 'number'
         ? Math.trunc(readbackPV.value) !== 0
         : Boolean(readbackPV.value));
-  // Without a current word there is nothing to change one bit of.
-  const bitUnknown =
-    bit !== undefined && !!controlPV.address && withBit(current, bit, true) === null;
-  const kind = channelKind(controlPV);
-  // An enum or a string channel holds no word of bits.
-  const bitOnText =
-    bit !== undefined && !!controlPV.address && (kind === 'enum' || kind === 'string');
   // `signedWord` (caByteController's mapped bit 31): the word is sent signed.
   const signedWord = props.signedWord === true;
 
@@ -294,38 +274,42 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const noValueTaken = takesNoValue(controlPV);
   // Nor does a string channel take that 1 or 0: it is no text of the screen.
   const noSwitchTaken = noValueTaken || (bit === undefined && statedKind === 'string');
+  const states = controlPV.enumChoices;
   const message = (v: unknown): WriteWhat | undefined => {
     if (noValueTaken) return undefined;
-    const value = pressMessage(
-      v,
-      statedKind ?? (controlPV.valueKind === undefined ? null : 'other'),
-      controlPV.enumChoices
-    );
+    const kind = statedKind ?? (controlPV.valueKind === undefined ? null : 'other');
+    // On one bit the value is a number that sets or clears it, also on an enum
+    // channel: never a state of its own.
+    const value = pressMessage(v, bit !== undefined && kind === 'enum' ? 'scalar' : kind, states);
     if (value === null) return undefined;
     if (bit === undefined) return value;
-    return typeof value === 'number' ? bitWrite(bit, value !== 0, signedWord) : undefined;
+    return typeof value === 'number'
+      ? bitTarget(bit, value !== 0, statedKind, states, signedWord)
+      : undefined;
   };
   const pressValue = message(props.pressValue);
   const releaseValue = message(props.releaseValue);
   // `writesOnPress: false`: a press writes nothing and only arms the release,
   // which writes the release value.
   const writesOnPress = props.writesOnPress !== false;
+  // The write that sets or clears the one bit; none for the whole value.
+  const bitTo = (on: boolean) =>
+    bit === undefined ? undefined : bitTarget(bit, on, statedKind, states, signedWord);
   // What a press writes: its value; a stated value that reads nothing writes
   // nothing; unstated, 1 (on one bit: the bit set), and nothing on a string channel.
   const pressStated = props.pressValue !== undefined && props.pressValue !== null;
-  const pressed = useMemo(
-    (): WriteWhat | undefined =>
-      !writesOnPress
+  const pressed: WriteWhat | undefined = !writesOnPress
+    ? undefined
+    : pressStated
+      ? pressValue
+      : noSwitchTaken
         ? undefined
-        : pressStated
-          ? pressValue
-          : noSwitchTaken
-            ? undefined
-            : bit === undefined
-              ? 1
-              : bitWrite(bit, true, signedWord),
-    [writesOnPress, pressStated, pressValue, bit, signedWord, noSwitchTaken]
-  );
+        : bit === undefined
+          ? 1
+          : bitTo(true);
+  // On one bit, a toggle asks for the opposite of the state the bit has at the
+  // click, and keeps asking for it until the write is sent.
+  const switchedOn = bit === undefined ? isOn : bitIsSet(current, bit);
   // For a confirmation dialog that builds its own title: a push button is a
   // press named by the caption pressed, a toggle sets its channel.
   const pressedCaption =
@@ -360,6 +344,15 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     sender === null && buttonType === 'toggle',
     bit !== undefined
   );
+  // On one bit: what its next gesture writes, a press with its release.
+  const bitWrites = buttonType === 'toggle' ? [bitTo(!switchedOn)] : [pressed, releaseValue];
+  const bitRefused = useBitRefusal(
+    controlPV,
+    props,
+    current,
+    bit === undefined ? null : bitWrites.filter(isBit),
+    sender === null
+  );
   const writesNothing =
     pushes &&
     !!controlPV.address &&
@@ -388,13 +381,11 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     disabledReason(props) ??
       own ??
       hostInertReason(props) ??
-      (controlPV.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
       kindRefusal ??
-      (bitOnText ? BIT_NOT_ON_NUMBER : null) ??
-      (bitUnknown ? BIT_VALUE_UNKNOWN : null) ??
+      bitRefused ??
       (lost ? NOT_CONNECTED_REASON : unknown),
     sender?.acts === true,
-    own ?? unknown
+    own ?? bitRefused ?? unknown
   );
   useSelfDisabled(
     writesNothing || drivesNothing,
@@ -404,12 +395,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const writeStopped =
     sender === null
       ? inert.inert
-      : isDisabled(props) ||
-        hostInertReason(props) !== null ||
-        (!!controlPV.address && bitNotValid(props)) ||
-        bitOnText ||
-        bitUnknown ||
-        stateUnknown;
+      : isDisabled(props) || hostInertReason(props) !== null || bitRefused !== null || stateUnknown;
 
   // A press with a release value writes at pointerdown; any other writes at
   // the click, and so does a toggle, which has no press and no release. A sender
@@ -420,17 +406,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
 
   // What a toggle writes to go on or off: nothing where its press writes
   // nothing, or on a channel that takes no 1 or 0.
-  const switchTo = useCallback(
-    (on: boolean): WriteWhat | undefined =>
-      !writesOnPress || noSwitchTaken
-        ? undefined
-        : bit !== undefined
-          ? bitWrite(bit, on, signedWord)
-          : on
-            ? 1
-            : 0,
-    [writesOnPress, noSwitchTaken, bit, signedWord]
-  );
+  const switchTo = (on: boolean): WriteWhat | undefined =>
+    !writesOnPress || noSwitchTaken ? undefined : (bitTo(on) ?? (on ? 1 : 0));
   // A whole-value toggle sends the opposite of its readback's state. With no
   // readback that tells one state from the other it sends the same value on
   // every press, and offers only that one.
@@ -458,41 +435,19 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       : null
   );
 
-  // One run per click. A toggle on one bit asks for the opposite of the state
-  // the bit has at the click, and keeps asking for it until the write is sent.
-  // A sender's click selects unless its pointer press already did.
-  const handlePress = useCallback(
-    (e?: React.MouseEvent) => {
-      const pointerPressed = e !== undefined && e.detail !== 0;
-      if (sender !== null && !(writesAtPointerDown && pointerPressed)) sender();
-      if (isEditing || writeStopped || !controlPV.address) return;
-      // A press with a release value rides pointerdown (handlePointerDown).
-      if (writesAtPointerDown) return;
-      // A press that writes nothing: not from a click, nor from a key.
-      if (!writesOnPress) return;
-      const value =
-        buttonType === 'toggle'
-          ? switchTo(bit !== undefined ? !bitIsSet(current, bit) : !isOn)
-          : pressed;
-      if (value === undefined) return;
-      void gated.write(value);
-    },
-    [
-      sender,
-      writesAtPointerDown,
-      isEditing,
-      writeStopped,
-      controlPV.address,
-      gated,
-      buttonType,
-      isOn,
-      switchTo,
-      pressed,
-      writesOnPress,
-      bit,
-      current,
-    ]
-  );
+  // One run per click. A sender's click selects unless its pointer press already did.
+  const handlePress = (e?: React.MouseEvent) => {
+    const pointerPressed = e !== undefined && e.detail !== 0;
+    if (sender !== null && !(writesAtPointerDown && pointerPressed)) sender();
+    if (isEditing || writeStopped || !controlPV.address) return;
+    // A press with a release value rides pointerdown (handlePointerDown).
+    if (writesAtPointerDown) return;
+    // A press that writes nothing: not from a click, nor from a key.
+    if (!writesOnPress) return;
+    const value = buttonType === 'toggle' ? switchTo(!switchedOn) : pressed;
+    if (value === undefined) return;
+    void gated.write(value);
+  };
 
   // A release-only press: the primary press arms the release for its pointer;
   // the release ending that press, wherever the pointer is, writes the release
@@ -533,34 +488,20 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   }, []);
 
   // A momentary press: the hook pairs it with the release (see useGatedWrite.press).
-  const handlePointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      if (e.button > 0) return; // primary button / touch / pen contact only
-      if (!writesAtPointerDown) return;
-      sender?.();
-      if (isEditing || writeStopped || !controlPV.address) return;
-      if (!writesOnPress) {
-        armRelease(e.pointerId);
-        return;
-      }
-      if (pressed === undefined) return;
-      // On one bit the release restores only its bit, in the word the channel
-      // holds when the release is sent.
-      void gated.press(pressed, releaseValue, e.pointerId);
-    },
-    [
-      sender,
-      writesAtPointerDown,
-      isEditing,
-      writeStopped,
-      controlPV.address,
-      gated,
-      pressed,
-      releaseValue,
-      writesOnPress,
-      armRelease,
-    ]
-  );
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.button > 0) return; // primary button / touch / pen contact only
+    if (!writesAtPointerDown) return;
+    sender?.();
+    if (isEditing || writeStopped || !controlPV.address) return;
+    if (!writesOnPress) {
+      armRelease(e.pointerId);
+      return;
+    }
+    if (pressed === undefined) return;
+    // On one bit the release restores only its bit, in the word the channel
+    // holds when the release is sent.
+    void gated.press(pressed, releaseValue, e.pointerId);
+  };
 
   // State images (Phoebus bool_button on/off image): readback on -> onImage,
   // off or disconnected -> offImage. A src that fails to load falls back to

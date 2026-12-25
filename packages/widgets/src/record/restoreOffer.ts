@@ -30,7 +30,7 @@
 // for the restore alone: the control's own next write asks again.
 
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
-import { bitIsSet, withBit } from '../pv-wrappers/bits.js';
+import { bitIsSet, bitRefusal, withBit } from '../pv-wrappers/bits.js';
 import { takesNoValue } from '../pv-wrappers/numericEntry.js';
 import type { Inert } from '../writeGate/inert.js';
 import type { WriteContent, WriteGateService, WriteRequest } from '../writeGate/types.js';
@@ -178,14 +178,19 @@ function nameRefusal(
 function switched(
   switchTo: RestoreSwitch,
   raw: number | string,
-  bit: number | undefined
+  bit: number | undefined,
+  current: unknown
 ): WriteContent | { readonly reason: string } {
   if (bit === undefined ? raw !== 0 && raw !== 1 : withBit(raw, bit, true) === null) {
     return { reason: bit === undefined ? NOT_TWO_STATE : NO_WORD };
   }
   const what = switchTo(bit === undefined ? raw === 1 : bitIsSet(raw, bit));
   if (what === undefined) return { reason: NOT_SENT };
-  return typeof what === 'object' && 'reason' in what ? what : writeContent(what);
+  if (typeof what === 'object' && 'reason' in what) return what;
+  const content = writeContent(what);
+  // The gate's own rule: on an enum channel the word must be one of its states.
+  const refused = content.bit === undefined ? null : bitRefusal(current, [content.bit]);
+  return refused === null ? content : { reason: refused };
 }
 
 function answer(
@@ -210,7 +215,7 @@ function answer(
 
   const { send } = control;
   const content: ReturnType<RestoreSend> =
-    typeof send === 'function' ? send(raw, kind) : switched(send.switchTo, raw, bit);
+    typeof send === 'function' ? send(raw, kind) : switched(send.switchTo, raw, bit, pv.value);
   if ('reason' in content) return content;
 
   const write: WriteRequest = { pv: pv.address, ...content };

@@ -954,9 +954,11 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const off = !pv.connected && !!props.pvName;
   // caChoice fills its buttons from an enum channel only (cachoice.cpp:56-64,
   // 88): on a channel with no states its one blank button offers nothing to
-  // choose, and a press writes nothing here. caQtDM writes the blank label to
-  // a connected channel (caqtdm_lib.cpp:7226-7249). A page sender still
-  // switches its page.
+  // choose, and a press writes nothing here. caQtDM writes there
+  // (caqtdm_lib.cpp:7226-7249, epicsSubs.c:1039-1083): the blank label to a
+  // string or character channel, 0 to a numeric one, and the number its button
+  // shows to an enum channel that names no states. A page sender still switches
+  // its page.
   const noStates = !off && !!props.pvName && items === QT_CHOICE_ITEMS && sender === null;
   useSelfDisabled(off || noStates, noStates ? NO_STATES_TO_CHOOSE : null);
 

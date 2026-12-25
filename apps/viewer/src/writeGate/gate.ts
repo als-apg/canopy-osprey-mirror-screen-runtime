@@ -103,8 +103,10 @@
 //                 at the click) is sent as the word the channel holds when it
 //                 is sent (`currentValue`) with that bit set or cleared; the
 //                 dialog shows that word live (`sends`). While the channel
-//                 holds no 32-bit word the write is refused there
-//                 (BIT_VALUE_UNKNOWN) and the run stops.
+//                 holds no 32-bit word, or on an enum channel the word is the
+//                 number of no state, the write is refused there
+//                 (`bitRefusal`) and the run stops; a listed press is not sent
+//                 where the release after it would be refused so.
 //   element writes a write on elements of an array (`element`, `elements`: the
 //                 index and number asked for at the edit) is sent as the whole
 //                 array the channel holds when it is sent (`currentValue`) with
@@ -164,7 +166,7 @@
 
 import { WRITE_OUTCOME_COALESCED_TOAST, clientOutcome } from '@slaclab/canopy-client';
 import {
-  BIT_VALUE_UNKNOWN,
+  bitRefusal,
   NOT_CONNECTED_REASON,
   NOT_WRITABLE_REASON,
   valueToSend,
@@ -1085,7 +1087,12 @@ export function createWriteGate(
     let pressed: string | null = null;
     // A backend fault ends the run: nothing follows it, a release included.
     let faulted = false;
-    const sendOne = async (w: WriteRequest, index?: number): Promise<boolean> => {
+    // `next`: the write sent after `w`, when it is known now.
+    const sendOne = async (
+      w: WriteRequest,
+      index?: number,
+      next?: WriteRequest
+    ): Promise<boolean> => {
       if (faulted) return false;
       if (prev !== null && !continuesAfter(prev, w, strict)) return false;
       // The pause the run states before this write, then the check: what was
@@ -1106,10 +1113,12 @@ export function createWriteGate(
       // in the word the channel holds at this moment, a write on elements sets
       // them in the array it holds at this moment, or it is not sent.
       const { old, value } = prepared(w);
-      if (value === null) {
-        const unknown = refusedHere(
-          w.bit !== undefined ? BIT_VALUE_UNKNOWN : ELEMENT_ARRAY_UNKNOWN
-        );
+      // A press on one bit goes with the release listed after it, or not at all.
+      const paired = next?.release === true && next.pv === w.pv ? next.bit : undefined;
+      const noBit =
+        w.bit === undefined ? null : bitRefusal(old, paired ? [w.bit, paired] : [w.bit]);
+      if (value === null || noBit !== null) {
+        const unknown = refusedHere(noBit ?? ELEMENT_ARRAY_UNKNOWN);
         outcomes.push(unknown);
         prev = unknown;
         faulted = true;
@@ -1146,8 +1155,8 @@ export function createWriteGate(
       pressed = o.coalesced || w.release === true ? null : w.pv;
       return true;
     };
-    for (const { write, index } of listed) {
-      if (!(await sendOne(write, index))) return { outcomes, n };
+    for (const [at, { write, index }] of listed.entries()) {
+      if (!(await sendOne(write, index, listed[at + 1]?.write))) return { outcomes, n };
     }
     if (tail !== undefined) {
       // Wait for the tail only when a release could still follow.
@@ -1385,6 +1394,7 @@ export function createWriteGate(
     writeLog: () => [...log],
     sentCount: () => sentCount,
     controlLimits: (pv) => read(backend.controlLimits, pv, null) ?? null,
+    keep: (pv) => backend.keep?.(pv) ?? (() => {}),
     selectWrite(id, index, selected) {
       const d = open;
       if (d === null || d.id !== id || d.selection === null || state.dialog === null) return;
@@ -1394,7 +1404,6 @@ export function createWriteGate(
       };
       setState({ ...state, dialog: { ...state.dialog, selection: d.selection } });
     },
-    keep: (pv) => backend.keep?.(pv) ?? (() => {}),
     confirm(id) {
       const d = open;
       if (d === null || d.id !== id) return;

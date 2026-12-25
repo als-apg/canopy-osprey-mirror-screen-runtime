@@ -91,7 +91,7 @@ import {
 } from '@carbon/react';
 import type { PVData, PVWriteOrigin } from '@slaclab/canopy-client';
 import { PVServiceContext } from '@slaclab/canopy-react';
-import { WriteGate } from '@slaclab/canopy-screen-widgets';
+import { BIT_NOT_A_STATE, WriteGate, bitRefusal } from '@slaclab/canopy-screen-widgets';
 import type { PlanRequest, WriteRequest, WriteValue } from '@slaclab/canopy-screen-widgets';
 import {
   ARRAY_NOT_KNOWN,
@@ -268,7 +268,10 @@ function Written({
           data-testid="canopy-write-word"
           data-known={sends === null ? 'false' : 'true'}
         >
-          {wordNote(sends)}
+          {wordNote(
+            sends,
+            bitRefusal(data?.connected ? data.value : undefined, [write.bit]) === BIT_NOT_A_STATE
+          )}
         </span>
       )}
     </>

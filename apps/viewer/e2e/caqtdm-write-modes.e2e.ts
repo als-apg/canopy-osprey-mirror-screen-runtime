@@ -1209,16 +1209,24 @@ test('a byte-controller cell flips its bit in the last readback word', async ({ 
   expect(puts.writes.every((w) => w.pv === 'FX:WORD')).toBe(true);
 });
 
-test('a byte-controller cell on an enum or string channel writes nothing', async ({ page }) => {
+test('a byte-controller cell on an enum channel writes only the number of a state', async ({
+  page,
+}) => {
   const { puts } = await open(page, {
-    channels: {
-      'FX:WORD': { value: 0, enumChoices: ['A', 'B'] },
-      'FX:WORD:OVER': { valueKind: 'string', value: '0' },
-    },
+    channels: { 'FX:WORD': { value: 0, enumChoices: ['A', 'B'] } },
   });
-  await press(page, cell(page, 'w-018'));
+  await press(page, cell(page, 'w-020')); // bit 2: 4 is no state
+  await expectNoWrite(page, puts, 0, 'a number that is no state is not written');
+  await press(page, cell(page, 'w-018')); // bit 0: state 1
+  await expect.poll(() => written(puts, 'FX:WORD')).toEqual([1]);
+});
+
+test('a byte-controller cell on a string channel writes nothing', async ({ page }) => {
+  const { puts } = await open(page, {
+    channels: { 'FX:WORD:OVER': { valueKind: 'string', value: '0' } },
+  });
   await press(page, cell(page, 'w-051'));
-  await expectNoWrite(page, puts, 0, 'enum and string channels write nothing');
+  await expectNoWrite(page, puts, 0, 'a string channel writes nothing');
 });
 
 test('the bit-31 cell sets bit 31 as a negative 32-bit word', async ({ page }) => {

@@ -342,7 +342,8 @@ ones.
 
 - A channel is written only through a control that is on the screen now and
   could send that value by hand. A channel recorded by bits is written bit by
-  bit, and its other bits keep their present state.
+  bit, and its other bits keep their present state. On an enum channel a bit
+  is written only when the value is then one of the channel's states.
 - A channel is listed as **not restorable**, with the reason, when no control
   offers the value: the control is disabled, hidden or on another tab page,
   the channel is not connected or has a staged value, the value is outside the

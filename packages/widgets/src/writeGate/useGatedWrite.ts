@@ -72,7 +72,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWriteGate, useWritesState } from './WriteGate.js';
 import { useSelfDisabled } from './inert.js';
-import { bitWord } from '../pv-wrappers/bits.js';
+import { bitRefusal, bitWord } from '../pv-wrappers/bits.js';
 import { WRITES_LIVE, allConfirmed, valueToSend } from './types.js';
 import { passwordGranted, passwordUnavailable, writePasswordOf } from './writePassword.js';
 import type { WritePassword } from './writePassword.js';
@@ -401,6 +401,16 @@ function handleValue(h: WritableHandle, what: WriteContent): number | string | b
 }
 
 /**
+ * Whether a press and its release on one bit through the handle are both
+ * refused: either would be no state of an enum channel.
+ */
+function pairRefused(h: WritableHandle, press: WriteContent, release: WriteContent): boolean {
+  if (press.bit === undefined || release.bit === undefined) return false;
+  const current = bitWord(h.address, h.connected === true, h.value);
+  return bitRefusal(current, [press.bit, release.bit]) !== null;
+}
+
+/**
  * What a widget writes, as the content of a write request: told apart by key
  * (`element`, `elements`; a bit has neither), never by the value's type, an
  * array value included.
@@ -644,6 +654,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       const pressWrite: WriteRequest = { pv, ...pressWhat };
       const releaseWrite: WriteRequest = { pv, ...releaseWhat, release: true };
 
+      if (g === null && pairRefused(h, pressWrite, releaseWrite)) return 'skipped';
       // Asked for a password, the pointer is up by now: through the handle
       // the press and its release go at once, each computed when it is sent.
       if (g === null && password !== undefined) {

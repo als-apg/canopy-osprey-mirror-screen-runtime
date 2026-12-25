@@ -300,6 +300,7 @@ function sameRow(a: RestoreRow, b: RestoreRow): boolean {
     a.write.bit?.index === b.write.bit?.index &&
     a.write.bit?.on === b.write.bit?.on &&
     a.write.bit?.signed === b.write.bit?.signed &&
+    a.write.bit?.states === b.write.bit?.states &&
     a.write.chosen === b.write.chosen &&
     (a.askPassword === null) === (b.askPassword === null)
   );

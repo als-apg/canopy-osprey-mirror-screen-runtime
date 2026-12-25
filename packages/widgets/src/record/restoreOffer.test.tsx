@@ -883,6 +883,73 @@ describe('an offer is the write of the control operated by hand', () => {
   });
 });
 
+describe('a control on one bit of an enum channel', () => {
+  const STATES = ['A', 'B', 'C'];
+  const onBit = (raw: number, bit: number): RecordedSetpoint => ({
+    ...state(raw, STATES[raw]!),
+    bits: [bit],
+  });
+  const CONTROLS: [string, string, Record<string, unknown>][] = [
+    ['pv-toggle', 'switch', {}],
+    ['pv-checkbox', 'checkbox', {}],
+    ['pv-button', 'button', { buttonType: 'toggle' }],
+    ['pv-button', 'button', { buttonType: 'toggle', signedWord: true }],
+  ];
+  const control = (type: string, bit: number, props: Record<string, unknown>) =>
+    show([node(type, { pv: 'SP', bit, ...props })]);
+
+  it.each(CONTROLS)(
+    '%s (%s) %j offers a state, as its click writes it',
+    async (type, role, props) => {
+      enumerated(0, STATES);
+      control(type, 1, props);
+      const { write } = row(onBit(2, 1));
+      expect(write).toEqual({ pv: 'SP', bit: { index: 1, on: true, states: 3 } });
+      const sent = await asksFor(() => void fireEvent.click(screen.getByRole(role)));
+      expect(sent).toEqual([expect.objectContaining(write)]);
+    }
+  );
+
+  it.each(CONTROLS)('%s (%s) %j offers no number that is no state', (type, _role, props) => {
+    // From 1 this bit leads to 3: the control is inert.
+    enumerated(1, STATES);
+    control(type, 1, props);
+    expect(reason(onBit(2, 1))).toMatch(/no state/);
+    cleanup();
+    // From 3 a click leads to 2, but the recorded bit would leave the 3.
+    enumerated(3, STATES);
+    control(type, 0, props);
+    expect(ask(onBit(2, 0))).toHaveProperty('row');
+    expect(reason(onBit(1, 0))).toMatch(/no state/);
+  });
+});
+
+describe('a toggle button with a readback of its own', () => {
+  const button = (props: Record<string, unknown>) =>
+    show([node('pv-button', { pv: 'SP', buttonType: 'toggle', ...props })]);
+
+  it.each([
+    ['alone', {}],
+    ['that also switches a page', { selectsPage: { target: 'T', page: 1 } }],
+  ])('%s offers nothing while that is not connected', (_what, props) => {
+    number(1);
+    service.set('RB', { value: 1, connected: false });
+    button({ readbackPV: 'RB', ...props });
+    for (const raw of [0, 1]) expect(reason(scalar(raw))).toMatch(/state is not known/);
+    act(() => service.set('RB', { value: 1 }));
+    expect(row(scalar(0)).write).toEqual({ pv: 'SP', value: 0 });
+  });
+
+  it('offers only 1 while its local readback was never written: it shows off', async () => {
+    number(0);
+    button({ readbackPV: 'loc://shown' });
+    expect(ask(scalar(0))).toHaveProperty('reason');
+    const { write } = row(scalar(1));
+    const sent = await asksFor(() => void fireEvent.click(screen.getByRole('button')));
+    expect(sent).toEqual([expect.objectContaining(write)]);
+  });
+});
+
 describe('what a control writes today', () => {
   it('a text entry keeps its own limits, and types in its base', () => {
     number(1);

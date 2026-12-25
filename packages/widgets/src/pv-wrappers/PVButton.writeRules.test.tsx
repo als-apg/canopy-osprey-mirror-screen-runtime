@@ -51,7 +51,7 @@ if (typeof window.PointerEvent === 'undefined') {
 
 const { CarbonPVButton } = await import('./CarbonWidgets.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
-const { BIT_NOT_ON_NUMBER, BIT_VALUE_UNKNOWN } = await import('./bits.js');
+const { BIT_NOT_ON_TEXT, BIT_VALUE_UNKNOWN } = await import('./bits.js');
 const { valueToSend } = await import('../writeGate/types.js');
 
 const valueNow = (pv: string): unknown => (pvState[pv]?.connected ? pvState[pv]?.value : undefined);
@@ -415,17 +415,12 @@ describe('caByteController cells: pv-button on one bit', () => {
     expect(runs).toEqual([]);
   });
 
-  it('nothing on an enum or a string channel', async () => {
-    const en: Channel = { connected: true, value: 1, valueKind: 'enum', enumChoices: ['A', 'B'] };
-    const r = await click(en, cell(0));
-    expect(r.sent).toEqual([]);
-    pvState.B = en;
+  it('nothing on a string channel', async () => {
+    const text: Channel = { connected: true, value: '5', valueKind: 'string' };
+    expect((await click(text, cell(0))).sent).toEqual([]);
+    pvState.B = text;
     show(cell(0));
-    expect(document.body.textContent).toContain(BIT_NOT_ON_NUMBER);
-    cleanup();
-    expect(
-      (await click({ connected: true, value: '5', valueKind: 'string' }, cell(0))).sent
-    ).toEqual([]);
+    expect(document.body.textContent).toContain(BIT_NOT_ON_TEXT);
     expect(runs).toEqual([]);
   });
 

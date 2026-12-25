@@ -34,16 +34,7 @@ import { NOT_AN_ENTRY, sendsWithin, stepsLeadTo, useRestoreOffer } from '../reco
 import type { RestoreSend } from '../record/restoreOffer.js';
 import { DigitWheel, digitSteppingOf, wheelDigits, wheelRange } from './DigitWheel.js';
 import type { WheelChannel } from './DigitWheel.js';
-import {
-  BIT_NOT_VALID,
-  BIT_VALUE_UNKNOWN,
-  bitIsSet,
-  bitNotValid,
-  bitWord,
-  unwrittenLocal,
-  widgetBit,
-  withBit,
-} from './bits.js';
+import { bitIsSet, bitTarget, bitWord, unwrittenLocal, widgetBit } from './bits.js';
 import { styleProp } from '../shared/styleProp.js';
 import {
   noState,
@@ -54,6 +45,7 @@ import {
   noFocusWhenDisabled,
   NO_CHANNEL_WRITES_NOTHING,
   labelStyle,
+  useBitRefusal,
   useSwitchRefusal,
   useNumberRefusal,
 } from './widgetCommon.js';
@@ -564,9 +556,14 @@ function toggleColorStyle(props: WidgetProps): Record<string, string> {
   return style;
 }
 
-/** What a switch writes to go on or off: its one `bit`, else 1 or 0. */
-function switchWrite(bit: number | undefined, on: boolean): WriteWhat {
-  return bit === undefined ? (on ? 1 : 0) : { index: bit, on };
+/** What a switch writes to go on or off: its one `bit` (`bitTarget`), else 1 or 0. */
+function switchWrite(
+  bit: number | undefined,
+  on: boolean,
+  kind: ChannelKind | null,
+  states: readonly string[] | undefined
+): WriteWhat {
+  return bit === undefined ? (on ? 1 : 0) : bitTarget(bit, on, kind, states);
 }
 
 /**
@@ -592,15 +589,16 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   const options = writerOptions('PVToggle', props);
   const gated = useGatedWrite(pv, options);
   const kindRefusal = useSwitchRefusal(pv, true, bit !== undefined);
+  const kind = channelKind(pv);
+  const states = pv.enumChoices;
+  const target = bit === undefined ? null : bitTarget(bit, !isOn, kind, states);
+  const bitRefused = useBitRefusal(pv, props, current, target === null ? null : [target]);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
       kindRefusal ??
-      (pv.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
-      (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
-        ? BIT_VALUE_UNKNOWN
-        : null)
+      bitRefused
   );
   const label = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
 
@@ -610,15 +608,15 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
     inert,
     options,
     bit,
-    send: { switchTo: (on) => switchWrite(bit, on) },
+    send: { switchTo: (on) => switchWrite(bit, on, kind, states) },
   });
 
   const handleToggle = useCallback(
     (checked: boolean) => {
       if (isEditing || inert.inert) return;
-      void gated.write(switchWrite(bit, checked));
+      void gated.write(switchWrite(bit, checked, kind, states));
     },
-    [isEditing, inert.inert, gated, bit]
+    [isEditing, inert.inert, gated, bit, kind, states]
   );
 
   return (
@@ -919,6 +917,9 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   const gated = useGatedWrite(pv, options);
   // The three states refuse such a channel below.
   const kindRefusal = useSwitchRefusal(pv, tri === null, bit !== undefined);
+  const states = pv.enumChoices;
+  const target = bit === undefined ? null : bitTarget(bit, !isChecked, kind, states);
+  const bitRefused = useBitRefusal(pv, props, current, target === null ? null : [target]);
   const valueRefused =
     tri !== null &&
     pv.connected &&
@@ -930,10 +931,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
       kindRefusal ??
-      (pv.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
-      (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
-        ? BIT_VALUE_UNKNOWN
-        : null) ??
+      bitRefused ??
       (valueRefused ? TOGGLE_VALUE_NOT_WRITTEN : null)
   );
   useRestoreOffer({
@@ -944,7 +942,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     bit,
     send:
       tri === null
-        ? { switchTo: (on) => switchWrite(bit, on) }
+        ? { switchTo: (on) => switchWrite(bit, on, kind, states) }
         : sendsToggleValue(tri, kind, pv.enumChoices),
   });
 
@@ -963,13 +961,13 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
         // Unchecked and partial step on and write the on value;
         // checked steps to unchecked and writes the off value.
         const next = NEXT_TRI_STATE[triState];
-        const value = toggleWrite(next === 'unchecked' ? tri.off : tri.on, kind, pv.enumChoices);
+        const value = toggleWrite(next === 'unchecked' ? tri.off : tri.on, kind, states);
         if (value === null) return;
         setStepped({ from: readbackKey, state: next });
         void gated.write(value);
         return;
       }
-      void gated.write(switchWrite(bit, checked));
+      void gated.write(switchWrite(bit, checked, kind, states));
     },
     [
       isEditing,
@@ -981,7 +979,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
       tri,
       triState,
       kind,
-      pv.enumChoices,
+      states,
       readbackKey,
       setStepped,
       setOwnMark,

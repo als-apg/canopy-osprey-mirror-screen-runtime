@@ -15,7 +15,7 @@ import type {
   WriteOutcome,
   WriteOutcomeKind,
 } from '@slaclab/canopy-client';
-import { BIT_VALUE_UNKNOWN } from '@slaclab/canopy-screen-widgets';
+import { BIT_NOT_A_STATE, BIT_VALUE_UNKNOWN } from '@slaclab/canopy-screen-widgets';
 import type { WriteRequest } from '@slaclab/canopy-screen-widgets';
 import { createWriteGate, statedLimits, summarize } from './gate.js';
 import type { WriteBackend } from './gate.js';
@@ -690,6 +690,69 @@ describe('gate.run — a write on one bit', () => {
         : gate.run([bit('P', 0, true), bit('P', 0, false, true)]));
       expect(f.sent.map((s) => s.value)).toEqual([5, 12]);
     }
+  });
+
+  /** A write of `index` on an enum channel that lists `states` states. */
+  const state = (index: number, on: boolean, states: number, release?: boolean): WriteRequest =>
+    release
+      ? { pv: 'E', bit: { index, on, states }, release }
+      : { pv: 'E', bit: { index, on, states } };
+
+  it('on an enum channel sends only the number of a state, read when it is sent', async () => {
+    for (const [now, states, sent, details] of [
+      [0, 2, [1], []],
+      [2, 2, [], [BIT_NOT_A_STATE]],
+      [2, 4, [3], []],
+      [0, 0, [], [BIT_NOT_A_STATE]],
+      [undefined, 2, [], [BIT_VALUE_UNKNOWN]],
+    ] as const) {
+      const f = fakeBackend();
+      f.st.answers = [outcome('confirmed')];
+      f.st.values.E = 0;
+      const gate = createWriteGate(f.backend, ORIGIN);
+      const p = gate.run([state(0, true, states)]);
+      await tick();
+      f.st.values.E = now;
+      gate.confirm(gate.getSnapshot().dialog!.id);
+      const result = (await p) as WriteOutcome[];
+      expect(f.sent.map((s) => s.value)).toEqual(sent);
+      expect(result.filter((o) => o.outcome === 'refused').map((o) => o.detail)).toEqual(details);
+    }
+  });
+
+  it('sends no press on one bit whose listed release would be no state', async () => {
+    const f = fakeBackend();
+    f.st.answers = [outcome('confirmed'), outcome('confirmed')];
+    f.st.values.E = 0;
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const p = gate.run([state(1, false, 3), state(1, true, 3, true)]);
+    await tick();
+    f.st.values.E = 1; // clearing bit 1 is state 1, setting it again 3
+    gate.confirm(gate.getSnapshot().dialog!.id);
+    await p;
+    expect(f.sent).toEqual([]);
+  });
+
+  it('sends no release that became no state during the hold, and says so', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.answers = [outcome('confirmed'), outcome('confirmed')];
+    f.st.values.E = 1;
+    const gate = createWriteGate(f.backend, ORIGIN);
+    let release: (w: readonly WriteRequest[]) => void = () => {};
+    const p = gate.run([state(0, false, 3)], {
+      tail: new Promise((r) => {
+        release = r;
+      }),
+    });
+    await tick();
+    f.st.values.E = 2; // setting bit 0 again gives 3
+    release([state(0, true, 3, true)]);
+    const result = (await p) as WriteOutcome[];
+    expect(f.sent.map((s) => s.value)).toEqual([0]);
+    expect(result.map((o) => o.outcome)).toEqual(['confirmed', 'refused']);
+    expect(gate.getSnapshot().toasts.map((t) => [t.outcome, t.text])).toEqual([
+      ['refused', `${BIT_NOT_A_STATE} (1 of 2 written)`],
+    ]);
   });
 
   it('writes a signed word back signed', async () => {

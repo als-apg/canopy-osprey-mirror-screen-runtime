@@ -10,6 +10,8 @@
 //   w-007..w-009): caQtDM drives only Designer signals with it.
 // - A table whose writes are blocked (ND-11; the soft, bsread and modbus
 //   tables): framed; a lost one carries the lost cue alone.
+// - A control on one bit that would write nothing: its `bit` is no bit, the
+//   channel holds text or no 32-bit word, or the number is no state of it.
 // - A caQtDM choice whose channel has no states (camera w-007, tests w-448):
 //   one blank button, which offers nothing to choose.
 // A control whose gesture still does something stays live: a page sender
@@ -271,6 +273,58 @@ describe('a three-state box whose value its channel does not take', () => {
     const { node } = box('Open', 'Closed');
     expect(frame(node)).toBeNull();
     expect(inert(node).aria).toBeNull();
+  });
+});
+
+describe('a control on one bit that is refused', () => {
+  const NOT_A_BIT = 'The bit this control sets is not a whole number from 0 to 31';
+  const TEXT = 'Writes nothing: the channel holds text, which has no bits';
+  const NO_STATE =
+    'With this bit changed the value is no state of the channel, so it is not written';
+  const NO_WORD = 'The current value is not known, so one bit of it cannot be set';
+  /** Every channel as `data` says. */
+  class Holding extends Served {
+    private readonly held: Partial<PVData>;
+    constructor(held: Partial<PVData>) {
+      super();
+      this.held = held;
+    }
+    override subscribe(pv: string, listener: PVListener): () => void {
+      return super.subscribe(pv, (d) => listener({ ...d, ...this.held }));
+    }
+  }
+  const CONTROLS: [string, Record<string, unknown>][] = [
+    ['pv-button', { pv: 'M', buttonType: 'toggle', label: 'x' }],
+    ['pv-checkbox', { pv: 'M', label: 'x' }],
+    ['pv-toggle', { pv: 'M', label: 'x' }],
+  ];
+  const REFUSALS: [string, unknown, Partial<PVData>, string][] = [
+    ['bit 40', 40, {}, NOT_A_BIT],
+    ['text', 0, { valueKind: 'string', value: 'a' }, TEXT],
+    ['a word over 32 bits', 0, { value: 2 ** 33 }, NO_WORD],
+    ['no state', 1, { valueKind: 'enum', value: 1, enumChoices: ['Off', 'On'] }, NO_STATE],
+  ];
+
+  describe.each(CONTROLS)('%s', (type, props) => {
+    it.each(REFUSALS)('%s: framed read-only, inert with the reason', (_, bit, held, title) => {
+      const served = new Holding(held);
+      const node = draw('caqtdm-converter', { bit }, type, props, served);
+      expect(frame(node)).not.toBeNull();
+      expect(inert(node)).toEqual({ aria: 'true', title });
+      fireEvent.click(node.querySelector('button, input')!);
+      expect(served.puts).toEqual([]);
+    });
+
+    it('a bit it can write: no frame, live', () => {
+      const node = draw('caqtdm-converter', { bit: 3 }, type, props);
+      expect(frame(node)).toBeNull();
+      expect(inert(node).aria).toBeNull();
+    });
+  });
+
+  it('a page sender with bit 40: no frame, its press still switches the page', () => {
+    const node = draw('caqtdm-converter', { bit: 40, selectsPage: { target: 'x', page: 0 } });
+    expect(frame(node)).toBeNull();
   });
 });
 

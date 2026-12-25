@@ -1009,6 +1009,23 @@ describe('a control on one bit behind the dialog', () => {
     expect(toasts()).toEqual([['refused', expect.stringContaining(W.BIT_VALUE_UNKNOWN)]]);
   });
 
+  it('on an enum channel says whether the word is no state or not known', async () => {
+    const states = { valueKind: 'enum', enumChoices: ['Off', 'On'] };
+    pvState['W'] = { connected: true, value: 0, ...states };
+    const set = renderOnBit(W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await flush();
+    expect(word().textContent).toBe('word 1');
+    set('W', 2);
+    expect(word().textContent).toBe('no state of the channel: not sent');
+    set('W', 0, false);
+    expect(word().textContent).toBe(WORD_NOT_KNOWN);
+    set('W', 2);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([]);
+    expect(toasts()).toEqual([['refused', expect.stringContaining(W.BIT_NOT_A_STATE)]]);
+  });
+
   it('a momentary press shows its bit, the word it sends and its release; each is computed when sent', async () => {
     pvState['W'] = { connected: true, value: 0b0100 };
     const set = renderOnBit(W.CarbonPVButton, {

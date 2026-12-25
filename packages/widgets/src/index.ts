@@ -98,7 +98,7 @@ export { roiWriteRule } from './image/roiWrite.js';
 export { WaterfallPlot } from './image/WaterfallPlot.js';
 export { AnalogClock } from './drawing/AnalogClock.js';
 export { allConfirmed, valueToSend } from './writeGate/types.js';
-export { BIT_VALUE_UNKNOWN } from './pv-wrappers/bits.js';
+export { BIT_NOT_A_STATE, BIT_VALUE_UNKNOWN, bitRefusal } from './pv-wrappers/bits.js';
 export {
   WRITE_PASSWORD_PROP,
   checkPassword,
