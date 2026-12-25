@@ -4,8 +4,10 @@
 //
 // - The setting is the host's: it provides `HoverDetailsContext` around the
 //   renderer. Without a provider labels show, and no menu offers a switch.
-// - Only the label chip is switched. The highlight of a hovered node and of
-//   its hover groups, the dimming and the outline are the same in both states.
+// - Only the label chip is switched, and with it the channel names a node
+//   with `hoverShowsChannels` lists; authored `hoverText` shows in both
+//   states (hover.tsx). The highlight of a hovered node and of its hover
+//   groups, the dimming and the outline are the same in both states.
 // - A node carrying `props.hoverLabelAlways: true` shows its label whatever
 //   the setting says: a label that is the only place its text or value
 //   appears.

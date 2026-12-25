@@ -314,13 +314,15 @@ describe('a tooltip drawn over a control', () => {
 });
 
 describe('hoverLabelAlways', () => {
-  it('shows the node’s label and lines with details off, and subscribes their channels', () => {
+  it('shows the node’s label and lines with details off, and subscribes their channels', async () => {
     renderDoc(coil({ hoverLabelAlways: true }), OFF);
     expect(service.subscribed()).toEqual([]);
     pointerOn(wrapper('box'));
     expect(chip('box')!.textContent).toBe('Coil 1Current: 1');
     expect(service.subscribed()).toEqual(['DEV:1:Current']);
     pointerOff(wrapper('box'));
+    // A scope's last hold on a channel is released at the end of the task (ScreenPVService).
+    await Promise.resolve();
     expect(service.subscribed()).toEqual([]);
   });
 

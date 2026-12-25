@@ -132,3 +132,32 @@ describe('an untitled group', () => {
     expect(frames).toHaveLength(0);
   });
 });
+
+describe('a Qt frame', () => {
+  it('draws its edge in its line colour and fills its box, never as the Group draws a group', () => {
+    const { container } = render(
+      <PVServiceProvider service={service}>
+        <ScreenRenderer
+          screen={doc(
+            group('frame', {
+              shape: 'panel',
+              shadow: 'raised',
+              lineWidth: 2,
+              lineColor: '#808080',
+              backgroundColor: '#0000ff',
+            })
+          )}
+        />
+      </PVServiceProvider>
+    );
+    expect(container.querySelector('fieldset')).toBeNull();
+    const edge = container.querySelector<HTMLElement>('[data-frame-shape="panel"]')!;
+    expect(edge.style.borderTopWidth).toBe('2px');
+    expect(edge.style.borderTopColor).toBe('rgb(192, 192, 192)');
+    expect(edge.style.borderBottomColor).toBe('rgb(64, 64, 64)');
+    const fill = container.querySelector<HTMLElement>('[data-frame-fill]')!;
+    expect(fill.style.backgroundColor).toBe('rgb(0, 0, 255)');
+    // The Group's own box stays unfilled: the fill is the frame's.
+    expect((fill.parentElement as HTMLElement).style.backgroundColor).toBe('transparent');
+  });
+});

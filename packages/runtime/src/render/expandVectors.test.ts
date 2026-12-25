@@ -125,5 +125,32 @@ describe('expand vectors', () => {
     const hover = byName('hover lines');
     expect(hover.pvs).toEqual(['HOV:OWN', 'HOV:SP']);
     expect(hover.nodes.find((n) => n.nodeId === 'h3')?.machineBound).toBe(false);
+
+    // *Channels arrays: a live image's ROI lists are channels, macro-expanded
+    // (a macro inside a default too), blanks dropped; loc:// alone binds nothing.
+    for (const type of ['waveform-table', 'live-image', 'waterfall-plot']) {
+      expect(out.mappedTypes).toContain(type);
+    }
+    const roi = byName('*Channels array props');
+    expect([...roi.pvs].sort()).toEqual(
+      [
+        'CAM1:DATA',
+        'CAM1:W',
+        'CAM1:H',
+        'CAM1:ROI:X',
+        'CAM1:ROI:Y',
+        'CAM1:ROI:W',
+        'CAM1:ROI:H',
+        'CAM1:ROI:SX',
+        'CAM1:ROI:SY',
+        'CAM1:ROI:SW',
+        'CAM1:ROI:SH',
+        'CAM1:WAVE',
+        'CAM1:SPECTRUM',
+        'CAM1:N',
+      ].sort()
+    );
+    const roiBound = Object.fromEntries(roi.nodes.map((n) => [n.nodeId, n.machineBound]));
+    expect(roiBound).toMatchObject({ r1: true, r2: false, r3: true, r4: true });
   });
 });

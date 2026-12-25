@@ -651,7 +651,7 @@ describe('dispatchActions with a write gate', () => {
     }
   });
 
-  it('with a null gate writes straight through, as before', async () => {
+  it('with a null gate writes straight through', async () => {
     const ctx = makeCtx();
     await dispatchActions([{ type: 'write_pv', pvName: 'A', value: 1 }], {
       ...ctx,
@@ -1621,5 +1621,94 @@ describe('dispatchActions with a write password', () => {
     expect(runs).toEqual([]);
     expect(ctx.calls).toEqual([]);
     expect(refused).toHaveLength(1);
+  });
+});
+
+describe('window commands', () => {
+  it('reload_display reloads with the replaced macros', async () => {
+    const reload = vi.fn();
+    const ctx = makeCtx({ reload, replacedMacros: () => ({ NAME: 'hello again' }) });
+    await dispatchActions([{ type: 'reload_display' }], ctx);
+    expect(reload).toHaveBeenCalledWith({ NAME: 'hello again' });
+    expect(ctx.showError).not.toHaveBeenCalled();
+  });
+
+  it('reload_display without a replaced-macro store reloads with none', async () => {
+    const reload = vi.fn();
+    await dispatchActions([{ type: 'reload_display' }], makeCtx({ reload }));
+    expect(reload).toHaveBeenCalledWith(undefined);
+  });
+
+  it('print_display prints and maximize_display maximizes', async () => {
+    const print = vi.fn();
+    const maximize = vi.fn();
+    const ctx = makeCtx({ print, maximize });
+    await dispatchActions(
+      [
+        { type: 'print_display' },
+        { type: 'maximize_display' },
+        { type: 'maximize_display', fullScreen: true },
+      ],
+      ctx
+    );
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(maximize.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it('a host without the members says so and does nothing else', async () => {
+    const ctx = makeCtx();
+    await dispatchActions(
+      [{ type: 'reload_display' }, { type: 'print_display' }, { type: 'maximize_display' }],
+      ctx
+    );
+    expect(ctx.calls).toEqual([
+      'error Reloading this screen is not available here',
+      'error Printing this screen is not available here',
+      'error Maximizing this screen is not available here',
+    ]);
+  });
+});
+
+describe('open_display with computed and replaced macros', () => {
+  const macros = { P: 'LI21', FILE: 'top.ui', SUB: 'x', DID: 'WD1', DNAME: 'Top' };
+
+  it('leaves out computed macros the list does not name', () => {
+    expect(
+      openDisplayTarget({ file: 'b' }, macros, undefined, { computed: ['FILE', 'SUB'] })
+    ).toEqual({ file: 'b', macros: { P: 'LI21' } });
+  });
+
+  it('hands on a computed macro the list names, resolved against the screen', () => {
+    const target = openDisplayTarget(
+      { file: 'b', macros: { FILE: '$(FILE)', OTHER: '$(SUB)-1' } },
+      macros,
+      undefined,
+      { computed: ['FILE', 'SUB'] }
+    );
+    expect(target.macros).toEqual({ P: 'LI21', FILE: 'top.ui', OTHER: 'x-1' });
+  });
+
+  it('the list reads replaced values; other macros are handed on as given', () => {
+    const target = openDisplayTarget(
+      { file: '$(P).bob', macros: { NAME: '$(NAME)', LIT: 'fixed' } },
+      { P: 'LI21', NAME: 'old', Q: 'q' },
+      undefined,
+      { replaced: { NAME: 'hello again', Q: 'replaced', LIT: 'nope' } }
+    );
+    expect(target.macros).toEqual({ P: 'LI21', NAME: 'hello again', LIT: 'fixed', Q: 'q' });
+    expect(target.file).toBe('LI21.bob');
+  });
+
+  it('dispatch reads computedMacros and replacedMacros from the context', async () => {
+    const ctx = makeCtx({
+      macros: { P: 'LI21', FILE: 'top.ui', NAME: 'old' },
+      computedMacros: ['FILE'],
+      replacedMacros: () => ({ NAME: 'new' }),
+    });
+    await dispatchActions(
+      [{ type: 'open_display', file: 'b.bob', macros: { NAME: '$(NAME)' }, target: 'replace' }],
+      ctx
+    );
+    expect(ctx.calls).toEqual(['navigate /screens/b?P=LI21&NAME=new']);
   });
 });

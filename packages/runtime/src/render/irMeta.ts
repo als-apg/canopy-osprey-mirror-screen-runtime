@@ -11,7 +11,8 @@
 // Per-IR-id overrides cover the cases the registry cannot answer:
 //  - IR types that share one runtime type (the buttons on `PVButton`, the
 //    containers on `Group`), so every IR type keeps a distinct name;
-//  - the renderer-native types (`absolute-canvas`, `embedded-display`);
+//  - the renderer-native types (`absolute-canvas`, `embedded-display`,
+//    `macro-chooser`);
 //  - runtime types the registry does not register (`PVTabs`, `PVGauge`).
 //
 // `supportsChildren` is derived, never authored: a type holds children when
@@ -66,6 +67,11 @@ export const REGISTRY_CATALOG: Partial<Record<WidgetType, CatalogEntry>> = {
   PVProgressBar: { label: 'Progress Bar', category: 'indicator' },
   PVByteIndicator: { label: 'Byte Indicator', category: 'indicator' },
   PVMeter: { label: 'Meter', category: 'indicator' },
+  PVTable: { label: 'PV Table', category: 'display' },
+  AnalogClock: { label: 'Analog Clock', category: 'indicator' },
+  WaveformTable: { label: 'Waveform Table', category: 'display' },
+  LiveImage: { label: 'Live Image', category: 'chart' },
+  WaterfallPlot: { label: 'Waterfall Plot', category: 'chart' },
   Rectangle: { label: 'Rectangle', category: 'drawing' },
   Ellipse: { label: 'Ellipse', category: 'drawing' },
   Arc: { label: 'Arc', category: 'drawing' },
@@ -99,6 +105,7 @@ export const IR_META_OVERRIDES: Record<string, Partial<CatalogEntry> & { renderA
       category: 'container',
       renderAs: 'EmbeddedScreen',
     },
+    'macro-chooser': { label: 'Macro Chooser', category: 'input' },
     // IR types sharing `PVButton` (pv-button keeps the registry name).
     'regular-button': { label: 'Push Button' },
     'related-display-button': { label: 'Related Display Button' },
@@ -119,6 +126,8 @@ export const IR_DESCRIPTIONS: Record<string, string> = {
   'absolute-canvas': 'Top-level canvas that positions its children absolutely.',
   arc: 'Arc segment of an ellipse.',
   'embedded-display': 'Embeds another screen file, with optional macros.',
+  'macro-chooser':
+    "Chooses the value of one of the screen's macros from a list, a channel or typed text, and can reload the screen with it.",
   ellipse: 'Ellipse or circle shape.',
   frame: 'Plain frame grouping its children.',
   group: 'Group of widgets positioned together.',
@@ -144,6 +153,12 @@ export const IR_DESCRIPTIONS: Record<string, string> = {
   'pv-tabs': 'Tab selector bound to a PV.',
   'pv-tank': 'Tank level indicator for a PV value.',
   'pv-text-input': 'Text field that writes a PV.',
+  'pv-table': 'Table with one row per PV: its name, value and units.',
+  'analog-clock': 'Analog clock showing local time or the time a PV last updated.',
+  'waveform-table': "Grid of a waveform PV's elements, one per cell; optionally editable.",
+  'live-image':
+    'Camera image drawn from a PV with its width and height, with levels, colour maps and ROI markers.',
+  'waterfall-plot': "Image of a waveform PV's history, one row per update, oldest on top.",
   'pv-thermometer': 'Thermometer indicator for a PV value.',
   'pv-toggle': 'On/off toggle bound to a PV.',
   'qwidget-container': 'Generic container holding child widgets.',

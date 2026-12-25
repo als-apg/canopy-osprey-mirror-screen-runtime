@@ -92,6 +92,68 @@ describe('collectScreenPVs on one screen', () => {
     ]);
   });
 
+  it("lists a pv-table's channels in order, once each, as readbacks", async () => {
+    const screen = doc('top', [
+      w('pv-table', { channels: ['${S}:A', '${S}:B', 'loc://skip', '', '${S}:A'] }),
+    ]);
+    const groups = await collectScreenPVs(screen, { macros: { S: 'SR' } });
+    expect(groups[0]!.pvs).toEqual([
+      { name: 'SR:A', role: 'readback' },
+      { name: 'SR:B', role: 'readback' },
+    ]);
+  });
+
+  it('lists an analog clock pv and a byte LED labelsChannel', async () => {
+    const screen = doc('top', [
+      w('analog-clock', { pv: 'T:CLOCK' }),
+      w('pv-byte-led', { pv: 'B:WORD', labelsChannel: 'B:NAMES' }),
+    ]);
+    const groups = await collectScreenPVs(screen, {});
+    expect(groups[0]!.pvs.map((pv) => pv.name)).toEqual(['T:CLOCK', 'B:WORD', 'B:NAMES']);
+  });
+
+  it("lists a live image's ROI channel lists macro-expanded, every data widget's PVs as readbacks", async () => {
+    const screen = doc('top', [
+      w('live-image', {
+        pv: '${CAM}:DATA',
+        widthChannel: '${CAM}:W',
+        heightChannel: '${CAM}:H',
+        roiReadChannels: ['${CAM}:RX', '${CAM}:RY', '', 'loc://roi'],
+        roiWriteChannels: ['${CAM}:WX', '${CAM}:WY', '${CAM}:WW', '${CAM}:WH'],
+        roiWriteType: 'center-size',
+      }),
+      w('waveform-table', { pv: '${CAM}:WAVE' }),
+      w('waterfall-plot', { pv: '${CAM}:WAVE2', countChannel: '${CAM}:N' }),
+    ]);
+    const groups = await collectScreenPVs(screen, { macros: { CAM: 'CAM1' } });
+    expect(groups[0]!.pvs).toEqual(
+      [
+        'CAM1:DATA',
+        'CAM1:W',
+        'CAM1:H',
+        'CAM1:RX',
+        'CAM1:RY',
+        'CAM1:WX',
+        'CAM1:WY',
+        'CAM1:WW',
+        'CAM1:WH',
+        'CAM1:WAVE',
+        'CAM1:WAVE2',
+        'CAM1:N',
+      ].map((name) => ({ name, role: 'readback' }))
+    );
+  });
+
+  it('reads any *Channels array prop as channels, and a boolean one as none', () => {
+    expect(
+      nodeChannels('live-image', {
+        roiReadChannels: [' A ', 'B'],
+        roiWriteChannels: ['C'],
+        hoverShowsChannels: true,
+      })
+    ).toEqual(['A', 'B', 'C']);
+  });
+
   it('lists every widget channel once, in document order, with its role', async () => {
     const screen = doc('top', [
       w('pv-label', { pv: '${P}:CURRENT' }),
@@ -202,6 +264,16 @@ describe('collectScreenPVs on one screen', () => {
       { name: 'CCD:Paddles', role: 'formula' },
       { name: 'IN:A', role: 'formula' },
     ]);
+    // A rule may also name its formula with the formula:// prefix.
+    const prefixed = { ...formulaRule, formula: 'formula://paddles' };
+    const { groups, nodes } = await expandScreen(
+      doc('top', [w('text-label', { text: 'x' }, { rules: [prefixed] })], {
+        formulas,
+        macros: [{ name: 'P', default: 'CCD' }],
+      })
+    );
+    expect(groups[0]!.pvs).toEqual([{ name: 'CCD:Paddles', role: 'formula' }]);
+    expect(nodes.flatMap((n) => n.ruleChannels)).toEqual(['CCD:Paddles']);
   });
 });
 
@@ -551,6 +623,10 @@ describe('the channel helpers', () => {
       'S:X',
       'formula://g',
     ]);
+    const prefixed = rules.map((r) => ('formula' in r ? { ...r, formula: 'formula://f' } : r));
+    expect(ruleChannels(prefixed, formulas, { P: 'S' })).toEqual(
+      ruleChannels(rules, formulas, { P: 'S' })
+    );
     expect(ruleChannels(undefined, formulas, {})).toEqual([]);
   });
 

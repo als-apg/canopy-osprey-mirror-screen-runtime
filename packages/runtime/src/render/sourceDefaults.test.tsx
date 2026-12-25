@@ -3,7 +3,7 @@
 // fill in that tool's default, while a native screen keeps the widget set's.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cleanup, render } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 import { MockPVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
@@ -101,12 +101,57 @@ describe('a launcher button with no label', () => {
   };
 
   it('draws its icon on a caQtDM screen', () => {
-    expect(draw('caqtdm-converter', shell).querySelector('button svg')).not.toBeNull();
+    // A caShellCommand's icon is a badge, where caQtDM draws exclamation.png
+    // (cashellcommand.cpp:30; ND-108).
+    expect(draw('caqtdm-converter', shell).querySelector('button img')).not.toBeNull();
     cleanup();
-    expect(draw('caqtdm-converter', related).querySelector('button svg')).not.toBeNull();
+    // A caRelatedDisplay's is a folder, where caQtDM draws fileopen.png
+    // (carelateddisplay.cpp:30).
+    expect(draw('caqtdm-converter', related).querySelector('button img')).not.toBeNull();
   });
 
   it('stays blank on a Phoebus screen', () => {
     expect(draw('bob-converter', related).querySelector('button svg')).toBeNull();
+  });
+});
+
+describe('a readout with an exponential format', () => {
+  // A 56.5656 readout in exponential with two decimals.
+  const readout = (props: Record<string, unknown>): WidgetNode => ({
+    id: 'w-200',
+    type: 'pv-label',
+    props: {
+      pv: 'TEST:EXP',
+      format: 'exponential',
+      precision: 2,
+      precisionFromPV: false,
+      showUnits: false,
+      ...props,
+    },
+    geometry: { x: 0, y: 0, width: 200, height: 30 },
+  });
+
+  function shown(sourceType: string, props: Record<string, unknown> = {}): string {
+    const node = draw(sourceType, readout(props));
+    act(() => service.put('TEST:EXP', 56.5656));
+    return node.textContent ?? '';
+  }
+
+  it('writes printf on a caQtDM screen that states no exponent form', () => {
+    expect(shown('caqtdm-converter')).toContain('5.66e+01');
+  });
+
+  it("keeps a caQtDM screen's stated short form", () => {
+    expect(shown('caqtdm-converter', { exponentForm: 'short' })).toContain('5.66E1');
+  });
+
+  it('keeps a stated printf on a screen from another source', () => {
+    expect(shown('bob-converter', { exponentForm: 'printf' })).toContain('5.66e+01');
+    cleanup();
+    expect(shown('builder', { exponentForm: 'printf' })).toContain('5.66e+01');
+  });
+
+  it('writes the short form elsewhere when the node states none', () => {
+    expect(shown('bob-converter')).toContain('5.66E1');
   });
 });

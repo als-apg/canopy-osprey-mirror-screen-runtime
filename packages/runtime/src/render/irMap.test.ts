@@ -36,7 +36,10 @@ describe('irMapManifest', () => {
     expect(m['pv-gauge'].verbatim).toBe(true);
     expect(m['pv-label'].verbatim).toBe(false);
     expect(m['pv-label'].consumes).toContain('precision');
-    expect(m.frame).toEqual({ consumes: ['shape', 'shadow'], verbatim: false });
+    expect(m.frame).toEqual({
+      consumes: ['shape', 'shadow', 'lineWidth', 'midLineWidth', 'lineColor', 'backgroundColor'],
+      verbatim: false,
+    });
   });
 
   it('has an entry for every type mapIRWidget renders, and keys sorted', () => {
@@ -44,7 +47,8 @@ describe('irMapManifest', () => {
     const keys = Object.keys(m);
     expect(keys).toEqual([...keys].sort());
     for (const type of keys) {
-      if (type === 'absolute-canvas' || type === 'embedded-display') continue;
+      if (type === 'absolute-canvas' || type === 'embedded-display' || type === 'macro-chooser')
+        continue;
       expect(mapIRWidget(type, {}), type).toBeDefined();
     }
     expect(m['unknown-widget']).toBeUndefined();
@@ -458,18 +462,65 @@ describe('frame', () => {
     });
   });
 
-  it('reads no line width or colour: the Screen IR declares only shape and shadow', () => {
+  it("hands its line widths, edge colour and fill to the frame, never to the Group's edge or fill", () => {
+    for (const source of [undefined, 'caqtdm-converter', 'ui-converter']) {
+      expect(
+        mapIRWidget(
+          'frame',
+          {
+            shape: 'box',
+            shadow: 'raised',
+            lineWidth: 3,
+            midLineWidth: 2,
+            lineColor: '#123456',
+            backgroundColor: '#c0c0c0',
+          },
+          source
+        )
+      ).toEqual({
+        type: 'Group',
+        props: {
+          layoutMode: 'absolute',
+          clipChildren: true,
+          frameShape: 'box',
+          frameShadow: 'raised',
+          frameLineWidth: 3,
+          frameMidLineWidth: 2,
+          frameLineColor: '#123456',
+          frameFill: '#c0c0c0',
+        },
+      });
+    }
+  });
+
+  it('hands on no width that is negative or not a number, so the default stays', () => {
+    for (const lineWidth of [-1, 'wide', Number.NaN, Number.POSITIVE_INFINITY]) {
+      const props = mapIRWidget('frame', { lineWidth, midLineWidth: lineWidth })?.props;
+      expect(props).not.toHaveProperty('frameLineWidth');
+      expect(props).not.toHaveProperty('frameMidLineWidth');
+    }
+    expect(mapIRWidget('frame', { lineWidth: 0 })?.props.frameLineWidth).toBe(0);
+  });
+
+  it('takes no frame line, width or fill from the Group-side names on the node', () => {
     const props = mapIRWidget('frame', {
-      shape: 'box',
-      lineWidth: 2,
-      midLineWidth: 1,
-      foregroundColor: '#123456',
-      backgroundColor: '#c0c0c0',
+      frameLineWidth: 4,
+      frameMidLineWidth: 4,
+      frameLineColor: '#ff0000',
+      frameFill: '#00ff00',
     })?.props;
-    for (const key of ['frameLineWidth', 'frameMidLineWidth', 'frameColor', 'frameFill']) {
+    for (const key of ['frameLineWidth', 'frameMidLineWidth', 'frameLineColor', 'frameFill']) {
       expect(props).not.toHaveProperty(key);
     }
-    expect(irMapManifest().frame.consumes).toEqual(['shape', 'shadow']);
+  });
+
+  it('a frame with a shape and a shadow maps to exactly those', () => {
+    expect(mapIRWidget('frame', { shape: 'panel', shadow: 'sunken' })?.props).toEqual({
+      layoutMode: 'absolute',
+      clipChildren: true,
+      frameShape: 'panel',
+      frameShadow: 'sunken',
+    });
   });
 
   it("a frame with no shape draws the spec's default, a plain panel", () => {
@@ -479,14 +530,19 @@ describe('frame', () => {
     });
   });
 
-  it.each(['box', 'panel', 'horizontal-line', 'vertical-line', 'no-frame'])(
-    'hands on the declared shape %s',
-    (shape) => {
-      expect(mapIRWidget('frame', { shape })?.props.frameShape).toBe(shape);
-    }
-  );
+  it.each([
+    'box',
+    'panel',
+    'styled-panel',
+    'win-panel',
+    'horizontal-line',
+    'vertical-line',
+    'no-frame',
+  ])('hands on the declared shape %s', (shape) => {
+    expect(mapIRWidget('frame', { shape })?.props.frameShape).toBe(shape);
+  });
 
-  it.each(['styled-panel', 'win-panel', 'h-line', 'v-line', 'StyledPanel', 3])(
+  it.each(['h-line', 'v-line', 'StyledPanel', 'WinPanel', 3])(
     'hands on no shape for %s, which the spec does not declare, so no edge is drawn',
     (shape) => {
       const props = mapIRWidget('frame', { shape, shadow: 'raised' })?.props;
@@ -503,7 +559,7 @@ describe('frame', () => {
 });
 
 describe('pv-enum-combobox', () => {
-  it('declares only its channel: its colours pass through unlisted, as before', () => {
+  it('declares only its channel: its colours pass through unlisted', () => {
     expect(mapIRWidget('pv-enum-combobox', { pv: 'X:MODE', backgroundColor: '#ff5500' })).toEqual({
       type: 'PVDropdown',
       props: { pvName: 'X:MODE', backgroundColor: '#ff5500' },
@@ -624,17 +680,16 @@ describe('looks a converted screen takes from its source alone', () => {
   // the screen's source type and never reads a node's own value for one.
   const OTHERS = [undefined, 'builder', 'bob-converter', 'edl-converter', 'ui-converter'];
 
-  it('a caQtDM readout and entry write an exponent as printf does, whatever the node says', () => {
-    for (const type of ['pv-label', 'pv-text-input']) {
-      expect(mapIRWidget(type, { pv: 'X' }, 'caqtdm-converter')?.props.exponentForm).toBe('printf');
+  it('a caQtDM entry writes an exponent as printf does, whatever the node says', () => {
+    const type = 'pv-text-input';
+    expect(mapIRWidget(type, { pv: 'X' }, 'caqtdm-converter')?.props.exponentForm).toBe('printf');
+    expect(
+      mapIRWidget(type, { pv: 'X', exponentForm: 'short' }, 'caqtdm-converter')?.props.exponentForm
+    ).toBe('printf');
+    for (const source of OTHERS) {
       expect(
-        mapIRWidget(type, { pv: 'X', exponentForm: 'java' }, 'caqtdm-converter')?.props.exponentForm
-      ).toBe('printf');
-      for (const source of OTHERS) {
-        expect(
-          mapIRWidget(type, { pv: 'X', exponentForm: 'printf' }, source)?.props.exponentForm
-        ).toBeUndefined();
-      }
+        mapIRWidget(type, { pv: 'X', exponentForm: 'printf' }, source)?.props.exponentForm
+      ).toBeUndefined();
     }
   });
 
@@ -650,6 +705,73 @@ describe('looks a converted screen takes from its source alone', () => {
       expect(
         mapIRWidget('pv-meter', { pv: 'X', valuePlacement: 'dial' }, source)?.props.valuePlacement
       ).toBeUndefined();
+    }
+  });
+});
+
+describe("caQtDM's dial steps and readout spaces", () => {
+  const OTHERS = [undefined, 'builder', 'bob-converter', 'edl-converter', 'ui-converter'];
+
+  it('a caQtDM meter ticks its range in ten steps, as caMeter and caCircularGauge do', () => {
+    expect(mapIRWidget('pv-meter', { pv: 'X' }, 'caqtdm-converter')?.props.scaleDivisions).toBe(10);
+    for (const source of OTHERS) {
+      expect(mapIRWidget('pv-meter', { pv: 'X' }, source)?.props.scaleDivisions).toBeUndefined();
+    }
+  });
+
+  it("a meter's own steps survive on every source, caQtDM's included", () => {
+    expect(
+      mapIRWidget('pv-meter', { pv: 'X', scaleDivisions: 5 }, 'caqtdm-converter')?.props
+        .scaleDivisions
+    ).toBe(5);
+    for (const source of OTHERS) {
+      expect(
+        mapIRWidget('pv-meter', { pv: 'X', scaleDivisions: 4 }, source)?.props.scaleDivisions
+      ).toBe(4);
+    }
+  });
+
+  it("a caQtDM readout keeps its text's spaces, as a QLineEdit shows them", () => {
+    expect(mapIRWidget('pv-label', { pv: 'X' }, 'caqtdm-converter')?.props.preserveSpaces).toBe(
+      true
+    );
+    for (const source of OTHERS) {
+      expect(
+        mapIRWidget('pv-label', { pv: 'X', preserveSpaces: true }, source)?.props.preserveSpaces
+      ).toBeUndefined();
+    }
+  });
+});
+
+describe('exponentForm on a readout, meter and tank', () => {
+  // The Screen IR declares exponentForm for these: a node's own value is read
+  // on every source, and an unstated one is caQtDM's printf on its screens.
+  const TYPES = ['pv-label', 'pv-meter', 'pv-tank'];
+
+  it('a caQtDM screen writes printf unless the node says otherwise', () => {
+    for (const type of TYPES) {
+      expect(mapIRWidget(type, { pv: 'X' }, 'caqtdm-converter')?.props.exponentForm).toBe('printf');
+      expect(
+        mapIRWidget(type, { pv: 'X', exponentForm: 'short' }, 'caqtdm-converter')?.props
+          .exponentForm
+      ).toBe('short');
+    }
+  });
+
+  it('other sources read the node and state nothing of their own', () => {
+    for (const type of TYPES) {
+      for (const source of [
+        undefined,
+        'builder',
+        'bob-converter',
+        'edl-converter',
+        'ui-converter',
+      ]) {
+        expect(mapIRWidget(type, { pv: 'X' }, source)?.props.exponentForm).toBeUndefined();
+        expect(
+          mapIRWidget(type, { pv: 'X', exponentForm: 'printf' }, source)?.props.exponentForm
+        ).toBe('printf');
+      }
     }
   });
 });
@@ -689,17 +811,20 @@ describe('launcher button icons', () => {
     }
   );
 
-  it('a related display reads no showIcon: the Screen IR does not declare it there', () => {
+  it('a stated showIcon reaches the related display button on every source', () => {
     for (const source of [undefined, 'bob-converter', 'caqtdm-converter', 'ui-converter']) {
       expect(
         mapIRWidget('related-display-button', { label: 'Go', showIcon: true }, source)?.props
           .showIcon
-      ).toBeUndefined();
+      ).toBe(true);
+      expect(
+        mapIRWidget('related-display-button', { showIcon: false }, source)?.props.showIcon
+      ).toBe(false);
     }
     expect(
-      mapIRWidget('related-display-button', { showIcon: false }, 'caqtdm-converter')?.props.showIcon
-    ).toBe(true);
-    expect(irMapManifest()['related-display-button'].consumes).not.toContain('showIcon');
+      mapIRWidget('related-display-button', { label: 'Go' }, 'caqtdm-converter')?.props.showIcon
+    ).toBeUndefined();
+    expect(irMapManifest()['related-display-button'].consumes).toContain('showIcon');
   });
 
   it('a stated showIcon reaches the shell command button', () => {
@@ -803,4 +928,203 @@ describe('props only a mapper sets', () => {
       }
     }
   );
+});
+
+describe('the caQtDM page and write-safety fields reach the widget under their IR names', () => {
+  // The generic pass-through carries each field unchanged; later tasks read
+  // these exact names off the widget props. Each case also runs under the
+  // caQtDM source so no source default replaces a stated value.
+  const pageChannel = {
+    channel: 'loc://page',
+    trigger: 'change',
+    initialValue: 2,
+    axis: 'row',
+  };
+  const selectsPage = { target: 'stack1', axis: 'column', offset: 1, page: 3 };
+  const cases: readonly (readonly [type: string, field: string, value: unknown])[] = [
+    ['tabs', 'pageChannel', pageChannel],
+    ['tabs', 'pageGrid', { columns: 2 }],
+    ['pv-radio-group', 'selectsPage', selectsPage],
+    ['pv-enum-combobox', 'selectsPage', selectsPage],
+    ['pv-button', 'selectsPage', selectsPage],
+    ['pv-radio-group', 'firstState', 2],
+    ['pv-radio-group', 'lastState', 5],
+    ['pv-text-input', 'minValue', -1.5],
+    ['pv-text-input', 'maxValue', 10],
+    ['pv-text-input', 'limitsFromPV', true],
+    ['pv-text-input', 'limitsFromPV', false],
+    ['pv-enum-combobox', 'offeredStatesChannel', 'ca://MASK'],
+    ['pv-slider', 'minSource', 'channel'],
+    ['pv-slider', 'maxSource', 'stated'],
+    ['pv-text-input', 'writesBlockedReason', 'Writes are blocked: hidden page.'],
+    ['pv-button', 'writesBlockedReason', 'Writes are blocked: hidden page.'],
+    ['pv-radio-group', 'writesBlockedReason', 'Writes are blocked: hidden page.'],
+    ['pv-enum-combobox', 'writesBlockedReason', 'Writes are blocked: hidden page.'],
+    ['pv-slider', 'writesBlockedReason', 'Writes are blocked: hidden page.'],
+    ['pv-spinbox', 'writesBlockedReason', 'Writes are blocked: hidden page.'],
+    ['regular-button', 'writesBlockedReason', 'Writes are blocked: hidden page.'],
+  ];
+
+  it.each(cases)('%s carries %s unchanged', (type, field, value) => {
+    for (const source of [undefined, 'caqtdm-converter']) {
+      const mapped = mapIRWidget(type, { pv: 'ca://X', [field]: value }, source);
+      expect(mapped?.props[field], `${type}.${field} (${source ?? 'native'})`).toEqual(value);
+    }
+  });
+
+  it('carries the fields by reference, not as a reshaped copy', () => {
+    const props = mapIRWidget('tabs', { pageChannel, pageGrid: { columns: 3 } })?.props;
+    expect(props?.pageChannel).toBe(pageChannel);
+    expect(props?.pageGrid).toEqual({ columns: 3 });
+  });
+
+  it('keeps the slider min/max → minValue/maxValue rename beside the passed-through sources', () => {
+    const renamed = mapIRWidget('pv-slider', {
+      pv: 'ca://X',
+      min: 0,
+      max: 5,
+      minSource: 'stated',
+      maxSource: 'channel',
+    })?.props;
+    expect(renamed).toMatchObject({
+      minValue: 0,
+      maxValue: 5,
+      minSource: 'stated',
+      maxSource: 'channel',
+    });
+    expect(renamed).not.toHaveProperty('min');
+    expect(renamed).not.toHaveProperty('max');
+  });
+
+  it('adds none of these fields when the IR leaves them out', () => {
+    const fields = [
+      'selectsPage',
+      'pageChannel',
+      'pageGrid',
+      'firstState',
+      'lastState',
+      'minValue',
+      'maxValue',
+      'limitsFromPV',
+      'offeredStatesChannel',
+      'minSource',
+      'maxSource',
+      'writesBlockedReason',
+    ];
+    for (const type of [
+      'tabs',
+      'pv-radio-group',
+      'pv-enum-combobox',
+      'pv-button',
+      'pv-text-input',
+    ]) {
+      for (const source of [undefined, 'caqtdm-converter']) {
+        const props = mapIRWidget(type, { pv: 'ca://X' }, source)?.props ?? {};
+        for (const field of fields) expect(props, `${type}.${field}`).not.toHaveProperty(field);
+      }
+    }
+  });
+
+  it('consumes none of these fields in the manifest, so ir-map.json is unchanged by them', () => {
+    const m = irMapManifest();
+    for (const type of ['tabs', 'pv-enum-combobox', 'pv-button', 'pv-text-input']) {
+      for (const field of [
+        'selectsPage',
+        'pageChannel',
+        'pageGrid',
+        'offeredStatesChannel',
+        'minValue',
+        'maxValue',
+        'writesBlockedReason',
+      ]) {
+        expect(m[type].consumes, `${type}.${field}`).not.toContain(field);
+      }
+    }
+    expect(m['pv-radio-group'].verbatim).toBe(true);
+  });
+});
+
+describe('the data widgets: waveform-table, live-image, waterfall-plot', () => {
+  it('maps each onto its runtime widget, its props through as the IR names them', () => {
+    expect(irRuntimeType('waveform-table')).toBe('WaveformTable');
+    expect(irRuntimeType('live-image')).toBe('LiveImage');
+    expect(irRuntimeType('waterfall-plot')).toBe('WaterfallPlot');
+
+    const table = mapIRWidget('waveform-table', {
+      pv: 'T:WAVE',
+      rows: 2,
+      columns: 3,
+      format: 'hex',
+      rowLabels: ['a', 'b'],
+      editable: true,
+    });
+    expect(table?.type).toBe('WaveformTable');
+    expect(table?.props).toMatchObject({
+      pv: 'T:WAVE',
+      rows: 2,
+      columns: 3,
+      format: 'hex',
+      rowLabels: ['a', 'b'],
+      editable: true,
+    });
+    expect(table?.props).not.toHaveProperty('pvName');
+
+    const image = mapIRWidget('live-image', {
+      pv: 'C:DATA',
+      widthChannel: 'C:W',
+      heightChannel: 'C:H',
+      encoding: 'rgb8',
+      roiReadChannels: ['C:X', 'C:Y'],
+      roiWriteChannels: ['C:X1', 'C:Y1', 'C:X2', 'C:Y2'],
+      roiWriteType: 'corners',
+    });
+    expect(image?.type).toBe('LiveImage');
+    expect(image?.props).toMatchObject({
+      pv: 'C:DATA',
+      widthChannel: 'C:W',
+      heightChannel: 'C:H',
+      encoding: 'rgb8',
+      roiReadChannels: ['C:X', 'C:Y'],
+      roiWriteChannels: ['C:X1', 'C:Y1', 'C:X2', 'C:Y2'],
+      roiWriteType: 'corners',
+    });
+    expect(image?.props).not.toHaveProperty('pvName');
+
+    const waterfall = mapIRWidget('waterfall-plot', {
+      pv: 'W:WAVE',
+      countChannel: 'W:N',
+      rows: 50,
+    });
+    expect(waterfall?.type).toBe('WaterfallPlot');
+    expect(waterfall?.props).toMatchObject({ pv: 'W:WAVE', countChannel: 'W:N', rows: 50 });
+    expect(waterfall?.props).not.toHaveProperty('pvName');
+  });
+
+  it('are verbatim manifest entries that consume nothing', () => {
+    const m = irMapManifest();
+    for (const type of ['waveform-table', 'live-image', 'waterfall-plot']) {
+      expect(m[type], type).toEqual({ consumes: [], verbatim: true });
+    }
+  });
+
+  it('carry the registry name and category, a description and no children', () => {
+    expect(irMetaFor('waveform-table', 'WaveformTable')).toMatchObject({
+      displayName: 'Waveform Table',
+      category: 'display',
+      supportsChildren: false,
+    });
+    expect(irMetaFor('live-image', 'LiveImage')).toMatchObject({
+      displayName: 'Live Image',
+      category: 'chart',
+      supportsChildren: false,
+    });
+    expect(irMetaFor('waterfall-plot', 'WaterfallPlot')).toMatchObject({
+      displayName: 'Waterfall Plot',
+      category: 'chart',
+      supportsChildren: false,
+    });
+    for (const type of ['waveform-table', 'live-image', 'waterfall-plot']) {
+      expect(IR_DESCRIPTIONS[type], type).toMatch(/\S/);
+    }
+  });
 });

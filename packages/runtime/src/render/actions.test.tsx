@@ -715,7 +715,7 @@ describe('widget actions', () => {
       expect(runs).toEqual([]);
     });
 
-    it('an entry without a stage on the same screen writes on Enter, as before', async () => {
+    it('an entry without a stage on the same screen writes on Enter', async () => {
       const { runs } = setup([entry('e1', 'sim://sine', 50), applyButton]);
       await type('e1', '2.5');
       await waitFor(() => expect(runs).toHaveLength(1));

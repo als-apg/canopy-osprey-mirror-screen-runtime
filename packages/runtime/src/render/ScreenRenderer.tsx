@@ -19,6 +19,12 @@
 // ScreenPVScope so `formula://<name>` widget channels evaluate that screen's own
 // formulas with its own macros.
 //
+// Page selection: the top-level renderer owns one page-selection store, which
+// keeps the page of every container a page channel, a sender or a grid can
+// switch, per screen instance, whether or not the container is mounted. Each
+// instance provides its page scope and mounts its page channels inside its own
+// ScreenPVScope (`PageInstance`).
+//
 // Presentation: `renderMode` (edm | carbon) is provided to every widget —
 // embedded screens included — through the widget set's RenderModeContext;
 // without the prop an enclosing provider (or the 'edm' default) applies. A
@@ -26,7 +32,6 @@
 // profile's screen font.
 
 import {
-  Component,
   createContext,
   useCallback,
   useContext,
@@ -35,7 +40,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from 'react';
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -56,8 +60,11 @@ import type { FormulaDeclaration } from '@slaclab/canopy-screen-ir';
 import {
   AssetResolverContext,
   CONFIRM_WRITES_PROP,
+  COPY_CSV_LABEL,
   DISABLED_REASON,
   ENABLED_PROP,
+  FRAMED_INSET_PROP,
+  FieldMessageContext,
   LiveNodeContext,
   LiveRegistryContext,
   asksToConfirm,
@@ -65,59 +72,74 @@ import {
   isDisabled,
   liveChannels,
   PVServiceContext,
-  RENDER_PROFILES,
   RenderModeContext,
+  PageSelectionContext,
+  PageSelectionStore,
+  widgetKey,
+  PASTE_CSV_LABEL,
   SelfDisabledContext,
   Staging,
   WRITES_INERT_PROP,
-  createStagingStore,
+  createTableMenuHandle,
   passwordUnavailable,
   useLiveNode,
   useWriteGate,
   widgetRegistry,
   writePasswordOf,
+  writesBlockedReason,
 } from '@slaclab/canopy-screen-widgets';
 import type {
   LiveNodeFacts,
   LiveRegistry,
   RenderMode,
   ResolveAsset,
-  StagingStore,
-  WriteGateService,
+  TableMenuHandle,
 } from '@slaclab/canopy-screen-widgets';
 import { isStagingAction, readNodeActions } from '../actions/staged.js';
 import { readPVValue } from '../actions/readValue.js';
 import type { RuntimeAction } from '../actions/staged.js';
-import { isGateBypass } from '../channels.js';
 import {
   childMacros,
+  hostInfoOf,
   newDisplayId,
   resolveScreenMacros,
-  substituteMacros,
   substituteProps,
   topScreenMacros,
 } from '../macros.js';
+import type { ScreenHostInfo } from '../macros.js';
 import { applyRuleOutputs } from '../rules/applyRules.js';
 import { useWidgetRulesState } from '../rules/useWidgetRules.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
 import { dispatchActions, unavailableReason } from '../actions/dispatch.js';
-import { usePVLinkState } from '../pv/usePVLinkState.js';
+import { usePVLink, usePVLinkState } from '../pv/usePVLinkState.js';
 import type { PVLinkState } from '../pv/usePVLinkState.js';
-import { combineLinkStates, drawsCue, nodeLinkChannels, ruleLinkState } from './linkState.js';
+import {
+  combineLinkStates,
+  drawsCue,
+  memberLinkChannels,
+  memberLinkState,
+  nodeLinkChannels,
+  ruleLinkState,
+} from './linkState.js';
 import {
   DIMMED_OPACITY,
   HOVER_LABEL_LAYER_STYLE,
+  drawFieldMessage,
   HoverLabelLayerContext,
   HoverLayer,
+  RestingOutline,
   ShapeHoverLayer,
+  hoverChannelNames,
+  hoverChip,
+  hoverChipContent,
   hoverLabel,
-  hoverLabelContent,
-  hoverLabelLines,
-  hoverLabelPlacement,
   nodeHitShape,
+  hoverOutlineWidth,
   restingOutline,
+  restingOutlineWidth,
 } from './hover.js';
 import type { HoverLevel } from './hover.js';
+import { hoverLabelPlacement } from './labelPlacement.js';
 import { HoverGroupStore, HoverGroupStoreContext, useHoverGroup } from './hoverGroups.js';
 import {
   HOVER_OWN_LABEL_ATTR,
@@ -127,13 +149,16 @@ import {
 } from './positionHover.js';
 import { reportOf, useFormulaChannelReport, vectorInputsText } from './vectorInputs.js';
 import { mapIRWidget } from './irMap.js';
-import { CONVERTED_SOURCES } from './sources.js';
+import { isQtSource, sourceLook } from './sources.js';
 import { ScreenPVScope } from './ScreenPVScope.js';
+import { FormulaAnswerContext, FormulaAnswerStore } from '../screenPVSeeds.js';
 import { resolveRole, resolveRoles } from '../theme/resolveRoles.js';
 import { TEXT_ROLE, withDefaultRoles } from '../theme/defaultRoles.js';
 import { SchemeContext } from '../theme/schemeContext.js';
 import { getMode, subscribe as subscribeMode } from '../theme/modeStore.js';
-import { ReadOnlyFrame } from './readOnlyFrame.js';
+import { READ_ONLY_BAND, ReadOnlyFrame } from './readOnlyFrame.js';
+import { withQtMacroSpelling } from './qtMacroSpelling.js';
+import { ScreenModeContext, screenCanvasOf, screenModeOf, useDrawnMode } from './screenMode.js';
 import { useSchemeStyleSheet } from '../theme/schemeStyleSheet.js';
 import { rebaseThroughEmbed, resolveAgainstChain } from './resolveRef.js';
 import { embedFit, embedResize } from './embedFit.js';
@@ -150,20 +175,30 @@ import {
   useDeviceHover,
   useRegisterDeviceChannels,
 } from './device.js';
-import { actionName, actionsOnMenu, offersMenu } from './actionMenu.js';
+import { MenuIndicator, actionName, actionsOnMenu, offersMenu } from './actionMenu.js';
 import { PopupMenu } from './popupMenu.js';
 import type { MenuAnchor, MenuItem } from './popupMenu.js';
 import {
   HoverDetailsContext,
   ScreenMenu,
   ScreenMenuStore,
-  hoverLabelShows,
   isEditable,
   useHoverDetailsEntry,
 } from './hoverDetails.js';
 import { besideModifier } from './besideClick.js';
-import { PvMenu, pvMenuChannels } from './pvMenu.js';
+import { PvMenu, copyText, pvMenuChannels } from './pvMenu.js';
+import {
+  HoverDisplay,
+  hoverDisplayFile,
+  hoverDisplayMacros,
+  readHoverDisplay,
+} from './hoverDisplay.js';
+import type { HoverDisplaySpec } from './hoverDisplay.js';
+import { MacroChooser } from './macroChooser.js';
+import { LinkCue } from './linkCue.js';
+import { ReplacedMacroStore, ReplacedMacrosContext } from './replacedMacros.js';
 import { ComputedMenu, InputsPanel, computedValueOf } from './computedMenu.js';
+import { composedService, compositionsOf } from './elementChannels.js';
 import type { ComputedValue } from './computedMenu.js';
 import type { PvMenuChannel } from './pvMenu.js';
 import {
@@ -176,6 +211,40 @@ import {
   pvRoleOf,
   ruleChannels,
 } from './collectPVs.js';
+import { VisibilityUnknownOutline } from './visibilityOutline.js';
+import {
+  PlaceholderBox,
+  fileNameOf,
+  loadFailure,
+  ErrorBox,
+  WidgetErrorBoundary,
+} from './nodeBoxes.js';
+import {
+  hasMachineWrite,
+  hasWrite,
+  MACRO_CHOOSER,
+  WAVEFORM_TABLE,
+  isWriter,
+  FADED_WHEN_DISABLED,
+  READ_ONLY_CONTROLS,
+} from './nodeWrites.js';
+import {
+  useStagingChanges,
+  stagingScopes,
+  useStagingInstance,
+  docToken,
+  PageInstance,
+  useWritesInertReason,
+} from './screenInstance.js';
+import {
+  screenFontOf,
+  screenFontStyle,
+  fixedFontStyle,
+  LightZone,
+  canvasStyle,
+  windowRootStyle,
+  ModeZone,
+} from './screenRoot.js';
 
 /**
  * Resolves an embedded screen reference. The runtime passes the node's `file`
@@ -237,6 +306,12 @@ export interface ScreenRendererProps {
    * an enclosing `LiveRegistryContext`'s) applies; with none, nothing reports.
    */
   liveRegistry?: LiveRegistry;
+  /**
+   * The pages a host asks the tab containers to show, by widget key, embedded
+   * screens' included: each once, over the page the container opens on. A new
+   * map is a new request, also on a screen that is drawn already.
+   */
+  openPages?: ReadonlyMap<string, number>;
 }
 
 interface EmbedContextValue {
@@ -248,6 +323,12 @@ interface EmbedContextValue {
   chain: readonly string[];
   /** Resolved paths of every screen on the embedding path (cycle guard). */
   ancestors: readonly string[];
+  /**
+   * The documents on the embedding path, the top one first (cycle guard): a
+   * host that resolves refs itself gives no top path, so a screen embedding
+   * itself is known by its document.
+   */
+  documents?: readonly ScreenJSON[];
   maxDepth: number;
   /**
    * This screen instance's key (`''` for the top screen): the
@@ -263,6 +344,11 @@ interface EmbedContextValue {
   screenFont: string | null;
   /** This screen instance's `metadata.source.type`; undefined outside a screen. */
   sourceType?: string;
+  /**
+   * The top screen's file and open time, which fill every embedded screen's
+   * `hostValue` macros (caQtDM's are per window); undefined outside a screen.
+   */
+  host?: ScreenHostInfo;
 }
 
 const NO_EMBEDS: ReadonlyMap<WidgetNode, number> = new Map();
@@ -277,29 +363,6 @@ const EmbedContext = createContext<EmbedContextValue>({
   screenFont: null,
 });
 
-/**
- * The face a screen draws in: the profile's screen font if it was converted
- * from Phoebus, EDM, caQtDM or a Qt Designer file.
- */
-function screenFontOf(screen: ScreenJSON, mode: RenderMode): string | null {
-  return CONVERTED_SOURCES.has(screen.metadata.source.type)
-    ? RENDER_PROFILES[mode].screenFont
-    : null;
-}
-
-/**
- * A screen's font where it differs from the one around it: the face, and the
- * `--canopy-font-screen` the widgets that set their own face (readouts,
- * entries, buttons) draw in; a native screen inside a converted one returns
- * to the house font.
- */
-function screenFontStyle(own: string | null, around: string | null): CSSProperties {
-  if (own === around) return {};
-  return own === null
-    ? ({ '--canopy-font-screen': 'initial', fontFamily: 'var(--canopy-font-ui)' } as CSSProperties)
-    : ({ '--canopy-font-screen': own, fontFamily: own } as CSSProperties);
-}
-
 /** The host's `hideNode`, for every node of the screen and its embeds. */
 const HideNodeContext = createContext<((node: WidgetNode) => boolean) | undefined>(undefined);
 
@@ -310,111 +373,22 @@ function embedIndexOf(screen: ScreenJSON, macros: MacroValues): ReadonlyMap<Widg
   return new Map(slots.map((slot) => [slot.node, slot.index]));
 }
 
-// ── Small labeled boxes (placeholder / error) ───────────────────────────────
+/** Each document's JSON text, kept while the document lives. */
+const documentText = new WeakMap<ScreenJSON, string>();
 
-const BOX_BASE: CSSProperties = {
-  width: '100%',
-  height: '100%',
-  boxSizing: 'border-box',
-  display: 'flex',
-  flexDirection: 'column',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 2,
-  fontSize: 11,
-  textAlign: 'center',
-  overflow: 'hidden',
-  padding: 4,
-  userSelect: 'none',
-};
-
-/** The least box height that holds a placeholder's two lines; lower boxes get one. */
-const PLACEHOLDER_TWO_LINES = 36;
-
-/**
- * A stand-in for a widget the viewer cannot draw: `title` (why) over `detail`
- * (the class or type). A box too low for both shows the detail alone on one
- * clipped line; the tooltip always says both.
- */
-function PlaceholderBox({
-  title,
-  detail,
-  height,
-}: {
-  title: string;
-  detail?: string;
-  height: number;
-}) {
-  const tip = detail ? `${title}: ${detail}` : title;
-  const frame: CSSProperties = { ...BOX_BASE, border: '1px dashed #8d8d8d', color: '#8d8d8d' };
-  if (height < PLACEHOLDER_TWO_LINES) {
-    return (
-      <div
-        data-testid="widget-placeholder"
-        style={{ ...frame, padding: '0 2px', fontSize: Math.max(8, Math.min(11, height - 4)) }}
-        title={tip}
-      >
-        <span
-          style={{
-            maxWidth: '100%',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        >
-          {detail ?? title}
-        </span>
-      </div>
-    );
-  }
-  return (
-    <div data-testid="widget-placeholder" style={frame} title={tip}>
-      <span>{title}</span>
-      {detail && <span style={{ wordBreak: 'break-all' }}>{detail}</span>}
-    </div>
-  );
-}
-
-function ErrorBox({ title, detail }: { title: string; detail?: string }) {
-  return (
-    <div
-      data-testid="widget-error"
-      style={{ ...BOX_BASE, border: '1px solid #da1e28', color: '#da1e28' }}
-      title={detail ?? title}
-    >
-      <span>⚠ {title}</span>
-      {detail && <span style={{ wordBreak: 'break-all' }}>{detail}</span>}
-    </div>
-  );
-}
-
-// ── Per-widget error boundary ───────────────────────────────────────────────
-
-interface BoundaryProps {
-  widgetId: string;
-  widgetType: string;
-  children: ReactNode;
-}
-
-class WidgetErrorBoundary extends Component<BoundaryProps, { error: Error | null }> {
-  state: { error: Error | null } = { error: null };
-
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-
-  componentDidCatch(error: Error) {
-    console.error(`widget '${this.props.widgetId}' (${this.props.widgetType}) crashed:`, error);
-  }
-
-  render() {
-    if (this.state.error) {
-      return (
-        <ErrorBox title={`${this.props.widgetType} failed`} detail={this.state.error.message} />
-      );
+/** Whether `a` and `b` are one document: the same object, or equal JSON. */
+function sameDocument(a: ScreenJSON, b: ScreenJSON): boolean {
+  if (a === b) return true;
+  if (a.id !== b.id) return false;
+  const text = (doc: ScreenJSON) => {
+    let t = documentText.get(doc);
+    if (t === undefined) {
+      t = JSON.stringify(doc);
+      documentText.set(doc, t);
     }
-    return this.props.children;
-  }
+    return t;
+  };
+  return text(a) === text(b);
 }
 
 // ── Widget node rendering ───────────────────────────────────────────────────
@@ -478,21 +452,31 @@ function wrapperAttributes(
   return attrs;
 }
 
+/** What a paste says when the browser gives the page no clipboard text. */
+const CLIPBOARD_UNREADABLE = 'The clipboard cannot be read here';
+
 /**
- * Whether an action list holds a write that goes to the machine: a `write_pv`
- * to a machine channel, an `apply_staged` (staged values are machine
- * channels' only), a `restore_values` with a machine channel, or a
- * `queue_plan` (a plan moves the machine).
+ * The rows a waveform table adds to its channel menu: "Copy Data as
+ * CSV" always, "Paste Data as CSV" while the table can write now (its
+ * widget has filled `handle.paste`). Each row reads the handle when it is
+ * picked, so a table that stopped writing since the menu opened pastes
+ * nothing.
  */
-function hasMachineWrite(actions: readonly RuntimeAction[], macros: MacroValues): boolean {
-  return actions.some(
-    (a) =>
-      a.type === 'apply_staged' ||
-      a.type === 'queue_plan' ||
-      (a.type === 'write_pv' && !isGateBypass(substituteMacros(a.pvName, macros))) ||
-      (a.type === 'restore_values' &&
-        a.pvs.some((pv) => !isGateBypass(substituteMacros(pv, macros))))
-  );
+function tableMenuRows(handle: TableMenuHandle, showError: (text: string) => void): MenuItem[] {
+  const copy: MenuItem = { label: COPY_CSV_LABEL, run: () => copyText(handle.copyCsv()) };
+  if (handle.paste === null) return [copy];
+  const paste = () => {
+    const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard;
+    if (clipboard?.readText === undefined) {
+      showError(CLIPBOARD_UNREADABLE);
+      return;
+    }
+    clipboard.readText().then(
+      (text) => handle.paste?.(text),
+      () => showError(CLIPBOARD_UNREADABLE)
+    );
+  };
+  return [copy, { label: PASTE_CSV_LABEL, run: paste }];
 }
 
 /** The hover of a node whose staging actions have nothing to act on. */
@@ -503,35 +487,13 @@ const STAGED_BEING_WRITTEN = 'the staged values are being written';
 /** How opaque a disabled button (`enabled: false`) is drawn: JavaFX's disabled look. */
 const DISABLED_OPACITY = 0.4;
 
-/**
- * The types drawn faded when the screen disables a node: the buttons, which Carbon gives
- * a disabled look and no read-only one. Every other widget shows a value or a
- * drawing and is drawn read-only at full opacity, as Carbon draws a read-only
- * field, so its value keeps its contrast; a container is not faded, and each
- * node under it is drawn by this rule.
- */
-const FADED_WHEN_DISABLED: ReadonlySet<string> = new Set([
-  'pv-button',
-  'regular-button',
-  'related-display-button',
-  'shell-command-button',
-]);
-
-/**
- * The controls a screen can disable that are drawn read-only, not faded: each
- * writes a value it also shows. Disabled, each one carries the read-only cue
- * ({@link ReadOnlyFrame}).
- */
-const READ_ONLY_CONTROLS: ReadonlySet<string> = new Set([
-  'pv-text-input',
-  'pv-spinbox',
-  'pv-radio-group',
-  'pv-slider',
-  'pv-enum-combobox',
-  'pv-checkbox',
-  'pv-toggle',
-  'pv-scrollbar',
-]);
+/** What a node's widget reports of itself: whether it disables itself, and why. */
+interface SelfReport {
+  off: boolean;
+  /** Why a press on it does nothing, when it says: the node is inert with it. */
+  reason: string | null;
+}
+const SELF_ON: SelfReport = { off: false, reason: null };
 
 /**
  * A press on a disabled node (`enabled: false`, or under one): the node takes
@@ -573,48 +535,6 @@ const STAGED_COUNT_STYLE: CSSProperties = {
   pointerEvents: 'none',
 };
 
-/** Re-renders the caller on every change of `store` (never, when null). */
-function useStagingChanges(store: StagingStore | null): void {
-  const subscribe = useCallback(
-    (listener: () => void) => store?.subscribe(listener) ?? NO_SUBSCRIPTION,
-    [store]
-  );
-  const version = useCallback(() => store?.version() ?? 0, [store]);
-  useSyncExternalStore(subscribe, version, version);
-}
-
-/** The scopes of `actions`' staging actions, each once, macros substituted. */
-function stagingScopes(actions: readonly RuntimeAction[], macros: MacroValues): string[] {
-  return [
-    ...new Set(actions.filter(isStagingAction).map((a) => substituteMacros(a.scope, macros))),
-  ];
-}
-
-/**
- * The staging store of one screen instance: a new one for each screen
- * document and each set of macro values, answering to the store of the screen
- * embedding it (the one in context) while mounted. Values staged on a screen
- * go when the screen is reloaded, replaced or re-targeted.
- */
-function useStagingInstance(screen: ScreenJSON, macros: MacroValues): StagingStore {
-  const parent = useContext(Staging);
-  const key = JSON.stringify(macros);
-  const [held, setHeld] = useState(() => ({
-    screen,
-    key,
-    parent,
-    store: createStagingStore(parent),
-  }));
-  if (held.screen !== screen || held.key !== key || held.parent !== parent) {
-    setHeld({ screen, key, parent, store: createStagingStore(parent) });
-  }
-  const store = held.store;
-  useEffect(() => store.link(), [store]);
-  return store;
-}
-
-const NO_SUBSCRIPTION = () => {};
-
 /** The facts of a node no registry listens to: never reported. */
 const NO_LIVE_FACTS: LiveNodeFacts = {
   nodeId: '',
@@ -625,22 +545,6 @@ const NO_LIVE_FACTS: LiveNodeFacts = {
   visible: false,
   password: false,
 };
-
-/**
- * Why the gate does not accept machine writes now, or null while it does —
- * always null with no gate, or a gate that makes no statement.
- */
-function useWritesInertReason(gate: WriteGateService | null): string | null {
-  const subscribe = useCallback(
-    (listener: () => void) => gate?.subscribeWrites?.(listener) ?? NO_SUBSCRIPTION,
-    [gate]
-  );
-  const snapshot = useCallback(() => {
-    const writes = gate?.writes?.();
-    return writes?.disabled ? (writes.reason ?? '') : null;
-  }, [gate]);
-  return useSyncExternalStore(subscribe, snapshot, snapshot);
-}
 
 function positionStyle(
   geometry: Geometry,
@@ -663,6 +567,15 @@ function positionStyle(
  * shows, is disabled too, whatever its own `enabled` says.
  */
 const AncestorDisabledContext = createContext(false);
+
+/**
+ * Why a `visible` rule above has no current result, else null. It reaches
+ * every node below, in its children and in the screen an embed shows: a
+ * writer there is inert, with the cue and this as its hover, until the rule
+ * answers. Other nodes ignore it. A node under such a rule is not drawn (its
+ * ancestor is an outline only), so this is a second guard.
+ */
+const AncestorVisibleUnansweredContext = createContext<string | null>(null);
 
 function renderChildren(
   node: WidgetNode,
@@ -707,9 +620,26 @@ function WidgetNodeView(props: NodeViewProps) {
   const hideNode = useContext(HideNodeContext);
   // Memoized so a node whose props and macros are unchanged keeps one props
   // identity.
-  const baseProps = useMemo(() => substituteProps(node.props, macros), [node.props, macros]);
+  // On a caQtDM screen an unfilled macro is shown in the source's spelling
+  // `$(NAME)`, as caQtDM shows it; channels and resolution keep `${NAME}`.
+  const { sourceType } = useContext(EmbedContext);
+  const baseProps = useMemo(() => {
+    const substituted = substituteProps(node.props, macros);
+    return sourceType === 'caqtdm-converter' ? withQtMacroSpelling(substituted) : substituted;
+  }, [node.props, macros, sourceType]);
+  // A node with `elementChannels` reads its `pv`, and a plot curve with
+  // `yElementChannels` or `xElementChannels` its channel, as the array its
+  // members compose (elementChannels.ts), through a node-scoped service, so
+  // the node's own hooks (hover, PV menu) see the composed channel too.
+  const parentService = useContext(PVServiceContext);
+  const composed = useMemo(
+    () => (parentService ? composedService(parentService, baseProps) : null),
+    [parentService, baseProps]
+  );
   if (isBaseHidden(baseProps) || hideNode?.(node) === true) return null;
-  return <MountedNodeView {...props} baseProps={baseProps} />;
+  const view = <MountedNodeView {...props} baseProps={baseProps} />;
+  if (!composed) return view;
+  return <PVServiceContext.Provider value={composed}>{view}</PVServiceContext.Provider>;
 }
 
 interface MountedNodeViewProps extends NodeViewProps {
@@ -739,7 +669,10 @@ function MountedNodeView({
   const gate = useWriteGate();
   // The screen's staged values, for `apply_staged` / `clear_staged`.
   const staging = useContext(Staging);
+  // The top screen's replaced macros, for `reload_display` and `open_display`.
+  const replacedMacros = useContext(ReplacedMacrosContext);
   const ancestorDisabled = useContext(AncestorDisabledContext);
+  const ancestorVisibleUnanswered = useContext(AncestorVisibleUnansweredContext);
   const writesInert = useWritesInertReason(gate);
   const [hovered, setHovered] = useState(false);
   // The open menu of a click whose actions are alternatives (actionMenu.tsx).
@@ -748,6 +681,12 @@ function MountedNodeView({
   // The open right-click menu of the node's channels (pvMenu.tsx).
   const [pvMenu, setPvMenu] = useState<{ at: MenuAnchor; channels: PvMenuChannel[] } | null>(null);
   const closePvMenu = useCallback(() => setPvMenu(null), []);
+  // A waveform table's bridge to its channel menu: one per rendered
+  // table, never keyed by node id (an embedded screen repeats node ids).
+  const tableMenu = useMemo<TableMenuHandle | null>(
+    () => (node.type === WAVEFORM_TABLE ? createTableMenuHandle() : null),
+    [node.type]
+  );
   // The same for a value the screen computes (computedMenu.tsx), and the
   // window that lists its inputs, which stays after the menu has closed.
   const [computedMenu, setComputedMenu] = useState<{ at: MenuAnchor; value: ComputedValue } | null>(
@@ -781,9 +720,13 @@ function MountedNodeView({
     () => nodeLinkChannels(node, baseProps, formulas, macros),
     [node, baseProps, formulas, macros]
   );
-  const propLink = usePVLinkState(linkChannels.propChannels);
+  // Its reason: why the server refused a plain channel, when it says.
+  const { state: propLink, reason: channelRefusal } = usePVLink(linkChannels.propChannels);
+  // A table composed from member channels: its members drive its cue.
+  const memberChannels = useMemo(() => memberLinkChannels(baseProps), [baseProps]);
+  const memberLink = memberLinkState(usePVLinkState(memberChannels));
   const pvState = combineLinkStates(
-    propLink,
+    combineLinkStates(propLink, memberLink),
     linkChannels.ruleBound ? ruleLinkState(rulesLink) : null
   );
   const deviceRuleChannels = useMemo(
@@ -796,16 +739,31 @@ function MountedNodeView({
   // channel: its members summary is the node's hover text.
   const formulaReport = reportOf(rulesLink, useFormulaChannelReport(linkChannels.channels));
   const ruled = applyRuleOutputs(irProps, node.geometry, node.rules, outputs);
-  // A node the screen disables, or one under such a node.
-  const ownDisabled = isDisabled(ruled.props);
+  // A node whose rule on `enabled` has no current result is inert (it fails
+  // closed), whatever a later rule or its base says, and says why.
+  // The same holds for a writer while its own or an ancestor's rule on
+  // `visible` has no current result: such a node is drawn as an outline only
+  // and its content not at all (below), and the inert mark is a second
+  // guard. The `enabled` reason is given first.
+  const visibleUnanswered = rulesLink.visibleUnanswered ?? ancestorVisibleUnanswered;
+  const unanswered =
+    rulesLink.enabledUnanswered ??
+    (visibleUnanswered !== null && isWriter(node.type, ruled.props) ? visibleUnanswered : null);
+  // A node the screen disables, or one under such a node. A writer inert
+  // for its `visible` rule alone does not disable the nodes under it: they
+  // follow the rule through AncestorVisibleUnansweredContext.
+  const enabledOff = rulesLink.enabledUnanswered !== null || isDisabled(ruled.props);
+  const ownDisabled = unanswered !== null || enabledOff;
   const effective =
     ancestorDisabled && !ownDisabled
       ? { ...ruled, props: { ...ruled.props, [ENABLED_PROP]: false } }
       : ruled;
-  const deviceHover = useDeviceHover(ownDevice, effective.visible);
+  // Drawn with its content: shown, and every rule on `visible` answered.
+  const drawn = effective.visible && rulesLink.visibleUnanswered === null;
+  const deviceHover = useDeviceHover(ownDevice, drawn);
   // Hover groups: the node's part in what the pointer is on, anywhere on the
   // screen (hoverGroups.ts).
-  const hoverGroup = useHoverGroup(effective.props, effective.visible);
+  const hoverGroup = useHoverGroup(effective.props, drawn);
   const hoverDetails = useContext(HoverDetailsContext);
   // A node carrying a staging action (in its rule-patched props, as its
   // click reads them) follows the store: it is inert while its scopes hold
@@ -828,32 +786,59 @@ function MountedNodeView({
   const hasHitShape = nodeHitShape(node.type, effective.props) !== null;
   const groupedByPosition =
     hoverGroup.pointer !== null && actions.length === 0 && ownDevice === null && !hasHitShape;
-  const hasLabel =
-    hoverLabel(effective.props) !== null || hoverLabelLines(effective.props).length > 0;
+  // What its chip shows (hover.tsx): the label as the setting decides, the
+  // channel names while hover details show, the authored hoverText always.
+  const chip = hoverChip(
+    effective.props,
+    hoverDetails,
+    hoverChannelNames(node.type, effective.props, node.rules, formulas, macros)
+  );
+  const hasLabel = chip !== null;
   const tooltipOnly =
     actions.length === 0 &&
     hoverGroup.pointer === null &&
     !hasHitShape &&
     !(node.children && node.children.length > 0) &&
-    hasLabel &&
-    hoverLabelShows(hoverDetails, effective.props);
-  const positionKind = groupedByPosition ? 'group' : tooltipOnly ? 'tooltip' : null;
+    hasLabel;
+  const ownPositionKind = groupedByPosition ? 'group' : tooltipOnly ? 'tooltip' : null;
+  // A node with a hover display opens it while the pointer is over it
+  // (hoverDisplay.tsx): one found by position registers as a tooltip for it
+  // too; one that takes the pointer also opens it from its own handlers.
+  const hoverDisplay = readHoverDisplay(effective.props);
+  const [displayOver, setDisplayOver] = useState(false);
+  const positionKind = ownPositionKind ?? (hoverDisplay !== null ? 'tooltip' : null);
   const positionRef = usePositionHover(
     positionKind,
-    () => (positionKind === 'group' ? hoverGroup.pointer?.enter() : setHovered(true)),
     () => {
-      hoverGroup.pointer?.leave();
-      setHovered(false);
+      if (ownPositionKind === 'group') hoverGroup.pointer?.enter();
+      else if (ownPositionKind === 'tooltip') setHovered(true);
+      setDisplayOver(true);
+    },
+    () => {
+      if (ownPositionKind !== null) {
+        hoverGroup.pointer?.leave();
+        setHovered(false);
+      }
+      setDisplayOver(false);
     }
   );
 
   // Whether the widget disables itself (its channel has not connected, it has
-  // nothing to offer), as it reports through SelfDisabledContext.
-  const [selfDisabled, setSelfDisabled] = useState(false);
-  const reportSelfDisabled = useCallback(
-    (_key: string, disables: boolean) => setSelfDisabled(disables),
-    []
-  );
+  // nothing to offer, a press on it does nothing, its channel is served
+  // `writable: false`), and why when it says, as it reports through
+  // SelfDisabledContext. Each of its reports counts: it is off while any is,
+  // with the first reason one gives.
+  const [self, setSelf] = useState<SelfReport>(SELF_ON);
+  const selfReports = useRef(new Map<string, SelfReport>());
+  const reportSelf = useCallback((key: string, off: boolean, reason: string | null) => {
+    const reports = selfReports.current;
+    if (off) reports.set(key, { off, reason });
+    else reports.delete(key);
+    const all = [...reports.values()];
+    const now = all.find((r) => r.reason !== null) ?? all[0] ?? SELF_ON;
+    setSelf((was) => (was.off === now.off && was.reason === now.reason ? was : now));
+  }, []);
+  const selfDisabled = self.off;
 
   const mapped =
     node.type === 'unknown-widget'
@@ -864,10 +849,14 @@ function MountedNodeView({
   // report through the node's handle.
   const liveRegistry = useContext(LiveRegistryContext);
   const liveParent = useContext(LiveNodeContext);
-  const liveKey = `${embed.instanceKey}#${node.id}`;
+  const liveKey = widgetKey(embed.instanceKey, node.id);
   const liveNode = useMemo(
     () => (liveRegistry === null ? null : { registry: liveRegistry, key: liveKey }),
     [liveRegistry, liveKey]
+  );
+  const composedNames = useMemo(
+    () => new Set(compositionsOf(baseProps).map((c) => c.address.trim())),
+    [baseProps]
   );
   useLiveNode(
     liveNode,
@@ -882,18 +871,21 @@ function MountedNodeView({
             arm: rulesLink.arms[index] ?? null,
           })),
           channels: liveChannels(
-            // Rule outputs are property values: the props stay IR props.
+            // Rule outputs are property values: the props stay IR props. The
+            // name of an array composed of other channels is no channel; its
+            // members are listed.
             nodeChannelSources(
               node.type,
               effective.props as Readonly<Record<string, PropertyValue>>
-            ).map((source) => ({
-              prop: source.key,
-              name: source.name,
-            })),
+            )
+              .filter((source) => !composedNames.has(source.name))
+              .map((source) => ({ prop: source.key, name: source.name })),
             mapped,
             effective.props
           ),
-          visible: effective.visible && !idChain.includes(node.id),
+          // An outline that waits for a `visible` rule's answer shows none of
+          // the node's content, so it does not count as drawn.
+          visible: drawn && !idChain.includes(node.id),
           password: writePasswordOf(effective.props) !== undefined,
         }
   );
@@ -904,15 +896,41 @@ function MountedNodeView({
   }
   const chain = [...idChain, node.id];
 
-  if (!effective.visible) {
+  if (!drawn) {
     // A menu left open would come back with the node.
     if (menuAt !== null) setMenuAt(null);
     if (pvMenu !== null) setPvMenu(null);
     if (rowsAt !== null) setRowsAt(null);
-    return null;
+    // A rule on `visible` without an answer: the outline only, or nothing
+    // while every such rule waits for its first answer (the start wait), so
+    // that a screen does not flash outlines while it opens. Another rule
+    // that answered "hidden", or the base `visible`, still hides it.
+    const reason = rulesLink.visibleUnanswered;
+    if (!effective.visible || reason === null || rulesLink.visibleAwaiting) return null;
+    return (
+      <VisibilityUnknownOutline
+        attrs={wrapperAttributes(node.id, embed.instanceKey, linkChannels.channels, pvState)}
+        style={positionStyle(effective.geometry, parentOrigin, node.type)}
+        reason={reason}
+        scope={embed}
+        group={idChain[idChain.length - 1] ?? ''}
+        box={effective.geometry}
+      />
+    );
   }
 
   const style = positionStyle(effective.geometry, parentOrigin, node.type);
+  // A Qt widget with no width or no height paints nothing: Qt clips a widget's
+  // painting to its rect, and an empty one is never painted (QWidget::rect,
+  // QWidgetPrivate::drawWidget). A web control keeps a least size of its own,
+  // so a caTextEntry 0 wide would show a square at its corner. It stays
+  // mounted: its channels are read as in Qt, where the widget exists.
+  if (
+    isQtSource(embed.sourceType) &&
+    (effective.geometry.width <= 0 || effective.geometry.height <= 0)
+  ) {
+    style.overflow = 'hidden';
+  }
   const attrs = wrapperAttributes(node.id, embed.instanceKey, linkChannels.channels, pvState);
 
   // Widget actions: a click on the positioned wrapper runs them. Clicks from
@@ -940,31 +958,76 @@ function MountedNodeView({
   // A node whose password cannot be asked for here runs none of its actions.
   const password = writePasswordOf(effective.props);
   const passwordReason = actions.length > 0 ? passwordUnavailable(gate, password) : null;
+  const blockedReason = writesBlockedReason(effective.props);
+  // A button whose source draws a disabled button unfaded (`disabledLook:
+  // 'qt'`, caQtDM) is marked read-only as the read-only controls are: its
+  // text stays readable, and the frame says it writes nothing (ND-105).
+  const qtReadOnlyButton =
+    FADED_WHEN_DISABLED.has(node.type) &&
+    sourceLook(node.type, effective.props, embed.sourceType, 'disabledLook') === 'qt';
+  // A control its widget disables (with no action of the node's own to run):
+  // one rule for every source, a gesture that does nothing here makes the
+  // control inert, drawn as its source draws a control the screen disables.
+  // Of the buttons, only a PV button's press is its widget's own: the others
+  // (a related display, a shell command, a plain button) run what their host
+  // maps from the node, through the same widget.
+  // A macro chooser with nothing to replace (its key is not the screen's)
+  // says so as its widget. A writer whose channel is served
+  // `writable: false` says so, a table's included.
+  const selfOff =
+    selfDisabled &&
+    (READ_ONLY_CONTROLS.has(node.type) ||
+      node.type === 'pv-button' ||
+      node.type === MACRO_CHOOSER ||
+      node.type === WAVEFORM_TABLE) &&
+    actions.length === 0;
+  // A table or a macro chooser whose writes are blocked (ND-11), or a table
+  // whose channel is served `writable: false`, carries the read-only frame:
+  // an edit or a choice on it does nothing. The table's widget makes it
+  // inert, the chooser its inert reason (below). The frame lays nothing out,
+  // so its coming or going on the table's own report never mounts it again
+  // (a new mount would drop its numbers-form subscription until the next
+  // answer).
+  const blocked =
+    (node.type === WAVEFORM_TABLE && (blockedReason !== null || selfOff)) ||
+    (node.type === MACRO_CHOOSER && blockedReason !== null);
   // A disabled node that carries a hover label (a converter's reason, such as
   // why a caQtDM control is read-only here) gives that label as its one
-  // reason: its hover, and the description assistive technology reads.
+  // reason: its hover, and the description assistive technology reads. A
+  // control whose widget says a press on it does nothing (ND-5: message text
+  // on a numeric channel, no message; a push button with no channel) is
+  // inert with that reason, as a disabled one is with its own.
   const actionsInert = disabled
     ? (hoverLabel(effective.props) ?? DISABLED_REASON)
-    : writesInert !== null && hasMachineWrite(actions, macros)
-      ? writesInert
-      : beingWritten
-        ? STAGED_BEING_WRITTEN
-        : nothingStaged
-          ? NOTHING_STAGED
-          : passwordReason !== null
-            ? passwordReason
-            : nothingRuns
-              ? unavailable.join('\n')
-              : null;
+    : selfOff && self.reason !== null
+      ? self.reason
+      : blockedReason !== null && (hasWrite(actions) || node.type === MACRO_CHOOSER)
+        ? blockedReason
+        : writesInert !== null && hasMachineWrite(actions, macros)
+          ? writesInert
+          : beingWritten
+            ? STAGED_BEING_WRITTEN
+            : nothingStaged
+              ? NOTHING_STAGED
+              : passwordReason !== null
+                ? passwordReason
+                : nothingRuns
+                  ? unavailable.join('\n')
+                  : null;
   // Menu actions leave the node and its widget alone unless the node is
-  // disabled; each row says on its own why it cannot run.
-  const inertReason = onMenu && !disabled ? null : actionsInert;
-  // The hover says what failed, else the members summary. It does not make
+  // disabled; each row says on its own why it cannot run. A node waiting
+  // for its `enabled` rule says that first.
+  const inertReason = onMenu && !disabled ? null : (unanswered ?? actionsInert);
+  // The hover says what failed (a formula's problem, else why the server
+  // refused a plain channel), else the members summary. It does not make
   // the node take the pointer: a shape that takes none shows no hover.
   const { problem, vectorInputs } = formulaReport;
   if (problem !== undefined) {
     attrs['data-formula-problem'] = problem;
     attrs.title = problem;
+  } else if (channelRefusal !== undefined) {
+    attrs['data-channel-problem'] = channelRefusal;
+    attrs.title = channelRefusal;
   } else if (vectorInputs !== undefined) {
     attrs['data-vector-count'] = String(vectorInputs.count);
     attrs['data-vector-missing'] = String(vectorInputs.missing.length + vectorInputs.more);
@@ -995,7 +1058,7 @@ function MountedNodeView({
   const clickable = actions.length > 0 && !onMenu && inertReason === null;
   // A node that offers its actions in its menu takes the pointer for that
   // menu; its hover label shows as a tooltip's does, without the highlight.
-  const menuTip = onMenu && !grouped && hasLabel && hoverLabelShows(hoverDetails, effective.props);
+  const menuTip = onMenu && !grouped && hasLabel;
   // A node with hover groups is highlighted with its group, wherever the
   // pointer is on it; the node the pointer is on alone shows the label.
   const isHovered = grouped ? hoverGroup.role === 'hovered' : clickable && hovered;
@@ -1007,17 +1070,73 @@ function MountedNodeView({
         : null;
   const showHover = hoverLevel !== null;
   if (hoverGroup.role === 'dimmed') attrs['data-canopy-hover-dimmed'] = '';
-  const resting = restingOutline(effective.props);
-  if (drawsCue(pvState)) {
+  // A control that writes nothing carries the read-only frame: one the screen
+  // disables, one its widget disables (not while its channel still
+  // connects), a caQtDM button whose press writes nothing on its channel
+  // (ND-5), a table or chooser whose writes are blocked. One rule for every
+  // writer: a control that draws the dashed cue (its channel lost, or its
+  // `enabled` rule without an answer) carries the cue alone (ND-105, ND-115). A
+  // band beside the cue interleaves with its dashes into one ragged ring,
+  // and the control would read as read-only, not lost. It stays inert; when
+  // its channel comes back while it still writes nothing, the frame returns.
+  // The frame lies over the control's edge and lays nothing out: the widget
+  // keeps the node's whole box, so its scale, its fitted text and its label
+  // are the same framed or not (inside the band a slider's scale lost its
+  // middle tick and a 22 px button's label fell to 9 px).
+  const writesNothing =
+    ((READ_ONLY_CONTROLS.has(node.type) || node.type === MACRO_CHOOSER) &&
+      (disabled || (selfOff && (pvState === null || pvState === 'connected')))) ||
+    (qtReadOnlyButton && (disabled || selfOff)) ||
+    blocked;
+  const framed = writesNothing && !drawsCue(pvState) && unanswered === null;
+  const foreground =
+    typeof effective.props.foregroundColor === 'string' && effective.props.foregroundColor !== ''
+      ? effective.props.foregroundColor
+      : undefined;
+  const frameLayer: ReactNode = framed && (
+    <ReadOnlyFrame
+      valueColor={foreground ?? resolveRole(TEXT_ROLE, flat)}
+      textColor={resolveRole(TEXT_ROLE, flat)}
+    />
+  );
+  const resting = restingOutline(effective.props, node.type);
+  // The widget's own frame (a Qt style sheet border, camessagebutton.cpp:82-87)
+  // is part of the widget: on a framed control it lies under the band, never
+  // over it.
+  let restingLayer: ReactNode = null;
+  // The no-state cue, drawn last, over the read-only frame's layer too.
+  let cueLayer: ReactNode = null;
+  // A node inert for want of an answer carries the cue from the start: it
+  // must not look like one the screen disables.
+  if (drawsCue(pvState) || unanswered !== null) {
     // On a no-state fill the cue takes the theme's text colour: the
     // DISCONNECTED role is the fill itself there.
     const cue = rulesLink.noStateColor ? TEXT_ROLE : CUE_COLOR;
-    style.outline = `1px dashed ${resolveRole(cue, flat)}`;
-    style.outlineOffset = -1;
+    // A lost node keeps an outset resting outline, the widget's own Qt frame,
+    // one pixel inside the cue: on the cue's pixel it would fill the gaps of
+    // the dashes. caQtDM keeps a lost caMessageButton's frame
+    // (camessagebutton.cpp:144-153 keeps its border colour, 79-87). On a
+    // caQtDM screen a solid outline is the widget's own frame too and stays (a
+    // caLineDraw paints its frame connected or not, calinedraw.cpp:752-759);
+    // elsewhere a solid outline (a tint, a highlight) gives way to the cue.
+    const ownFrame =
+      resting !== null &&
+      (resting.boxShadow !== undefined || embed.sourceType === 'caqtdm-converter');
+    if (resting !== null && ownFrame && !showHover && drawsCue(pvState)) {
+      restingLayer = <RestingOutline outline={resting} inset={1} />;
+    }
+    // A layer drawn after the widget, as the resting outline is: an outline
+    // on the node is painted under a positioned child (a drop-down's list
+    // box, a digit wheel), whose face would hide it.
+    cueLayer = <LinkCue color={resolveRole(cue, flat)} />;
   } else if (linked && !showHover) {
     Object.assign(style, linkedOutline(flat));
   } else if (resting !== null && !showHover) {
-    Object.assign(style, resting);
+    // A resting outline is a layer drawn after the widget. On the node it
+    // would be painted under the widget's own face (a readout's background,
+    // a digit wheel's buttons fill the box and hide it), where Qt draws a
+    // frame around the contents. An outset one is per-edge inset shadows.
+    restingLayer = <RestingOutline outline={resting} />;
   }
   let pointerHandlers:
     | {
@@ -1034,21 +1153,19 @@ function MountedNodeView({
         if ((clickable || menuTip) && !grouped) setHovered(true);
         if (groupTakesPointer) hoverGroup.pointer?.enter();
         deviceHover?.enter();
+        if (hoverDisplay !== null) setDisplayOver(true);
       },
       onMouseLeave: () => {
         if ((clickable || menuTip) && !grouped) setHovered(false);
         if (groupTakesPointer) hoverGroup.pointer?.leave();
         deviceHover?.leave();
+        if (hoverDisplay !== null) setDisplayOver(false);
       },
     };
   }
   // A node that takes the pointer and shows its own label keeps a tooltip
   // drawn over it from showing a second one.
-  if (
-    (clickable || onMenu || groupTakesPointer) &&
-    hasLabel &&
-    hoverLabelShows(hoverDetails, effective.props)
-  ) {
+  if ((clickable || onMenu || groupTakesPointer) && hasLabel) {
     attrs[HOVER_OWN_LABEL_ATTR] = '';
   }
   // A right click on a node with machine channels opens their menu; on any
@@ -1111,6 +1228,7 @@ function MountedNodeView({
     });
     void dispatchActions(chosen, {
       ...host,
+      ...(replacedMacros !== null ? { replacedMacros: () => replacedMacros.get() } : {}),
       macros,
       sourceType: embed.sourceType,
       pvService: pvService ?? {
@@ -1175,9 +1293,7 @@ function MountedNodeView({
   // (tooltipOnly) exists only while its label shows.
   const tipShown = (tooltipOnly || menuTip) && hovered;
   const label =
-    (isHovered && hoverLabelShows(hoverDetails, effective.props)) || tipShown
-      ? hoverLabelContent(effective.props)
-      : null;
+    chip !== null && (isHovered || tipShown) ? hoverChipContent(effective.props, chip) : null;
   const hoverLayer = (
     <>
       {hoverLevel !== null && hitShape !== null && (
@@ -1195,6 +1311,7 @@ function MountedNodeView({
           placement={hoverLabelPlacement(effective.props)}
           level={hoverLevel}
           round={grouped && node.type === 'ellipse'}
+          outlineWidth={hoverOutlineWidth(effective.props, node.type)}
           flat={flat}
         />
       )}
@@ -1204,6 +1321,15 @@ function MountedNodeView({
           placement={hoverLabelPlacement(effective.props)}
           bare
           flat={flat}
+        />
+      )}
+      {hoverDisplay !== null && (
+        <NodeHoverDisplay
+          node={node}
+          spec={hoverDisplay}
+          macros={macros}
+          over={displayOver && effective.visible}
+          embed={embed}
         />
       )}
       {stagedCount !== null && stagedCount > 0 && (
@@ -1217,7 +1343,11 @@ function MountedNodeView({
           channels={pvMenu.channels}
           host={host}
           deviceChannels={deviceHover?.channels}
-          lead={menuRows}
+          lead={
+            tableMenu === null
+              ? menuRows
+              : [...menuRows, ...tableMenuRows(tableMenu, (text) => host.showError(text))]
+          }
           close={closePvMenu}
         />
       )}
@@ -1267,22 +1397,25 @@ function MountedNodeView({
   // A part of the hovered drawing with no highlight steps back.
   if (hoverGroup.role === 'dimmed') style.opacity *= DIMMED_OPACITY;
   // A disabled button is drawn faded, as a disabled control is; any other
-  // disabled node is drawn read-only by its widget, at full opacity.
-  if (disabled && FADED_WHEN_DISABLED.has(node.type)) style.opacity *= DISABLED_OPACITY;
-  // The nodes under this one are disabled with it, and report under it.
-  const scoped = (element: ReactNode): ReactNode => {
-    const reported =
-      liveNode === null ? (
-        element
-      ) : (
+  // disabled node is drawn read-only by its widget, at full opacity. A button
+  // whose source draws Qt's disabled look (its face kept: `disabledLook:
+  // 'qt'`) is drawn by its widget, not faded, inside the read-only frame.
+  if ((disabled || selfOff) && FADED_WHEN_DISABLED.has(node.type) && !qtReadOnlyButton) {
+    style.opacity *= DISABLED_OPACITY;
+  }
+  // The nodes under this one are disabled with it, the writers among them
+  // wait with it for its `visible` rule, and they report to the live registry
+  // under it.
+  // The providers are always there, so neither the node nor its subtree is
+  // mounted again when a rule answers or flips (a new mount would drop each
+  // widget's subscription until its next value).
+  const scoped = (element: ReactNode): ReactNode => (
+    <AncestorDisabledContext.Provider value={ancestorDisabled || enabledOff}>
+      <AncestorVisibleUnansweredContext.Provider value={visibleUnanswered}>
         <LiveNodeContext.Provider value={liveNode}>{element}</LiveNodeContext.Provider>
-      );
-    return disabled && !ancestorDisabled ? (
-      <AncestorDisabledContext.Provider value={true}>{reported}</AncestorDisabledContext.Provider>
-    ) : (
-      reported
-    );
-  };
+      </AncestorVisibleUnansweredContext.Provider>
+    </AncestorDisabledContext.Provider>
+  );
 
   // The IR root container: a chrome-less positioned box; children only.
   // The converter carries the EDM screen background on the canvas so the page
@@ -1295,6 +1428,8 @@ function MountedNodeView({
       <div ref={positionRef} {...attrs} {...pointerHandlers} style={style} onClick={onClick}>
         {renderChildren(node, macros, formulas, chain)}
         {hoverLayer}
+        {restingLayer}
+        {cueLayer}
       </div>
     );
   }
@@ -1329,6 +1464,38 @@ function MountedNodeView({
           )}
         </WidgetErrorBoundary>
         {hoverLayer}
+        {restingLayer}
+        {cueLayer}
+      </div>
+    );
+  }
+
+  if (node.type === MACRO_CHOOSER) {
+    // Framed as a read-only control is, the frame over its edge.
+    return scoped(
+      <div
+        ref={positionRef}
+        {...attrs}
+        {...pointerHandlers}
+        style={style}
+        onClick={onClick}
+        {...(disabled || selfOff ? PRESS_TAKES_NO_FOCUS : {})}
+      >
+        <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
+          <SelfDisabledContext.Provider value={reportSelf}>
+            <MacroChooser
+              id={node.id}
+              props={effective.props}
+              cue={drawsCue(pvState)}
+              inertReason={inertReason}
+              reload={() => run([{ type: 'reload_display' }])}
+            />
+          </SelfDisabledContext.Provider>
+        </WidgetErrorBoundary>
+        {hoverLayer}
+        {restingLayer}
+        {frameLayer}
+        {cueLayer}
       </div>
     );
   }
@@ -1346,8 +1513,19 @@ function MountedNodeView({
           title={node.type === 'unknown-widget' ? 'Not converted' : 'Unknown widget'}
           detail={original}
           height={effective.geometry.height}
+          calcBox={
+            node.type === 'unknown-widget' &&
+            original === 'caCalc' &&
+            sourceLook(node.type, effective.props, embed.sourceType, 'notConvertedLook') === 'qt'
+              ? typeof effective.props.hoverLabel === 'string'
+                ? effective.props.hoverLabel
+                : 'Not converted: caCalc'
+              : undefined
+          }
         />
         {hoverLayer}
+        {restingLayer}
+        {cueLayer}
       </div>
     );
   }
@@ -1355,18 +1533,27 @@ function MountedNodeView({
   const WidgetComponent = definition.component;
   let widgetProps = mapped.props;
   if (inertReason !== null) widgetProps = { ...widgetProps, [WRITES_INERT_PROP]: inertReason };
+  // A caQtDM button framed read-only fits its label inside the wider of its
+  // own frame and the band over it (epushbutton.cpp:89-98: caQtDM fits a
+  // button's text to the area inside its border).
+  if (qtReadOnlyButton && framed) {
+    widgetProps = {
+      ...widgetProps,
+      [FRAMED_INSET_PROP]: Math.max(
+        restingOutlineWidth(effective.props, node.type),
+        READ_ONLY_BAND
+      ),
+    };
+  }
+  // A table framed read-only keeps its cell grid inside the frame.
+  if (node.type === WAVEFORM_TABLE && framed) {
+    widgetProps = { ...widgetProps, [FRAMED_INSET_PROP]: READ_ONLY_BAND };
+  }
+  if (tableMenu !== null) widgetProps = { ...widgetProps, menuHandle: tableMenu };
   // A polygon with nothing to click or link draws no pointer target.
   if (node.type === 'polygon' && !takesPointer && widgetProps.hitArea !== undefined) {
     widgetProps = { ...widgetProps, hitArea: undefined };
   }
-  // A control its widget disables is treated as one the screen disables: a
-  // press on it takes no focus, and it carries the read-only frame where no
-  // other cue marks it, that is not while its machine channel connects or
-  // the dashed no-value cue lies on the same edge.
-  const selfOff = selfDisabled && READ_ONLY_CONTROLS.has(node.type) && actions.length === 0;
-  const framed =
-    READ_ONLY_CONTROLS.has(node.type) &&
-    (disabled || (selfOff && (pvState === null || pvState === 'connected')));
   const rendered = renderChildren(node, macros, formulas, chain);
   const children =
     ownDevice !== null && rendered !== undefined ? (
@@ -1387,7 +1574,7 @@ function MountedNodeView({
       {...(disabled || selfOff ? PRESS_TAKES_NO_FOCUS : {})}
     >
       <WidgetErrorBoundary widgetId={node.id} widgetType={node.type}>
-        <SelfDisabledContext.Provider value={reportSelfDisabled}>
+        <SelfDisabledContext.Provider value={reportSelf}>
           <WidgetComponent
             id={node.id}
             type={mapped.type}
@@ -1405,18 +1592,13 @@ function MountedNodeView({
           </WidgetComponent>
         </SelfDisabledContext.Provider>
       </WidgetErrorBoundary>
-      {framed && (
-        <ReadOnlyFrame
-          valueColor={
-            typeof effective.props.foregroundColor === 'string' &&
-            effective.props.foregroundColor !== ''
-              ? effective.props.foregroundColor
-              : resolveRole(TEXT_ROLE, flat)
-          }
-          textColor={resolveRole(TEXT_ROLE, flat)}
-        />
-      )}
+      {asMenu && isQtSource(embed.sourceType) && <MenuIndicator color={foreground ?? '#000000'} />}
       {hoverLayer}
+      {restingLayer}
+      {/* After the resting outline: on a caQtDM button the band lies over
+          the button's own frame. */}
+      {frameLayer}
+      {cueLayer}
     </div>
   );
 }
@@ -1489,16 +1671,25 @@ function EmbeddedScreenNode({
   if (!ref) return <ErrorBox title="Embedded screen" detail="missing 'file' reference" />;
   if (!resolveScreen)
     return <ErrorBox title="Embedded screen" detail="no resolveScreen provided" />;
-  if (cycle) return <ErrorBox title="Embedded screen cycle" detail={ref} />;
+  if (cycle) return <ErrorBox title="Embedded screen cycle" detail={fileNameOf(ref)} />;
   if (depth >= maxDepth)
-    return <ErrorBox title="Embedding too deep" detail={`depth limit ${maxDepth} at ${ref}`} />;
+    return (
+      <ErrorBox
+        title="Embedding too deep"
+        detail={`depth limit ${maxDepth} at ${fileNameOf(ref)}`}
+      />
+    );
 
   const state = resolved && resolved.ref === ref ? resolved.state : null;
   if (state === null) return <div data-testid="embed-loading" />;
   if (state.status === 'error')
-    return <ErrorBox title={`Failed to load ${ref}`} detail={state.message} />;
+    return (
+      <ErrorBox title={`Failed to load ${fileNameOf(ref)}`} detail={loadFailure(state.message)} />
+    );
 
   const child = state.screen;
+  if ((embed.documents ?? []).some((doc) => sameDocument(doc, child)))
+    return <ErrorBox title="Embedded screen cycle" detail={fileNameOf(ref)} />;
   if (!isSupportedSchemaVersion(child.schemaVersion)) {
     return (
       <ErrorBox
@@ -1521,6 +1712,115 @@ function EmbeddedScreenNode({
       resize={resize}
       box={box}
     />
+  );
+}
+
+/**
+ * What every nested screen root (an embedded screen, a hover display's)
+ * sets up for its nodes: its macros (the parent's ⊕ the node's overrides,
+ * values resolved against the parent, the screen's own declared defaults the
+ * weakest layer, its `hostValue` macros filled from `host`), the embed
+ * context its nodes see, its asset resolver, its staged values, and the
+ * top-level renderer's page-selection store.
+ *
+ * Memoized on the serialized node macros: the props bag is re-built by the
+ * parent's render, but rule subscriptions downstream need a stable identity.
+ */
+function useNestedScreen({
+  screen,
+  screenRef,
+  authoredRef,
+  instanceKey,
+  nodeMacros,
+  parentMacros,
+  embed,
+  host,
+}: {
+  screen: ScreenJSON;
+  screenRef: string;
+  authoredRef: string;
+  instanceKey: string;
+  nodeMacros: Record<string, string> | undefined;
+  parentMacros: MacroValues;
+  embed: EmbedContextValue;
+  host: ScreenHostInfo | undefined;
+}) {
+  const nodeMacrosKey = JSON.stringify(nodeMacros ?? null);
+  const macros = useMemo(
+    () => resolveScreenMacros(screen, childMacros(parentMacros, nodeMacros), host),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nodeMacrosKey stands in for nodeMacros
+    [screen, parentMacros, nodeMacrosKey, host]
+  );
+  const screenFont = screenFontOf(screen, useContext(RenderModeContext));
+  const childEmbed = useMemo<EmbedContextValue>(
+    () => ({
+      resolveScreen: embed.resolveScreen,
+      depth: embed.depth + 1,
+      topScreenPath: embed.topScreenPath,
+      chain: [...embed.chain, authoredRef],
+      ancestors: [...embed.ancestors, screenRef],
+      documents: [...(embed.documents ?? []), screen],
+      maxDepth: embed.maxDepth,
+      instanceKey,
+      embedIndex: embedIndexOf(screen, macros),
+      screenFont,
+      sourceType: screen.metadata.source.type,
+      host,
+    }),
+    [embed, screenRef, authoredRef, instanceKey, screen, macros, screenFont, host]
+  );
+  // Asset refs inside this document are relative to it: fold only this
+  // screen's own link and hand the result to the parent's resolver, so nested
+  // screens compose link by link up to the top-level resolver.
+  const parentResolve = useContext(AssetResolverContext);
+  const resolveAsset = useMemo<ResolveAsset>(
+    () => (ref) => parentResolve(rebaseThroughEmbed(authoredRef, ref)),
+    [parentResolve, authoredRef]
+  );
+  // This instance's own staged values, answering to the enclosing screen's.
+  const stagingStore = useStagingInstance(screen, macros);
+  // Its pages, in the top-level renderer's store.
+  const pageStore = useContext(PageSelectionContext)?.store ?? null;
+  return { macros, screenFont, childEmbed, resolveAsset, stagingStore, pageStore };
+}
+
+/** A nested screen's nodes, in its PV scope and page instance. */
+function NestedScreenBody({
+  screen,
+  macros,
+  instanceKey,
+  pageStore,
+  pageToken,
+}: {
+  screen: ScreenJSON;
+  macros: MacroValues;
+  instanceKey: string;
+  pageStore: PageSelectionStore | null;
+  pageToken: string;
+}) {
+  return (
+    <ScreenPVScope
+      formulas={screen.formulas}
+      macros={macros}
+      localChannels={screen.localChannels}
+      instanceKey={instanceKey}
+      token={pageToken}
+    >
+      <PageInstance
+        store={pageStore}
+        instanceKey={instanceKey}
+        token={pageToken}
+        screen={screen}
+        macros={macros}
+      >
+        <WidgetNodeView
+          node={screen.root}
+          macros={macros}
+          formulas={screen.formulas}
+          idChain={[]}
+        />
+      </PageInstance>
+    </ScreenPVScope>
   );
 }
 
@@ -1548,63 +1848,222 @@ function EmbeddedScreenView({
   box: { width: number; height: number };
 }) {
   const screen = useMemo(() => selectGroup(loaded, group), [loaded, group]);
-  // Parent macros ⊕ node overrides (values resolved against the parent),
-  // with the child's own declared defaults as the weakest layer. Memoized on
-  // the serialized node macros — the props bag is re-built by the parent's
-  // render, but rule subscriptions downstream need a stable identity.
-  const nodeMacrosKey = JSON.stringify(nodeMacros ?? null);
-  const macros = useMemo(
-    () => resolveScreenMacros(screen, childMacros(parentMacros, nodeMacros)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- nodeMacrosKey stands in for nodeMacros
-    [screen, parentMacros, nodeMacrosKey]
-  );
-  const screenFont = screenFontOf(screen, useContext(RenderModeContext));
-  const childEmbed = useMemo<EmbedContextValue>(
-    () => ({
-      resolveScreen: embed.resolveScreen,
-      depth: embed.depth + 1,
-      topScreenPath: embed.topScreenPath,
-      chain: [...embed.chain, authoredRef],
-      ancestors: [...embed.ancestors, screenRef],
-      maxDepth: embed.maxDepth,
+  // Its pages are kept in the top-level renderer's store under its resolved
+  // ref, group and macros (not the loaded object: a remount on a page switch
+  // may load a new copy of the same screen, and must find its pages as it
+  // left them).
+  const { macros, screenFont, childEmbed, resolveAsset, stagingStore, pageStore } = useNestedScreen(
+    {
+      screen,
+      screenRef,
+      authoredRef,
       instanceKey,
-      embedIndex: embedIndexOf(screen, macros),
-      screenFont,
-      sourceType: screen.metadata.source.type,
-    }),
-    [embed, screenRef, authoredRef, instanceKey, screen, macros, screenFont]
+      nodeMacros,
+      parentMacros,
+      embed,
+      host: embed.host,
+    }
   );
-  // Asset refs inside this document are relative to it: fold only this
-  // embed's own link and hand the result to the parent's resolver, so nested
-  // embeds compose link by link up to the top-level resolver.
-  const parentResolve = useContext(AssetResolverContext);
-  const resolveAsset = useMemo<ResolveAsset>(
-    () => (ref) => parentResolve(rebaseThroughEmbed(authoredRef, ref)),
-    [parentResolve, authoredRef]
+  const pageToken = useMemo(
+    () => JSON.stringify([screenRef, group ?? null, macros]),
+    [screenRef, group, macros]
   );
-
-  // This instance's own staged values, answering to the embedding screen's.
-  const stagingStore = useStagingInstance(screen, macros);
 
   const fit = embedFit(resize, box, screen.metadata.size);
+  // Its mode: its own colorMode, else the host's. Where that differs from the
+  // host's, the embed root is a scheme root of its own (the scheme's values in
+  // its mode, Carbon's light tokens) and paints its light canvas; where it
+  // does not, it stays transparent, as a caInclude is in caQtDM.
+  const enclosingMode = useContext(ScreenModeContext);
+  const screenMode = screenModeOf(screen, enclosingMode);
+  const ownRoot = screenMode !== enclosingMode && screenMode !== null;
+  const flat = useContext(SchemeContext);
   const content = (
-    <ScreenPVScope formulas={screen.formulas} macros={macros}>
-      <WidgetNodeView node={screen.root} macros={macros} formulas={screen.formulas} idChain={[]} />
-    </ScreenPVScope>
+    <NestedScreenBody
+      screen={screen}
+      macros={macros}
+      instanceKey={instanceKey}
+      pageStore={pageStore}
+      pageToken={pageToken}
+    />
   );
+  const body = fit.inner === null ? content : <div style={fit.inner}>{content}</div>;
   return (
     <AssetResolverContext.Provider value={resolveAsset}>
       <EmbedContext.Provider value={childEmbed}>
-        <Staging.Provider value={stagingStore}>
-          <div
-            data-testid="embedded-screen"
-            data-screen-id={screen.id}
-            data-resize={resize}
-            style={{ ...fit.outer, ...screenFontStyle(screenFont, embed.screenFont) }}
-          >
-            {fit.inner === null ? content : <div style={fit.inner}>{content}</div>}
-          </div>
-        </Staging.Provider>
+        <ScreenModeContext.Provider value={screenMode}>
+          <Staging.Provider value={stagingStore}>
+            <div
+              data-testid="embedded-screen"
+              data-screen-id={screen.id}
+              data-resize={resize}
+              {...(ownRoot
+                ? {
+                    className: 'canopy-screen',
+                    'data-scheme': flat.meta.flatHash,
+                    'data-theme': screenMode,
+                  }
+                : {})}
+              style={{
+                ...fit.outer,
+                ...screenFontStyle(screenFont, embed.screenFont),
+                ...fixedFontStyle(screen),
+                ...(ownRoot
+                  ? { colorScheme: screenMode, ...canvasStyle(screenCanvasOf(screen)) }
+                  : {}),
+              }}
+            >
+              {ownRoot ? <LightZone>{body}</LightZone> : body}
+            </div>
+          </Staging.Provider>
+        </ScreenModeContext.Provider>
+      </EmbedContext.Provider>
+    </AssetResolverContext.Provider>
+  );
+}
+
+// ── Hover displays ──────────────────────────────────────────────────────────
+
+/**
+ * A node's hover display (hoverDisplay.tsx): its file resolved as an embedded
+ * screen's is, against the declaring document, with the embed path's cycle
+ * and depth guards; the screen drawn by {@link HoverDisplayScreen}.
+ */
+function NodeHoverDisplay({
+  node,
+  spec,
+  macros,
+  over,
+  embed,
+}: {
+  node: WidgetNode;
+  spec: HoverDisplaySpec;
+  macros: MacroValues;
+  over: boolean;
+  embed: EmbedContextValue;
+}) {
+  const authored = hoverDisplayFile(node, spec, macros);
+  const screenRef =
+    authored !== undefined
+      ? resolveAgainstChain(embed.topScreenPath, embed.chain, authored)
+      : undefined;
+  const refused =
+    screenRef !== undefined && embed.ancestors.includes(screenRef)
+      ? 'it would show a screen inside itself'
+      : embed.depth >= embed.maxDepth
+        ? `depth limit ${embed.maxDepth}`
+        : null;
+  const nodeMacros = hoverDisplayMacros(node, spec);
+  const nodeMacrosKey = JSON.stringify(nodeMacros ?? null);
+  const render = useCallback(
+    (screen: ScreenJSON, ref: string, openedAt: Date) => (
+      <HoverDisplayScreen
+        screen={screen}
+        screenRef={ref}
+        authoredRef={authored ?? ref}
+        instanceKey={`${embed.instanceKey}/hover:${node.id}`}
+        nodeMacros={nodeMacros}
+        parentMacros={macros}
+        openedAt={openedAt}
+        embed={embed}
+      />
+    ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nodeMacrosKey stands in for nodeMacros
+    [authored, embed, node.id, nodeMacrosKey, macros]
+  );
+  return (
+    <HoverDisplay
+      over={over}
+      delayMs={spec.delayMs}
+      screenRef={screenRef}
+      refused={refused}
+      resolveScreen={embed.resolveScreen}
+      render={render}
+    />
+  );
+}
+
+/**
+ * A hover display's screen, drawn as a screen root of its own: caQtDM's popup
+ * is a window. It takes its mode from its own metadata (else the viewer's),
+ * paints its canvas default, and fills its `hostValue` macros from its own
+ * file and open time. Its nodes start enabled whatever the hosting node is.
+ */
+function HoverDisplayScreen({
+  screen,
+  screenRef,
+  authoredRef,
+  instanceKey,
+  nodeMacros,
+  parentMacros,
+  openedAt,
+  embed,
+}: {
+  screen: ScreenJSON;
+  screenRef: string;
+  authoredRef: string;
+  instanceKey: string;
+  nodeMacros: Record<string, string> | undefined;
+  parentMacros: MacroValues;
+  openedAt: Date;
+  embed: EmbedContextValue;
+}) {
+  const ownHost = useMemo(() => hostInfoOf(screen, openedAt), [screen, openedAt]);
+  const { macros, screenFont, childEmbed, resolveAsset, stagingStore, pageStore } = useNestedScreen(
+    {
+      screen,
+      screenRef,
+      authoredRef,
+      instanceKey,
+      nodeMacros,
+      parentMacros,
+      embed,
+      host: ownHost,
+    }
+  );
+  const pageToken = useMemo(
+    () => JSON.stringify(['hover', screenRef, macros]),
+    [screenRef, macros]
+  );
+  // A screen root: its stated mode, else the viewer's (never the hosting
+  // screen's), on its own data-theme, as the portaled chip reads it.
+  const screenMode = screenModeOf(screen, null);
+  const theme = useDrawnMode(screenMode);
+  const flat = useContext(SchemeContext);
+  return (
+    <AssetResolverContext.Provider value={resolveAsset}>
+      <EmbedContext.Provider value={childEmbed}>
+        <ScreenModeContext.Provider value={screenMode}>
+          <AncestorDisabledContext.Provider value={false}>
+            <AncestorVisibleUnansweredContext.Provider value={null}>
+              {/* Nothing in a hover display replaces a macro of the screen. */}
+              <ReplacedMacrosContext.Provider value={null}>
+                <Staging.Provider value={stagingStore}>
+                  <ModeZone mode={screenMode}>
+                    <div
+                      className="canopy-screen"
+                      data-testid="hover-display-screen"
+                      // A window of its own: its xy-plots align only with each other.
+                      data-canopy-window=""
+                      data-screen-id={screen.id}
+                      data-scheme={flat.meta.flatHash}
+                      data-theme={theme}
+                      style={{ ...windowRootStyle(screen, screenFont), colorScheme: theme }}
+                    >
+                      <NestedScreenBody
+                        screen={screen}
+                        macros={macros}
+                        instanceKey={instanceKey}
+                        pageStore={pageStore}
+                        pageToken={pageToken}
+                      />
+                    </div>
+                  </ModeZone>
+                </Staging.Provider>
+              </ReplacedMacrosContext.Provider>
+            </AncestorVisibleUnansweredContext.Provider>
+          </AncestorDisabledContext.Provider>
+        </ScreenModeContext.Provider>
       </EmbedContext.Provider>
     </AssetResolverContext.Provider>
   );
@@ -1632,6 +2091,7 @@ export function ScreenRenderer({
   displayId,
   hideNode,
   liveRegistry,
+  openPages,
 }: ScreenRendererProps) {
   const inheritedMode = useContext(RenderModeContext);
   const mode = renderMode ?? inheritedMode;
@@ -1641,9 +2101,12 @@ export function ScreenRenderer({
   const inheritedHide = useContext(HideNodeContext);
   const [ownDisplayId] = useState(newDisplayId);
   const did = displayId ?? ownDisplayId;
+  // The file and open time of the `hostValue` macros: a new document (a
+  // reload) opens the screen again.
+  const screenHost = useMemo(() => hostInfoOf(screen), [screen]);
   const effectiveMacros = useMemo(
-    () => topScreenMacros(screen, macros ?? {}, did),
-    [screen, macros, did]
+    () => topScreenMacros(screen, macros ?? {}, did, screenHost),
+    [screen, macros, did, screenHost]
   );
   const embed = useMemo<EmbedContextValue>(
     () => ({
@@ -1653,13 +2116,15 @@ export function ScreenRenderer({
       chain: [],
       // The top document is on the path too, so a screen embedding itself is a cycle.
       ancestors: screenPath ? [resolveAgainstChain(undefined, [], screenPath)] : [],
+      documents: [screen],
       maxDepth,
       instanceKey: '',
       embedIndex: embedIndexOf(screen, effectiveMacros),
       screenFont,
       sourceType: screen.metadata.source.type,
+      host: screenHost,
     }),
-    [resolveScreen, maxDepth, screenPath, screen, effectiveMacros, screenFont]
+    [resolveScreen, maxDepth, screenPath, screen, effectiveMacros, screenFont, screenHost]
   );
 
   // The scheme's stylesheet, scoped to this root by data-scheme; the mode is
@@ -1711,6 +2176,28 @@ export function ScreenRenderer({
   );
   const onMouseLeave = useCallback(() => positionHover.clear(), [positionHover]);
   const stagingStore = useStagingInstance(screen, effectiveMacros);
+  // The page-selection store of this screen and every screen embedded in it.
+  const [pageStore] = useState(() => new PageSelectionStore(openPages));
+  useLayoutEffect(() => {
+    if (openPages !== undefined) pageStore.open(openPages);
+  }, [pageStore, openPages]);
+  // The macros a chooser replaced on this screen or a screen embedded in it,
+  // over the macros the caller passed: one store per document and passed set.
+  const passedKey = JSON.stringify(macros ?? {});
+  const [replaced, setReplaced] = useState(() => ({
+    screen,
+    passedKey,
+    store: new ReplacedMacroStore(macros ?? {}),
+  }));
+  if (replaced.screen !== screen || replaced.passedKey !== passedKey) {
+    setReplaced({ screen, passedKey, store: new ReplacedMacroStore(macros ?? {}) });
+  }
+  // Which formulas have answered, per instance, for every scope of the screen.
+  const [answerStore] = useState(() => new FormulaAnswerStore());
+  const pageToken = useMemo(
+    () => `${docToken(screen)}|${JSON.stringify(effectiveMacros)}`,
+    [screen, effectiveMacros]
+  );
   const host = useContext(ActionHostContext);
   const rootRef = useRef<HTMLDivElement>(null);
   // The layer every hover label of the screen is drawn in, above its nodes and
@@ -1724,17 +2211,20 @@ export function ScreenRenderer({
     setLabelHost(rootRef.current?.closest('[data-canopy-host-root]') ?? document.body);
   }, [outerLabelLayer]);
   const labelLayer = outerLabelLayer ?? ownLabelLayer;
+  // A screen stating its mode draws in it under either viewer theme: set once,
+  // flips ignored. Any other follows the viewer's, mirrored imperatively.
+  const screenMode = screenModeOf(screen, null);
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return undefined;
     const apply = () => {
-      const theme = getMode();
+      const theme = screenMode ?? getMode();
       el.dataset.theme = theme;
       el.style.colorScheme = theme;
     };
     apply();
-    return subscribeMode(apply);
-  }, []);
+    return screenMode === null ? subscribeMode(apply) : undefined;
+  }, [screenMode]);
 
   const tree = (
     <RenderModeContext.Provider value={mode}>
@@ -1744,47 +2234,68 @@ export function ScreenRenderer({
             <DeviceStoreContext.Provider value={deviceStore}>
               <HoverGroupStoreContext.Provider value={devices.hoverGroups}>
                 <Staging.Provider value={stagingStore}>
-                  <div
-                    ref={rootRef}
-                    className="canopy-screen"
-                    data-testid="screen-root"
-                    data-screen-id={screen.id}
-                    data-scheme={colorScheme.meta.flatHash}
-                    data-render-mode={mode}
-                    onContextMenu={onContextMenu}
-                    onMouseMove={onMouseMove}
-                    onMouseLeave={onMouseLeave}
-                    style={{
-                      position: 'relative',
-                      width: screen.metadata.size.width,
-                      height: screen.metadata.size.height,
-                      overflow: 'hidden',
-                      ...screenFontStyle(screenFont, null),
-                    }}
-                  >
-                    <ScreenPVScope formulas={screen.formulas} macros={effectiveMacros}>
-                      <HoverLabelLayerContext.Provider value={labelLayer}>
-                        <WidgetNodeView
-                          node={screen.root}
-                          macros={effectiveMacros}
-                          formulas={screen.formulas}
-                          idChain={[]}
-                        />
-                      </HoverLabelLayerContext.Provider>
-                      {outerLabelLayer === null &&
-                        labelHost !== null &&
-                        createPortal(
-                          <div
-                            ref={setOwnLabelLayer}
-                            data-canopy-hover-labels=""
-                            style={HOVER_LABEL_LAYER_STYLE}
-                          />,
-                          labelHost
-                        )}
-                      {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
-                      <ScreenMenu store={screenMenu} />
-                    </ScreenPVScope>
-                  </div>
+                  <ReplacedMacrosContext.Provider value={replaced.store}>
+                    <ScreenModeContext.Provider value={screenMode}>
+                      <ModeZone mode={screenMode}>
+                        <div
+                          ref={rootRef}
+                          className="canopy-screen"
+                          data-testid="screen-root"
+                          // The window: its xy-plots and those of every screen it
+                          // includes share their align groups (charts/alignGroup.ts).
+                          data-canopy-window=""
+                          data-screen-id={screen.id}
+                          data-scheme={colorScheme.meta.flatHash}
+                          data-render-mode={mode}
+                          onContextMenu={onContextMenu}
+                          onMouseMove={onMouseMove}
+                          onMouseLeave={onMouseLeave}
+                          style={windowRootStyle(screen, screenFont)}
+                        >
+                          <FormulaAnswerContext.Provider value={answerStore}>
+                            <ScreenPVScope
+                              formulas={screen.formulas}
+                              macros={effectiveMacros}
+                              localChannels={screen.localChannels}
+                              instanceKey=""
+                              token={pageToken}
+                            >
+                              <PageInstance
+                                store={pageStore}
+                                instanceKey=""
+                                token={pageToken}
+                                screen={screen}
+                                macros={effectiveMacros}
+                              >
+                                <HoverLabelLayerContext.Provider value={labelLayer}>
+                                  <FieldMessageContext.Provider value={drawFieldMessage}>
+                                    <WidgetNodeView
+                                      node={screen.root}
+                                      macros={effectiveMacros}
+                                      formulas={screen.formulas}
+                                      idChain={[]}
+                                    />
+                                  </FieldMessageContext.Provider>
+                                </HoverLabelLayerContext.Provider>
+                              </PageInstance>
+                              {outerLabelLayer === null &&
+                                labelHost !== null &&
+                                createPortal(
+                                  <div
+                                    ref={setOwnLabelLayer}
+                                    data-canopy-hover-labels=""
+                                    style={HOVER_LABEL_LAYER_STYLE}
+                                  />,
+                                  labelHost
+                                )}
+                              {host.plotPVs !== undefined && <DeviceMenu plotPVs={host.plotPVs} />}
+                              <ScreenMenu store={screenMenu} />
+                            </ScreenPVScope>
+                          </FormulaAnswerContext.Provider>
+                        </div>
+                      </ModeZone>
+                    </ScreenModeContext.Provider>
+                  </ReplacedMacrosContext.Provider>
                 </Staging.Provider>
               </HoverGroupStoreContext.Provider>
             </DeviceStoreContext.Provider>

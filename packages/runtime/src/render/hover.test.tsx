@@ -8,13 +8,21 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MockPVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
-import type { PropertyValue, Rule, ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
+import type {
+  FormulaDeclaration,
+  PropertyValue,
+  Rule,
+  ScreenJSON,
+  WidgetNode,
+} from '@slaclab/canopy-screen-ir';
 import type { FormulaScalarValue, FormulaSpec, FormulaSubscribeOptions } from '../formula.js';
 import { FormulaSubscriberContext } from '../formula.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
 import type { ActionHost } from '../actions/ActionHostContext.js';
 import { FormulaError } from '../formula.js';
 import { ScreenRenderer } from './ScreenRenderer.js';
+import { cueOutline } from '../../test/cue.js';
+import { HoverDetailsContext } from './hoverDetails.js';
 import { pointerOff, pointerOn } from '../../test/pointer.js';
 
 class StubSubscriber {
@@ -67,8 +75,9 @@ function makeHost() {
   } satisfies ActionHost;
 }
 
-function doc(children: WidgetNode[]): ScreenJSON {
+function doc(children: WidgetNode[], formulas?: FormulaDeclaration[]): ScreenJSON {
   return {
+    ...(formulas ? { formulas } : {}),
     schemaVersion: '1.0',
     kind: 'screen',
     id: 'hover',
@@ -100,12 +109,18 @@ function area(props: Record<string, unknown>, rules?: Rule[]): WidgetNode {
   };
 }
 
-function renderDoc(children: WidgetNode[], host: ActionHost = makeHost()) {
+function renderDoc(
+  children: WidgetNode[],
+  host: ActionHost = makeHost(),
+  options: { formulas?: FormulaDeclaration[]; detailsShown?: boolean } = {}
+) {
   const result = render(
     <PVServiceProvider service={service}>
       <FormulaSubscriberContext.Provider value={stub}>
         <ActionHostContext.Provider value={host}>
-          <ScreenRenderer screen={doc(children)} />
+          <HoverDetailsContext.Provider value={{ shown: options.detailsShown ?? true }}>
+            <ScreenRenderer screen={doc(children, options.formulas)} />
+          </HoverDetailsContext.Provider>
         </ActionHostContext.Provider>
       </FormulaSubscriberContext.Provider>
     </PVServiceProvider>
@@ -113,6 +128,9 @@ function renderDoc(children: WidgetNode[], host: ActionHost = makeHost()) {
   const wrapper = result.container.querySelector<HTMLElement>('[data-node-id="area"]')!;
   return { ...result, wrapper };
 }
+
+/** The node as drawn now: one with a `visible` rule is drawn once the rule answers. */
+const areaNode = () => document.querySelector<HTMLElement>('[data-node-id="area"]')!;
 
 const hoverLayer = (wrapper: HTMLElement) =>
   wrapper.querySelector<HTMLElement>('[data-canopy-hover]');
@@ -310,7 +328,7 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
 
   const target = (wrapper: HTMLElement) => wrapper.querySelector<SVGElement>('[data-canopy-hit]');
 
-  it('without hitArea is met on its box, as before', () => {
+  it('without hitArea is met on its box', () => {
     const { wrapper } = renderDoc([shapeArea({ actions: OPEN_BOOSTER, hoverLabel: 'Open' })]);
     expect(wrapper.style.pointerEvents).toBe('auto');
     expect(target(wrapper)).toBeNull();
@@ -452,29 +470,37 @@ describe('a polygon met on its shape (hitArea: "shape")', () => {
 });
 
 describe('resting outline', () => {
+  /** The resting outline's layer, drawn after the widget; null when none. */
+  const layerOf = (wrapper: HTMLElement) =>
+    wrapper.querySelector<HTMLElement>(':scope > [data-outline-resting]');
+  /** The outline the resting layer draws; '' when there is none. */
+  const restingOf = (wrapper: HTMLElement) => layerOf(wrapper)?.style.outline ?? '';
+
   it('draws outlineColor inside the box at outlineWidth (default 2)', () => {
     const { wrapper } = renderDoc([area({ outlineColor: '#24a148' })]);
-    expect(wrapper.style.outline).toBe('2px solid #24a148');
-    expect(wrapper.style.outlineOffset).toBe('-2px');
+    expect(restingOf(wrapper)).toBe('2px solid #24a148');
+    expect(layerOf(wrapper)!.style.outlineOffset).toBe('-2px');
+    // A layer over the widget, not the node's own outline.
+    expect(wrapper.style.outline).toBe('');
     cleanup();
     const wide = renderDoc([area({ outlineColor: '#24a148', outlineWidth: 4 })]).wrapper;
-    expect(wide.style.outline).toBe('4px solid #24a148');
-    expect(wide.style.outlineOffset).toBe('-4px');
+    expect(restingOf(wide)).toBe('4px solid #24a148');
+    expect(layerOf(wide)!.style.outlineOffset).toBe('-4px');
   });
 
   it('resolves a ColorRole outline against the theme', () => {
     const { wrapper } = renderDoc([
       area({ outlineColor: { $role: 'MINOR', fallback: '#f1c21b' } }),
     ]);
-    expect(wrapper.style.outline).toContain('var(--cr-2, #f1c21b)');
+    expect(restingOf(wrapper)).toContain('var(--cr-2, #f1c21b)');
   });
 
   it('draws nothing without outlineColor or with a non-positive width', () => {
-    expect(renderDoc([area({ outlineWidth: 3 })]).wrapper.style.outline).toBe('');
+    expect(layerOf(renderDoc([area({ outlineWidth: 3 })]).wrapper)).toBeNull();
     cleanup();
     expect(
-      renderDoc([area({ outlineColor: '#24a148', outlineWidth: 0 })]).wrapper.style.outline
-    ).toBe('');
+      layerOf(renderDoc([area({ outlineColor: '#24a148', outlineWidth: 0 })]).wrapper)
+    ).toBeNull();
   });
 
   it('follows a rule bound to live data (alarm tint)', () => {
@@ -497,11 +523,11 @@ describe('resting outline', () => {
     ]);
     // The ladder delivers arm indexes: 0 = MAJOR, 1 = MINOR, -1 = default.
     stub.push(0);
-    expect(wrapper.style.outline).toContain('var(--cr-3, #da1e28)');
+    expect(restingOf(wrapper)).toContain('var(--cr-3, #da1e28)');
     stub.push(1);
-    expect(wrapper.style.outline).toContain('var(--cr-2, #f1c21b)');
+    expect(restingOf(wrapper)).toContain('var(--cr-2, #f1c21b)');
     stub.push(-1);
-    expect(wrapper.style.outline).toContain('var(--cr-1, #24a148)');
+    expect(restingOf(wrapper)).toContain('var(--cr-1, #24a148)');
   });
 
   it('shows the base outline, never the default arm, while the rule input is disconnected', () => {
@@ -516,21 +542,203 @@ describe('resting outline', () => {
     const neutral = { $role: 'DISCONNECTED', fallback: '#6f6f6f' };
     const { wrapper } = renderDoc([area({ outlineColor: neutral }, [rule])]);
     // No result yet (never connected): the base outline.
-    expect(wrapper.style.outline).toContain('var(--cr-5, #6f6f6f)');
+    expect(restingOf(wrapper)).toContain('var(--cr-5, #6f6f6f)');
     stub.push(-1);
-    expect(wrapper.style.outline).toContain('var(--cr-1, #24a148)');
+    expect(restingOf(wrapper)).toContain('var(--cr-1, #24a148)');
     // A dropped input is a retryable error: the rule goes stale and its output
     // drops; the node then draws the no-data cue, which outranks any outline.
     stub.fail(new FormulaError('input_disconnected', 'input disconnected', true));
-    expect(wrapper.style.outline).toMatch(/^1px dashed var\(--cr-\d+, #da1e28\)$/);
-    expect(wrapper.style.outline).not.toContain('#24a148');
+    expect(cueOutline(wrapper)).toMatch(/^1px dashed var\(--cr-\d+, #da1e28\)$/);
+    expect(layerOf(wrapper)).toBeNull();
   });
 
   it('gives way to the hover outline while hovered', () => {
     const { wrapper } = renderDoc([area({ actions: OPEN_BOOSTER, outlineColor: '#24a148' })]);
     pointerOn(wrapper);
-    expect(wrapper.style.outline).toBe('');
+    expect(layerOf(wrapper)).toBeNull();
     pointerOff(wrapper);
-    expect(wrapper.style.outline).toBe('2px solid #24a148');
+    expect(restingOf(wrapper)).toBe('2px solid #24a148');
+  });
+});
+
+/** The lines of the hover chip on show, in order; empty when none shows. */
+const chipLines = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-canopy-hover-line]')].map(
+    (line) => line.textContent
+  );
+
+/** A visible rule on the channels `pvs`, its default showing the node. */
+const visibleOn = (...pvs: string[]): Rule => ({
+  id: 'vis',
+  name: 'visible',
+  targetProperty: 'visible',
+  default: true,
+  pvs: pvs.map((name) => ({ name, trigger: true })),
+  conditions: [{ expression: '{0} == 1', value: false }],
+});
+
+describe('authored hover text (hoverText)', () => {
+  it('shows on hover of a node with nothing to click, macros expanded, without making it clickable', () => {
+    const { wrapper } = renderDoc([area({ hoverText: 'Beam in ${SECTION}' })]);
+    expect(wrapper.style.cursor).toBe('');
+    expect(screen.queryByText('Beam in Booster')).toBeNull();
+    pointerOn(wrapper);
+    expect(screen.getByText('Beam in Booster')).not.toBeNull();
+    expect(wrapper.style.cursor).toBe('');
+    expect(hoverLayer(wrapper)!.querySelector('[data-canopy-hover-fill]')).toBeNull();
+    pointerOff(wrapper);
+    expect(screen.queryByText('Beam in Booster')).toBeNull();
+  });
+
+  it('shows with hover details switched off, where a hoverLabel does not', () => {
+    const { wrapper } = renderDoc([area({ hoverText: 'authored tip' })], makeHost(), {
+      detailsShown: false,
+    });
+    pointerOn(wrapper);
+    expect(screen.getByText('authored tip')).not.toBeNull();
+    cleanup();
+    const plain = renderDoc([area({ hoverLabel: 'a detail' })], makeHost(), {
+      detailsShown: false,
+    }).wrapper;
+    pointerOn(plain);
+    expect(screen.queryByText('a detail')).toBeNull();
+  });
+
+  it('shows on a clickable node with hover details off, without its hoverLabel', () => {
+    const { wrapper } = renderDoc(
+      [area({ actions: OPEN_BOOSTER, hoverLabel: 'Open booster', hoverText: 'authored tip' })],
+      makeHost(),
+      { detailsShown: false }
+    );
+    expect(wrapper.style.cursor).toBe('pointer');
+    pointerOn(wrapper);
+    expect(screen.getByText('authored tip')).not.toBeNull();
+    expect(screen.queryByText('Open booster')).toBeNull();
+  });
+
+  it('keeps a converter reason (hoverLabel) in its own text beside the authored tip', () => {
+    const { wrapper } = renderDoc([
+      area({ hoverLabel: 'read-only here', hoverLabelAlways: true, hoverText: 'authored tip' }),
+    ]);
+    pointerOn(wrapper);
+    expect(screen.getByText('read-only here')).not.toBeNull();
+    expect(chipLines()).toEqual(['authored tip']);
+  });
+});
+
+describe('channel names on hover (hoverShowsChannels)', () => {
+  it('lists the macro-expanded channel props one per line, the tip after them as name: tip', () => {
+    const { wrapper } = renderDoc([
+      area({
+        hoverShowsChannels: true,
+        pv: '${SECTION}:CUR',
+        readbackPV: '${SECTION}:RBV',
+        hoverText: 'beam current',
+      }),
+    ]);
+    expect(wrapper.style.cursor).toBe('');
+    pointerOn(wrapper);
+    expect(chipLines()).toEqual(['Booster:CUR', 'Booster:RBV: beam current']);
+  });
+
+  it('lists the names alone when the node has no hoverText', () => {
+    const { wrapper } = renderDoc([area({ hoverShowsChannels: true, pv: 'SR:CUR' })]);
+    pointerOn(wrapper);
+    expect(chipLines()).toEqual(['SR:CUR']);
+  });
+
+  it('adds the channels its visible rule reads (pvs), not those of other rules', () => {
+    const tint: Rule = {
+      id: 'tint',
+      name: 'tint',
+      targetProperty: 'outlineColor',
+      default: '#24a148',
+      pvs: [{ name: 'SEC:SEVR', trigger: true }],
+      conditions: [{ expression: '{0} >= 2', value: '#da1e28' }],
+    };
+    renderDoc([
+      area({ hoverShowsChannels: true, pv: 'SR:CUR', hoverText: 'tip' }, [
+        visibleOn('${SECTION}:MODE', 'SR:CUR'),
+        tint,
+      ]),
+    ]);
+    // Drawn once its visible rule has answered.
+    stub.push(-1);
+    pointerOn(areaNode());
+    expect(chipLines()).toEqual(['SR:CUR', 'Booster:MODE: tip']);
+  });
+
+  it("adds a visible formula rule's bindings, a formula:// binding expanded to its own", () => {
+    const formulas: FormulaDeclaration[] = [
+      {
+        name: 'inner',
+        expression: 'A + B',
+        bindings: { A: '${SECTION}:A', B: 'loc://flag?type=int&init=0' },
+      },
+      { name: 'outer', expression: 'A + B', bindings: { A: 'formula://inner', B: 'SR:B' } },
+    ];
+    const rule = {
+      id: 'vis',
+      name: 'visible',
+      targetProperty: 'visible',
+      default: true,
+      formula: 'outer',
+    } as Rule;
+    renderDoc([area({ hoverShowsChannels: true }, [rule])], makeHost(), {
+      formulas,
+    });
+    stub.push(1);
+    pointerOn(areaNode());
+    expect(chipLines()).toEqual(['Booster:A', 'loc://flag', 'SR:B']);
+  });
+
+  it('shows a loc:// channel without its query and a formula:// prop as its formula name', () => {
+    const formulas: FormulaDeclaration[] = [
+      { name: 'SUMCALC', expression: 'A + 1', bindings: { A: 'SR:A' } },
+    ];
+    const { wrapper } = renderDoc(
+      [
+        area({
+          hoverShowsChannels: true,
+          pv: 'formula://SUMCALC',
+          controlPV: 'loc://${SECTION}_set?type=float&init=2',
+        }),
+      ],
+      makeHost(),
+      { formulas }
+    );
+    pointerOn(wrapper);
+    expect(chipLines()).toEqual(['SUMCALC', 'loc://Booster_set']);
+  });
+
+  it('hides the names with hover details off but keeps the tip', () => {
+    const { wrapper } = renderDoc(
+      [area({ hoverShowsChannels: true, pv: 'SR:CUR', hoverText: 'beam current' })],
+      makeHost(),
+      { detailsShown: false }
+    );
+    pointerOn(wrapper);
+    expect(chipLines()).toEqual(['beam current']);
+    cleanup();
+    const bare = renderDoc([area({ hoverShowsChannels: true, pv: 'SR:CUR' })], makeHost(), {
+      detailsShown: false,
+    }).wrapper;
+    expect(bare.style.pointerEvents).toBe('none');
+    pointerOn(bare);
+    expect(hoverLayer(bare)).toBeNull();
+    expect(chipLines()).toEqual([]);
+  });
+
+  it('shows nothing for a node that reads no channel and carries no text', () => {
+    const { wrapper } = renderDoc([area({ hoverShowsChannels: true })]);
+    pointerOn(wrapper);
+    expect(hoverLayer(wrapper)).toBeNull();
+  });
+
+  it('lists a channel read twice once', () => {
+    renderDoc([area({ hoverShowsChannels: true, pv: 'SR:CUR' }, [visibleOn('SR:CUR')])]);
+    stub.push(-1);
+    pointerOn(areaNode());
+    expect(chipLines()).toEqual(['SR:CUR']);
   });
 });

@@ -3,11 +3,18 @@
 // its entries hand to the host, and how a node with several channels picks one.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { MockPVService } from '@slaclab/canopy-client';
+import { DISCONNECTED_PV, MockPVService } from '@slaclab/canopy-client';
+import type { PVData, PVListener, PVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
-import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
+import {
+  COPY_CSV_LABEL,
+  PASTE_CSV_LABEL,
+  WriteGate,
+  registerBuiltinWidgets,
+} from '@slaclab/canopy-screen-widgets';
+import type { WriteGateService, WriteRequest } from '@slaclab/canopy-screen-widgets';
 import type { PropertyValue, ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
 import { ScreenRenderer } from './ScreenRenderer.js';
 import { ActionHostContext } from '../actions/ActionHostContext.js';
@@ -243,5 +250,228 @@ describe('channel right-click menu', () => {
     expect(within(screen.getByTestId('canopy-pv-menu-head')).getByText('BPM:1:Phase')).toBeTruthy();
     fireEvent.click(item('Plot history of all 5'));
     expect(host.plotPVs).toHaveBeenLastCalledWith(CURVES.map((curve) => curve.y_channel));
+  });
+});
+
+// --- a waveform table's Copy/Paste rows -----------------------
+
+/** Serves fixed channels, each with what `data` states over a connected default. */
+class FixedService implements PVService {
+  readonly isConnected = true;
+  readonly puts: string[] = [];
+  private readonly data: Record<string, Partial<PVData>>;
+  constructor(data: Record<string, Partial<PVData>>) {
+    this.data = data;
+  }
+  private get(pv: string): PVData | undefined {
+    const d = this.data[pv];
+    return d ? { ...DISCONNECTED_PV, connected: true, ...d } : undefined;
+  }
+  subscribe(pv: string, listener: PVListener): () => void {
+    const d = this.get(pv);
+    if (d) listener(d);
+    return () => {};
+  }
+  put(pv: string, value: number | string | boolean): void {
+    this.puts.push(`${pv}=${String(value)}`);
+  }
+  getSnapshot(pv: string): PVData | undefined {
+    return this.get(pv);
+  }
+  connect(): void {}
+  disconnect(): void {}
+}
+
+const TABLE_PV = 'DEV:TBL';
+const TABLE = { pv: TABLE_PV, rows: 2, columns: 2 };
+const EDITABLE = { ...TABLE, editable: true };
+
+function waveform(writable = true): Partial<PVData> {
+  return { value: [1, 2, 3, 4], valueKind: 'waveform', writable };
+}
+
+function showTables(
+  children: WidgetNode[],
+  data: Record<string, Partial<PVData>>,
+  options: { writesOff?: boolean; resolveScreen?: (file: string) => Promise<ScreenJSON> } = {}
+) {
+  const requests: WriteRequest[] = [];
+  const gate: WriteGateService = {
+    confirmWrites: () => false,
+    run: async (w) => {
+      requests.push(...w);
+      return w.map(() => ({
+        outcome: 'confirmed' as const,
+        row: 'confirmed' as const,
+        code: null,
+        status: null,
+        detail: '',
+        coalesced: false,
+      }));
+    },
+  };
+  if (options.writesOff === true) {
+    gate.writes = () => ({ disabled: true, reason: 'Writes are off for this screen' });
+  }
+  const tables = new FixedService(data);
+  const host = makeHost();
+  const doc: ScreenJSON = {
+    schemaVersion: '1.0',
+    kind: 'screen',
+    id: 'top',
+    metadata: {
+      title: 'top',
+      source: { type: 'hand-authored' },
+      size: { width: 400, height: 300 },
+    },
+    macros: [],
+    root: {
+      id: 'root',
+      type: 'absolute-canvas',
+      props: {},
+      geometry: { x: 0, y: 0, width: 400, height: 300 },
+      children,
+    },
+  };
+  render(
+    <PVServiceProvider service={tables}>
+      <ActionHostContext.Provider value={host}>
+        <WriteGate.Provider value={gate}>
+          <ScreenRenderer
+            screen={doc}
+            {...(options.resolveScreen ? { resolveScreen: options.resolveScreen } : {})}
+          />
+        </WriteGate.Provider>
+      </ActionHostContext.Provider>
+    </PVServiceProvider>
+  );
+  return { requests, tables, host };
+}
+
+const tableNode = (props: Record<string, PropertyValue>) => ({
+  ...node('tbl', 'waveform-table', props),
+  geometry: { x: 10, y: 10, width: 200, height: 80 },
+});
+
+/** Stubs the clipboard: `readText` gives `pasted`; returns both spies. */
+function stubClipboard(pasted = '') {
+  const writeText = vi.fn<(text: string) => Promise<void>>(() => Promise.resolve());
+  const readText = vi.fn(() => Promise.resolve(pasted));
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText, readText } });
+  return { writeText, readText };
+}
+
+const flush = () =>
+  act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+
+const queryItem = (name: string) => screen.queryByRole('menuitem', { name });
+
+describe("a waveform table's Copy and Paste rows", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('Copy is always offered and copies the cells as CSV; a read-only table offers no Paste', async () => {
+    const { writeText } = stubClipboard();
+    showTables([tableNode(TABLE)], { [TABLE_PV]: waveform() });
+    expect(fireEvent.contextMenu(wrapper('tbl'))).toBe(false);
+    expect(queryItem(PASTE_CSV_LABEL)).toBeNull();
+    fireEvent.click(item(COPY_CSV_LABEL));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0]![0]).toMatch(/^1,2\r?\n3,4/);
+  });
+
+  it('Paste is offered while the table is writable and writes the clipboard through the table', async () => {
+    const { readText } = stubClipboard('10,20\n30,40');
+    const { requests, tables } = showTables([tableNode(EDITABLE)], { [TABLE_PV]: waveform() });
+    fireEvent.contextMenu(wrapper('tbl'));
+    expect(item(COPY_CSV_LABEL)).toBeTruthy();
+    fireEvent.click(item(PASTE_CSV_LABEL));
+    await flush();
+    expect(readText).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(requests).toEqual([
+        {
+          pv: TABLE_PV,
+          elements: [
+            { index: 0, value: 10 },
+            { index: 1, value: 20 },
+            { index: 2, value: 30 },
+            { index: 3, value: 40 },
+          ],
+        },
+      ])
+    );
+    expect(tables.puts).toEqual([]);
+  });
+
+  it('no Paste while the table is inert (writes off): Copy only, nothing written', async () => {
+    stubClipboard('10,20\n30,40');
+    const { requests } = showTables(
+      [tableNode(EDITABLE)],
+      { [TABLE_PV]: waveform() },
+      { writesOff: true }
+    );
+    fireEvent.contextMenu(wrapper('tbl'));
+    expect(item(COPY_CSV_LABEL)).toBeTruthy();
+    expect(queryItem(PASTE_CSV_LABEL)).toBeNull();
+    await flush();
+    expect(requests).toEqual([]);
+  });
+
+  it('no Paste on a channel served writable: false: Copy only, nothing written', async () => {
+    stubClipboard('10,20\n30,40');
+    const { requests, tables } = showTables([tableNode(EDITABLE)], {
+      [TABLE_PV]: waveform(false),
+    });
+    fireEvent.contextMenu(wrapper('tbl'));
+    expect(item(COPY_CSV_LABEL)).toBeTruthy();
+    expect(queryItem(PASTE_CSV_LABEL)).toBeNull();
+    await flush();
+    expect(requests).toEqual([]);
+    expect(tables.puts).toEqual([]);
+  });
+
+  it('two instances of one screen share node ids: each Paste writes only its own channel', async () => {
+    stubClipboard('10,20\n30,40');
+    const inner: ScreenJSON = {
+      schemaVersion: '1.0',
+      kind: 'screen',
+      id: 'panel',
+      metadata: {
+        title: 'panel',
+        source: { type: 'hand-authored' },
+        size: { width: 200, height: 100 },
+      },
+      macros: [{ name: 'P', default: 'UNSET' }],
+      root: {
+        id: 'p-root',
+        type: 'absolute-canvas',
+        props: {},
+        geometry: { x: 0, y: 0, width: 200, height: 100 },
+        children: [tableNode({ ...EDITABLE, pv: '${P}:TBL' })],
+      },
+    } as ScreenJSON;
+    const embed = (id: string, p: string, y: number): WidgetNode => ({
+      id,
+      type: 'embedded-display',
+      props: { file: 'panel.screen.json', macros: { P: p } },
+      geometry: { x: 0, y, width: 200, height: 100 },
+    });
+    const { requests } = showTables(
+      [embed('e-a', 'A', 0), embed('e-b', 'B', 120)],
+      { 'A:TBL': waveform(), 'B:TBL': waveform() },
+      { resolveScreen: () => Promise.resolve(inner) }
+    );
+    await waitFor(() => expect(document.querySelectorAll('[data-node-id="tbl"]')).toHaveLength(2));
+    const second = document.querySelectorAll<HTMLElement>('[data-node-id="tbl"]')[1]!;
+    fireEvent.contextMenu(second);
+    fireEvent.click(item(PASTE_CSV_LABEL));
+    await waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0]!.pv).toBe('B:TBL');
+    await flush();
+    expect(requests.map((r) => r.pv)).toEqual(['B:TBL']);
   });
 });

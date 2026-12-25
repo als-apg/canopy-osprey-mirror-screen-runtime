@@ -36,6 +36,7 @@ import type {
 import {
   childMacros,
   hasMacro,
+  hostInfoOf,
   newDisplayId,
   resolveScreenMacros,
   substituteMacros,
@@ -158,6 +159,11 @@ const ROLE_BY_TYPE: Record<string, ScreenPVRole> = {
   'pv-gauge': 'readback',
   'pv-tank': 'readback',
   'pv-thermometer': 'readback',
+  'pv-table': 'readback',
+  'analog-clock': 'readback',
+  'waveform-table': 'readback',
+  'live-image': 'readback',
+  'waterfall-plot': 'readback',
   'waveform-plot': 'plot',
   'xy-plot': 'plot',
   'pv-array-plot': 'plot',
@@ -184,9 +190,12 @@ export function pvRoleOf(type: string): ScreenPVRole {
 }
 
 // Prop keys that name a PV channel, at any depth (plot curves nest them):
-// `pv`, `pvName`, `channel`, `x_channel`/`y_channel`, `y_channels` (one channel
-// per array item), `readbackPV`, `controlPV`, ...
-const CHANNEL_KEY = /^(pv|pvName|channel|[A-Za-z0-9]+_channels?|[a-z][A-Za-z0-9]*(Channel|PV))$/;
+// `pv`, `pvName`, `channel`, `x_channel`/`y_channel`, `y_channels` and
+// `channels` and any `*Channels` array (one channel per item: a live image's
+// `roiReadChannels`, `roiWriteChannels`), `readbackPV`, `controlPV`,
+// `labelsChannel`, ...
+const CHANNEL_KEY =
+  /^(pv|pvName|channels?|[A-Za-z0-9]+_channels?|[a-z][A-Za-z0-9]*(Channels?|PV))$/;
 // Props never read for channels: actions write, rules are read separately,
 // an embed's macros are values for the child, not PVs of this screen, and the
 // channels of a hover label are subscribed only while the label shows.
@@ -296,7 +305,8 @@ export function ruleChannels(
   const out: string[] = [];
   for (const rule of rules ?? []) {
     if ('formula' in rule) {
-      const formula = formulas?.find((f) => f.name === rule.formula);
+      const name = formulaName(rule.formula);
+      const formula = formulas?.find((f) => f.name === name);
       for (const binding of Object.values(formula?.bindings ?? {})) {
         out.push(substituteMacros(binding, macros));
       }
@@ -305,6 +315,50 @@ export function ruleChannels(
     }
   }
   return out.map((name) => name.trim()).filter((name) => name !== '');
+}
+
+/**
+ * The channels a node's `visible` rules read, in rule order: a conditional
+ * rule's `pvs[].name`, a formula rule's bindings, macro-substituted with the
+ * node's instance macros, trimmed, blanks dropped. Unlike `ruleChannels`, a
+ * `formula://` name among them is expanded to the channels its declaration
+ * binds, recursively (a formula met again on the way is not re-expanded); a
+ * `formula://` pv the screen does not declare is kept as written, and a
+ * formula rule naming an undeclared formula reads nothing.
+ */
+export function visibleRuleChannels(
+  rules: readonly Rule[] | undefined,
+  formulas: readonly FormulaDeclaration[] | undefined,
+  macros: MacroValues
+): string[] {
+  const out: string[] = [];
+  const expanding = new Set<string>();
+  const expandFormula = (name: string): boolean => {
+    const formula = formulas?.find((f) => f.name === name);
+    if (formula === undefined) return false;
+    if (expanding.has(name)) return true;
+    expanding.add(name);
+    for (const binding of Object.values(formula.bindings ?? {})) {
+      add(substituteMacros(binding, macros));
+    }
+    expanding.delete(name);
+    return true;
+  };
+  const add = (raw: string): void => {
+    const name = raw.trim();
+    if (name === '') return;
+    if (isFormulaRef(name) && expandFormula(formulaName(name))) return;
+    out.push(name);
+  };
+  for (const rule of rules ?? []) {
+    if (rule.targetProperty !== 'visible') continue;
+    if ('formula' in rule) {
+      expandFormula(formulaName(rule.formula));
+    } else {
+      for (const pv of rule.pvs) add(substituteMacros(pv.name, macros));
+    }
+  }
+  return out;
 }
 
 /**
@@ -617,7 +671,7 @@ class GroupBuilder {
   rules(rules: readonly Rule[] | undefined): void {
     for (const rule of rules ?? []) {
       if ('formula' in rule) {
-        this.useFormula(rule.formula);
+        this.useFormula(formulaName(rule.formula));
       } else {
         for (const pv of rule.pvs) this.add(substituteMacros(pv.name, this.macros), 'rule');
       }
@@ -653,6 +707,8 @@ export async function expandScreen(
   const groups: ScreenPVGroup[] = [];
   const nodes: ExpandedNode[] = [];
   const hidden: ExpandedNode[] = [];
+  // Every instance's `hostValue` macros come from the top screen.
+  const host = hostInfoOf(screen);
 
   async function visit(instance: Instance): Promise<void> {
     const { screen: doc, macros } = instance;
@@ -707,7 +763,7 @@ export async function expandScreen(
         const handed = childMacros(macros, slot.nodeMacros);
         return {
           screen: selectGroup(child, slot.group),
-          macros: resolveScreenMacros(child, handed),
+          macros: resolveScreenMacros(child, handed, host),
           depth: instance.depth + 1,
           key: embedInstanceKey(instance.key, slot.index, slot.node.id),
           detail: macroSummary(slot.nodeMacros, handed),
@@ -724,7 +780,12 @@ export async function expandScreen(
 
   await visit({
     screen,
-    macros: topScreenMacros(screen, options.macros ?? {}, options.displayId ?? newDisplayId()),
+    macros: topScreenMacros(
+      screen,
+      options.macros ?? {},
+      options.displayId ?? newDisplayId(),
+      host
+    ),
     depth: 0,
     key: '',
     detail: '',

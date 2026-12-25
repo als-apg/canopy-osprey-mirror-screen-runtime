@@ -198,6 +198,30 @@ export interface ActionContext {
    * whatever its target.
    */
   readonly beside?: boolean;
+  /**
+   * Start the hosting screen afresh (`reload_display`): its document is read
+   * again and it remounts with `macros` over the macros it was given, as its
+   * in-memory macro set. Absent where the host cannot reload a screen.
+   */
+  reload?(macros?: MacroValues): void;
+  /** Print the hosting screen (`print_display`). Absent where it cannot. */
+  print?(): void;
+  /**
+   * Show the hosting screen's tile maximized, or the screen full screen
+   * (`maximize_display`). Absent where it cannot.
+   */
+  maximize?(fullScreen: boolean): void;
+  /**
+   * The macro values replaced on the hosting top screen since it started
+   * (a macro chooser's), read by `reload_display` and `open_display`.
+   */
+  replacedMacros?(): MacroValues;
+  /**
+   * The names of the hosting screen's macros it computes itself (declared
+   * with `hostValue` or `derivedFrom`): `open_display` hands them on only
+   * when its own `macros` name them.
+   */
+  readonly computedMacros?: readonly string[];
 }
 
 function withQuery(url: string, macros: Readonly<Record<string, string>>): string {
@@ -244,20 +268,41 @@ function checkUrl(url: string, ctx: ActionContext): boolean {
  * not given (the converter declares those with an empty default), and the
  * opened screen then keeps its own default or shows the macro, as caQtDM
  * does, instead of an empty string.
+ *
+ * A macro the screen computes (`extra.computed`: declared with `hostValue` or
+ * `derivedFrom`) is the screen's own, like the built-ins, and is handed on
+ * only when the action's list names it. The values replaced on the screen
+ * (`extra.replaced`) are read by the list's own entries: a reference in the
+ * list sees the replaced value, every other macro is handed on as given.
  */
 export function openDisplayTarget(
   action: { file: string; macros?: Readonly<Record<string, string>> },
   macros: MacroValues,
-  sourceType?: string
+  sourceType?: string,
+  extra: { computed?: readonly string[]; replaced?: MacroValues } = {}
 ): { file: string; macros: Record<string, string> } {
+  const list = action.macros;
+  const named = (name: string) => list !== undefined && Object.hasOwn(list, name);
+  const computed = new Set(extra.computed ?? []);
   const effective: Record<string, string> = {};
   for (const [name, value] of Object.entries(macros)) {
     if (name !== DISPLAY_ID_MACRO && name !== DISPLAY_NAME_MACRO) effective[name] = value;
   }
-  const handed: Record<string, string> = { ...childMacros(effective, action.macros) };
+  const resolved: Record<string, string> = { ...childMacros(effective, list) };
+  const replaced = extra.replaced ?? {};
+  if (list !== undefined && Object.keys(replaced).length > 0) {
+    const seen = childMacros({ ...effective, ...replaced }, list);
+    for (const name of Object.keys(list)) {
+      if (typeof list[name] === 'string') resolved[name] = seen[name]!;
+    }
+  }
+  const handed: Record<string, string> = {};
+  for (const [name, value] of Object.entries(resolved)) {
+    if (!computed.has(name) || named(name)) handed[name] = value;
+  }
   if (sourceType !== undefined && UNSET_WHEN_EMPTY.has(sourceType)) {
     for (const [name, value] of Object.entries(handed)) {
-      if (value === '' && action.macros?.[name] !== '') delete handed[name];
+      if (value === '' && list?.[name] !== '') delete handed[name];
     }
   }
   return { file: substituteMacros(action.file, { ...macros, ...handed }), macros: handed };
@@ -270,7 +315,11 @@ async function openDisplay(
   action: Extract<Action, { type: 'open_display' }>,
   ctx: ActionContext
 ): Promise<void> {
-  const { file, macros } = openDisplayTarget(action, ctx.macros, ctx.sourceType);
+  const replaced = ctx.replacedMacros?.();
+  const { file, macros } = openDisplayTarget(action, ctx.macros, ctx.sourceType, {
+    ...(ctx.computedMacros !== undefined ? { computed: ctx.computedMacros } : {}),
+    ...(replaced !== undefined ? { replaced } : {}),
+  });
   const base = await ctx.resolveManifest(file);
   if (base === null || base === undefined) {
     ctx.showError(`No screen for ${file}`);
@@ -654,6 +703,18 @@ export async function dispatchActions(
         break;
       case 'close_display':
         ctx.close();
+        break;
+      case 'reload_display':
+        if (ctx.reload) ctx.reload(ctx.replacedMacros?.());
+        else ctx.showError('Reloading this screen is not available here');
+        break;
+      case 'print_display':
+        if (ctx.print) ctx.print();
+        else ctx.showError('Printing this screen is not available here');
+        break;
+      case 'maximize_display':
+        if (ctx.maximize) ctx.maximize(action.fullScreen === true);
+        else ctx.showError('Maximizing this screen is not available here');
         break;
       case 'open_webpage': {
         const url = substituteMacros(action.url, ctx.macros);

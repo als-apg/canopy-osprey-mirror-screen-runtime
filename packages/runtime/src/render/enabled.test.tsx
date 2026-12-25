@@ -84,7 +84,7 @@ function wrapperOf(id: string): HTMLElement {
 }
 
 describe('enabled', () => {
-  it('a node without `enabled` runs its actions and is drawn as before', async () => {
+  it('a node without `enabled` runs its actions and is drawn at full opacity', async () => {
     const put = vi.spyOn(service, 'put');
     render(
       <PVServiceProvider service={service}>

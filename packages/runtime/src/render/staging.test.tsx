@@ -187,6 +187,8 @@ describe('a staged value goes with its entry', () => {
         />
       )
     );
+    // The entry writes: it is inert until its `visible` rule answers.
+    stub.push(DEFAULT);
     await type(node('e1'), '2.5');
     await waitFor(() => expect(count('apply')).toBe('1'));
     stub.push(ARM);
@@ -432,6 +434,8 @@ describe('a value that leaves the screen while its run is under way', () => {
         apply(),
       ])
     );
+    // The second entry writes: it is inert until its `visible` rule answers.
+    stub.push(DEFAULT);
     await type(node('e1'), '1');
     await type(node('e2'), '2');
     await type(node('e3'), '3');
