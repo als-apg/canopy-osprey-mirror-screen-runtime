@@ -23,6 +23,7 @@ import {
 import {
   EMPTY_STATE_MESSAGE,
   NOT_A_STATE_MESSAGE,
+  noStateInBaseMessage,
   channelKind,
   entryBaseOf,
   parseBaseEntry,
@@ -437,17 +438,19 @@ interface EntryRules {
 /**
  * What Enter on the typed text `draft` writes: the value, the text it was read
  * from, and whether that text is a number's (`entered` in the dialog); else the
- * message that says why nothing is written, or null for nothing with no word.
+ * message that says why nothing is written.
  */
 function readEntry(
   draft: string,
   { kind, base, units, limits, binary, states }: EntryRules
-): { value: number | string; text: string; number: boolean } | { message: string } | null {
+): { value: number | string; text: string; number: boolean } | { message: string } {
   const text = withoutUnits(draft, units);
   if (base !== undefined && kind !== 'scalar') {
-    // On a string channel the typed text verbatim, as a string. An enum
-    // channel or no kind known: nothing is written.
-    return kind === 'string' ? { value: draft, text: draft, number: false } : null;
+    // On a string channel the typed text verbatim, as a string. On an enum
+    // channel (a field on any other kind is inert) nothing is written.
+    return kind === 'string'
+      ? { value: draft, text: draft, number: false }
+      : { message: noStateInBaseMessage(base) };
   }
   if (kind === 'scalar') {
     const parsed =
@@ -490,7 +493,6 @@ function typedValue(
   for (const text of texts) {
     if (text === undefined || /[\r\n]/.test(text)) continue;
     const read = readEntry(text, rules);
-    if (read === null) continue;
     if ('message' in read) {
       reason = read.message;
       continue;
@@ -714,7 +716,7 @@ export function CarbonPVTextInput({
         }
         if (typeof pv.value !== 'number' || parsed.value !== Math.trunc(pv.value)) return;
         deliver(parsed.value, readbackText, readbackText);
-      }
+      } else setRefusal(noStateInBaseMessage(base));
       return;
     }
     if (draft === null) return;
@@ -723,8 +725,7 @@ export function CarbonPVTextInput({
       return;
     }
     const read = readEntry(draft, rules);
-    if (read === null) setDraft(null);
-    else if ('message' in read)
+    if ('message' in read)
       setRefusal(read.message); // The field keeps the draft and says why.
     else deliver(read.value, read.number ? read.text : undefined, read.text);
   };

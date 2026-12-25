@@ -3,7 +3,7 @@
 // in every other state, so a choice on it (CameraExpert w-046 on CAM:INIT) draws
 // the same buttons in the views pass as in the writers pass.
 import { describe, expect, it } from 'vitest';
-import { SCREEN_STATES, enumChannel, inState } from './channels.js';
+import { SCREEN_STATES, enumChannel, inState, typedText } from './channels.js';
 
 describe('inState', () => {
   it('keeps an enum channel enum, with the state value', () => {
@@ -35,5 +35,20 @@ describe('inState', () => {
     expect(combo.reserves).toEqual(['ACM:TEST:MBBO']);
     const out = inState({ 'ACM:TEST:MBBO': enumChannel('ACM:TEST:MBBO') }, combo.channels);
     expect(out['ACM:TEST:MBBO']!.enumChoices).toBeUndefined();
+  });
+});
+
+describe('typedText', () => {
+  it('types the label of another state on an enum channel', () => {
+    const channel = enumChannel('GM84:OP:demoBI');
+    expect(typedText(channel)).toBe('On');
+    expect(typedText({ ...channel, value: 1 })).toBe('Off');
+  });
+  it('passes over a state without a label', () => {
+    expect(typedText(enumChannel('QTDN:TEST:MBBO'))).toBe('RESET');
+  });
+  it('types 7 on every other channel', () => {
+    expect(typedText({ value: 0 })).toBe('7');
+    expect(typedText(undefined)).toBe('7');
   });
 });

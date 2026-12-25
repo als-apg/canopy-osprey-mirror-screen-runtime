@@ -432,6 +432,15 @@ export const ENUM_RECORDS: Readonly<Record<string, readonly string[]>> = {
   'QUAD2:COM:2': ['OFF', 'ON', 'RESET'],
 };
 
+/**
+ * What the writers pass types into a text entry on `channel`: on an enum channel the label of
+ * a state it is not in, as the entry writes no other text there, else `7`.
+ */
+export function typedText(channel: MockChannel | undefined): string {
+  const labels = channel?.enumChoices ?? [];
+  return labels.find((label, state) => label.trim() !== '' && state !== channel?.value) ?? '7';
+}
+
 /** A channel served as an enum: state 0 of its record's strings, else of {@link GENERIC_ENUM}. */
 export function enumChannel(pv: string): MockChannel {
   return { value: 0, enumChoices: ENUM_RECORDS[pv] ?? GENERIC_ENUM };

@@ -197,6 +197,31 @@ describe('pv-text-input entryBase', () => {
     expect(written()).toEqual([]);
   });
 
+  it.each([
+    ['octal', OCTAL, 'No state can be entered in octal'],
+    ['hex', HEX, 'No state can be entered in hex'],
+  ])('an enum channel refuses an %s entry beside the field', async (_, props, message) => {
+    channel = { ...scalar(1), displayValue: 'ON', enumChoices: ['OFF', 'ON'], valueKind: 'enum' };
+    const { el } = mount(props);
+    const refusal = () => {
+      const id = el.getAttribute('aria-describedby');
+      return id === null ? null : (document.getElementById(id)?.textContent ?? null);
+    };
+    for (const text of ['OFF', '0', 'xyz', '']) {
+      await typeEnter(el, text);
+      expect(el.value, text).toBe(text);
+      expect(el.getAttribute('aria-invalid'), text).toBe('true');
+      expect(refusal(), text).toBe(message);
+    }
+    fireEvent.keyDown(el, { key: 'Escape' });
+    expect(el.value).toBe('ON');
+    expect(el.getAttribute('aria-invalid')).not.toBe('true');
+    // Enter with nothing typed would write the shown text on another channel.
+    await enter(el);
+    expect(refusal()).toBe(message);
+    expect(written()).toEqual([]);
+  });
+
   it('nothing is written on a channel of another or no known kind', async () => {
     for (const valueKind of ['waveform', undefined]) {
       channel = { ...scalar(15), valueKind };

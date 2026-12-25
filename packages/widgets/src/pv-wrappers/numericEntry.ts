@@ -7,6 +7,11 @@ export const NOT_A_NUMBER_MESSAGE = 'Not a number';
 export const EMPTY_STATE_MESSAGE = 'Enter a state';
 export const NOT_A_STATE_MESSAGE = 'Not a state of this channel';
 
+/** Why an octal or hex entry writes nothing to a channel of named states. */
+export function noStateInBaseMessage(base: EntryBase): string {
+  return `No state can be entered in ${base}`;
+}
+
 export type NumericEntry =
   | { ok: true; value: number }
   | { ok: false; reason: 'empty' | 'not_a_number' | 'out_of_range'; message: string };

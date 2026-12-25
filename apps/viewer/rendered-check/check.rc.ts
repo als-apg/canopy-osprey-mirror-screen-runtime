@@ -33,6 +33,7 @@ import {
   enumChannel,
   inState,
   sine,
+  typedText,
 } from './channels.js';
 import type { ScreenState } from './channels.js';
 import {
@@ -2008,11 +2009,15 @@ async function reachable(target: Locator): Promise<boolean> {
     .catch(() => false);
 }
 
-/** Performs the gesture on the node; returns what it did (or why it could not). */
+/**
+ * Performs the gesture on the node; returns what it did (or why it could not).
+ * `text` is what a text entry is given.
+ */
 async function perform(
   page: Page,
   el: Locator,
   gesture: string,
+  text: string,
   moved: () => Promise<boolean> = async () => true,
   sender: { sendsTo: SendsTo; instance: string } | null = null
 ): Promise<string> {
@@ -2034,22 +2039,22 @@ async function perform(
       },
       { target: to.target, pages: to.pages, instance }
     );
-  const typeSeven = async (): Promise<string> => {
+  const typeText = async (): Promise<string> => {
     const input = await first('input:not([type="hidden"]), textarea, [contenteditable="true"]');
     if (input && (await input.isEditable().catch(() => false))) {
       await press(page, input);
-      await input.fill('7', QUICK);
+      await input.fill(text, QUICK);
       await input.press('Enter');
-      return 'typed 7 + Enter';
+      return `typed ${text} + Enter`;
     }
     await press(page, input ?? el);
-    await page.keyboard.type('7');
+    await page.keyboard.type(text);
     await page.keyboard.press('Enter');
-    return 'pressed, typed 7 + Enter (no editable input)';
+    return `pressed, typed ${text} + Enter (no editable input)`;
   };
   switch (gesture) {
     case 'text':
-      return typeSeven();
+      return typeText();
     case 'wheel': {
       // A digit wheel: its increase button, then its apply button when it has one.
       // The last one steps the smallest digit: a step that stays inside the limits.
@@ -2094,7 +2099,7 @@ async function perform(
         }
         return `pressed ${upName}${then}`;
       }
-      return typeSeven();
+      return typeText();
     }
     case 'slider': {
       const handle = await first('[role="slider"], input[type="range"]');
@@ -2586,6 +2591,7 @@ if (PASSES.has('writers')) {
                 page,
                 el,
                 gestureOf(w),
+                typedText(channels[w.writeChannels[0] ?? '']),
                 moved,
                 w.sendsTo ? { sendsTo: w.sendsTo, instance: w.instance ?? '' } : null
               );

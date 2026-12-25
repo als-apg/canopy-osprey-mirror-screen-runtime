@@ -179,7 +179,7 @@ of a caQtDM widget of a writing class but that `isWriter` does not accept: a caQ
 writing classes are the converter's `WRITING_CLASSES`, read from its source. Each writer gets its own gesture once
 with its channels served `writable: true` and once with them served `writable: false`:
 
-- a text entry: type `7` and press Enter;
+- a text entry: type `7`, or on an enum channel the label of a state it is not in, and press Enter;
 - a digit wheel: press its last Increase button, then its apply button if it has one; a wheel
   that does not change (at its upper limit) is then pressed on its last Decrease button;
 - a slider: ArrowUp and ArrowRight on the handle;
