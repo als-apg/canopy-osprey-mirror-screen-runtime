@@ -11,7 +11,9 @@
 // or a run that stopped skips the rest of the action list. Every write that
 // does not go through the gate (a local channel, or any write with no gate)
 // goes through one call, `dispatchLocalWrite`: it is the only put in this
-// module.
+// module. With no gate a machine write is judged there as the gate judges one
+// (`directRefusal`); one that is refused stops the list, and nothing of its
+// stretch is sent when one of its writes is refused at the start.
 //
 // `apply_staged` writes the values staged in its scope, in the node's screen
 // instance and the instances embedded below it, as one gate run of its own, in
@@ -72,6 +74,7 @@ import type {
   StagingStore,
   WriteDialogText,
   WriteGateService,
+  WritableHandle,
   WriteOutcome,
   WritePassword,
   WriteRequest,
@@ -79,6 +82,7 @@ import type {
   WriteRunResult,
 } from '@slaclab/canopy-screen-widgets';
 import {
+  directRefusal,
   exactNumberText,
   opensFile,
   passwordGranted,
@@ -120,6 +124,12 @@ export interface ActionContext {
   readonly pvService: {
     put(pvName: string, value: string | number): MaybePromise<unknown>;
   };
+  /**
+   * What the page knows of a machine channel now (its connection, kind, states
+   * and write access), or undefined for one it does not follow. With no `gate`
+   * a write is judged by it as the gate judges one; absent, it is not judged.
+   */
+  channelNow?(pv: string): Omit<WritableHandle, 'address' | 'put'> | undefined;
   /**
    * Map a display file to a viewer URL, or `null`/`undefined` when no screen
    * exists for it. The caller resolves relative paths against the declaring
@@ -353,16 +363,34 @@ export function unavailableReason(action: RuntimeAction, macros: MacroValues): s
   }
 }
 
+/** A write that does not go through the gate, and what its channel was when it was asked for. */
+type LocalWrite = Pick<StagedValue, 'pv' | 'madeFor'> & { readonly value: string | number };
+
+/** Whether the first of `writes` its channel does not take now (`directRefusal`) is refused: says why. */
+function refusedNow(ctx: ActionContext, writes: readonly LocalWrite[], partWay = false): boolean {
+  if (ctx.channelNow === undefined) return false;
+  for (const { pv, value, madeFor } of writes) {
+    const reason = directRefusal({ ...ctx.channelNow(pv), address: pv }, value, madeFor, partWay);
+    if (reason === null) continue;
+    refuse(ctx, reason);
+    return true;
+  }
+  return false;
+}
+
 /**
  * A write that does not go through the gate: a local channel (loc://,
  * formula://) on the instance router, or any write when no gate is provided.
+ * False when its channel does not take it: nothing was sent.
  */
 async function dispatchLocalWrite(
   ctx: ActionContext,
-  pvName: string,
-  value: string | number
-): Promise<void> {
-  await ctx.pvService.put(pvName, value);
+  write: LocalWrite,
+  partWay = false
+): Promise<boolean> {
+  if (refusedNow(ctx, [write], partWay)) return false;
+  await ctx.pvService.put(write.pv, write.value);
+  return true;
 }
 
 const CONTINUES = new Set(['confirmed', 'mismatch', 'unconfirmed']);
@@ -439,16 +467,17 @@ async function applyStaged(scope: string, ctx: ActionContext): Promise<boolean> 
   const end = staging.begin(scope);
   try {
     if (gate === null) {
+      const direct: LocalWrite[] = [];
       for (const group of writes) {
-        if (!held(group)) return false;
-        const s = group[0]!;
+        const { pv, value, madeFor } = group[0]!;
         // A staged value is typed text, never an array: no array write without the gate.
-        if (typeof s.value === 'object') return false;
-        await dispatchLocalWrite(
-          ctx,
-          s.pv,
-          typeof s.value === 'boolean' ? Number(s.value) : s.value
-        );
+        if (typeof value === 'object') return false;
+        direct.push({ pv, value: typeof value === 'boolean' ? Number(value) : value, madeFor });
+      }
+      if (refusedNow(ctx, direct)) return false;
+      for (const [i, group] of writes.entries()) {
+        if (!held(group)) return false;
+        if (!(await dispatchLocalWrite(ctx, direct[i]!, i > 0))) return false;
         for (const each of group) staging.clear(scope, each.pv, each);
       }
       return true;
@@ -566,8 +595,10 @@ async function restoreValues(action: ValueSetAction, ctx: ActionContext): Promis
       return false;
     }
   }
-  for (const w of writes) {
-    if (!machine.includes(w)) await dispatchLocalWrite(ctx, w.pv, w.value);
+  const direct = writes.filter((w) => !machine.includes(w));
+  if (refusedNow(ctx, direct)) return false;
+  for (const [i, w] of direct.entries()) {
+    if (!(await dispatchLocalWrite(ctx, w, i > 0))) return false;
   }
   return true;
 }
@@ -653,7 +684,7 @@ export async function dispatchActions(
   // waits that lie between two of them: each is the run's, carried by the
   // write after it (waits add up, to the millisecond).
   const runOf = (index: number) => {
-    const writes: WriteRequest[] = [];
+    const writes: (WriteRequest & LocalWrite)[] = [];
     const inRun = new Set<number>();
     let pending: number[] = [];
     for (const [i, a] of actions.entries()) {
@@ -679,12 +710,20 @@ export async function dispatchActions(
     switch (action.type) {
       case 'write_pv': {
         const pv = substituteMacros(action.pvName, ctx.macros);
-        if (gate === null || isGateBypass(pv)) {
-          await dispatchLocalWrite(ctx, pv, action.value);
+        const write = { pv, value: action.value };
+        if (isGateBypass(pv)) {
+          await dispatchLocalWrite(ctx, write);
           break;
         }
-        if (ran.has(stretchOf[index]!)) break; // already sent with its stretch's run
+        const first = !ran.has(stretchOf[index]!);
         ran.add(stretchOf[index]!);
+        if (gate === null) {
+          // As a gate run: nothing of the stretch is sent when one of its writes cannot be.
+          if (first && refusedNow(ctx, runOf(index).writes)) return;
+          if (!(await dispatchLocalWrite(ctx, write, !first))) return;
+          break;
+        }
+        if (!first) break; // already sent with its stretch's run
         const { writes: machine, inRun } = runOf(index);
         for (const i of inRun) waited.add(i);
         const options = clickOptions(ctx);

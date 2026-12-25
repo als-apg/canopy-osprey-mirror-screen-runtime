@@ -663,6 +663,57 @@ describe('dispatchActions with a write gate', () => {
   });
 });
 
+describe('machine writes with no gate, by what the page knows of the channel', () => {
+  const channels: Record<string, object> = {
+    N: { connected: true, valueKind: 'scalar' },
+    E: { connected: true, valueKind: 'enum', enumChoices: ['Off', 'On'] },
+    LOST: { connected: false },
+  };
+  const setup = () => {
+    const ctx = makeCtx({ channelNow: (pv) => channels[pv] as never });
+    const load = async () => ({ N: 1, E: 5, LOST: 1, 'loc://l': 1 });
+    return { ...ctx, valueSets: { load, save: async () => {} }, staging: createStagingStore() };
+  };
+  const NO_STATE = 'error E: The value to write is not a state of the channel; nothing written';
+  const write = (pvName: string, value: number | string) =>
+    ({ type: 'write_pv', pvName, value }) as const;
+  const close = { type: 'close_display' } as const;
+
+  it('a list that has a refused write sends no machine write and stops', async () => {
+    const ctx = setup();
+    await dispatchActions([write('loc://l', 1), write('N', 1), write('E', 5), close], ctx);
+    expect(ctx.calls).toEqual(['put loc://l=1', NO_STATE]);
+  });
+
+  it('a write refused after others went says that it was not sent', async () => {
+    const ctx = setup();
+    const put = ctx.pvService.put;
+    const lose = { ...channels };
+    ctx.pvService.put = (pv, value) => {
+      delete channels.E;
+      return put(pv, value);
+    };
+    await dispatchActions([write('N', 1), write('E', 1), close], ctx);
+    Object.assign(channels, lose);
+    expect(ctx.calls).toEqual(['put N=1', 'error E: The channel is not connected; not sent']);
+  });
+
+  it('a saved set or staged values with a refused one write nothing', async () => {
+    const ctx = setup();
+    await dispatchActions([{ type: 'restore_values', set: 's', pvs: ['N', 'E'] }, close], ctx);
+    ctx.staging.attach('g', 'N');
+    ctx.staging.attach('g', 'E');
+    ctx.staging.set('g', { pv: 'N', value: 1 });
+    ctx.staging.set('g', { pv: 'E', value: 1, madeFor: { kind: 'enum', states: ['Off', 'Up'] } });
+    await dispatchActions([{ type: 'apply_staged', scope: 'g' }, close], ctx);
+    expect(ctx.calls).toEqual([
+      NO_STATE,
+      'error The state this write was asked for is no longer that state of the channel, so it is not sent',
+    ]);
+    expect(ctx.staging.list('g')).toHaveLength(2);
+  });
+});
+
 describe('wait', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());

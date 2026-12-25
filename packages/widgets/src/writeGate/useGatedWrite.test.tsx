@@ -155,6 +155,36 @@ describe('useGatedWrite.write', () => {
     warn.mockRestore();
   });
 
+  it('hands the gate the release of a held press with the press', async () => {
+    const { gate } = fakeGate('confirmed');
+    const run = vi.spyOn(gate, 'run');
+    const { h } = handle('SIM:X');
+    const { result } = renderHook(() => useGatedWrite(h), { wrapper: withGate(gate) });
+    act(() => void result.current.press(1, 0, 1));
+    const release = { pv: 'SIM:X', value: 0, release: true };
+    expect(run.mock.calls[0]![0]).toEqual([{ pv: 'SIM:X', value: 1 }]);
+    expect(run.mock.calls[0]![1]!.release).toEqual(release);
+    await act(async () => firePointer(window, 'pointerup', 1));
+    expect(await run.mock.calls[0]![1]!.tail).toEqual([release]);
+  });
+
+  it.each([
+    ['SIM:X', [1]],
+    ['loc://x', [1, 0]],
+  ])('puts the release of %s after its kind changed: %j', async (address, sent) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { h, puts } = handle(address);
+    const at = (valueKind: string) => ({ ...h, connected: true, value: 0, valueKind });
+    const { result, rerender } = renderHook((props) => useGatedWrite(props.at), {
+      initialProps: { at: at('scalar') },
+    });
+    await act(async () => void (await result.current.press(1, 0, 1)));
+    rerender({ at: at('string') });
+    firePointer(window, 'pointerup', 1);
+    expect(puts).toEqual(sent);
+    warn.mockRestore();
+  });
+
   it.each(['loc://tv', 'formula://lab/x'])(
     'passes a local channel %s through even with a provider',
     async (address) => {

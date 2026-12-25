@@ -1206,7 +1206,9 @@ export function createWriteGate(
     strict: boolean,
     check: WriteRunOptions['check'],
     via: string | null,
-    atStart: ReadonlyMap<string, MadeFor | undefined>
+    atStart: ReadonlyMap<string, MadeFor | undefined>,
+    // The release the tail of a held press will bring: judged with the press.
+    release: WriteRequest | undefined
   ): Promise<{ outcomes: WriteOutcome[]; n: number }> {
     const outcomes: WriteOutcome[] = [];
     let n = listed.length;
@@ -1286,7 +1288,8 @@ export function createWriteGate(
       return true;
     };
     for (const [at, { write, index }] of listed.entries()) {
-      if (!(await sendOne(write, index, listed[at + 1]?.write))) return { outcomes, n };
+      const next = listed[at + 1]?.write ?? release;
+      if (!(await sendOne(write, index, next))) return { outcomes, n };
     }
     if (tail !== undefined) {
       // Wait for the tail only when a release could still follow.
@@ -1397,7 +1400,8 @@ export function createWriteGate(
           options?.stopUnlessConfirmed === true,
           options?.check,
           options?.via ?? null,
-          atStart
+          atStart,
+          options?.release
         );
         const summary = summarize(
           outcomes,

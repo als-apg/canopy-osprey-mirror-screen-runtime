@@ -798,6 +798,234 @@ describe('what the channel is at the send', () => {
   });
 });
 
+describe('a held button whose press waits behind another run', () => {
+  const THREE = ['A', 'B', 'C'];
+  const list = node(
+    'regular-button',
+    {
+      label: 'List',
+      actions: ['A', 'B'].map((pvName) => ({ type: 'write_pv', pvName, value: 1 })),
+    },
+    'list'
+  );
+  const later = async () => {
+    for (let i = 0; i < 20; i++) await act(() => new Promise((r) => setTimeout(r, 5)));
+  };
+  // While the list writes B, the channel of the button is served anew.
+  it.each<[string, object, number, () => void, unknown[]]>([
+    [
+      'its release is no state by then',
+      { pressValue: 1, releaseValue: 2 },
+      0,
+      () => set('W', 0, { enumChoices: ['A', 'B'] }),
+      [],
+    ],
+    [
+      'its release on one bit is no state by then',
+      { bit: 1, pressValue: 0, releaseValue: 1 },
+      0,
+      () => set('W', 0, { enumChoices: ['A', 'B'] }),
+      [],
+    ],
+    [
+      'no states are listed by then',
+      { pressValue: 1, releaseValue: 2 },
+      0,
+      () => set('W', 0, { enumChoices: [] }),
+      [],
+    ],
+    [
+      'one state is listed by then',
+      { pressValue: 0, releaseValue: 1 },
+      1,
+      () => set('W', 0, { enumChoices: ['A'] }),
+      [],
+    ],
+    ['nothing changed', { pressValue: 1, releaseValue: 2 }, 0, () => {}, [1, 2]],
+  ])('%s', async (_what, props, value, change, expected) => {
+    services.writes!.confirmWrites = () => false;
+    for (const pv of ['A', 'B']) set(pv, 0);
+    set('W', value, { enumChoices: THREE });
+    onSubmit = (pv) => {
+      if (pv === 'B') change();
+      return 'confirmed';
+    };
+    docs.top = doc('top', [
+      list,
+      node('pv-button', { pv: 'W', label: 'Hold', buttonType: 'push', ...props }, 'hold'),
+    ]);
+    open('');
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+    fireEvent.click(screen.getByText('List'));
+    await flush();
+    fireEvent.pointerDown(document.querySelector('[data-node-id="hold"] button')!, {
+      button: 0,
+      pointerId: 1,
+      isPrimary: true,
+    });
+    await later();
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await later();
+    expect(sent.filter(([pv]) => pv === 'W').map(([, sentValue]) => sentValue)).toEqual(expected);
+  });
+});
+
+describe('a channel of another kind than at the click', () => {
+  const two = [0, 1].map((bit) => node('pv-toggle', { pv: 'W', bit }, `b${bit}`));
+  const DIGITS = { enumChoices: ['0', '1', '2'] };
+  const wait = () => act(() => new Promise((r) => setTimeout(r, BIT_PAUSE_S * 1000 + 100)));
+
+  it('no bit is restored where a number channel holds named states at the send', async () => {
+    set('W', 1);
+    await press(two, { W: scalar(2, [0, 1]) });
+    expect(rows()).toEqual(['Write W bit 0', 'Write W bit 1']);
+    onSubmit = (pv, value) => {
+      set(pv, value as number, DIGITS);
+      return 'confirmed';
+    };
+    act(() => set('W', 1, DIGITS));
+    await confirm();
+    await wait();
+    expect(sent).toEqual([]);
+    expect(screen.getByTestId('canopy-write-toast').textContent).toContain('another kind of value');
+  });
+
+  it('no whole value is restored where the kind changed while a password was asked for', async () => {
+    set('W', 1);
+    const entry = node('pv-text-input', { pv: 'W', writePasswordHash: HASH }, 'entry');
+    await press([entry], { W: scalar(2) });
+    act(() => set('W', 1, { enumChoices: ['0', '1', '2'] }));
+    fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByTestId('canopy-password-submit'));
+    await flush();
+    if (screen.queryByTestId('canopy-write-confirm') !== null) await confirm();
+    expect(sent).toEqual([]);
+  });
+
+  it('the bits recorded from a number are one write where the channel lists states now', async () => {
+    set('W', 1, DIGITS);
+    await press(two, { W: scalar(2, [0, 1]) });
+    expect(rows()).toEqual(['Write W']);
+    await confirm();
+    expect(sent.map(([, value]) => value)).toEqual([2]);
+  });
+
+  it.each<[string, () => void]>([
+    ['the state has another name', () => set('W', 0, { enumChoices: ['A', 'B', 'X'] })],
+    ['it holds a number', () => set('W', 0)],
+    ['it lists no states', () => set('W', 0, { enumChoices: [] })],
+    ['it lists one state', () => set('W', 0, { enumChoices: ['A'] })],
+  ])('a value staged for a state is not written once %s', async (_what, change) => {
+    services.writes!.confirmWrites = () => false;
+    set('W', 0, { enumChoices: ['A', 'B', 'C'] });
+    docs.top = doc('top', [
+      node('pv-text-input', { pv: 'W', stage: 'g' }, 'entry'),
+      node(
+        'regular-button',
+        { label: 'Apply', actions: [{ type: 'apply_staged', scope: 'g' }] },
+        'go'
+      ),
+    ]);
+    open('');
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+    const field = document.querySelector<HTMLInputElement>('[data-node-id="entry"] input')!;
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: '2' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await flush();
+    act(change);
+    await flush();
+    fireEvent.click(screen.getByText('Apply'));
+    await flush();
+    expect(sent).toEqual([]);
+  });
+});
+
+describe('a page without a write gate', () => {
+  let puts: [string, unknown][];
+  beforeEach(() => {
+    puts = [];
+    const pv: PVService = {
+      ...services.pv,
+      isConnected: true,
+      put: (name, value) => void puts.push([name, value]),
+    };
+    const { locals } = services;
+    services = {
+      ...services,
+      pv,
+      writes: undefined,
+      screenScope: () => ({ pv, formulas: null, locals }),
+    };
+  });
+  const show = async (children: TestNode[]) => {
+    docs.top = doc('top', children);
+    open('');
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+  };
+  const go = (...writes: [string, unknown][]) =>
+    node(
+      'regular-button',
+      {
+        label: 'Go',
+        actions: writes.map(([pvName, value]) => ({ type: 'write_pv', pvName, value })),
+      },
+      'go'
+    );
+
+  it.each<[string, Partial<PVData>, unknown, unknown[]]>([
+    ['lists no states', { enumChoices: [] }, 1, []],
+    ['lists two states, for a third', { enumChoices: ['A', 'B'] }, 5, []],
+    ['lists two states, for a text that is none', { enumChoices: ['A', 'B'] }, 'zz', []],
+    ['lists one state, for a second', { enumChoices: ['A'] }, 1, []],
+    ['is lost', { connected: false }, 1, []],
+    ['denies writes', { writable: false } as never, 1, []],
+    ['lists the state', { enumChoices: ['A', 'B'] }, 1, [['W', 1]]],
+    ['lists one state, for it', { enumChoices: ['A'] }, 0, [['W', 0]]],
+    ['holds a number', {}, 7, [['W', 7]]],
+  ])('an action on a channel that %s', async (_what, more, value, expected) => {
+    set('W', 0, more);
+    await show([go(['W', value])]);
+    fireEvent.click(screen.getByText('Go'));
+    await flush();
+    expect(puts).toEqual(expected);
+  });
+
+  it('nothing of a list is written when one of its writes cannot be', async () => {
+    set('A', 0);
+    set('W', 0, { enumChoices: ['A', 'B'] });
+    await show([go(['A', 1], ['W', 5])]);
+    fireEvent.click(screen.getByText('Go'));
+    await flush();
+    expect(puts).toEqual([]);
+  });
+
+  it('a held release does not go to a channel that holds another kind by then', async () => {
+    for (const [change, expected] of [
+      [() => set('W', 1), [1]],
+      [() => set('W', 1, { enumChoices: ['A', 'B', 'X'] }), [1, 2]],
+      [() => set('W', 1, { connected: false }), [1, 2]],
+    ] as [() => void, unknown[]][]) {
+      puts.length = 0;
+      set('W', 0, { enumChoices: ['A', 'B', 'C'] });
+      const hold = { pv: 'W', label: 'Hold', buttonType: 'push', pressValue: 1, releaseValue: 2 };
+      await show([node('pv-button', hold, 'hold')]);
+      fireEvent.pointerDown(document.querySelector('[data-node-id="hold"] button')!, {
+        button: 0,
+        pointerId: 1,
+        isPrimary: true,
+      });
+      await flush();
+      act(change);
+      fireEvent.pointerUp(window, { pointerId: 1 });
+      await flush();
+      expect(puts.map(([, value]) => value)).toEqual(expected);
+      cleanup();
+      resetScreenDocuments();
+    }
+  });
+});
+
 describe('a reload while the gate asks', () => {
   const again = node(
     'regular-button',
@@ -887,6 +1115,19 @@ describe('a reload while the gate asks', () => {
         await confirm();
         expect(sent.map(([pv, value]) => [pv, value])).toEqual([['A', 1]]);
       }
+    });
+
+    it('closes that dialog when the screen reloads once more', async () => {
+      set('A', 0);
+      const list = [{ type: 'reload_display' }, { type: 'write_pv', pvName: 'A', value: 1 }];
+      await show([again, node('regular-button', { label: 'Go', actions: list }, 'go')]);
+      fireEvent.click(screen.getByText('Go'));
+      await settle();
+      expect(screen.getByTestId('canopy-write-dialog')).toBeTruthy();
+      reload();
+      await settle();
+      expect(screen.queryByTestId('canopy-write-dialog')).toBeNull();
+      expect(sent).toEqual([]);
     });
 
     it('closes the prompt of a restore, opens no other and no dialog', async () => {

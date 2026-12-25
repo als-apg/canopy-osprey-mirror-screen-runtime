@@ -231,6 +231,12 @@ export interface WriteRunOptions {
    */
   tail?: Promise<readonly WriteRequest[]>;
   /**
+   * The release the `tail` of a held press will bring, known already at the
+   * press: the gate judges the two together when it sends the press, which may
+   * have waited for another run. It is sent by the `tail` only.
+   */
+  release?: WriteRequest;
+  /**
    * The screen asks for the confirmation dialog before this run. It only adds
    * a dialog: a gate that asks on its own account (the deployment's setting,
    * a backend whose write state is `asked`) asks whatever this says.

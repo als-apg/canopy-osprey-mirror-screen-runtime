@@ -479,6 +479,30 @@ export function madeAtClick(
   return madeFor === undefined ? {} : { madeFor };
 }
 
+/**
+ * Why `value` is not written straight to `handle`'s channel, as the channel is
+ * now, or null: what a write gate refuses, for an action where no gate is
+ * provided. The channel is lost or denies writes, it is another one than the
+ * value was made for, or the value is no state of it. A local channel takes
+ * every value. `partWay`: writes of the same act went before it.
+ */
+export function directRefusal(
+  handle: Omit<WritableHandle, 'put'>,
+  value: WriteValue,
+  madeFor?: MadeFor,
+  partWay = false
+): string | null {
+  if (isLocalChannel(handle.address)) return null;
+  const naming = (reason: string) =>
+    `${handle.address}: ${reason}; ${partWay ? 'not sent' : 'nothing written'}`;
+  if (handle.connected !== true) return naming(NOT_CONNECTED_REASON);
+  if (handle.writable === false) return naming(NOT_WRITABLE_REASON);
+  const outdated = madeFor === undefined ? null : writeOutdated(value, madeFor, madeForOf(handle));
+  if (outdated !== null) return outdated;
+  const reason = stateRefusal([value], handle);
+  return reason === null ? null : naming(reason);
+}
+
 export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOptions): GatedWrite {
   const gate = useWriteGate();
   const asks = options?.confirm === true;
@@ -625,12 +649,18 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
 
   /**
    * Whether `what`, a write through the handle, was made for another channel
-   * than `h` is now (`writeOutdated`): says so and settles it.
+   * than `h` is now (`writeOutdated`): says so and settles it. `endsPress`: it
+   * is the release of a press already sent.
    */
   const outdated = useCallback(
-    (h: WritableHandle, what: WriteContent, madeFor: MadeFor | undefined): boolean => {
+    (
+      h: WritableHandle,
+      what: WriteContent,
+      madeFor: MadeFor | undefined,
+      endsPress = false
+    ): boolean => {
       if (what.value === undefined || madeFor === undefined) return false;
-      const reason = writeOutdated(what.value, madeFor, madeForOf(h));
+      const reason = writeOutdated(what.value, madeFor, madeForOf(h), endsPress);
       if (reason === null) return false;
       refuseWith(latest.current.gate, reason);
       settle(NOTHING_SENT);
@@ -730,6 +760,9 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
         if (now === null) return 'skipped';
         h.put(now);
       }
+      // What the release is held against. A local channel takes its kind from
+      // its value, so the press itself may change it: it is not compared.
+      const pressedFor = isLocalChannel(pv) ? undefined : madeForOf(h);
       const appended: { release?: () => void } = {};
       const tail =
         g === null
@@ -754,9 +787,12 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
           const at = handleNow(h);
           const now = handleValue(at, releaseWrite);
           // A channel served `writable: false` since the press takes no release,
-          // nor does an enum channel that lists states, none of which it is.
-          if (now !== null && !servedNotWritable(at) && !refusedNoState(at, [releaseWhat], true))
-            h.put(now);
+          // nor does an enum channel that lists states, none of which it is, nor
+          // a channel of another kind (a lost one states none).
+          if (now === null || servedNotWritable(at)) return;
+          if (refusedNoState(at, [releaseWhat], true)) return;
+          if (!notConnected(at) && outdated(at, releaseWhat, pressedFor, true)) return;
+          h.put(now);
         } else appended.release?.();
       };
       endHold.current = end;
@@ -765,7 +801,11 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       document.addEventListener('lostpointercapture', onPointerEnd);
 
       if (g === null || tail === null) return 'passthrough';
-      const result = await runGate(g, [pressWrite], { ...runOptions(false, dialog), tail });
+      const result = await runGate(g, [pressWrite], {
+        ...runOptions(false, dialog),
+        tail,
+        release: releaseWrite,
+      });
       settle(result);
       return result;
     },

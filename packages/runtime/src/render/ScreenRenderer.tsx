@@ -1238,7 +1238,12 @@ function MountedNodeView({
           console.warn(`[canopy-screen-runtime] no PV service; write to '${pv}' ignored`),
       },
       // What a save_values reads: the instance's channels, local ones included.
-      ...(pvService ? { readValue: (pv: string) => readPVValue(pvService, pv) } : {}),
+      ...(pvService
+        ? {
+            readValue: (pv: string) => readPVValue(pvService, pv),
+            channelNow: (pv: string) => pvService.getSnapshot(pv),
+          }
+        : {}),
       // Relative display files resolve against the declaring document.
       resolveManifest: (file) =>
         host.resolveManifest(resolveAgainstChain(embed.topScreenPath, embed.chain, file)),

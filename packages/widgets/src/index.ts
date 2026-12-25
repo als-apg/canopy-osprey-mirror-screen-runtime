@@ -66,6 +66,7 @@ export {
   NOT_WRITABLE_REASON,
   asksToConfirm,
   dialogText,
+  directRefusal,
   gatedWriteOptions,
   useGatedWrite,
   writesBlockedReason,

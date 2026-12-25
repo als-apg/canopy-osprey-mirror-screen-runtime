@@ -1074,6 +1074,54 @@ describe('gate.run — the channel as it is at the send', () => {
     ]);
   });
 
+  describe('a held press is judged with the release it will have', () => {
+    const bit = (on: boolean, release?: boolean): WriteRequest =>
+      release ? { pv: 'X', bit: { index: 1, on }, release } : { pv: 'X', bit: { index: 1, on } };
+    it.each<[string, WriteRequest, WriteRequest]>([
+      ['a value', w('X', 1), w('X', 2, true)],
+      ['one bit', bit(false), bit(true, true)],
+    ])('%s: neither is sent when the release is no state by the send', async (_what, down, up) => {
+      const f = fakeBackend({ confirm: false });
+      f.st.states.X = ['A', 'B', 'C'];
+      f.st.values = { X: 0 };
+      f.st.answers = [outcome('confirmed')];
+      const gate = createWriteGate(f.backend, ORIGIN);
+      // Two writes hold the gate's order until both are through.
+      const before = gate.run([w('Y', 1), w('Z', 1)]);
+      const held = gate.run([down], { tail: Promise.resolve([up]), release: up });
+      await tick();
+      f.st.states.X = ['A', 'B'];
+      f.sent[1]!.resolve(outcome('confirmed'));
+      await before;
+      expect(((await held) as WriteOutcome[]).map((o) => o.outcome)).toEqual(['refused']);
+      expect(f.sent.map((s) => s.pv)).toEqual(['Y', 'Z']);
+    });
+
+    it('the release itself is sent by the tail only', async () => {
+      const f = fakeBackend({ confirm: false });
+      f.st.answers = [outcome('confirmed'), outcome('confirmed')];
+      const gate = createWriteGate(f.backend, ORIGIN);
+      await gate.run([w('X', 1)], { tail: Promise.resolve([]), release: w('X', 0, true) });
+      expect(f.sent.map((s) => s.value)).toEqual([1]);
+    });
+  });
+
+  it('an enum channel with one state takes that state only, by number or by name', async () => {
+    for (const [value, sent] of [
+      [0, [0]],
+      ['A', ['A']],
+      [1, []],
+      ['B', []],
+      [-1, []],
+    ] as const) {
+      const f = fakeBackend({ confirm: false });
+      f.st.states.X = ['A'];
+      f.st.answers = [outcome('confirmed')];
+      await createWriteGate(f.backend, ORIGIN).run([w('X', value)]);
+      expect(f.sent.map((s) => s.value)).toEqual(sent);
+    }
+  });
+
   it('judges a press on one bit with its own release only', async () => {
     // Setting bit 1 gives state 2; clearing bit 1 of Y, or setting bit 0, is no pair of it.
     const bit = (pv: string, index: number, on: boolean, release?: boolean): WriteRequest =>

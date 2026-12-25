@@ -297,3 +297,37 @@ it('a draft drawn anew closes the password prompt its last revision opened', asy
   await vi.waitFor(() => expect(screen.queryByTestId('canopy-password-dialog')).toBeNull());
   expect(submit).not.toHaveBeenCalled();
 });
+
+it('a draft drawn anew leaves the dialog of a write made after the own reload of its list', async () => {
+  const submit = vi.fn();
+  services.writes = {
+    heartbeat: () => ({ seen: true, binding: 'va@1' }),
+    linkUp: () => true,
+    submit,
+    onHeartbeat: () => () => {},
+    confirmWrites: () => true,
+    machineLabel: () => 'VA',
+  };
+  const go = {
+    id: 'go',
+    type: 'regular-button',
+    props: {
+      label: 'Go',
+      actions: [{ type: 'reload_display' }, { type: 'write_pv', pvName: 'A', value: 1 }],
+    },
+    geometry: { x: 0, y: 0, width: 100, height: 20 },
+  };
+  const p = probe();
+  const view = render(page('r1', p));
+  await answerPanel(0, json(doc('panel', go)));
+  fireEvent.click(await screen.findByText('Go'));
+  await answerPanel(1, json(doc('panel', LABEL('reloaded'))));
+  expect(await screen.findByText('reloaded')).toBeTruthy();
+  expect(screen.getByTestId('canopy-write-dialog')).toBeTruthy();
+  view.rerender(page('r2', p));
+  await answerPanel(2, json(doc('panel', LABEL('second'))));
+  expect(await screen.findByText('second')).toBeTruthy();
+  await wait(50);
+  expect(screen.queryByTestId('canopy-write-dialog')).not.toBeNull();
+  expect(submit).not.toHaveBeenCalled();
+});
