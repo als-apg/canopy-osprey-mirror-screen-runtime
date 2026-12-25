@@ -395,10 +395,11 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         bitUnknown;
 
   // A press with a release value writes at pointerdown; any other writes at
-  // the click. A sender selects in the same handler as its write, just before
-  // it: a selection at pointerdown could switch the button's own page away
-  // before the click that writes arrives (caQtDM writes, then switches).
-  const writesAtPointerDown = releaseValue !== undefined;
+  // the click, and so does a toggle, which has no press and no release. A sender
+  // selects in the same handler as its write, just before it: a selection at
+  // pointerdown could switch the button's own page away before the click that
+  // writes arrives (caQtDM writes, then switches).
+  const writesAtPointerDown = releaseValue !== undefined && buttonType !== 'toggle';
 
   // What a toggle writes to go on or off: nothing where its press writes
   // nothing, or on a channel that takes no 1 or 0.
@@ -449,7 +450,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       if (sender !== null && !(writesAtPointerDown && pointerPressed)) sender();
       if (isEditing || writeStopped || !controlPV.address) return;
       // A press with a release value rides pointerdown (handlePointerDown).
-      if (releaseValue !== undefined && buttonType !== 'toggle') return;
+      if (writesAtPointerDown) return;
       // A press that writes nothing: not from a click, nor from a key.
       if (!writesOnPress) return;
       const value =
@@ -470,7 +471,6 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       isOn,
       switchTo,
       pressed,
-      releaseValue,
       writesOnPress,
       bit,
       current,
@@ -519,8 +519,9 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const handlePointerDown = useCallback(
     (e: React.PointerEvent) => {
       if (e.button > 0) return; // primary button / touch / pen contact only
-      if (writesAtPointerDown) sender?.();
-      if (isEditing || writeStopped || !controlPV.address || releaseValue === undefined) return;
+      if (!writesAtPointerDown) return;
+      sender?.();
+      if (isEditing || writeStopped || !controlPV.address) return;
       if (!writesOnPress) {
         armRelease(e.pointerId);
         return;
@@ -740,7 +741,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         : { onPointerDown: handlePointerDown, onClick: handlePress }
       : inert.inert
         ? {}
-        : releaseValue !== undefined && buttonType !== 'toggle'
+        : writesAtPointerDown
           ? { onPointerDown: handlePointerDown }
           : { onClick: handlePress };
 

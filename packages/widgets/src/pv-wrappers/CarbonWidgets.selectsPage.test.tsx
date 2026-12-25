@@ -494,6 +494,37 @@ describe('a PV button sender', () => {
     expect(runs).toHaveLength(1);
   });
 
+  it.each([{}, { pressValue: 5 }, { writesOnPress: false }])(
+    'a toggle has no press and no release: with a releaseValue and %j a click writes its toggle value at most',
+    async (extra) => {
+      const props = {
+        controlPV: 'SIM:GO',
+        readbackPV: 'SIM:GO',
+        label: 'Go',
+        buttonType: 'toggle',
+        releaseValue: 7,
+        ...extra,
+      };
+      for (const selectsPage of [undefined, sends({ page: 2 })]) {
+        pvState['SIM:GO'] = { connected: true, value: 0 };
+        order = [];
+        runs = [];
+        selections = [];
+        const view = renderSender(W.CarbonPVButton, { ...props, selectsPage });
+        const button = screen.getByRole('button', { name: 'Go' });
+        fireEvent.pointerDown(button, { button: 0, pointerId: 1 });
+        fireEvent.pointerUp(window, { button: 0, pointerId: 1 });
+        await flush();
+        expect(order).toEqual([]);
+        fireEvent.click(button, { detail: 1 });
+        await flush();
+        expect(runs).toEqual('writesOnPress' in extra ? [] : [[{ pv: 'SIM:GO', value: 1 }]]);
+        expect(selections.map((s) => s.index)).toEqual(selectsPage === undefined ? [] : [2]);
+        view.unmount();
+      }
+    }
+  );
+
   it('a button without page selects nothing (and still writes)', async () => {
     pvState['SIM:GO'] = { connected: true, value: 0 };
     renderSender(W.CarbonPVButton, { controlPV: 'SIM:GO', label: 'Go', selectsPage: sends() });
