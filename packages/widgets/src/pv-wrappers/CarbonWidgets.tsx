@@ -54,6 +54,7 @@ import {
   NO_CHANNEL_WRITES_NOTHING,
   labelStyle,
   useKindRefusal,
+  useNumberRefusal,
 } from './widgetCommon.js';
 
 export {
@@ -159,7 +160,7 @@ function PlainSpinbox({ id, layout, props, isEditing }: WidgetRendererProps) {
   const nostate = noState(props.pvName, pv, isEditing);
   const options = writerOptions('PVSpinbox', props);
   const gated = useGatedWrite(pv, options);
-  const kindRefusal = useKindRefusal(pv);
+  const kindRefusal = useNumberRefusal(pv);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
@@ -363,7 +364,7 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   const nostate = noState(props.pvName, pv, isEditing);
   const options = writerOptions('PVScrollbar', props);
   const gated = useGatedWrite(pv, options);
-  const kindRefusal = useKindRefusal(pv);
+  const kindRefusal = useNumberRefusal(pv);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??

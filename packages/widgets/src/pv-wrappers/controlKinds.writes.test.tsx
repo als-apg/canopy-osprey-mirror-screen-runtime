@@ -128,6 +128,26 @@ const CONTROLS: Control[] = [
     writes: 5,
     reason: NOT_ONE_VALUE,
   },
+  ...(['per-digit', 'selected-digit'] as const).map(
+    (digitStepping): Control => ({
+      name: `digit wheel (${digitStepping})`,
+      Widget: CarbonPVSpinbox as React.FC<WidgetRendererProps>,
+      props: { pvName: 'W', digitStepping, integerDigits: 1, decimalDigits: 0 },
+      selector: 'button[aria-label^="Increase"]',
+      inertSelector: '.carbon-pv-digit-wheel',
+      act: (el) => {
+        // One pair of arrows steps the selected digit: select it first.
+        const digit = el.closest('.carbon-pv-digit-wheel')!.querySelector('[data-digit]')!;
+        fireEvent.mouseDown(digit, { button: 0 });
+        fireEvent.mouseUp(digit, { button: 0 });
+        fireEvent.mouseDown(el, { button: 0 });
+        fireEvent.mouseUp(el, { button: 0 });
+        fireEvent.click(el, { button: 0 });
+      },
+      writes: 1,
+      reason: NOT_ONE_VALUE,
+    })
+  ),
   {
     name: 'slider',
     Widget: CarbonPVSlider as React.FC<WidgetRendererProps>,
@@ -361,4 +381,48 @@ describe('a channel whose source states no kind', () => {
     expect(written).toEqual([[1]]);
     expect(told).toEqual([]);
   });
+});
+
+describe('a channel that holds text or a state', () => {
+  const NOT_A_NUMBER = 'Writes nothing: the channel does not hold a number';
+  const STATES = ['Off', 'Standby', 'On', 'Fault'];
+  const TEXT_AND_STATES: [string, Channel][] = [
+    ['a string channel', { value: 'RUN', valueKind: 'string' }],
+    ['a string channel holding a number text', { value: '2', valueKind: 'string' }],
+    ['an enum channel', { value: 2, valueKind: 'enum', enumChoices: STATES }],
+    ['an enum channel with no labels', { value: 2, valueKind: 'enum' }],
+  ];
+  const named = (...names: string[]) => CONTROLS.filter((c) => names.includes(c.name));
+  const wheels = CONTROLS.filter((c) => c.name.startsWith('digit wheel'));
+
+  describe.each([...named('slider', 'spin box', 'scrollbar'), ...wheels])('a $name', (control) => {
+    it.each(TEXT_AND_STATES)('writes nothing on %s and says why', async (_, on) => {
+      const { inert, told, written } = await gesture(control, on);
+      expect(written).toEqual([]);
+      expect(told).toEqual([NOT_A_NUMBER]);
+      expect(inert.getAttribute('aria-disabled')).toBe('true');
+    });
+  });
+
+  it.each([
+    ['the arrow of a spin box', 'spin box', 'button[aria-label="Increase"]'],
+    ['the arrow of a scrollbar', 'scrollbar', 'button[aria-label="Increase"]'],
+  ])('takes nothing from %s', async (_, name, selector) => {
+    const control = { ...named(name)[0]!, selector, act: (el: HTMLElement) => fireEvent.click(el) };
+    for (const [, on] of TEXT_AND_STATES)
+      expect((await gesture(control as Control, on)).written).toEqual([]);
+  });
+
+  it.each(named('toggle button', 'check box', 'toggle'))(
+    'takes 1 and 0 from a $name on an enum channel',
+    async (control) => {
+      const at = (value: number): Channel => ({ value, valueKind: 'enum', enumChoices: STATES });
+      expect((await gesture(control, at(0))).written).toEqual([[1]]);
+      cleanup();
+      runs = [];
+      const { told, written } = await gesture(control, at(1));
+      expect(written).toEqual([[0]]);
+      expect(told).toEqual([]);
+    }
+  );
 });

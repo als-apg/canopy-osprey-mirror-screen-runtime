@@ -54,6 +54,9 @@ class LiveService implements PVService {
 const PV = 'DEV:W';
 const CHOICES = ['Zero', 'One', 'Two'];
 
+/** The writers that write only to a number. */
+const NUMBER_WRITERS = new Set(['pv-slider', 'pv-scrollbar', 'pv-spinbox']);
+
 /** One writer of each kind, on `PV`. */
 const WRITERS: Record<string, { type: string; props: Record<string, PropertyValue> }> = {
   entry: { type: 'pv-text-input', props: { pv: PV } },
@@ -93,10 +96,11 @@ function show(
 ) {
   const service = new LiveService();
   const table = type === 'waveform-table';
+  const number = NUMBER_WRITERS.has(type);
   service.set(PV, {
     value: table ? [1, 2, 3, 4] : 1,
-    valueKind: table ? 'waveform' : 'enum',
-    enumChoices: CHOICES,
+    valueKind: table ? 'waveform' : number ? 'scalar' : 'enum',
+    ...(number ? {} : { enumChoices: CHOICES }),
     ...data,
   });
   render(

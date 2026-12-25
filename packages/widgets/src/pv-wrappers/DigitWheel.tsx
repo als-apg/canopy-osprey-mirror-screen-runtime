@@ -18,7 +18,7 @@ import type { WidgetProps } from '../types.js';
 import { useGatedWrite } from '../writeGate/useGatedWrite.js';
 import { useLiveDisplay } from '../record/liveRegistry.js';
 import { QT_POINT_PX } from './gaugeParts.js';
-import { WHITE_FACE, askedAlarmFrame, writerOptions } from './widgetCommon.js';
+import { WHITE_FACE, askedAlarmFrame, useNumberRefusal, writerOptions } from './widgetCommon.js';
 import {
   disabledReason,
   hostInertReason,
@@ -322,8 +322,12 @@ export function DigitWheel({ id, layout, props, isEditing }: WidgetRendererProps
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
   const gated = useGatedWrite(pv, wheelWriteOptions(props, apply));
+  const kindRefusal = useNumberRefusal(pv);
   const inert = useInert(
-    disabledReason(props) ?? ownInertReason(gated, pv.address) ?? hostInertReason(props)
+    disabledReason(props) ??
+      ownInertReason(gated, pv.address) ??
+      hostInertReason(props) ??
+      kindRefusal
   );
   const off = !pv.connected && !!props.pvName;
   useSelfDisabled(off);

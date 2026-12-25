@@ -13,7 +13,7 @@ import type { WriterType } from '../record/writeKind.js';
 import { styleProp } from '../shared/styleProp.js';
 import { textFace } from '../shared/textFace.js';
 import { isDisabled, useSelfDisabled } from '../writeGate/inert.js';
-import { holdsNoSingleValue, kindNotStated } from './numericEntry.js';
+import { channelKind, holdsNoSingleValue, kindNotStated } from './numericEntry.js';
 
 /**
  * Whether a state widget shows "no state" for its own PV: a machine PV is
@@ -119,6 +119,22 @@ export function useKindRefusal(
           : null;
   useSelfDisabled(reason !== null, reason);
   return reason;
+}
+
+/** Why a slider, a spin box or a scrollbar is inert on a string or an enum channel. */
+export const NOT_A_NUMBER = 'Writes nothing: the channel does not hold a number';
+
+/** {@link useKindRefusal} for a control that writes numbers only: a string or an enum channel too. */
+export function useNumberRefusal(pv: {
+  readonly address: string;
+  readonly connected?: boolean;
+  readonly valueKind?: unknown;
+}): string | null {
+  const refusal = useKindRefusal(pv);
+  const kind = channelKind({ valueKind: pv.valueKind });
+  const reason = pv.address !== '' && (kind === 'string' || kind === 'enum') ? NOT_A_NUMBER : null;
+  useSelfDisabled(reason !== null, reason);
+  return refusal ?? reason;
 }
 
 /** {@link KIND_NOT_STATED} for a drop-down, told to its host as by {@link useKindRefusal}. */
