@@ -28,7 +28,7 @@ import {
   useInert,
   useSelfDisabled,
 } from '../writeGate/inert.js';
-import { entryText } from './pvText.js';
+import { entryText, numberFormat } from './pvText.js';
 import { useLiveDisplay } from '../record/liveRegistry.js';
 import { NOT_AN_ENTRY, sendsWithin, stepsLeadTo, useRestoreOffer } from '../record/restoreOffer.js';
 import type { RestoreSend } from '../record/restoreOffer.js';
@@ -174,7 +174,8 @@ function PlainSpinbox({ id, layout, props, isEditing }: WidgetRendererProps) {
       ? pv.value
       : undefined;
   useLiveDisplay(props.pvName, current !== undefined ? entryText(pv, props) : undefined);
-  const entry = draft !== null ? parseNumericEntry(draft) : null;
+  const binary = numberFormat(props) === 'binary';
+  const entry = draft !== null ? parseNumericEntry(draft, binary) : null;
   const rejected = entry !== null && !entry.ok ? entry.message : null;
 
   // `value` kept within the limits; null for a range whose low end is above
@@ -207,7 +208,7 @@ function PlainSpinbox({ id, layout, props, isEditing }: WidgetRendererProps) {
   const commit = () => {
     // Disconnected, the draft stays, as a text entry's does.
     if (draft === null || !pv.connected) return;
-    const parsed = parseNumericEntry(draft);
+    const parsed = parseNumericEntry(draft, binary);
     if (!parsed.ok) return; // the field keeps the draft and says why
     write(parsed.value);
     setDraft(null);

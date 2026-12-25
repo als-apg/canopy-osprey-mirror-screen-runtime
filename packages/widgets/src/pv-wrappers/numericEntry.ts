@@ -24,15 +24,17 @@ export function outOfRangeMessage(min: number, max: number): string {
 
 /**
  * Parse `text` as the value of a numeric PV: surrounding whitespace is
- * ignored; a sign, a fraction, an exponent (`1e3`) and a hexadecimal literal
- * (`0x10`) are accepted; empty text and anything `Number()` cannot read as a
- * finite number are refused (`12abc`, `abc`, `Infinity`, `NaN`).
+ * ignored, and only **number text** ({@link readNumberText}) is read: a sign, a
+ * fraction, an exponent (`1e3`) and a hexadecimal literal (`0x10`). Empty text
+ * and any other are refused (`0b101`, `0o17`, `12abc`, `abc`, `Infinity`).
+ * `binary`: the field shows its value as `0b101` (its `format`), and reads that
+ * form too.
  */
-export function parseNumericEntry(text: string): NumericEntry {
+export function parseNumericEntry(text: string, binary = false): NumericEntry {
   const trimmed = text.trim();
   if (trimmed === '') return { ok: false, reason: 'empty', message: EMPTY_ENTRY_MESSAGE };
-  const value = Number(trimmed);
-  if (!Number.isFinite(value)) {
+  const value = binary && BINARY_NUMBER.test(trimmed) ? Number(trimmed) : readNumberText(trimmed);
+  if (value === null || !Number.isFinite(value)) {
     return { ok: false, reason: 'not_a_number', message: NOT_A_NUMBER_MESSAGE };
   }
   return { ok: true, value };
@@ -42,8 +44,12 @@ export function parseNumericEntry(text: string): NumericEntry {
  * Parse `text` as `parseNumericEntry` does, then refuse a number outside
  * `limits` (both ends allowed). With no limits, nothing is range-checked.
  */
-export function parseLimitedEntry(text: string, limits: EntryLimits | null): NumericEntry {
-  const entry = parseNumericEntry(text);
+export function parseLimitedEntry(
+  text: string,
+  limits: EntryLimits | null,
+  binary = false
+): NumericEntry {
+  const entry = parseNumericEntry(text, binary);
   if (!entry.ok || limits === null) return entry;
   if (entry.value < limits.min || entry.value > limits.max) {
     return {
@@ -80,6 +86,8 @@ export function readIntegerText(text: string): number | null {
 const DECIMAL_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 /** `0x`/`0X` followed by hex digits only. */
 const HEX_NUMBER = /^0[xX][0-9a-fA-F]+$/;
+/** The text of the `binary` format: `0b` followed by binary digits only. */
+const BINARY_NUMBER = /^0[bB][01]+$/;
 
 /**
  * **number text**: after trimming, the whole text is a finite decimal number

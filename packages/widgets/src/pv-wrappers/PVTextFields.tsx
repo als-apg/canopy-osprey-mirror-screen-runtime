@@ -423,6 +423,7 @@ interface EntryRules {
   readonly numeric: boolean;
   readonly units: string;
   readonly limits: EntryLimits | null;
+  readonly binary: boolean;
   readonly states: readonly string[] | undefined;
 }
 
@@ -433,7 +434,7 @@ interface EntryRules {
  */
 function readEntry(
   draft: string,
-  { kind, base, numeric, units, limits, states }: EntryRules
+  { kind, base, numeric, units, limits, binary, states }: EntryRules
 ): { value: number | string; text: string; number: boolean } | { message: string } | null {
   const text = withoutUnits(draft, units);
   if (base !== undefined && kind !== 'scalar') {
@@ -443,7 +444,9 @@ function readEntry(
   }
   if (numeric) {
     const parsed =
-      base !== undefined ? parseBaseEntry(text, base, limits) : parseLimitedEntry(text, limits);
+      base !== undefined
+        ? parseBaseEntry(text, base, limits)
+        : parseLimitedEntry(text, limits, binary);
     return parsed.ok ? { value: parsed.value, text, number: true } : { message: parsed.message };
   }
   // The typed text, never a number read from its start: `12:30:00` is not 12.
@@ -636,12 +639,14 @@ export function CarbonPVTextInput({
   // Every numeric channel is checked against the entry's limits, integer and
   // floating-point alike; an entry outside them is neither written nor staged.
   const limits = numeric ? textEntryLimits(props, pv) : null;
+  const binary = numberFormat(props) === 'binary';
   const rules: EntryRules = {
     kind,
     base,
     numeric,
     units,
     limits,
+    binary,
     states: pv.enumChoices,
   };
   useRestoreOffer({
@@ -753,7 +758,7 @@ export function CarbonPVTextInput({
           ? held.slice(0, -units.length - 1)
           : held;
       const shown = draftValue ?? heldValue ?? stagedText ?? entryText(pv, props);
-      const parsed = parseNumericEntry(shown);
+      const parsed = parseNumericEntry(shown, binary);
       if (!parsed.ok) return;
       // A staged value too long for plain decimals is shown with an exponent:
       // it steps by the widget's or the channel's precision, and the result
@@ -783,7 +788,7 @@ export function CarbonPVTextInput({
       const text = (parsed.value + direction * step).toFixed(decimals);
       setDraft(text);
     },
-    [base, draftValue, held, units, stagedText, precision, pv, props]
+    [base, binary, draftValue, held, units, stagedText, precision, pv, props]
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {

@@ -1,6 +1,6 @@
 // pv-text-input without `entryBase`: what Enter writes by the kind of channel.
 // A string channel takes the typed text; an enum channel one of its states, by
-// label or by number, and nothing else.
+// label or by number, and nothing else; a numeric channel number text only.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
@@ -32,9 +32,10 @@ vi.mock('@slaclab/canopy-react', () => ({
 }));
 
 // Loaded after the mock above, as the other widget tests load the widgets.
-const { CarbonPVTextInput } = await import('./CarbonWidgets.js');
+const { CarbonPVTextInput, CarbonPVSpinbox } = await import('./CarbonWidgets.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
 const Input = CarbonPVTextInput as React.FC<WidgetRendererProps>;
+const Spinbox = CarbonPVSpinbox as React.FC<WidgetRendererProps>;
 
 let runs: WriteRequest[][] = [];
 const gate: WriteGateService = {
@@ -60,13 +61,18 @@ beforeEach(() => {
 const written = () => runs.map((run) => run.map((w) => w.value));
 
 /** Types `text` in a new field on `on` and presses Enter; the field after it. */
-async function enter(on: Channel, text: string, props: Record<string, unknown> = {}) {
+async function enter(
+  on: Channel,
+  text: string,
+  props: Record<string, unknown> = {},
+  Widget: React.FC<WidgetRendererProps> = Input
+) {
   cleanup();
   runs = [];
   channel = on;
   const { container } = render(
     <WriteGate.Provider value={gate}>
-      <Input
+      <Widget
         id="e"
         type="PVTextInput"
         layout={{ x: 0, y: 0, width: 100, height: 24 }}
@@ -173,6 +179,44 @@ describe('a text entry on an enum channel', () => {
     const { refusal } = await enter({ value: 0, valueKind: 'enum' }, '1');
     expect(written()).toEqual([]);
     expect(refusal).toBe('Not a state of this channel');
+  });
+});
+
+describe('a typed number on a numeric channel', () => {
+  const NUMBER: Channel = { value: 3, valueKind: 'scalar' };
+
+  describe.each([
+    ['text entry', Input],
+    ['spin box', Spinbox],
+  ] as const)('in a %s', (_, Widget) => {
+    it.each([
+      ['5', 5],
+      ['-0.5', -0.5],
+      ['+.5', 0.5],
+      ['1e3', 1000],
+      ['0x10', 16],
+      [' 12 ', 12],
+    ])('writes %j as %d', async (text, value) => {
+      await enter(NUMBER, text, {}, Widget);
+      expect(written()).toEqual([[value]]);
+    });
+
+    it.each([['0b101'], ['0B1'], ['0o17'], ['0O7'], ['12abc'], ['-0x10'], ['']])(
+      'refuses %j',
+      async (text) => {
+        const { el } = await enter(NUMBER, text, {}, Widget);
+        expect(written()).toEqual([]);
+        expect(el.value).toBe(text);
+        expect(el.getAttribute('aria-invalid')).toBe('true');
+      }
+    );
+
+    it('a field in the binary format reads the binary text it shows', async () => {
+      await enter(NUMBER, '0b101', { format: 'binary' }, Widget);
+      expect(written()).toEqual([[5]]);
+      await enter(NUMBER, '0o17', { format: 'binary' }, Widget);
+      expect(written()).toEqual([]);
+    });
   });
 });
 
