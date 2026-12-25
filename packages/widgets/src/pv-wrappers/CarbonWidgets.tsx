@@ -53,7 +53,7 @@ import {
   noFocusWhenDisabled,
   NO_CHANNEL_WRITES_NOTHING,
   labelStyle,
-  useKindRefusal,
+  useSwitchRefusal,
   useNumberRefusal,
 } from './widgetCommon.js';
 
@@ -592,7 +592,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
   const options = writerOptions('PVToggle', props);
   const gated = useGatedWrite(pv, options);
-  const kindRefusal = useKindRefusal(pv);
+  const kindRefusal = useSwitchRefusal(pv, true, bit !== undefined);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
@@ -918,7 +918,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   const options = writerOptions('PVCheckbox', props);
   const gated = useGatedWrite(pv, options);
   // The three states refuse such a channel below.
-  const kindRefusal = useKindRefusal(pv, tri === null);
+  const kindRefusal = useSwitchRefusal(pv, tri === null, bit !== undefined);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??

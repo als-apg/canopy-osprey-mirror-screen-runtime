@@ -1,6 +1,8 @@
-// What a check box with values of its own writes, and what it then shows. A value
-// stated on the widget is read by the channel's kind: text on a string channel, a
-// state's label, else its number, on an enum channel.
+// What a check box, a toggle and a push button write to a channel that holds
+// text or a state, and what a three-state box then shows. A value stated on the
+// widget is read by the channel's kind: text on a string channel, a state's
+// label, else its number, on an enum channel. A control that states no value
+// writes 1 or 0, which is no text: nothing on a string channel.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
@@ -29,7 +31,7 @@ vi.mock('@slaclab/canopy-react', () => ({
   }),
 }));
 
-const { CarbonPVCheckbox } = await import('./CarbonWidgets.js');
+const { CarbonPVButton, CarbonPVCheckbox, CarbonPVToggle } = await import('./CarbonWidgets.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
 
 let sent: unknown[] = [];
@@ -171,4 +173,42 @@ describe('a three-state box', () => {
     await box.click();
     expect(sent).toEqual(writes);
   });
+});
+
+const NOT_STATED: [string, unknown, Record<string, unknown>][] = [
+  ['toggle', CarbonPVToggle, {}],
+  ['check box', CarbonPVCheckbox, {}],
+  ['check box with an on value alone', CarbonPVCheckbox, { onValue: 'RUN' }],
+  ['toggle button', CarbonPVButton, { buttonType: 'toggle' }],
+  ['push button', CarbonPVButton, { label: 'Go' }],
+  ['push button with a release value alone', CarbonPVButton, { label: 'Go', releaseValue: 'x' }],
+];
+
+describe.each(NOT_STATED)('a %s that states no value to write', (_, Widget, props) => {
+  it.each(['', '0', '1', 'RUN'])('writes nothing on a string channel at %j', async (value) => {
+    const control = show(Widget, text(value), props);
+    await control.click();
+    expect(sent).toEqual([]);
+  });
+
+  it('writes 1 on an enum and on a scalar channel at 0', async () => {
+    await show(Widget, enumOf(0, 'Off', 'On', 'x'), props).click();
+    expect(sent[0]).toBe(1);
+    cleanup();
+    sent = [];
+    await show(Widget, { value: 0, valueKind: 'scalar' }, props).click();
+    expect(sent[0]).toBe(1);
+  });
+});
+
+it.each(NOT_STATED.slice(0, 4))('a %s on a string channel is inert and says why', (_, W, props) => {
+  const el = show(W, text('0'), props).target();
+  expect(el.getAttribute('aria-disabled')).toBe('true');
+  const note = document.getElementById(el.getAttribute('aria-describedby') ?? '');
+  expect(note?.textContent).toBe('Writes nothing: the channel does not hold a number');
+});
+
+it('a push button with a press value still writes its text on a string channel', async () => {
+  await show(CarbonPVButton, text('x'), { label: 'Go', pressValue: '1' }).click();
+  expect(sent).toEqual(['1']);
 });

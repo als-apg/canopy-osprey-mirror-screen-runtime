@@ -121,7 +121,7 @@ export function useKindRefusal(
   return reason;
 }
 
-/** Why a slider, a spin box or a scrollbar is inert on a string or an enum channel. */
+/** Why a control that writes only numbers is inert on a string channel (a slider on an enum too). */
 export const NOT_A_NUMBER = 'Writes nothing: the channel does not hold a number';
 
 /** {@link useKindRefusal} for a control that writes numbers only: a string or an enum channel too. */
@@ -133,6 +133,23 @@ export function useNumberRefusal(pv: {
   const refusal = useKindRefusal(pv);
   const kind = channelKind({ valueKind: pv.valueKind });
   const reason = pv.address !== '' && (kind === 'string' || kind === 'enum') ? NOT_A_NUMBER : null;
+  useSelfDisabled(reason !== null, reason);
+  return refusal ?? reason;
+}
+
+/**
+ * {@link useKindRefusal} for a control that writes 1 or 0 because its screen
+ * states no values: a string channel too. On one bit (`onBit`) the bit's own
+ * reasons answer a string channel.
+ */
+export function useSwitchRefusal(
+  pv: { readonly address: string; readonly connected?: boolean; readonly valueKind?: unknown },
+  applies: boolean,
+  onBit: boolean
+): string | null {
+  const refusal = useKindRefusal(pv, applies);
+  const text = channelKind({ valueKind: pv.valueKind }) === 'string';
+  const reason = applies && !onBit && pv.address !== '' && text ? NOT_A_NUMBER : null;
   useSelfDisabled(reason !== null, reason);
   return refusal ?? reason;
 }
