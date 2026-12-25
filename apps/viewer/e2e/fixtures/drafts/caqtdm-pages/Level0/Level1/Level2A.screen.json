@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "Level2A",
+  "metadata": {
+    "title": "Level2A",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "Level2A.ui"
+    },
+    "size": {
+      "width": 77,
+      "height": 49
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 77,
+      "height": 49
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 77,
+      "height": 49
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "text-label",
+        "props": {
+          "text": "Level2",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 59,
+          "height": 16
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": 0,
+          "y": 20,
+          "width": 73,
+          "height": 23
+        },
+        "children": [
+          {
+            "id": "w-004",
+            "type": "embedded-display",
+            "props": {
+              "file": "Level2/Level3A.screen.json"
+            },
+            "geometry": {
+              "x": 0,
+              "y": 20,
+              "width": 73,
+              "height": 23
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "macros": []
+}

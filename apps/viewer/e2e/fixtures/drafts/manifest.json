@@ -310,6 +310,22 @@
       "category": "drafts",
       "path": "byte-labels.screen.json",
       "schemaVersion": "1.0"
+    },
+    {
+      "id": "phoebus-enabled-rule",
+      "kind": "ir",
+      "title": "Phoebus Enabled Rule",
+      "category": "drafts",
+      "path": "phoebus-enabled-rule.screen.json",
+      "schemaVersion": "1.0"
+    },
+    {
+      "id": "phoebus-visible-rule",
+      "kind": "ir",
+      "title": "Phoebus Visible Rule",
+      "category": "drafts",
+      "path": "phoebus-visible-rule.screen.json",
+      "schemaVersion": "1.0"
     }
   ]
 }

@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "Level3A",
+  "metadata": {
+    "title": "Level3A",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "Level3A.ui"
+    },
+    "size": {
+      "width": 73,
+      "height": 23
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 73,
+      "height": 23
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 73,
+      "height": 23
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "text-label",
+        "props": {
+          "text": "Level3",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 59,
+          "height": 16
+        }
+      }
+    ]
+  },
+  "macros": []
+}

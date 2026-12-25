@@ -177,6 +177,32 @@ const settled = (page: Page) =>
     Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))
   );
 
+/**
+ * Resolves once every chart text that `selector` matches draws in its own chart's
+ * family. A chart names its family to ECharts only once that family has loaded,
+ * and redraws then; `document.fonts.ready`, which the probe runner waits on, can
+ * resolve in Firefox while that family is still loading.
+ */
+const chartTextDrawn = (page: Page, selector: string) =>
+  expect
+    .poll(
+      () =>
+        page.locator(selector).evaluateAll((texts) => {
+          const first = (family: string) =>
+            (family.split(',')[0] ?? '')
+              .trim()
+              .replace(/^["']|["']$/g, '')
+              .toLowerCase();
+          return texts.every((text) => {
+            const svg = (text as SVGTextElement).ownerSVGElement;
+            const own = svg === null ? '' : first(getComputedStyle(svg).fontFamily);
+            return own !== '' && first(getComputedStyle(text).fontFamily) === own;
+          });
+        }),
+      { message: 'every chart text draws in its chart family', timeout: 15_000 }
+    )
+    .toBe(true);
+
 const htmlAttr = (page: Page, name: string) =>
   page.evaluate((name) => document.documentElement.getAttribute(name), name);
 
@@ -736,6 +762,7 @@ test.describe('standalone: every viewer probe row holds its standalone branch', 
       // which then paints its hover state; only a hover row reads that.
       if (!row.setup.some((s) => s.startsWith('hover'))) await page.mouse.move(0, 0);
       await settled(page);
+      if (row.selector.includes('svg text')) await chartTextDrawn(page, row.selector);
       const result = await checkRow(page, row, { hosted: false });
       expect(result.gated).toBe(false);
       // Let the drag go without a drop: both tiles stay as they were.
@@ -746,4 +773,69 @@ test.describe('standalone: every viewer probe row holds its standalone branch', 
       }
     });
   }
+});
+
+test.describe('chart text font', () => {
+  test.describe.configure({ timeout: 30_000 });
+
+  // Firefox drops a FontFaceSet.load() that is in flight when it rebuilds the
+  // document's font faces, and that promise never settles. A chart whose font
+  // file arrives late still has to redraw its text in the UI font.
+  test('a chart whose font file arrives late draws its text in the UI font', async ({ page }) => {
+    const row = viewerRows.find((r) => r.selector === '[data-testid=screen-root] svg text');
+    expect(row, 'the probe table has the chart text row').toBeDefined();
+    let held = 0;
+    await page.route(/IBMPlexSans-Regular-(?!Latin1-)[^/]*\.woff2$/, async (route) => {
+      held += 1;
+      await new Promise((done) => setTimeout(done, 3000));
+      await route.continue();
+    });
+    await goto(page)(pageFor(hostProbes, row!, 'light'));
+    await expect(page.locator(row!.selector).first()).toBeAttached();
+    await chartTextDrawn(page, row!.selector);
+    await checkRow(page, row!, { hosted: false });
+    expect(held, 'the chart font file was held back').toBeGreaterThan(0);
+  });
+
+  // A just-launched Firefox rebuilds its platform font list once, 8 to 11 s after
+  // the launch, and cancels the download of every face whose src lists local()
+  // that is in flight then; such a face stays loading for good, and so does the
+  // font set. The viewer's faces name their files only (index.scss). The test
+  // launches its own browser and opens the page so that the chart's font file is
+  // held back across that moment.
+  test('a chart whose font file is in flight while a just-launched browser rebuilds its font list draws its text in the UI font', async ({
+    playwright,
+    browserName,
+    launchOptions,
+    baseURL,
+  }) => {
+    test.setTimeout(60_000);
+    const row = viewerRows.find((r) => r.selector === '[data-testid=screen-root] svg text');
+    expect(row, 'the probe table has the chart text row').toBeDefined();
+    const launched = Date.now();
+    const browser = await playwright[browserName].launch(launchOptions);
+    try {
+      const page = await (await browser.newContext({ baseURL })).newPage();
+      let held = 0;
+      await page.route(/IBMPlexSans-Regular-(?!Latin1-)[^/]*\.woff2$/, async (route) => {
+        held += 1;
+        await new Promise((done) => setTimeout(done, 7000));
+        await route.continue().catch(() => undefined);
+      });
+      // Opened at launch + 5 s, the file is held from then until about launch + 12 s.
+      await new Promise((done) => setTimeout(done, Math.max(0, launched + 5000 - Date.now())));
+      await goto(page)(pageFor(hostProbes, row!, 'light'));
+      await expect(page.locator(row!.selector).first()).toBeAttached();
+      await chartTextDrawn(page, row!.selector);
+      const family = await page
+        .locator(row!.selector)
+        .first()
+        .evaluate((text) => getComputedStyle(text).fontFamily.split(',')[0]!.trim());
+      expect(family.replace(/^["']|["']$/g, '')).toBe('IBM Plex Sans');
+      await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
+      expect(held, 'the chart font file was held back').toBeGreaterThan(0);
+    } finally {
+      await browser.close();
+    }
+  });
 });

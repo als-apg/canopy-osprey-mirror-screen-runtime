@@ -1,0 +1,295 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "object_quad",
+  "metadata": {
+    "title": "object_quad",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "object_quad.ui"
+    },
+    "size": {
+      "width": 256,
+      "height": 100
+    },
+    "colorMode": "light"
+  },
+  "macros": [
+    {
+      "name": "A",
+      "default": "${A}"
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 256,
+      "height": 100
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 100
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "rectangle",
+        "props": {
+          "lineColor": "#820400",
+          "lineStyle": "solid",
+          "fill": true,
+          "fillColor": "#820400"
+        },
+        "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 255,
+          "height": 100
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "frame",
+        "props": {
+          "shape": "no-frame",
+          "shadow": "plain"
+        },
+        "geometry": {
+          "x": 100,
+          "y": 8,
+          "width": 155,
+          "height": 22
+        },
+        "children": [
+          {
+            "id": "w-004",
+            "type": "pv-label",
+            "props": {
+              "pv": "${A}:STA:2",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#dadada",
+              "fontSize": 11,
+              "align": "left",
+              "fontFace": "fixed-width",
+              "formatTemplate": "0x%llx",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 100,
+              "y": 9,
+              "width": 130,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-005",
+            "type": "shell-command-button",
+            "props": {
+              "command": "caPowersupply.tcl ${A}:SOL:1 ${A}:IST:2 &",
+              "showIcon": true,
+              "fontSize": 11,
+              "foregroundColor": "#ffffff",
+              "backgroundColor": "#a47e3c",
+              "outlineColor": "#6d5428",
+              "outlineWidth": 2,
+              "outlineStyle": "outset"
+            },
+            "geometry": {
+              "x": 233,
+              "y": 8,
+              "width": 20,
+              "height": 20
+            },
+            "warnings": [
+              "caShellCommand_0: only the first command is carried; not carried: 'medm -x -attach -macro DEVICE=${A} KombiPS1.adl &'",
+              "caShellCommand_0: shell command carried; the web runtime does not run shell commands"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-006",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:SOLRB:1",
+          "precision": 0,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "format": "decimal",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#dadada",
+          "fontSize": 15,
+          "align": "right",
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 10,
+          "y": 31,
+          "width": 80,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-007",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:SOLRB:1.EGU",
+          "showUnits": false,
+          "format": "string",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#dadada",
+          "fontSize": 15,
+          "align": "center",
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 90,
+          "y": 31,
+          "width": 70,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-008",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:IST:2",
+          "precision": 2,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "format": "decimal",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#dadada",
+          "fontSize": 15,
+          "align": "right",
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 10,
+          "y": 53,
+          "width": 80,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-009",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:IST:2.EGU",
+          "showUnits": false,
+          "format": "string",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#dadada",
+          "fontSize": 15,
+          "align": "center",
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 90,
+          "y": 53,
+          "width": 70,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-010",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:IST:3",
+          "precision": 3,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "format": "decimal",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#dadada",
+          "fontSize": 15,
+          "align": "right",
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 10,
+          "y": 75,
+          "width": 80,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-011",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:IST:3.EGU",
+          "showUnits": false,
+          "format": "string",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#dadada",
+          "fontSize": 15,
+          "align": "center",
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 90,
+          "y": 75,
+          "width": 70,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-012",
+        "type": "pv-enum-combobox",
+        "props": {
+          "pv": "${A}:COM:2",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#e6e6e6",
+          "labelItem": "${A}",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 3,
+          "y": 5,
+          "width": 90,
+          "height": 25
+        }
+      },
+      {
+        "id": "w-013",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "${A}:SOL:1",
+          "precision": 0,
+          "precisionFromPV": false,
+          "minValue": -65537.0,
+          "maxValue": 65537.0,
+          "limitsFromPV": false,
+          "digitStepping": "per-digit",
+          "integerDigits": 5,
+          "decimalDigits": 0,
+          "writeOn": "step",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 172,
+          "y": 29,
+          "width": 80,
+          "height": 60
+        }
+      }
+    ]
+  }
+}

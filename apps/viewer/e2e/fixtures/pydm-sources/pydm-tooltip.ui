@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>Form</class>
+ <widget class="QWidget" name="screen">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>240</width><height>90</height></rect>
+  </property>
+  <widget class="PyDMLabel" name="readback">
+   <property name="geometry">
+    <rect><x>10</x><y>10</y><width>200</width><height>24</height></rect>
+   </property>
+   <property name="toolTip">
+    <string>Readback of ${PREFIX}</string>
+   </property>
+   <property name="channel" stdset="0">
+    <string>ca://${PREFIX}:READBACK</string>
+   </property>
+  </widget>
+  <widget class="PyDMLineEdit" name="setpoint">
+   <property name="geometry">
+    <rect><x>10</x><y>50</y><width>200</width><height>24</height></rect>
+   </property>
+   <property name="toolTip">
+    <string>Setpoint of ${PREFIX}</string>
+   </property>
+   <property name="channel" stdset="0">
+    <string>ca://${PREFIX}:SETPOINT</string>
+   </property>
+  </widget>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

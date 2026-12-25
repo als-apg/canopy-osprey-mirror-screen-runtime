@@ -1,0 +1,137 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "testA",
+  "metadata": {
+    "title": "testA",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "testA.ui"
+    },
+    "size": {
+      "width": 457,
+      "height": 253
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 457,
+      "height": 253
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 457,
+      "height": 253
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "rectangle",
+        "props": {
+          "lineColor": "#000000",
+          "lineStyle": "solid",
+          "fill": true,
+          "fillColor": "#aaff7f"
+        },
+        "geometry": {
+          "x": 2,
+          "y": 3,
+          "width": 450,
+          "height": 247
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "rectangle",
+        "props": {
+          "lineColor": "#000000",
+          "lineStyle": "solid",
+          "fill": false,
+          "fillColor": "#000000"
+        },
+        "geometry": {
+          "x": 181,
+          "y": 42,
+          "width": 257,
+          "height": 203
+        }
+      },
+      {
+        "id": "w-004",
+        "type": "analog-clock",
+        "props": {
+          "timeSource": "local",
+          "baseColor": "#a0a0a4"
+        },
+        "geometry": {
+          "x": 18,
+          "y": 58,
+          "width": 125,
+          "height": 125
+        }
+      },
+      {
+        "id": "w-005",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": 197,
+          "y": 52,
+          "width": 189,
+          "height": 182
+        },
+        "children": [
+          {
+            "id": "w-006",
+            "type": "embedded-display",
+            "props": {
+              "file": "testB.screen.json"
+            },
+            "geometry": {
+              "x": 197,
+              "y": 52,
+              "width": 189,
+              "height": 182
+            }
+          }
+        ]
+      },
+      {
+        "id": "w-007",
+        "type": "text-label",
+        "props": {
+          "text": "include testB no directory specified\n(but get it from includeTest/testB.ui)",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 192,
+          "y": 7,
+          "width": 243,
+          "height": 29
+        }
+      },
+      {
+        "id": "w-008",
+        "type": "text-label",
+        "props": {
+          "text": "I am TestA",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 111,
+          "y": 7,
+          "width": 157,
+          "height": 20
+        }
+      }
+    ],
+    "warnings": ["MainWindow: styleSheet rules not carried: QWidget#centralWidget {background}"]
+  },
+  "macros": []
+}

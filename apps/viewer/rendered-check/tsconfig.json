@@ -1,0 +1,22 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "jsx": "react-jsx",
+    "noEmit": true
+  },
+  "files": [
+    "check.rc.ts",
+    "channels.ts",
+    "pvNames.ts",
+    "pvNames.test.ts",
+    "outlines.ts",
+    "outlines.test.ts",
+    "frameJoin.ts",
+    "frameJoin.test.ts",
+    "ruleAnswer.ts",
+    "ruleAnswer.test.ts",
+    "playwright.config.ts"
+  ]
+}

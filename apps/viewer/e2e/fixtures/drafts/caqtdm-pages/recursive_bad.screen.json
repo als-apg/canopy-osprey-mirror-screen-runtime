@@ -1,0 +1,85 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "recursive_bad",
+  "metadata": {
+    "title": "recursive_bad",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "recursive_bad.ui"
+    },
+    "size": {
+      "width": 316,
+      "height": 156
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 316,
+      "height": 156
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 316,
+      "height": 156
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": 2,
+          "y": 3,
+          "width": 316,
+          "height": 156
+        },
+        "children": [
+          {
+            "id": "w-003",
+            "type": "embedded-display",
+            "props": {
+              "file": "recursive_bad.screen.json"
+            },
+            "geometry": {
+              "x": 2,
+              "y": 3,
+              "width": 316,
+              "height": 156
+            },
+            "warnings": [
+              "caInclude overhangs its parent's (or the window's) rect; Qt clips the part outside"
+            ]
+          }
+        ],
+        "warnings": [
+          "cainclude overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      },
+      {
+        "id": "w-004",
+        "type": "text-label",
+        "props": {
+          "text": "TextLabel",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 266,
+          "y": 18,
+          "width": 47,
+          "height": 13
+        },
+        "warnings": [
+          "label: the text does not fit its box at the 13px font; it is clipped, as in Qt"
+        ]
+      }
+    ]
+  },
+  "macros": []
+}

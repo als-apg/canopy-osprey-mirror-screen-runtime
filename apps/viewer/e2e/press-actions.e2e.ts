@@ -145,7 +145,8 @@ interface Host {
  */
 async function open(page: Page): Promise<Host> {
   const channels = { ...CHANNELS };
-  await installHareMock(page, { channels });
+  // Every channel here takes writes: the mock serves `writable: false` by default.
+  await installHareMock(page, { channels, writableByDefault: true });
   const host: Host = { channels, writes: [], sets: [], plans: [] };
   // Registered after the mock's: this one answers config.json.
   await page.route('**/config.json', async (route) => {

@@ -1,0 +1,149 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "phoebus-visible-rule",
+  "metadata": {
+    "title": "Phoebus Visible Rule",
+    "source": {
+      "type": "hand-authored"
+    },
+    "size": {
+      "width": 400,
+      "height": 220
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "root",
+    "type": "absolute-canvas",
+    "props": {
+      "backgroundColor": "#f0f0f0",
+      "height": 220,
+      "width": 400
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 400,
+      "height": 220
+    },
+    "children": [
+      {
+        "id": "title",
+        "type": "text-label",
+        "props": {
+          "text": "Pump PHB:PUMP",
+          "fontSize": 16,
+          "foregroundColor": "#000000"
+        },
+        "geometry": {
+          "x": 20,
+          "y": 16,
+          "width": 300,
+          "height": 24
+        }
+      },
+      {
+        "id": "start",
+        "type": "regular-button",
+        "props": {
+          "label": "Start",
+          "actions": [
+            {
+              "type": "write_pv",
+              "pvName": "PHB:PUMP:START",
+              "value": 1
+            }
+          ]
+        },
+        "geometry": {
+          "x": 20,
+          "y": 56,
+          "width": 120,
+          "height": 36
+        },
+        "rules": [
+          {
+            "id": "r-001",
+            "name": "armed",
+            "targetProperty": "visible",
+            "pvs": [
+              {
+                "name": "PHB:PUMP:ARMED",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "{0} == 1",
+                "value": true
+              }
+            ],
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "local",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": 20,
+          "y": 110,
+          "width": 360,
+          "height": 90
+        },
+        "rules": [
+          {
+            "id": "r-002",
+            "name": "local",
+            "targetProperty": "visible",
+            "pvs": [
+              {
+                "name": "PHB:PUMP:LOCAL",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "{0} == 1",
+                "value": true
+              }
+            ],
+            "default": false
+          }
+        ],
+        "children": [
+          {
+            "id": "speed",
+            "type": "pv-text-input",
+            "props": {
+              "pv": "PHB:PUMP:SPEED"
+            },
+            "geometry": {
+              "x": 30,
+              "y": 130,
+              "width": 160,
+              "height": 36
+            }
+          },
+          {
+            "id": "speed-readback",
+            "type": "pv-label",
+            "props": {
+              "pv": "PHB:PUMP:SPEED"
+            },
+            "geometry": {
+              "x": 210,
+              "y": 130,
+              "width": 150,
+              "height": 36
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

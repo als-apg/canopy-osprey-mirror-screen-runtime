@@ -1,0 +1,110 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "Level1B",
+  "metadata": {
+    "title": "Level1B",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "Level1B.ui"
+    },
+    "size": {
+      "width": 93,
+      "height": 88
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 93,
+      "height": 88
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 93,
+      "height": 88
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "text-label",
+        "props": {
+          "text": "Level1",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 59,
+          "height": 16
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": 0,
+          "y": 20,
+          "width": 77,
+          "height": 49
+        },
+        "children": [
+          {
+            "id": "w-004",
+            "type": "embedded-display",
+            "props": {
+              "file": "Level1/Level2A.screen.json"
+            },
+            "geometry": {
+              "x": 0,
+              "y": 20,
+              "width": 77,
+              "height": 49
+            }
+          }
+        ]
+      },
+      {
+        "id": "w-005",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": 40,
+          "y": 20,
+          "width": 73,
+          "height": 23
+        },
+        "children": [
+          {
+            "id": "w-006",
+            "type": "embedded-display",
+            "props": {
+              "file": "Level1/Level2/Level3A.screen.json"
+            },
+            "geometry": {
+              "x": 40,
+              "y": 20,
+              "width": 73,
+              "height": 23
+            },
+            "warnings": [
+              "caInclude overhangs its parent's (or the window's) rect; Qt clips the part outside"
+            ]
+          }
+        ],
+        "warnings": [
+          "cainclude_2 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      }
+    ]
+  },
+  "macros": []
+}

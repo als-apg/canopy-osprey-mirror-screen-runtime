@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "cainclude_level",
+  "metadata": {
+    "title": "cainclude_level",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "cainclude_level.ui"
+    },
+    "size": {
+      "width": 249,
+      "height": 129
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 249,
+      "height": 129
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 249,
+      "height": 129
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "rectangle",
+        "props": {
+          "lineColor": "#000000",
+          "lineStyle": "solid",
+          "fill": true,
+          "fillColor": "#aaffff"
+        },
+        "geometry": {
+          "x": -2,
+          "y": 1,
+          "width": 249,
+          "height": 128
+        },
+        "warnings": [
+          "cagraphics overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      },
+      {
+        "id": "w-003",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": 10,
+          "y": 10,
+          "width": 188,
+          "height": 111
+        },
+        "children": [
+          {
+            "id": "w-004",
+            "type": "embedded-display",
+            "props": {
+              "file": "Level0/Level1A.screen.json"
+            },
+            "geometry": {
+              "x": 10,
+              "y": 10,
+              "width": 188,
+              "height": 111
+            }
+          }
+        ]
+      },
+      {
+        "id": "w-005",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": 140,
+          "y": 10,
+          "width": 93,
+          "height": 88
+        },
+        "children": [
+          {
+            "id": "w-006",
+            "type": "embedded-display",
+            "props": {
+              "file": "Level0/Level1B.screen.json"
+            },
+            "geometry": {
+              "x": 140,
+              "y": 10,
+              "width": 93,
+              "height": 88
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "macros": []
+}

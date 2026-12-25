@@ -9,9 +9,14 @@ import type { Page } from '@playwright/test';
  * the gaps between them (where the fill shows), taken as the luminance of
  * the 90th and the 10th percentile, along the middle three fifths of the left
  * side and from a fifth to three fifths of the top and the bottom (clear of a
- * stepper on the right); the least of the three (WCAG 2 contrast ratio).
+ * stepper on the right); the least of the three (WCAG 2 contrast ratio). With
+ * `right`, the right side too (a control with no stepper).
  */
-export async function frameContrast(page: Page, id: string): Promise<number> {
+export async function frameContrast(
+  page: Page,
+  id: string,
+  { right = false }: { right?: boolean } = {}
+): Promise<number> {
   const node = page.locator(`[data-node-id="${id}"]`);
   // The screen is scaled to the window: its pixels in shot pixels.
   const k = await node.evaluate(
@@ -19,7 +24,7 @@ export async function frameContrast(page: Page, id: string): Promise<number> {
   );
   const shot = await node.screenshot();
   return page.evaluate(
-    async ([b64, scale]) => {
+    async ([b64, scale, all]) => {
       const img = new Image();
       img.src = `data:image/png;base64,${b64}`;
       await img.decode();
@@ -55,10 +60,11 @@ export async function frameContrast(page: Page, id: string): Promise<number> {
       return Math.min(
         side(w, 0.2, 0.6, (x) => [x, depth]),
         side(w, 0.2, 0.6, (x) => [x, h - 1 - depth]),
-        side(h, 0.2, 0.8, (y) => [depth, y])
+        side(h, 0.2, 0.8, (y) => [depth, y]),
+        ...(all ? [side(h, 0.2, 0.8, (y) => [w - 1 - depth, y])] : [])
       );
     },
-    [shot.toString('base64'), k] as const
+    [shot.toString('base64'), k, right] as const
   );
 }
 

@@ -1,0 +1,1023 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "modbus",
+  "metadata": {
+    "title": "modbus",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "modbus.ui"
+    },
+    "size": {
+      "width": 800,
+      "height": 600
+    },
+    "colorMode": "light"
+  },
+  "formulas": [
+    {
+      "name": "trigger1",
+      "kind": "scalar",
+      "expression": "{prev} + {0} + 1 if {prev} + {0} + 1 < 65535 else 0",
+      "bindings": {
+        "0": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}"
+      },
+      "initialValue": 0.0,
+      "periodMs": 400
+    },
+    {
+      "name": "ACM:TEST:AO",
+      "kind": "scalar",
+      "expression": "{0} + {1} + 1",
+      "bindings": {
+        "0": "formula://trigger1",
+        "1": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}",
+      "kind": "scalar",
+      "expression": "{0} + {1} + 1",
+      "bindings": {
+        "0": "formula://trigger1",
+        "1": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}"
+      },
+      "initialValue": 0.0
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 800,
+      "height": 600
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 800,
+      "height": 600
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "pv-label",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 60,
+          "y": 30,
+          "width": 111,
+          "height": 20
+        },
+        "rules": [
+          {
+            "id": "r-001",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          }
+        ],
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-003",
+        "type": "pv-label",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":1,\"count\":1}",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 60,
+          "y": 90,
+          "width": 111,
+          "height": 20
+        },
+        "rules": [
+          {
+            "id": "r-002",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":1,\"count\":1}",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          }
+        ],
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":1,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-004",
+        "type": "pv-label",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 60,
+          "y": 120,
+          "width": 111,
+          "height": 20
+        },
+        "rules": [
+          {
+            "id": "r-003",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          }
+        ],
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-005",
+        "type": "pv-label",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":6,\"count\":1}",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 60,
+          "y": 150,
+          "width": 111,
+          "height": 20
+        },
+        "rules": [
+          {
+            "id": "r-004",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":6,\"count\":1}",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          }
+        ],
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":6,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-006",
+        "type": "pv-label",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"H\",\"addr\":0,\"count\":10}",
+          "showUnits": false,
+          "format": "string",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 60,
+          "y": 180,
+          "width": 111,
+          "height": 20
+        },
+        "rules": [
+          {
+            "id": "r-005",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "modbus://129.129.130.73:502{\"type\":\"H\",\"addr\":0,\"count\":10}",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          }
+        ],
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"H\",\"addr\":0,\"count\":10}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-007",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "modbus://testchannel4",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverLabel": "Read-only: it writes modbus://testchannel4, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 190,
+          "y": 30,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://testchannel4' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "catextentry: it writes modbus://testchannel4, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-008",
+        "type": "pv-slider",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":2}",
+          "min": -50.0,
+          "max": 50.0,
+          "minSource": "channel",
+          "maxSource": "channel",
+          "orientation": "vertical",
+          "increment": 1.0,
+          "hoverLabel": "Read-only: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":2}, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 480,
+          "y": 30,
+          "width": 20,
+          "height": 111
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":2}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "caslider: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":2}, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-009",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}",
+          "minValue": -100000.0,
+          "maxValue": 100000.0,
+          "limitsFromPV": true,
+          "digitStepping": "per-digit",
+          "writeOn": "step",
+          "hoverLabel": "Read-only: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 310,
+          "y": 0,
+          "width": 100,
+          "height": 50
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "canumeric: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-010",
+        "type": "waveform-table",
+        "props": {
+          "pv": "modbus://testchannel6",
+          "rows": 13,
+          "columns": 10,
+          "columnWidth": 80,
+          "writesBlockedReason": "Writes blocked: its channel's plugin writes no arrays: caQtDM writes nothing when this table is edited",
+          "hoverLabel": "Read-only: its channel's plugin writes no arrays: caQtDM writes nothing when this table is edited",
+          "hoverLabelAlways": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 110,
+          "y": 280,
+          "width": 661,
+          "height": 261
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://testchannel6' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "cawavetable: its channel's plugin writes no arrays: caQtDM writes nothing when this table is edited; made read-only"
+        ]
+      },
+      {
+        "id": "w-011",
+        "type": "pv-slider",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"cycle\":20}",
+          "min": -50.0,
+          "max": 50.0,
+          "minSource": "channel",
+          "maxSource": "channel",
+          "orientation": "vertical",
+          "increment": 1.0,
+          "hoverLabel": "Read-only: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"cycle\":20}, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 620,
+          "y": 30,
+          "width": 20,
+          "height": 150
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"cycle\":20}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "caslider_2: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"cycle\":20}, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-012",
+        "type": "pv-slider",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":3}",
+          "min": -50.0,
+          "max": 50.0,
+          "minSource": "channel",
+          "maxSource": "channel",
+          "orientation": "vertical",
+          "increment": 1.0,
+          "hoverLabel": "Read-only: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":3}, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 500,
+          "y": 30,
+          "width": 21,
+          "height": 111
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":3}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "caslider_3: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":3}, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-013",
+        "type": "pv-slider",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":4}",
+          "min": -50.0,
+          "max": 50.0,
+          "minSource": "channel",
+          "maxSource": "channel",
+          "orientation": "vertical",
+          "increment": 1.0,
+          "hoverLabel": "Read-only: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":4}, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 520,
+          "y": 30,
+          "width": 20,
+          "height": 111
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":4}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "caslider_4: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1,\"stat\":4}, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-014",
+        "type": "pv-multi-state-led",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":1,\"count\":1}",
+          "states": [
+            {
+              "value": 1,
+              "label": "",
+              "color": "#ff0000"
+            },
+            {
+              "value": 0,
+              "label": "",
+              "color": "#a0a0a4"
+            }
+          ],
+          "fallbackLabel": "",
+          "fallbackColor": "#000000",
+          "lineColor": "#000000",
+          "gradient": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 106,
+          "y": 216,
+          "width": 18,
+          "height": 18
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":1,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-015",
+        "type": "pv-multi-state-led",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"D\",\"addr\":0,\"count\":1}",
+          "states": [
+            {
+              "value": 1,
+              "label": "",
+              "color": "#ff0000"
+            },
+            {
+              "value": 0,
+              "label": "",
+              "color": "#a0a0a4"
+            }
+          ],
+          "fallbackLabel": "",
+          "fallbackColor": "#000000",
+          "lineColor": "#000000",
+          "gradient": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 66,
+          "y": 216,
+          "width": 18,
+          "height": 18
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"D\",\"addr\":0,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-016",
+        "type": "pv-multi-state-led",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":17,\"count\":1}",
+          "states": [
+            {
+              "value": 1,
+              "label": "",
+              "color": "#ff0000"
+            },
+            {
+              "value": 0,
+              "label": "",
+              "color": "#a0a0a4"
+            }
+          ],
+          "fallbackLabel": "",
+          "fallbackColor": "#000000",
+          "lineColor": "#000000",
+          "gradient": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 66,
+          "y": 246,
+          "width": 18,
+          "height": 18
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":17,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-017",
+        "type": "pv-checkbox",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":2,\"count\":1}",
+          "label": "Hallo",
+          "foregroundColor": "#000000",
+          "fontSize": 16,
+          "onValue": 1,
+          "offValue": 0,
+          "backgroundColor": "#c8c8c800",
+          "disconnectedStyle": "toggle",
+          "hoverLabel": "Read-only: it writes modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":2,\"count\":1}, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 180,
+          "y": 210,
+          "width": 100,
+          "height": 22
+        },
+        "rules": [
+          {
+            "id": "r-006",
+            "name": "alarm color",
+            "targetProperty": "foregroundColor",
+            "pvs": [
+              {
+                "name": "modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":2,\"count\":1}",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              },
+              {
+                "expression": "severity({0})==3",
+                "value": "#ffffff"
+              }
+            ],
+            "default": "#000000"
+          }
+        ],
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":2,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "catogglebutton: it writes modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":2,\"count\":1}, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-018",
+        "type": "pv-slider",
+        "props": {
+          "pv": "modbus://testchannel3",
+          "min": -50.0,
+          "max": 50.0,
+          "minSource": "channel",
+          "maxSource": "channel",
+          "orientation": "vertical",
+          "increment": 1.0,
+          "hoverLabel": "Read-only: it writes modbus://testchannel3, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 520,
+          "y": 150,
+          "width": 20,
+          "height": 111
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://testchannel3' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "caslider_5: it writes modbus://testchannel3, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-019",
+        "type": "pv-slider",
+        "props": {
+          "pv": "modbus://testchannel2",
+          "min": -50.0,
+          "max": 50.0,
+          "minSource": "channel",
+          "maxSource": "channel",
+          "orientation": "vertical",
+          "increment": 1.0,
+          "hoverLabel": "Read-only: it writes modbus://testchannel2, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 500,
+          "y": 150,
+          "width": 21,
+          "height": 111
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://testchannel2' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "caslider_6: it writes modbus://testchannel2, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-020",
+        "type": "pv-slider",
+        "props": {
+          "pv": "modbus://testchannel1",
+          "min": -50.0,
+          "max": 50.0,
+          "minSource": "channel",
+          "maxSource": "channel",
+          "orientation": "vertical",
+          "increment": 1.0,
+          "hoverLabel": "Read-only: it writes modbus://testchannel1, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 480,
+          "y": 150,
+          "width": 20,
+          "height": 111
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://testchannel1' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "caslider_7: it writes modbus://testchannel1, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-021",
+        "type": "pv-label",
+        "props": {
+          "pv": "formula://ACM:TEST:AO",
+          "precision": 2,
+          "precisionFromPV": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 15,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 390,
+          "y": 220,
+          "width": 70,
+          "height": 20
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-022",
+        "type": "pv-label",
+        "props": {
+          "pv": "formula://trigger1",
+          "precision": 2,
+          "precisionFromPV": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 15,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 290,
+          "y": 220,
+          "width": 70,
+          "height": 20
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "cacalc_2: caCalc eventSignal onAnyChange is not carried; its signal is never emitted"
+        ]
+      },
+      {
+        "id": "w-023",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "modbus://testchannel5",
+          "minValue": -100000.0,
+          "maxValue": 100000.0,
+          "limitsFromPV": true,
+          "digitStepping": "per-digit",
+          "writeOn": "step",
+          "hoverLabel": "Read-only: it writes modbus://testchannel5, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 660,
+          "y": 70,
+          "width": 100,
+          "height": 50
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://testchannel5' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "canumeric_2: it writes modbus://testchannel5, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-024",
+        "type": "pv-label",
+        "props": {
+          "pv": "formula://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}",
+          "precision": 2,
+          "precisionFromPV": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 15,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 390,
+          "y": 180,
+          "width": 70,
+          "height": 20
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-025",
+        "type": "pv-label",
+        "props": {
+          "pv": "modbus://testchannel4",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": true,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 60,
+          "y": 60,
+          "width": 111,
+          "height": 20
+        },
+        "rules": [
+          {
+            "id": "r-007",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "modbus://testchannel4",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          }
+        ],
+        "warnings": [
+          "caQtDM channel 'modbus://testchannel4' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-026",
+        "type": "pv-label",
+        "props": {
+          "pv": "modbus://testchannel5",
+          "showUnits": true,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 21,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 570,
+          "y": 200,
+          "width": 121,
+          "height": 31
+        },
+        "rules": [
+          {
+            "id": "r-008",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "modbus://testchannel5",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          }
+        ],
+        "warnings": [
+          "caQtDM channel 'modbus://testchannel5' has the prefix 'modbus', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-027",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverLabel": "Not updated by cacalc_2: caQtDM shows the value cacalc_2 sends through a connection, which is not carried; Read-only: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 190,
+          "y": 120,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "catextentry_2: receives the connection cacalc_2.emitSignal(double) -> setValue(double), which is not carried",
+          "catextentry_2: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      },
+      {
+        "id": "w-028",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":6,\"count\":1}",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverLabel": "Not updated by cacalc_2: caQtDM shows the value cacalc_2 sends through a connection, which is not carried; Read-only: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":6,\"count\":1}, a channel with the prefix 'modbus', which CANOPY does not serve",
+          "hoverLabelAlways": true,
+          "enabled": false,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 190,
+          "y": 150,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":6,\"count\":1}' has the prefix 'modbus', which CANOPY does not serve; text kept as written",
+          "catextentry_3: receives the connection cacalc_2.emitSignal(double) -> setValue(double), which is not carried",
+          "catextentry_3: it writes modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":6,\"count\":1}, a channel with the prefix 'modbus', which CANOPY does not serve; made read-only"
+        ]
+      }
+    ],
+    "warnings": ["statusbar: the window status bar is not drawn (the IR has no status bar)"]
+  },
+  "macros": []
+}

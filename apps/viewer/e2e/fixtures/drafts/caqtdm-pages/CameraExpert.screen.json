@@ -1,0 +1,5281 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "CameraExpert",
+  "metadata": {
+    "title": "CameraExpert",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "CameraExpert.ui"
+    },
+    "size": {
+      "width": 1403,
+      "height": 1077
+    },
+    "colorMode": "light"
+  },
+  "macros": [
+    {
+      "name": "NAME",
+      "default": "${NAME}"
+    }
+  ],
+  "localChannels": [
+    "loc://code?type=float&init=1.0&precision=3",
+    "loc://BPP?type=float&init=3.0&precision=3"
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 1403,
+      "height": 1077,
+      "backgroundColor": "#dadada"
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 1403,
+      "height": 1077
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2
+        },
+        "geometry": {
+          "x": 516,
+          "y": 266,
+          "width": 564,
+          "height": 349
+        },
+        "children": [
+          {
+            "id": "w-003",
+            "type": "frame",
+            "props": {
+              "shape": "box",
+              "shadow": "sunken",
+              "lineWidth": 2
+            },
+            "geometry": {
+              "x": 522,
+              "y": 397,
+              "width": 551,
+              "height": 211
+            },
+            "children": [
+              {
+                "id": "w-004",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:FILENAME",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "string",
+                  "showUnits": false,
+                  "foregroundColor": "#0055ff",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 14,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 673,
+                  "y": 430,
+                  "width": 211,
+                  "height": 19
+                }
+              },
+              {
+                "id": "w-005",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:FILEPATH",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "string",
+                  "showUnits": false,
+                  "foregroundColor": "#0055ff",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 15,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 674,
+                  "y": 405,
+                  "width": 211,
+                  "height": 20
+                },
+                "rules": [
+                  {
+                    "id": "r-001",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:FILEPATH",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#0055ff"
+                  }
+                ]
+              },
+              {
+                "id": "w-006",
+                "type": "text-label",
+                "props": {
+                  "text": "Datei-Präfix:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 542,
+                  "y": 430,
+                  "width": 121,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-007",
+                "type": "text-label",
+                "props": {
+                  "text": "Datei-Path:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 562,
+                  "y": 404,
+                  "width": 101,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-008",
+                "type": "pv-button",
+                "props": {
+                  "pv": "${NAME}:FTRANSFER",
+                  "pressValue": "1",
+                  "label": "Start File Transfer",
+                  "buttonType": "push",
+                  "fontSize": 20,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#e8e8e8",
+                  "hoverShowsChannels": true,
+                  "outlineColor": "#9b9b9b",
+                  "outlineWidth": 3,
+                  "outlineStyle": "outset"
+                },
+                "geometry": {
+                  "x": 674,
+                  "y": 480,
+                  "width": 171,
+                  "height": 41
+                },
+                "warnings": [
+                  "camessagebutton: styleSheet rules not carried: QPushButton {background-color, color, border-color, border-radius, padding, border-width, border-style, margin}, QPushButton:disabled {color}, QPushButton:hover {background-color}, QPushButton:pressed {background-color}"
+                ]
+              },
+              {
+                "id": "w-009",
+                "type": "pv-button",
+                "props": {
+                  "pv": "${NAME}:SAVESTOP",
+                  "pressValue": "0",
+                  "label": "Stop File Transfer",
+                  "buttonType": "push",
+                  "fontSize": 20,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#e8e8e8",
+                  "hoverShowsChannels": true,
+                  "outlineColor": "#9b9b9b",
+                  "outlineWidth": 3,
+                  "outlineStyle": "outset"
+                },
+                "geometry": {
+                  "x": 674,
+                  "y": 521,
+                  "width": 171,
+                  "height": 41
+                },
+                "warnings": [
+                  "camessagebutton_5: styleSheet rules not carried: QPushButton {background-color, color, border-color, border-radius, padding, border-width, border-style, margin}, QPushButton:disabled {color}, QPushButton:hover {background-color}, QPushButton:pressed {background-color}"
+                ]
+              },
+              {
+                "id": "w-010",
+                "type": "text-label",
+                "props": {
+                  "text": "File-Number:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 542,
+                  "y": 454,
+                  "width": 121,
+                  "height": 21
+                }
+              },
+              {
+                "id": "w-011",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:FILENR",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#0055ff",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 15,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 674,
+                  "y": 455,
+                  "width": 151,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-012",
+                "type": "text-label",
+                "props": {
+                  "text": "File-Format:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 544,
+                  "y": 571,
+                  "width": 121,
+                  "height": 21
+                }
+              },
+              {
+                "id": "w-013",
+                "type": "pv-radio-group",
+                "props": {
+                  "pv": "${NAME}:FILEFORMAT",
+                  "orientation": "horizontal",
+                  "variant": "buttons",
+                  "firstState": 0,
+                  "lastState": 2,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#b0b0b0",
+                  "fontSize": 24,
+                  "buttonBorderColor": "#0000b0",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 674,
+                  "y": 568,
+                  "width": 258,
+                  "height": 31
+                }
+              }
+            ]
+          },
+          {
+            "id": "w-014",
+            "type": "frame",
+            "props": {
+              "shape": "box",
+              "shadow": "sunken",
+              "lineWidth": 2
+            },
+            "geometry": {
+              "x": 522,
+              "y": 272,
+              "width": 551,
+              "height": 45
+            },
+            "children": [
+              {
+                "id": "w-015",
+                "type": "text-label",
+                "props": {
+                  "text": "Save-Start:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 16
+                },
+                "geometry": {
+                  "x": 529,
+                  "y": 284,
+                  "width": 87,
+                  "height": 22
+                }
+              },
+              {
+                "id": "w-016",
+                "type": "text-label",
+                "props": {
+                  "text": "Save-Stop:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 17
+                },
+                "geometry": {
+                  "x": 743,
+                  "y": 277,
+                  "width": 89,
+                  "height": 31
+                }
+              },
+              {
+                "id": "w-017",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:SAVESTART",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#0055ff",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 24,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 624,
+                  "y": 279,
+                  "width": 100,
+                  "height": 31
+                }
+              },
+              {
+                "id": "w-018",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:SAVESTOP",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#0055ff",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 24,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 841,
+                  "y": 278,
+                  "width": 102,
+                  "height": 31
+                }
+              }
+            ]
+          },
+          {
+            "id": "w-019",
+            "type": "frame",
+            "props": {
+              "shape": "box",
+              "shadow": "sunken",
+              "lineWidth": 2
+            },
+            "geometry": {
+              "x": 522,
+              "y": 317,
+              "width": 551,
+              "height": 79
+            },
+            "children": [
+              {
+                "id": "w-020",
+                "type": "text-label",
+                "props": {
+                  "text": " Camera-Rate:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 548,
+                  "y": 348,
+                  "width": 121,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-021",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:FILERATE.EGU",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 11,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 838,
+                  "y": 367,
+                  "width": 41,
+                  "height": 16
+                }
+              },
+              {
+                "id": "w-022",
+                "type": "text-label",
+                "props": {
+                  "text": "Camera-Progress:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 538,
+                  "y": 327,
+                  "width": 131,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-023",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:CAMPROGRESS",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 11,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 678,
+                  "y": 327,
+                  "width": 151,
+                  "height": 16
+                }
+              },
+              {
+                "id": "w-024",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:CAMRATE",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 11,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 678,
+                  "y": 347,
+                  "width": 151,
+                  "height": 16
+                }
+              },
+              {
+                "id": "w-025",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:CAMRATE.EGU",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 11,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 838,
+                  "y": 347,
+                  "width": 41,
+                  "height": 16
+                }
+              },
+              {
+                "id": "w-026",
+                "type": "text-label",
+                "props": {
+                  "text": "File-Rate:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 568,
+                  "y": 367,
+                  "width": 101,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-027",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:FILERATE",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 11,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 678,
+                  "y": 367,
+                  "width": 151,
+                  "height": 16
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-028",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2
+        },
+        "geometry": {
+          "x": 5,
+          "y": 934,
+          "width": 509,
+          "height": 141
+        },
+        "children": [
+          {
+            "id": "w-029",
+            "type": "text-label",
+            "props": {
+              "text": "Used Buffer:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 16
+            },
+            "geometry": {
+              "x": 14,
+              "y": 941,
+              "width": 127,
+              "height": 22
+            }
+          },
+          {
+            "id": "w-030",
+            "type": "pv-button",
+            "props": {
+              "pv": "${NAME}:CLEARMEM",
+              "pressValue": "CLEAR",
+              "label": "Clear Buffer",
+              "buttonType": "push",
+              "fontSize": 21,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#888888",
+              "hoverShowsChannels": true,
+              "outlineColor": "#5b5b5b",
+              "outlineWidth": 3,
+              "outlineStyle": "outset"
+            },
+            "geometry": {
+              "x": 310,
+              "y": 970,
+              "width": 171,
+              "height": 34
+            }
+          },
+          {
+            "id": "w-031",
+            "type": "text-label",
+            "props": {
+              "text": "Show Buffer No.:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 12,
+              "y": 965,
+              "width": 128,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-032",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:PIC_BUFFER",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 14,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 151,
+              "y": 943,
+              "width": 136,
+              "height": 19
+            }
+          },
+          {
+            "id": "w-033",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:PIC_MAX",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 15,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 151,
+              "y": 966,
+              "width": 135,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-034",
+            "type": "text-label",
+            "props": {
+              "text": " Buffer Full ",
+              "align": "center",
+              "foregroundColor": "#ff0000",
+              "fontSize": 17,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 325,
+              "y": 942,
+              "width": 141,
+              "height": 23
+            },
+            "rules": [
+              {
+                "id": "r-002",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:PIC_BUFFER",
+                    "trigger": true
+                  },
+                  {
+                    "name": "${NAME}:PIC_MAX",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} / {1} > 0.9",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-035",
+            "type": "pv-text-input",
+            "props": {
+              "pv": "${NAME}:TRANSFER",
+              "writeOnEnter": true,
+              "limitsFromPV": true,
+              "format": "decimal",
+              "showUnits": false,
+              "foregroundColor": "#0055ff",
+              "backgroundColor": "#ececec",
+              "fontSize": 15,
+              "fontFace": "fixed-width",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 150,
+              "y": 991,
+              "width": 136,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-036",
+            "type": "text-label",
+            "props": {
+              "text": "Image-Transfer:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 18,
+              "y": 990,
+              "width": 121,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-037",
+            "type": "pv-button",
+            "props": {
+              "pv": "${NAME}:FPICTURE.RARM",
+              "pressValue": "1",
+              "label": "IMAGE to Wave",
+              "buttonType": "push",
+              "fontSize": 21,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#888888",
+              "hoverShowsChannels": true,
+              "outlineColor": "#5b5b5b",
+              "outlineWidth": 3,
+              "outlineStyle": "outset"
+            },
+            "geometry": {
+              "x": 310,
+              "y": 1006,
+              "width": 171,
+              "height": 34
+            }
+          },
+          {
+            "id": "w-038",
+            "type": "text-label",
+            "props": {
+              "text": "Preview Processing Speed",
+              "fontSize": 13
+            },
+            "geometry": {
+              "x": 81,
+              "y": 1048,
+              "width": 133,
+              "height": 16
+            },
+            "warnings": [
+              "label: the text does not fit its box at the 13px font; it is clipped, as in Qt"
+            ]
+          },
+          {
+            "id": "w-039",
+            "type": "pv-label",
+            "props": {
+              "pv": "loc://code?type=float&init=1.0&precision=3",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 8,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 36,
+              "y": 1022,
+              "width": 16,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-040",
+            "type": "pv-label",
+            "props": {
+              "pv": "loc://BPP?type=float&init=3.0&precision=3",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 8,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 16,
+              "y": 1022,
+              "width": 16,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-041",
+            "type": "pv-enum-combobox",
+            "props": {
+              "pv": "${NAME}:PICAVAL.SCAN",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#ffffff",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 214,
+              "y": 1046,
+              "width": 125,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-042",
+            "type": "pv-checkbox",
+            "props": {
+              "pv": "${NAME}:PICAVAL.DISV",
+              "label": "Enable Preview Processing",
+              "foregroundColor": "#000000",
+              "fontSize": 10,
+              "onValue": 1,
+              "offValue": 0,
+              "backgroundColor": "#ffffff",
+              "disconnectedStyle": "plain",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 64,
+              "y": 1020,
+              "width": 156,
+              "height": 22
+            }
+          },
+          {
+            "id": "w-043",
+            "type": "pv-multi-state-led",
+            "props": {
+              "pv": "${NAME}:BUSY_TRANSFER",
+              "states": [
+                {
+                  "value": 1,
+                  "label": "",
+                  "color": "#ff0000"
+                },
+                {
+                  "value": 0,
+                  "label": "",
+                  "color": "#a0a0a4"
+                }
+              ],
+              "fallbackLabel": "",
+              "fallbackColor": "#000000",
+              "lineColor": "#000000",
+              "gradient": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 371,
+              "y": 1050,
+              "width": 18,
+              "height": 18
+            }
+          }
+        ]
+      },
+      {
+        "id": "w-044",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "${NAME}:CAMROI_X_START",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#2a63e4",
+          "backgroundColor": "#ececec",
+          "fontSize": 8,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 15
+        }
+      },
+      {
+        "id": "w-045",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2
+        },
+        "geometry": {
+          "x": 5,
+          "y": 94,
+          "width": 509,
+          "height": 142
+        },
+        "children": [
+          {
+            "id": "w-046",
+            "type": "pv-radio-group",
+            "props": {
+              "pv": "${NAME}:INIT",
+              "orientation": "horizontal",
+              "variant": "buttons",
+              "firstState": 0,
+              "lastState": 1,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#b0b0b0",
+              "fontSize": 20,
+              "buttonBorderColor": "#0000b0",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 175,
+              "y": 100,
+              "width": 191,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-003",
+                "name": "alarm color",
+                "targetProperty": "backgroundColor",
+                "pvs": [
+                  {
+                    "name": "${NAME}:INIT",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "severity({0})==0",
+                    "value": "#00cd00"
+                  },
+                  {
+                    "expression": "severity({0})==1",
+                    "value": "#ffff00"
+                  },
+                  {
+                    "expression": "severity({0})==2",
+                    "value": "#ff0000"
+                  },
+                  {
+                    "expression": "severity({0})==3",
+                    "value": "#ffffff"
+                  }
+                ],
+                "default": "#b0b0b0"
+              }
+            ]
+          },
+          {
+            "id": "w-047",
+            "type": "text-label",
+            "props": {
+              "text": "Camera Initial Parameter:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 12
+            },
+            "geometry": {
+              "x": 15,
+              "y": 100,
+              "width": 151,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-048",
+            "type": "pv-radio-group",
+            "props": {
+              "pv": "${NAME}:CAMERA",
+              "orientation": "horizontal",
+              "variant": "buttons",
+              "firstState": 0,
+              "lastState": 1,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#b0b0b0",
+              "fontSize": 20,
+              "buttonBorderColor": "#0000b0",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 174,
+              "y": 194,
+              "width": 191,
+              "height": 31
+            }
+          },
+          {
+            "id": "w-049",
+            "type": "text-label",
+            "props": {
+              "text": "Camera:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 21,
+              "y": 196,
+              "width": 141,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-050",
+            "type": "frame",
+            "props": {
+              "shape": "no-frame",
+              "shadow": "plain",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 11,
+              "y": 131,
+              "width": 160,
+              "height": 57
+            },
+            "rules": [
+              {
+                "id": "r-004",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:QUERY",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "label({0}) == 'PCOHS'",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ],
+            "children": [
+              {
+                "id": "w-051",
+                "type": "text-label",
+                "props": {
+                  "text": "Interface: ",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 16
+                },
+                "geometry": {
+                  "x": 18,
+                  "y": 135,
+                  "width": 78,
+                  "height": 26
+                }
+              },
+              {
+                "id": "w-052",
+                "type": "pv-enum-combobox",
+                "props": {
+                  "pv": "${NAME}:INTERFACE",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#ffffff",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 25,
+                  "y": 161,
+                  "width": 133,
+                  "height": 24
+                }
+              }
+            ]
+          },
+          {
+            "id": "w-053",
+            "type": "frame",
+            "props": {
+              "shape": "no-frame",
+              "shadow": "plain",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 172,
+              "y": 131,
+              "width": 153,
+              "height": 62
+            },
+            "children": [
+              {
+                "id": "w-054",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:BOARD",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#8b1a96",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 18,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 182,
+                  "y": 160,
+                  "width": 134,
+                  "height": 24
+                },
+                "rules": [
+                  {
+                    "id": "r-005",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:BOARD",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#8b1a96"
+                  }
+                ]
+              },
+              {
+                "id": "w-055",
+                "type": "text-label",
+                "props": {
+                  "text": "Board-Nr: ",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 16
+                },
+                "geometry": {
+                  "x": 172,
+                  "y": 131,
+                  "width": 78,
+                  "height": 26
+                }
+              }
+            ]
+          },
+          {
+            "id": "w-056",
+            "type": "frame",
+            "props": {
+              "shape": "no-frame",
+              "shadow": "plain",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 315,
+              "y": 131,
+              "width": 183,
+              "height": 60
+            },
+            "rules": [
+              {
+                "id": "r-006",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:QUERY",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "label({0}) == 'PYLON'",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ],
+            "children": [
+              {
+                "id": "w-057",
+                "type": "text-label",
+                "props": {
+                  "text": "Serial-NR:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 317,
+                  "y": 134,
+                  "width": 75,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-058",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:SERIALNR",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#8b1a96",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 18,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 331,
+                  "y": 161,
+                  "width": 149,
+                  "height": 24
+                },
+                "rules": [
+                  {
+                    "id": "r-007",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:SERIALNR",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#8b1a96"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "w-059",
+            "type": "text-label",
+            "props": {
+              "text": "Busy",
+              "align": "center",
+              "foregroundColor": "#ff0000",
+              "fontSize": 17,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 405,
+              "y": 104,
+              "width": 93,
+              "height": 23
+            },
+            "rules": [
+              {
+                "id": "r-008",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:BUSY_INIT",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} != 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-060",
+            "type": "text-label",
+            "props": {
+              "text": "Busy",
+              "align": "center",
+              "foregroundColor": "#ff0000",
+              "fontSize": 17,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 401,
+              "y": 199,
+              "width": 93,
+              "height": 23
+            },
+            "rules": [
+              {
+                "id": "r-009",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:BUSY_CAMERA",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} != 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-061",
+            "type": "frame",
+            "props": {
+              "shape": "no-frame",
+              "shadow": "plain",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 14,
+              "y": 131,
+              "width": 160,
+              "height": 57
+            },
+            "rules": [
+              {
+                "id": "r-010",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:QUERY",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "label({0}) == 'PYLON'",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ],
+            "children": [
+              {
+                "id": "w-062",
+                "type": "related-display-button",
+                "props": {
+                  "file": "CameraDeviceScan.screen.json",
+                  "label": "Devicelist",
+                  "macros": {
+                    "NAME": "${NAME}"
+                  },
+                  "openInNewWindow": true,
+                  "fontSize": 17,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#a0a0a4",
+                  "actions": [
+                    {
+                      "type": "open_display",
+                      "file": "CameraDeviceScan.screen.json",
+                      "target": "window",
+                      "macros": {
+                        "NAME": "${NAME}"
+                      },
+                      "description": "Devicelist"
+                    }
+                  ],
+                  "outlineColor": "#6b6b6d",
+                  "outlineWidth": 2,
+                  "outlineStyle": "outset"
+                },
+                "geometry": {
+                  "x": 39,
+                  "y": 146,
+                  "width": 113,
+                  "height": 27
+                },
+                "warnings": [
+                  "carelateddisplay: styleSheet rule QPushButton sets border-width, which a related-display-button cannot show; dropped"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-063",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2
+        },
+        "geometry": {
+          "x": 516,
+          "y": 93,
+          "width": 295,
+          "height": 81
+        },
+        "children": [
+          {
+            "id": "w-064",
+            "type": "text-label",
+            "props": {
+              "text": "Warning-Code :",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 515,
+              "y": 97,
+              "width": 121,
+              "height": 21
+            },
+            "warnings": [
+              "calabel_17 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+            ]
+          },
+          {
+            "id": "w-065",
+            "type": "text-label",
+            "props": {
+              "text": "Error-Code:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 525,
+              "y": 119,
+              "width": 111,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-066",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:ERRCODE",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "formatTemplate": "0x%llx",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 647,
+              "y": 120,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-067",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:STATUSCODE",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 647,
+              "y": 142,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-068",
+            "type": "text-label",
+            "props": {
+              "text": "Status-Code:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 526,
+              "y": 138,
+              "width": 111,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-069",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:WARNCODE",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "formatTemplate": "0x%llx",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 647,
+              "y": 100,
+              "width": 151,
+              "height": 16
+            }
+          }
+        ]
+      },
+      {
+        "id": "w-070",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2
+        },
+        "geometry": {
+          "x": 516,
+          "y": 170,
+          "width": 295,
+          "height": 96
+        },
+        "children": [
+          {
+            "id": "w-071",
+            "type": "text-label",
+            "props": {
+              "text": "Busy:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 536,
+              "y": 175,
+              "width": 101,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-072",
+            "type": "text-label",
+            "props": {
+              "text": "CCD-Temperatur:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 14
+            },
+            "geometry": {
+              "x": 516,
+              "y": 195,
+              "width": 121,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-073",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:BUSY",
+              "precision": 0,
+              "precisionFromPV": false,
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 649,
+              "y": 177,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-074",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:CCDTEMP",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 649,
+              "y": 198,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-075",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:CAMTEMP",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 650,
+              "y": 220,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-076",
+            "type": "text-label",
+            "props": {
+              "text": "Power-Temperatur:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 13
+            },
+            "geometry": {
+              "x": 517,
+              "y": 237,
+              "width": 121,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-077",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:POWERTEMP",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 650,
+              "y": 241,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-078",
+            "type": "text-label",
+            "props": {
+              "text": "Cam-Temperatur:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 14
+            },
+            "geometry": {
+              "x": 517,
+              "y": 216,
+              "width": 121,
+              "height": 21
+            }
+          }
+        ]
+      },
+      {
+        "id": "w-079",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2
+        },
+        "geometry": {
+          "x": 3,
+          "y": 802,
+          "width": 509,
+          "height": 128
+        },
+        "children": [
+          {
+            "id": "w-080",
+            "type": "text-label",
+            "props": {
+              "text": "Trigger:  ",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 13,
+              "y": 812,
+              "width": 141,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-081",
+            "type": "pv-radio-group",
+            "props": {
+              "pv": "${NAME}:TRIGGER",
+              "orientation": "horizontal",
+              "variant": "buttons",
+              "firstState": 0,
+              "lastState": 4,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#b0b0b0",
+              "fontSize": 24,
+              "buttonBorderColor": "#0000b0",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 173,
+              "y": 812,
+              "width": 265,
+              "height": 31
+            }
+          },
+          {
+            "id": "w-082",
+            "type": "frame",
+            "props": {
+              "shape": "no-frame",
+              "shadow": "plain",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 33,
+              "y": 852,
+              "width": 388,
+              "height": 76
+            },
+            "rules": [
+              {
+                "id": "r-011",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:QUERY",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "label({0}) == 'PCOHS' or label({0}) == 'PYLON'",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ],
+            "children": [
+              {
+                "id": "w-083",
+                "type": "pv-radio-group",
+                "props": {
+                  "pv": "${NAME}:TRIGGERSOURCE",
+                  "orientation": "horizontal",
+                  "variant": "buttons",
+                  "firstState": 0,
+                  "lastState": 2,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#b0b0b0",
+                  "fontSize": 22,
+                  "buttonBorderColor": "#0000b0",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 198,
+                  "y": 856,
+                  "width": 209,
+                  "height": 31
+                }
+              },
+              {
+                "id": "w-084",
+                "type": "pv-radio-group",
+                "props": {
+                  "pv": "${NAME}:TRIGGEREGDE",
+                  "orientation": "horizontal",
+                  "variant": "buttons",
+                  "firstState": 0,
+                  "lastState": 1,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#b0b0b0",
+                  "fontSize": 22,
+                  "buttonBorderColor": "#0000b0",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 198,
+                  "y": 893,
+                  "width": 209,
+                  "height": 31
+                }
+              },
+              {
+                "id": "w-085",
+                "type": "text-label",
+                "props": {
+                  "text": "Trigger-Edge:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 37,
+                  "y": 894,
+                  "width": 131,
+                  "height": 21
+                }
+              },
+              {
+                "id": "w-086",
+                "type": "text-label",
+                "props": {
+                  "text": "Trigger-Source:  ",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 38,
+                  "y": 859,
+                  "width": 141,
+                  "height": 21
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-087",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2
+        },
+        "geometry": {
+          "x": 3,
+          "y": 5,
+          "width": 1191,
+          "height": 86
+        },
+        "children": [
+          {
+            "id": "w-088",
+            "type": "text-label",
+            "props": {
+              "text": "Camera: $(NAME)\nIOC-TYP:",
+              "align": "left",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 20,
+              "runs": [
+                {
+                  "text": "Camera: $(NAME)\nIOC-TYP:",
+                  "fontSize": 13
+                }
+              ]
+            },
+            "geometry": {
+              "x": 8,
+              "y": 8,
+              "width": 176,
+              "height": 75
+            },
+            "warnings": [
+              "caLabel_3: the rich text's paragraph spacing cannot be carried (a text-label run takes only bold, italic, underline, colour and font size); the text is drawn without it",
+              "text macro $(NAME) is kept as written: it shows as $(NAME) unless the caller passes NAME (as in caQtDM)"
+            ]
+          },
+          {
+            "id": "w-089",
+            "type": "rectangle",
+            "props": {
+              "lineColor": "#888888",
+              "lineStyle": "solid",
+              "fill": true,
+              "fillColor": "#888888"
+            },
+            "geometry": {
+              "x": 632,
+              "y": 15,
+              "width": 333,
+              "height": 66
+            }
+          },
+          {
+            "id": "w-090",
+            "type": "rectangle",
+            "props": {
+              "lineColor": "#888888",
+              "lineStyle": "solid",
+              "fill": true,
+              "fillColor": "#888888"
+            },
+            "geometry": {
+              "x": 190,
+              "y": 51,
+              "width": 197,
+              "height": 29
+            }
+          },
+          {
+            "id": "w-091",
+            "type": "rectangle",
+            "props": {
+              "lineColor": "#888888",
+              "lineStyle": "solid",
+              "fill": true,
+              "fillColor": "#888888"
+            },
+            "geometry": {
+              "x": 188,
+              "y": 14,
+              "width": 199,
+              "height": 29
+            }
+          },
+          {
+            "id": "w-092",
+            "type": "rectangle",
+            "props": {
+              "lineColor": "#888888",
+              "lineStyle": "solid",
+              "fill": true,
+              "fillColor": "#888888"
+            },
+            "geometry": {
+              "x": 409,
+              "y": 21,
+              "width": 217,
+              "height": 51
+            }
+          },
+          {
+            "id": "w-093",
+            "type": "text-label",
+            "props": {
+              "text": "Height :",
+              "align": "right",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 401,
+              "y": 43,
+              "width": 71,
+              "height": 21
+            }
+          },
+          {
+            "id": "w-094",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:WIDTH",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 478,
+              "y": 29,
+              "width": 140,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-095",
+            "type": "text-label",
+            "props": {
+              "text": "Width :",
+              "align": "right",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 411,
+              "y": 27,
+              "width": 60,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-096",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:HEIGHT",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 478,
+              "y": 47,
+              "width": 140,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-097",
+            "type": "text-label",
+            "props": {
+              "text": "File-Rate:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 654,
+              "y": 60,
+              "width": 101,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-098",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:FILERATE.EGU",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 919,
+              "y": 61,
+              "width": 41,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-099",
+            "type": "text-label",
+            "props": {
+              "text": " Camera-Rate:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 633,
+              "y": 41,
+              "width": 121,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-100",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:CAMPROGRESS",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 762,
+              "y": 20,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-101",
+            "type": "text-label",
+            "props": {
+              "text": "Camera-Progress:",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#00000000",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 624,
+              "y": 20,
+              "width": 131,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-102",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:CAMRATE.EGU",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 918,
+              "y": 40,
+              "width": 41,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-103",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:FILERATE",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 763,
+              "y": 60,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-104",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:CAMRATE",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c8c8c8",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 763,
+              "y": 40,
+              "width": 151,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-105",
+            "type": "rectangle",
+            "props": {
+              "lineColor": "#888888",
+              "lineStyle": "solid",
+              "fill": true,
+              "fillColor": "#888888"
+            },
+            "geometry": {
+              "x": 975,
+              "y": 14,
+              "width": 210,
+              "height": 28
+            }
+          },
+          {
+            "id": "w-106",
+            "type": "text-label",
+            "props": {
+              "text": "Camera Busy",
+              "align": "center",
+              "verticalAlign": "top",
+              "foregroundColor": "#73ff6b",
+              "backgroundColor": "#73ff6b00",
+              "fontSize": 24,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 970,
+              "y": 12,
+              "width": 191,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-012",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:BUSY",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} != 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-107",
+            "type": "text-label",
+            "props": {
+              "text": "Camera Idle",
+              "align": "center",
+              "foregroundColor": "#fbf34a",
+              "backgroundColor": "#fbf34a00",
+              "fontSize": 24,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 973,
+              "y": 11,
+              "width": 175,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-013",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:BUSY",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} == 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-108",
+            "type": "rectangle",
+            "props": {
+              "lineColor": "#888888",
+              "lineStyle": "solid",
+              "fill": true,
+              "fillColor": "#888888"
+            },
+            "geometry": {
+              "x": 975,
+              "y": 49,
+              "width": 209,
+              "height": 28
+            }
+          },
+          {
+            "id": "w-109",
+            "type": "text-label",
+            "props": {
+              "text": "Trigger ON",
+              "align": "center",
+              "verticalAlign": "top",
+              "foregroundColor": "#73ff6b",
+              "backgroundColor": "#73ff6b00",
+              "fontSize": 24,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 187,
+              "y": 49,
+              "width": 182,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-014",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:READBACKTRIGGER",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} != 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-110",
+            "type": "text-label",
+            "props": {
+              "text": "Data Transfer Idle",
+              "align": "center",
+              "foregroundColor": "#00ff00",
+              "backgroundColor": "#fbf34a00",
+              "fontSize": 21,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 978,
+              "y": 49,
+              "width": 175,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-015",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:FILESAVEBUSY",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} == 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-111",
+            "type": "text-label",
+            "props": {
+              "text": "Data Transfer Running",
+              "align": "center",
+              "verticalAlign": "top",
+              "foregroundColor": "#ffff00",
+              "backgroundColor": "#73ff6b00",
+              "fontSize": 19,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 978,
+              "y": 52,
+              "width": 206,
+              "height": 38
+            },
+            "rules": [
+              {
+                "id": "r-016",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:FILESAVEBUSY",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} != 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-112",
+            "type": "text-label",
+            "props": {
+              "text": "Trigger OFF",
+              "align": "center",
+              "verticalAlign": "top",
+              "foregroundColor": "#ffff00",
+              "backgroundColor": "#ffff0000",
+              "fontSize": 24,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 195,
+              "y": 49,
+              "width": 178,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-017",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:READBACKTRIGGER",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} == 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-113",
+            "type": "pv-label",
+            "props": {
+              "pv": "${NAME}:QUERY",
+              "showUnits": false,
+              "format": "string",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#d0d0d5",
+              "fontSize": 11,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 61,
+              "y": 52,
+              "width": 124,
+              "height": 16
+            },
+            "warnings": [
+              "calineedit: styleSheet rules not carried: caTextEntry {background-color, color, border-radius, border, padding, border-style, border-color}, caLineEdit {background-color, color, border-radius, border, border-style, padding, border-color}, caTextEntry:focus {padding, border, border-radius}"
+            ]
+          },
+          {
+            "id": "w-114",
+            "type": "text-label",
+            "props": {
+              "text": "Camera Offline",
+              "align": "center",
+              "foregroundColor": "#fd0000",
+              "backgroundColor": "#fd000000",
+              "fontSize": 24,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 188,
+              "y": 14,
+              "width": 181,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-018",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:INIT",
+                    "trigger": true
+                  },
+                  {
+                    "name": "${NAME}:CAMREMOVAL",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} == 0 and {1} == 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-115",
+            "type": "text-label",
+            "props": {
+              "text": "Camera Removed",
+              "align": "center",
+              "foregroundColor": "#fd0000",
+              "backgroundColor": "#fd000000",
+              "fontSize": 22,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 193,
+              "y": 13,
+              "width": 189,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-019",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:CAMREMOVAL",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} != 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-116",
+            "type": "text-label",
+            "props": {
+              "text": "Camera Running",
+              "align": "center",
+              "verticalAlign": "top",
+              "foregroundColor": "#73ff6b",
+              "backgroundColor": "#73ff6b00",
+              "fontSize": 22,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 197,
+              "y": 16,
+              "width": 174,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-020",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:STATUSCODE",
+                    "trigger": true
+                  },
+                  {
+                    "name": "${NAME}:INIT",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} == 6 and {1} == 1",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          },
+          {
+            "id": "w-117",
+            "type": "text-label",
+            "props": {
+              "text": "Camera Idle",
+              "align": "center",
+              "foregroundColor": "#fbf34a",
+              "backgroundColor": "#fbf34a00",
+              "fontSize": 24,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 160,
+              "y": 13,
+              "width": 209,
+              "height": 31
+            },
+            "rules": [
+              {
+                "id": "r-021",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:STATUSCODE",
+                    "trigger": true
+                  },
+                  {
+                    "name": "${NAME}:INIT",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} == 2 and {1} == 1",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-118",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2
+        },
+        "geometry": {
+          "x": 4,
+          "y": 238,
+          "width": 510,
+          "height": 561
+        },
+        "children": [
+          {
+            "id": "w-119",
+            "type": "frame",
+            "props": {
+              "shape": "box",
+              "shadow": "sunken",
+              "lineWidth": 2
+            },
+            "geometry": {
+              "x": 10,
+              "y": 244,
+              "width": 496,
+              "height": 100
+            },
+            "children": [
+              {
+                "id": "w-120",
+                "type": "text-label",
+                "props": {
+                  "text": "Exposure Time:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 44,
+                  "y": 295,
+                  "width": 141,
+                  "height": 21
+                }
+              },
+              {
+                "id": "w-121",
+                "type": "pv-spinbox",
+                "props": {
+                  "pv": "${NAME}:EXPOSURE",
+                  "precision": 3,
+                  "precisionFromPV": false,
+                  "minValue": 0.0,
+                  "maxValue": 1000.0,
+                  "limitsFromPV": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#ececec",
+                  "digitStepping": "per-digit",
+                  "decimalDigits": 3,
+                  "writeOn": "step",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 174,
+                  "y": 286,
+                  "width": 142,
+                  "height": 50
+                }
+              },
+              {
+                "id": "w-122",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:EXPOSURE.EGU",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 12,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 323,
+                  "y": 303,
+                  "width": 41,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-123",
+                "type": "text-label",
+                "props": {
+                  "text": "Delay:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 111,
+                  "y": 258,
+                  "width": 71,
+                  "height": 21
+                }
+              },
+              {
+                "id": "w-124",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:DELAY",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#8b1a96",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 13,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 174,
+                  "y": 261,
+                  "width": 141,
+                  "height": 18
+                }
+              },
+              {
+                "id": "w-125",
+                "type": "text-label",
+                "props": {
+                  "text": "Timing:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 21
+                },
+                "geometry": {
+                  "x": 20,
+                  "y": 244,
+                  "width": 91,
+                  "height": 28
+                }
+              },
+              {
+                "id": "w-126",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:DELAY.EGU",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 12,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 324,
+                  "y": 262,
+                  "width": 41,
+                  "height": 17
+                }
+              }
+            ]
+          },
+          {
+            "id": "w-127",
+            "type": "frame",
+            "props": {
+              "shape": "box",
+              "shadow": "sunken",
+              "lineWidth": 2
+            },
+            "geometry": {
+              "x": 10,
+              "y": 347,
+              "width": 496,
+              "height": 146
+            },
+            "children": [
+              {
+                "id": "w-128",
+                "type": "text-label",
+                "props": {
+                  "text": "Store-Mode: ",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": -9,
+                  "y": 425,
+                  "width": 121,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_46 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+                ]
+              },
+              {
+                "id": "w-129",
+                "type": "text-label",
+                "props": {
+                  "text": "Rec-Mode:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": -13,
+                  "y": 390,
+                  "width": 121,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_45 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+                ]
+              },
+              {
+                "id": "w-130",
+                "type": "text-label",
+                "props": {
+                  "text": " Acq-Mode: ",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": -7,
+                  "y": 357,
+                  "width": 121,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_44 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+                ]
+              },
+              {
+                "id": "w-131",
+                "type": "text-label",
+                "props": {
+                  "text": "HS-Speed:",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 15,
+                  "y": 459,
+                  "width": 91,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-132",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:HSSPEED",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#8b1a96",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 15,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 131,
+                  "y": 463,
+                  "width": 181,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-133",
+                "type": "pv-radio-group",
+                "props": {
+                  "pv": "${NAME}:ACQMODE",
+                  "orientation": "horizontal",
+                  "variant": "buttons",
+                  "firstState": 0,
+                  "lastState": 4,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#b0b0b0",
+                  "fontSize": 20,
+                  "buttonBorderColor": "#0000b0",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 130,
+                  "y": 354,
+                  "width": 191,
+                  "height": 31
+                }
+              },
+              {
+                "id": "w-134",
+                "type": "pv-radio-group",
+                "props": {
+                  "pv": "${NAME}:RECMODE",
+                  "orientation": "horizontal",
+                  "variant": "buttons",
+                  "firstState": 0,
+                  "lastState": 1,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#b0b0b0",
+                  "fontSize": 20,
+                  "buttonBorderColor": "#0000b0",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 131,
+                  "y": 389,
+                  "width": 191,
+                  "height": 31
+                }
+              },
+              {
+                "id": "w-135",
+                "type": "pv-radio-group",
+                "props": {
+                  "pv": "${NAME}:STOREMODE",
+                  "orientation": "horizontal",
+                  "variant": "buttons",
+                  "firstState": 0,
+                  "lastState": 1,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#b0b0b0",
+                  "fontSize": 20,
+                  "buttonBorderColor": "#0000b0",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 131,
+                  "y": 424,
+                  "width": 191,
+                  "height": 31
+                }
+              },
+              {
+                "id": "w-136",
+                "type": "frame",
+                "props": {
+                  "shape": "box",
+                  "shadow": "sunken",
+                  "lineWidth": 1,
+                  "lineColor": "#a0a0a4",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 333,
+                  "y": 376,
+                  "width": 166,
+                  "height": 78
+                },
+                "rules": [
+                  {
+                    "id": "r-022",
+                    "name": "Visibility",
+                    "targetProperty": "visible",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:QUERY",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "label({0}) == 'ANDOR'",
+                        "value": true
+                      }
+                    ],
+                    "default": false
+                  }
+                ],
+                "children": [
+                  {
+                    "id": "w-137",
+                    "type": "text-label",
+                    "props": {
+                      "text": "Count",
+                      "align": "left",
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#00000000",
+                      "fontSize": 15
+                    },
+                    "geometry": {
+                      "x": 335,
+                      "y": 379,
+                      "width": 155,
+                      "height": 21
+                    }
+                  },
+                  {
+                    "id": "w-138",
+                    "type": "pv-spinbox",
+                    "props": {
+                      "pv": "${NAME}:KINCOUNT",
+                      "precision": 3,
+                      "precisionFromPV": false,
+                      "minValue": 0.0,
+                      "maxValue": 1000.0,
+                      "limitsFromPV": false,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#ececec",
+                      "digitStepping": "per-digit",
+                      "decimalDigits": 3,
+                      "writeOn": "step",
+                      "hoverShowsChannels": true
+                    },
+                    "geometry": {
+                      "x": 335,
+                      "y": 400,
+                      "width": 158,
+                      "height": 50
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "w-139",
+            "type": "frame",
+            "props": {
+              "shape": "box",
+              "shadow": "sunken",
+              "lineWidth": 2
+            },
+            "geometry": {
+              "x": 13,
+              "y": 495,
+              "width": 495,
+              "height": 246
+            },
+            "children": [
+              {
+                "id": "w-140",
+                "type": "text-label",
+                "props": {
+                  "text": "Region of Interest:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 21
+                },
+                "geometry": {
+                  "x": 22,
+                  "y": 568,
+                  "width": 181,
+                  "height": 28
+                }
+              },
+              {
+                "id": "w-141",
+                "type": "text-label",
+                "props": {
+                  "text": "from",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 217,
+                  "y": 587,
+                  "width": 131,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-142",
+                "type": "text-label",
+                "props": {
+                  "text": "to",
+                  "align": "center",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 366,
+                  "y": 585,
+                  "width": 131,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-143",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:REGIONX_START",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#00557f",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 14,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 226,
+                  "y": 609,
+                  "width": 131,
+                  "height": 19
+                }
+              },
+              {
+                "id": "w-144",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:REGIONY_START",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#8b1a96",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 13,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 225,
+                  "y": 636,
+                  "width": 131,
+                  "height": 18
+                }
+              },
+              {
+                "id": "w-145",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:REGIONX_END",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#00557f",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 15,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 363,
+                  "y": 609,
+                  "width": 131,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-146",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:REGIONY_END",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#8b1a96",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 14,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 362,
+                  "y": 636,
+                  "width": 131,
+                  "height": 19
+                }
+              },
+              {
+                "id": "w-147",
+                "type": "text-label",
+                "props": {
+                  "text": "x [pixel]:",
+                  "align": "right",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 96,
+                  "y": 609,
+                  "width": 120,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-148",
+                "type": "text-label",
+                "props": {
+                  "text": "y [pixel]:",
+                  "align": "right",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 94,
+                  "y": 633,
+                  "width": 120,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-149",
+                "type": "text-label",
+                "props": {
+                  "text": "Binning:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 21
+                },
+                "geometry": {
+                  "x": 24,
+                  "y": 500,
+                  "width": 91,
+                  "height": 28
+                }
+              },
+              {
+                "id": "w-150",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:BINY",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#8b1a96",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 13,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 223,
+                  "y": 542,
+                  "width": 131,
+                  "height": 18
+                }
+              },
+              {
+                "id": "w-151",
+                "type": "text-label",
+                "props": {
+                  "text": "y [pixel]:",
+                  "align": "right",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 94,
+                  "y": 541,
+                  "width": 120,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-152",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:BINX",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#00557f",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 13,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 223,
+                  "y": 515,
+                  "width": 131,
+                  "height": 18
+                }
+              },
+              {
+                "id": "w-153",
+                "type": "text-label",
+                "props": {
+                  "text": "x [pixel]:",
+                  "align": "right",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 93,
+                  "y": 515,
+                  "width": 120,
+                  "height": 20
+                }
+              },
+              {
+                "id": "w-154",
+                "type": "frame",
+                "props": {
+                  "shape": "box",
+                  "shadow": "sunken",
+                  "lineWidth": 2
+                },
+                "geometry": {
+                  "x": 23,
+                  "y": 667,
+                  "width": 201,
+                  "height": 61
+                },
+                "children": [
+                  {
+                    "id": "w-155",
+                    "type": "text-label",
+                    "props": {
+                      "text": "Width :",
+                      "align": "right",
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#00000000",
+                      "fontSize": 15
+                    },
+                    "geometry": {
+                      "x": 29,
+                      "y": 677,
+                      "width": 73,
+                      "height": 21
+                    }
+                  },
+                  {
+                    "id": "w-156",
+                    "type": "text-label",
+                    "props": {
+                      "text": "Height :",
+                      "align": "right",
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#00000000",
+                      "fontSize": 15
+                    },
+                    "geometry": {
+                      "x": 25,
+                      "y": 698,
+                      "width": 78,
+                      "height": 21
+                    }
+                  },
+                  {
+                    "id": "w-157",
+                    "type": "pv-label",
+                    "props": {
+                      "pv": "${NAME}:WIDTH",
+                      "showUnits": false,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#c8c8c8",
+                      "fontSize": 11,
+                      "fitText": true,
+                      "fontFace": "fixed-width",
+                      "arrayText": "first",
+                      "hoverShowsChannels": true
+                    },
+                    "geometry": {
+                      "x": 104,
+                      "y": 680,
+                      "width": 107,
+                      "height": 16
+                    }
+                  },
+                  {
+                    "id": "w-158",
+                    "type": "pv-label",
+                    "props": {
+                      "pv": "${NAME}:HEIGHT",
+                      "showUnits": false,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#c8c8c8",
+                      "fontSize": 11,
+                      "fitText": true,
+                      "fontFace": "fixed-width",
+                      "arrayText": "first",
+                      "hoverShowsChannels": true
+                    },
+                    "geometry": {
+                      "x": 104,
+                      "y": 701,
+                      "width": 106,
+                      "height": 16
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "w-159",
+                "type": "frame",
+                "props": {
+                  "shape": "box",
+                  "shadow": "sunken",
+                  "lineWidth": 2
+                },
+                "geometry": {
+                  "x": 223,
+                  "y": 667,
+                  "width": 281,
+                  "height": 61
+                },
+                "children": [
+                  {
+                    "id": "w-160",
+                    "type": "text-label",
+                    "props": {
+                      "text": "X1:",
+                      "align": "right",
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#00000000",
+                      "fontSize": 15
+                    },
+                    "geometry": {
+                      "x": 232,
+                      "y": 677,
+                      "width": 29,
+                      "height": 21
+                    }
+                  },
+                  {
+                    "id": "w-161",
+                    "type": "text-label",
+                    "props": {
+                      "text": "Y1:",
+                      "align": "right",
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#00000000",
+                      "fontSize": 15
+                    },
+                    "geometry": {
+                      "x": 232,
+                      "y": 698,
+                      "width": 30,
+                      "height": 21
+                    }
+                  },
+                  {
+                    "id": "w-162",
+                    "type": "pv-label",
+                    "props": {
+                      "pv": "${NAME}:CURSORX1",
+                      "showUnits": false,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#c8c8c8",
+                      "fontSize": 11,
+                      "fitText": true,
+                      "fontFace": "fixed-width",
+                      "arrayText": "first",
+                      "hoverShowsChannels": true
+                    },
+                    "geometry": {
+                      "x": 263,
+                      "y": 680,
+                      "width": 63,
+                      "height": 16
+                    }
+                  },
+                  {
+                    "id": "w-163",
+                    "type": "pv-label",
+                    "props": {
+                      "pv": "${NAME}:CURSORY1",
+                      "showUnits": false,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#c8c8c8",
+                      "fontSize": 11,
+                      "fitText": true,
+                      "fontFace": "fixed-width",
+                      "arrayText": "first",
+                      "hoverShowsChannels": true
+                    },
+                    "geometry": {
+                      "x": 263,
+                      "y": 701,
+                      "width": 62,
+                      "height": 16
+                    }
+                  },
+                  {
+                    "id": "w-164",
+                    "type": "text-label",
+                    "props": {
+                      "text": "X2:",
+                      "align": "right",
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#00000000",
+                      "fontSize": 15
+                    },
+                    "geometry": {
+                      "x": 328,
+                      "y": 677,
+                      "width": 29,
+                      "height": 21
+                    }
+                  },
+                  {
+                    "id": "w-165",
+                    "type": "text-label",
+                    "props": {
+                      "text": "Y2:",
+                      "align": "right",
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#00000000",
+                      "fontSize": 15
+                    },
+                    "geometry": {
+                      "x": 328,
+                      "y": 698,
+                      "width": 30,
+                      "height": 21
+                    }
+                  },
+                  {
+                    "id": "w-166",
+                    "type": "pv-label",
+                    "props": {
+                      "pv": "${NAME}:CURSORY2",
+                      "showUnits": false,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#c8c8c8",
+                      "fontSize": 11,
+                      "fitText": true,
+                      "fontFace": "fixed-width",
+                      "arrayText": "first",
+                      "hoverShowsChannels": true
+                    },
+                    "geometry": {
+                      "x": 359,
+                      "y": 701,
+                      "width": 62,
+                      "height": 16
+                    }
+                  },
+                  {
+                    "id": "w-167",
+                    "type": "pv-label",
+                    "props": {
+                      "pv": "${NAME}:CURSORX2",
+                      "showUnits": false,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#c8c8c8",
+                      "fontSize": 11,
+                      "fitText": true,
+                      "fontFace": "fixed-width",
+                      "arrayText": "first",
+                      "hoverShowsChannels": true
+                    },
+                    "geometry": {
+                      "x": 359,
+                      "y": 680,
+                      "width": 63,
+                      "height": 16
+                    }
+                  },
+                  {
+                    "id": "w-168",
+                    "type": "pv-button",
+                    "props": {
+                      "pv": "${NAME}:SET_ROI.PROC",
+                      "pressValue": "1",
+                      "label": "Set ROI",
+                      "buttonType": "push",
+                      "fontSize": 11,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#888888",
+                      "hoverShowsChannels": true,
+                      "outlineColor": "#5b5b5b",
+                      "outlineWidth": 3,
+                      "outlineStyle": "outset"
+                    },
+                    "geometry": {
+                      "x": 423,
+                      "y": 675,
+                      "width": 75,
+                      "height": 22
+                    }
+                  },
+                  {
+                    "id": "w-169",
+                    "type": "pv-button",
+                    "props": {
+                      "pv": "${NAME}:RESETROI.PROC",
+                      "pressValue": "1",
+                      "label": "Reset ROI",
+                      "buttonType": "push",
+                      "fontSize": 11,
+                      "foregroundColor": "#000000",
+                      "backgroundColor": "#888888",
+                      "hoverShowsChannels": true,
+                      "outlineColor": "#5b5b5b",
+                      "outlineWidth": 3,
+                      "outlineStyle": "outset"
+                    },
+                    "geometry": {
+                      "x": 424,
+                      "y": 699,
+                      "width": 73,
+                      "height": 22
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "w-170",
+            "type": "pv-button",
+            "props": {
+              "pv": "${NAME}:SET_PARAM",
+              "pressValue": "SET",
+              "label": "Set Parameter",
+              "buttonType": "push",
+              "fontSize": 24,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#888888",
+              "hoverShowsChannels": true,
+              "outlineColor": "#5b5b5b",
+              "outlineWidth": 3,
+              "outlineStyle": "outset"
+            },
+            "geometry": {
+              "x": 174,
+              "y": 746,
+              "width": 170,
+              "height": 41
+            },
+            "rules": [
+              {
+                "id": "r-023",
+                "name": "alarm color",
+                "targetProperty": "backgroundColor",
+                "pvs": [
+                  {
+                    "name": "${NAME}:SET_PARAM",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "severity({0})==0",
+                    "value": "#00cd00"
+                  },
+                  {
+                    "expression": "severity({0})==1",
+                    "value": "#ffff00"
+                  },
+                  {
+                    "expression": "severity({0})==2",
+                    "value": "#ff0000"
+                  },
+                  {
+                    "expression": "severity({0})==3",
+                    "value": "#ffffff"
+                  }
+                ],
+                "default": "#888888"
+              }
+            ]
+          },
+          {
+            "id": "w-171",
+            "type": "text-label",
+            "props": {
+              "text": "Busy",
+              "align": "center",
+              "foregroundColor": "#ff0000",
+              "fontSize": 17,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 379,
+              "y": 758,
+              "width": 93,
+              "height": 23
+            },
+            "rules": [
+              {
+                "id": "r-024",
+                "name": "Visibility",
+                "targetProperty": "visible",
+                "pvs": [
+                  {
+                    "name": "${NAME}:BUSY_SET_PARAM",
+                    "trigger": true
+                  }
+                ],
+                "conditions": [
+                  {
+                    "expression": "{0} != 0",
+                    "value": true
+                  }
+                ],
+                "default": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-172",
+        "type": "tabs",
+        "props": {
+          "tabs": ["Picture", "Plot 1D"],
+          "activeTab": 0,
+          "tabHeight": 24,
+          "tabDirection": "horizontal"
+        },
+        "geometry": {
+          "x": 518,
+          "y": 617,
+          "width": 559,
+          "height": 453
+        },
+        "children": [
+          {
+            "id": "w-173",
+            "type": "qwidget-container",
+            "props": {},
+            "geometry": {
+              "x": 518,
+              "y": 641,
+              "width": 559,
+              "height": 429
+            },
+            "children": [
+              {
+                "id": "w-174",
+                "type": "frame",
+                "props": {
+                  "shape": "box",
+                  "shadow": "sunken",
+                  "lineWidth": 2
+                },
+                "geometry": {
+                  "x": 521,
+                  "y": 646,
+                  "width": 543,
+                  "height": 426
+                },
+                "children": [
+                  {
+                    "id": "w-175",
+                    "type": "live-image",
+                    "props": {
+                      "pv": "${NAME}:FPICTURE",
+                      "widthChannel": "${NAME}:WIDTH",
+                      "heightChannel": "${NAME}:HEIGHT",
+                      "roiReadChannels": [
+                        "${NAME}:REGIONX_START",
+                        "${NAME}:REGIONX_END",
+                        "${NAME}:REGIONY_START",
+                        "${NAME}:REGIONY_END"
+                      ],
+                      "roiReadType": "upper-left-lower-right",
+                      "roiWriteChannels": [
+                        "${NAME}:CURSORX1",
+                        "${NAME}:CURSORY1",
+                        "${NAME}:CURSORX2",
+                        "${NAME}:CURSORY2"
+                      ],
+                      "roiWriteType": "upper-left-lower-right",
+                      "hoverShowsChannels": true
+                    },
+                    "geometry": {
+                      "x": 531,
+                      "y": 655,
+                      "width": 525,
+                      "height": 407
+                    },
+                    "warnings": [
+                      "cacamera: showComboBoxes not carried; the colour map, zoom, colour mode and packing cannot be changed on the screen, and the compressed encodings (Zlib, JPG) only that combo box selects are not available"
+                    ]
+                  }
+                ],
+                "warnings": [
+                  "frame_2 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+                ]
+              }
+            ]
+          },
+          {
+            "id": "w-176",
+            "type": "qwidget-container",
+            "props": {},
+            "geometry": {
+              "x": 518,
+              "y": 641,
+              "width": 559,
+              "height": 429
+            },
+            "children": [
+              {
+                "id": "w-177",
+                "type": "xy-plot",
+                "props": {
+                  "curves": [
+                    {
+                      "name": " / ${NAME}:FPICTURE",
+                      "y_channel": "${NAME}:FPICTURE",
+                      "color": "#000000",
+                      "traceType": "line",
+                      "lineStyle": 1,
+                      "lineWidth": 6,
+                      "symbol": "none",
+                      "yAxisName": "y0"
+                    }
+                  ],
+                  "xAxis": {
+                    "name": "x",
+                    "label": "",
+                    "minRange": 0.0,
+                    "maxRange": 100.0,
+                    "autoRange": true,
+                    "logMode": false,
+                    "grid": true,
+                    "visible": true,
+                    "ticks": 5
+                  },
+                  "yAxes": [
+                    {
+                      "name": "y0",
+                      "label": "",
+                      "minRange": 0.0,
+                      "maxRange": 100.0,
+                      "autoRange": true,
+                      "logMode": false,
+                      "grid": true,
+                      "visible": true
+                    }
+                  ],
+                  "showLegend": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#000000",
+                  "surroundColor": "#ffffff",
+                  "gridColor": "#a0a0a4",
+                  "countChannel": "${NAME}:WIDTH",
+                  "plotMode": "stopAtCount",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 520,
+                  "y": 645,
+                  "width": 543,
+                  "height": 421
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-178",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2,
+          "lineColor": "#a0a0a4",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 812,
+          "y": 92,
+          "width": 268,
+          "height": 173
+        },
+        "rules": [
+          {
+            "id": "r-025",
+            "name": "Visibility",
+            "targetProperty": "visible",
+            "pvs": [
+              {
+                "name": "${NAME}:QUERY",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "label({0}) == 'PYLON'",
+                "value": true
+              }
+            ],
+            "default": false
+          }
+        ],
+        "children": [
+          {
+            "id": "w-179",
+            "type": "qwidget-container",
+            "props": {},
+            "geometry": {
+              "x": 818,
+              "y": 99,
+              "width": 252,
+              "height": 194
+            },
+            "children": [
+              {
+                "id": "w-180",
+                "type": "text-label",
+                "props": {
+                  "text": "Packet-Delay:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 827,
+                  "y": 108,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_15 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-181",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:PACKETDELAY",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#0055ff",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 15,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 945,
+                  "y": 108,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "catextentry_3 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-182",
+                "type": "text-label",
+                "props": {
+                  "text": "DATA Mode:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 827,
+                  "y": 131,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_33 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-183",
+                "type": "pv-enum-combobox",
+                "props": {
+                  "pv": "${NAME}:FORCEMONO8",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#ffffff",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 945,
+                  "y": 131,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "camenu_3 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-184",
+                "type": "text-label",
+                "props": {
+                  "text": "Assigned-Bandwidth:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 11
+                },
+                "geometry": {
+                  "x": 827,
+                  "y": 154,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_25 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-185",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:ASSIGNEDBANDWITH",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 945,
+                  "y": 154,
+                  "width": 116,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-026",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:ASSIGNEDBANDWITH",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_21 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-186",
+                "type": "text-label",
+                "props": {
+                  "text": "Device-Throughput:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 12
+                },
+                "geometry": {
+                  "x": 827,
+                  "y": 177,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_30 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-187",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:DEVICETHROUGHPUT",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 945,
+                  "y": 177,
+                  "width": 116,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-027",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:DEVICETHROUGHPUT",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_22 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-188",
+                "type": "text-label",
+                "props": {
+                  "text": "Device-Frequency:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 8
+                },
+                "geometry": {
+                  "x": 827,
+                  "y": 201,
+                  "width": 77,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_31 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-189",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:DEVICEFREQUENCY",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 905,
+                  "y": 201,
+                  "width": 77,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-028",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:DEVICEFREQUENCY",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_23 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-190",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:DEVICEFREQUENCY.EGU",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 984,
+                  "y": 201,
+                  "width": 77,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-029",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:DEVICEFREQUENCY.EGU",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_52 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-191",
+                "type": "text-label",
+                "props": {
+                  "text": "Device-ReadoutTime:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 8
+                },
+                "geometry": {
+                  "x": 827,
+                  "y": 224,
+                  "width": 77,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_32: the text fits its box only below 8px; it is drawn at 8px (a readable size) and is cut at the box",
+                  "calabel_32 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-192",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:DEVICEREADOUTTIME",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 905,
+                  "y": 224,
+                  "width": 77,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-030",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:DEVICEREADOUTTIME",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_28 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-193",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:DEVICEREADOUTTIME.EGU",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 984,
+                  "y": 224,
+                  "width": 77,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-031",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:DEVICEREADOUTTIME.EGU",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_53 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-194",
+                "type": "text-label",
+                "props": {
+                  "text": "Capture OK",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 827,
+                  "y": 247,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_34 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)",
+                  "calabel_34 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+                ]
+              },
+              {
+                "id": "w-195",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:CAPTURE_OK",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 945,
+                  "y": 247,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calineedit_34 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)",
+                  "calineedit_34 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+                ]
+              }
+            ],
+            "warnings": [
+              "verticalLayoutWidget overhangs its parent's (or the window's) rect; Qt clips the part outside",
+              "calabel_35 lies wholly outside its parent's (or the window's) rect, which Qt clips; not drawn",
+              "calineedit_35 lies wholly outside its parent's (or the window's) rect, which Qt clips; not drawn"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-196",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 2,
+          "lineColor": "#a0a0a4",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 813,
+          "y": 92,
+          "width": 268,
+          "height": 173
+        },
+        "rules": [
+          {
+            "id": "r-032",
+            "name": "Visibility",
+            "targetProperty": "visible",
+            "pvs": [
+              {
+                "name": "${NAME}:QUERY",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "label({0}) == 'PCOHS'",
+                "value": true
+              }
+            ],
+            "default": false
+          }
+        ],
+        "children": [
+          {
+            "id": "w-197",
+            "type": "qwidget-container",
+            "props": {},
+            "geometry": {
+              "x": 819,
+              "y": 99,
+              "width": 252,
+              "height": 194
+            },
+            "children": [
+              {
+                "id": "w-198",
+                "type": "text-label",
+                "props": {
+                  "text": "Packet-Delay:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 828,
+                  "y": 108,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_39 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-199",
+                "type": "pv-text-input",
+                "props": {
+                  "pv": "${NAME}:PACKETDELAY",
+                  "writeOnEnter": true,
+                  "limitsFromPV": true,
+                  "format": "decimal",
+                  "showUnits": false,
+                  "foregroundColor": "#0055ff",
+                  "backgroundColor": "#ececec",
+                  "fontSize": 15,
+                  "fontFace": "fixed-width",
+                  "fitText": true,
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 946,
+                  "y": 108,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "catextentry_6 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-200",
+                "type": "text-label",
+                "props": {
+                  "text": "DATA Mode:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 828,
+                  "y": 131,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_40 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-201",
+                "type": "pv-enum-combobox",
+                "props": {
+                  "pv": "${NAME}:FORCEMONO8",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#ffffff",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 946,
+                  "y": 131,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "camenu_4 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-202",
+                "type": "text-label",
+                "props": {
+                  "text": "SerialNumber:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 828,
+                  "y": 154,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_50 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-203",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:SERIAL",
+                  "showUnits": false,
+                  "format": "decimal",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 946,
+                  "y": 154,
+                  "width": 116,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-033",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:SERIAL",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_29 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-204",
+                "type": "text-label",
+                "props": {
+                  "text": "FWVersion:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 828,
+                  "y": 177,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_68 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-205",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:FWVERSION",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "formatTemplate": "0x%llx",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 946,
+                  "y": 177,
+                  "width": 116,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-034",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:FWVERSION",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_36 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-206",
+                "type": "text-label",
+                "props": {
+                  "text": "HWVersion:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 13
+                },
+                "geometry": {
+                  "x": 828,
+                  "y": 201,
+                  "width": 77,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_69 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-207",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:HWVERSION",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "formatTemplate": "0x%llx",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 906,
+                  "y": 201,
+                  "width": 77,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-035",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:HWVERSION",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_54 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-208",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:DEVICEFREQUENCY.EGU",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 985,
+                  "y": 201,
+                  "width": 77,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-036",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:DEVICEFREQUENCY.EGU",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_55 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-209",
+                "type": "text-label",
+                "props": {
+                  "text": "Readout_Time:",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 10
+                },
+                "geometry": {
+                  "x": 828,
+                  "y": 224,
+                  "width": 77,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_70 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-210",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:COCTIME",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 906,
+                  "y": 224,
+                  "width": 77,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-037",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:COCTIME",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_56 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-211",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:COCTIME.EGU",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 985,
+                  "y": 224,
+                  "width": 77,
+                  "height": 21
+                },
+                "rules": [
+                  {
+                    "id": "r-038",
+                    "name": "alarm color",
+                    "targetProperty": "foregroundColor",
+                    "pvs": [
+                      {
+                        "name": "${NAME}:COCTIME.EGU",
+                        "trigger": true
+                      }
+                    ],
+                    "conditions": [
+                      {
+                        "expression": "severity({0})==0",
+                        "value": "#00cd00"
+                      },
+                      {
+                        "expression": "severity({0})==1",
+                        "value": "#ffff00"
+                      },
+                      {
+                        "expression": "severity({0})==2",
+                        "value": "#ff0000"
+                      },
+                      {
+                        "expression": "severity({0})==3",
+                        "value": "#ffffff"
+                      }
+                    ],
+                    "default": "#000000"
+                  }
+                ],
+                "warnings": [
+                  "calineedit_57 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+                ]
+              },
+              {
+                "id": "w-212",
+                "type": "text-label",
+                "props": {
+                  "text": "Capture OK",
+                  "align": "left",
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#00000000",
+                  "fontSize": 15
+                },
+                "geometry": {
+                  "x": 828,
+                  "y": 247,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calabel_71 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)",
+                  "calabel_71 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+                ]
+              },
+              {
+                "id": "w-213",
+                "type": "pv-label",
+                "props": {
+                  "pv": "${NAME}:CAPTURE_OK",
+                  "showUnits": false,
+                  "foregroundColor": "#000000",
+                  "backgroundColor": "#c8c8c8",
+                  "fontSize": 15,
+                  "fitText": true,
+                  "fontFace": "fixed-width",
+                  "arrayText": "first",
+                  "hoverShowsChannels": true
+                },
+                "geometry": {
+                  "x": 946,
+                  "y": 247,
+                  "width": 116,
+                  "height": 21
+                },
+                "warnings": [
+                  "calineedit_58 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)",
+                  "calineedit_58 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+                ]
+              }
+            ],
+            "warnings": [
+              "verticalLayoutWidget_2 overhangs its parent's (or the window's) rect; Qt clips the part outside",
+              "calabel_72 lies wholly outside its parent's (or the window's) rect, which Qt clips; not drawn",
+              "calineedit_59 lies wholly outside its parent's (or the window's) rect, which Qt clips; not drawn"
+            ]
+          }
+        ]
+      }
+    ],
+    "warnings": [
+      "MainWindow: styleSheet rules not carried: caTable {font, background, alternate-background-color}, caLineEdit {border-radius, background, color}, caTextEntry {color, background-color, selection-color, selection-background-color, border, border-radius, padding}, caTextEntry:focus {padding, border, border-radius}, QPushButton {border-color, border-radius, padding, border-width, background}, QPushButton:hover {background}, QPushButton:pressed {background}, QPushButton:disabled {background}, caChoice {background}, caChoice > QPushButton {text-align, padding}, caSlider::groove:horizontal {border, background, height, border-radius}, caSlider::handle:horizontal {background, border, width, margin-top, margin-bottom, border-radius}",
+      "caRectangle_9 lies wholly outside its parent's (or the window's) rect, which Qt clips; not drawn"
+    ]
+  }
+}

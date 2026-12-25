@@ -5,13 +5,14 @@
 // orange on light cyan, 2.23:1, where a frame in the value's colour was hard
 // to see.
 //
-// Where no one colour reaches 3:1 against all that is behind the frame (a
-// spin box's field and Carbon's stepper beside it, light in the light theme
-// and dark in the dark one), the frame reaches it against the fill under most
-// of it, the node's own: it is measured there, in both themes.
+// The frame lies over the control's edge, so what is behind it is the
+// control's own field and border. The value's colour is chosen where it
+// reaches 3:1 against that (black on light grey), and not where it does not
+// (dark grey on navy, 1.3:1; caNumeric_0's orange on light cyan).
 //
 // The screen states its fill, as a converted caQtDM screen does (Qt's window
-// grey). The screen replaces the e2e-panel draft in transit: no fixture file.
+// grey), in both themes. The screen replaces the e2e-panel draft in transit:
+// no fixture file.
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
@@ -97,10 +98,11 @@ for (const mode of MODES) {
       await expect
         .poll(() => frameContrast(page, `ro-${id}`), { message: `${id}: frame contrast` })
         .toBeGreaterThanOrEqual(3);
-    // In the value's colour where that reaches 3:1.
+    // In the value's colour where that reaches 3:1 against what the frame
+    // lies over, the field.
     await expect.poll(() => frameColor(page, 'ro-entry-grey')).toBe(CASES[0]!.value);
     // Not where it does not.
-    await expect.poll(() => frameColor(page, 'ro-spin-canumeric')).not.toBe(CASES[1]!.value);
     await expect.poll(() => frameColor(page, 'ro-spin-navy')).not.toBe(CASES[2]!.value);
+    await expect.poll(() => frameColor(page, 'ro-spin-canumeric')).not.toBe(CASES[1]!.value);
   });
 }

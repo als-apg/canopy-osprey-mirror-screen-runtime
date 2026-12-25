@@ -1,0 +1,65 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "pydm-tooltip",
+  "metadata": {
+    "title": "screen",
+    "source": {
+      "type": "ui-converter"
+    },
+    "size": {
+      "width": 240,
+      "height": 90
+    }
+  },
+  "macros": [
+    {
+      "name": "PREFIX",
+      "default": ""
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 240,
+      "height": 90
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 240,
+      "height": 90
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "pv-label",
+        "props": {
+          "pv": "${PREFIX}:READBACK",
+          "hoverText": "Readback of ${PREFIX}"
+        },
+        "geometry": {
+          "x": 10,
+          "y": 10,
+          "width": 200,
+          "height": 24
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "${PREFIX}:SETPOINT",
+          "hoverText": "Setpoint of ${PREFIX}"
+        },
+        "geometry": {
+          "x": 10,
+          "y": 50,
+          "width": 200,
+          "height": 24
+        }
+      }
+    ]
+  }
+}

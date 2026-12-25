@@ -1,0 +1,788 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "camera",
+  "metadata": {
+    "title": "camera",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "camera.ui"
+    },
+    "size": {
+      "width": 1072,
+      "height": 655
+    },
+    "colorMode": "light"
+  },
+  "formulas": [
+    {
+      "name": "ACM:MOTOR",
+      "kind": "scalar",
+      "expression": "(((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5)",
+      "bindings": {
+        "0": "loc://FIGX",
+        "1": "loc://FIGY",
+        "2": "loc://FIGW",
+        "3": "loc://FIGH"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "myPython3",
+      "kind": "scalar",
+      "expression": "((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5",
+      "bindings": {
+        "0": "loc://FIGX",
+        "1": "loc://FIGY",
+        "2": "loc://FIGW",
+        "3": "loc://FIGH"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "FIGXW",
+      "kind": "scalar",
+      "expression": "2 * {0}",
+      "bindings": {
+        "0": "loc://FIGX"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "FIGYW",
+      "kind": "scalar",
+      "expression": "2 * {0}",
+      "bindings": {
+        "0": "loc://FIGY"
+      },
+      "initialValue": 0.0
+    }
+  ],
+  "localChannels": [
+    "loc://FIGY?type=float&init=0.0&precision=3",
+    "loc://FIGW?type=float&init=0.0&precision=3",
+    "loc://FIGX?type=float&init=0.0&precision=3",
+    "loc://FIGH?type=float&init=0.0&precision=3"
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 1072,
+      "height": 655,
+      "backgroundColor": "#c8c8c8"
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 1072,
+      "height": 655
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "frame",
+        "props": {
+          "shape": "no-frame",
+          "shadow": "plain",
+          "backgroundColor": "#a0a0a4"
+        },
+        "geometry": {
+          "x": 8,
+          "y": 13,
+          "width": 676,
+          "height": 619
+        },
+        "children": [
+          {
+            "id": "w-003",
+            "type": "live-image",
+            "props": {
+              "pv": "MTEST-CAQTDM-CAMERA:FPICTURE",
+              "widthChannel": "MTEST-CAQTDM-CAMERA:WIDTH",
+              "heightChannel": "MTEST-CAQTDM-CAMERA:HEIGHT",
+              "encoding": "rgb1",
+              "packing": "msb12",
+              "minLevel": 800,
+              "maxLevel": 4500,
+              "fit": true,
+              "roiReadChannels": ["loc://FIGX", "loc://FIGY", "loc://FIGW", "loc://FIGH"],
+              "roiReadType": "point",
+              "roiReadMarker": "box-crosshairs",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 32,
+              "y": 27,
+              "width": 652,
+              "height": 490
+            },
+            "warnings": [
+              "cacamera: showComboBoxes not carried; the colour map, zoom, colour mode and packing cannot be changed on the screen, and the compressed encodings (Zlib, JPG) only that combo box selects are not available",
+              "cacamera: receives the connection comboBox_2.activated(QString) -> setPackingmodeStr(QString), which is not carried",
+              "cacamera: receives the connection comboBox.activated(QString) -> setDecodemodeStr(QString), which is not carried"
+            ]
+          },
+          {
+            "id": "w-004",
+            "type": "pv-label",
+            "props": {
+              "pv": "loc://FIGY?type=float&init=0.0&precision=3",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 11,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 95,
+              "y": 568,
+              "width": 41,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-005",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://ACM:MOTOR",
+              "showUnits": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#ffffe0",
+              "fontSize": 15,
+              "fitText": true,
+              "fontFace": "fixed-width",
+              "arrayText": "first",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 305,
+              "y": 598,
+              "width": 100,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-006",
+            "type": "text-label",
+            "props": {
+              "text": "(0)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#a0a0a400",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 55,
+              "y": 546,
+              "width": 31,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-007",
+            "type": "pv-radio-group",
+            "props": {
+              "pv": "MTEST-CAQTDM-CAMERA:CAMERA",
+              "orientation": "vertical",
+              "variant": "buttons",
+              "firstState": 0,
+              "lastState": 1,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#b0b0b0",
+              "fontSize": 13,
+              "buttonBorderColor": "#0000b0",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 464,
+              "y": 552,
+              "width": 62,
+              "height": 68
+            }
+          },
+          {
+            "id": "w-008",
+            "type": "pv-label",
+            "props": {
+              "pv": "loc://FIGW?type=float&init=0.0&precision=3",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 11,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 175,
+              "y": 548,
+              "width": 41,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-009",
+            "type": "text-label",
+            "props": {
+              "text": "distance",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#a0a0a400",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 65,
+              "y": 598,
+              "width": 61,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-010",
+            "type": "pv-label",
+            "props": {
+              "pv": "loc://FIGX?type=float&init=0.0&precision=3",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 11,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 95,
+              "y": 548,
+              "width": 41,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-011",
+            "type": "text-label",
+            "props": {
+              "text": "(3)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#a0a0a400",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 142,
+              "y": 568,
+              "width": 31,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-012",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://myPython3",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 11,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 135,
+              "y": 599,
+              "width": 91,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-013",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://FIGXW",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 11,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 245,
+              "y": 568,
+              "width": 41,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-014",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://FIGYW",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 11,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 245,
+              "y": 588,
+              "width": 41,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-015",
+            "type": "text-label",
+            "props": {
+              "text": "ex. of  world coordinates",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#a0a0a400",
+              "fontSize": 14
+            },
+            "geometry": {
+              "x": 245,
+              "y": 548,
+              "width": 161,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-016",
+            "type": "text-label",
+            "props": {
+              "text": "(1)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#a0a0a400",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 55,
+              "y": 568,
+              "width": 31,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-017",
+            "type": "pv-label",
+            "props": {
+              "pv": "loc://FIGH?type=float&init=0.0&precision=3",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 11,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 175,
+              "y": 568,
+              "width": 41,
+              "height": 16
+            }
+          },
+          {
+            "id": "w-018",
+            "type": "text-label",
+            "props": {
+              "text": "(2)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#a0a0a400",
+              "fontSize": 15
+            },
+            "geometry": {
+              "x": 142,
+              "y": 547,
+              "width": 31,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-019",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://ACM:MOTOR",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 305,
+              "y": 568,
+              "width": 71,
+              "height": 21
+            }
+          }
+        ]
+      },
+      {
+        "id": "w-020",
+        "type": "pv-enum-combobox",
+        "props": {
+          "customItems": [
+            "Mono",
+            "RGB1_CA",
+            "RGB2_CA",
+            "RGB3_CA",
+            "BayerRG_8",
+            "BayerGB_8",
+            "BayerGR_8",
+            "BayerBG_8",
+            "BayerRG_12",
+            "BayerGB_12",
+            "BayerGR_12",
+            "BayerBG_12",
+            "RGB_8",
+            "BGR_8",
+            "RGBA_8",
+            "BRGA_8",
+            "RGB12",
+            "YUV444",
+            "YUV422",
+            "YUV411",
+            "YUV421"
+          ]
+        },
+        "geometry": {
+          "x": 690,
+          "y": 17,
+          "width": 102,
+          "height": 23
+        },
+        "warnings": [
+          "comboBox: a plain QComboBox has no channel in caQtDM; choosing an item writes nothing"
+        ]
+      },
+      {
+        "id": "w-021",
+        "type": "pv-enum-combobox",
+        "props": {
+          "customItems": ["packNo", "MSB12Bit", "LSB12Bit", "Reversed"]
+        },
+        "geometry": {
+          "x": 690,
+          "y": 52,
+          "width": 104,
+          "height": 23
+        },
+        "warnings": [
+          "comboBox_2: a plain QComboBox has no channel in caQtDM; choosing an item writes nothing"
+        ]
+      },
+      {
+        "id": "w-022",
+        "type": "pv-label",
+        "props": {
+          "pv": "MTEST-CAQTDM-CAMERA:WIDTH",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffe0",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 875,
+          "y": 21,
+          "width": 100,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-023",
+        "type": "pv-label",
+        "props": {
+          "pv": "MTEST-CAQTDM-CAMERA:HEIGHT",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffe0",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 876,
+          "y": 51,
+          "width": 100,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-024",
+        "type": "live-image",
+        "props": {
+          "pv": "MTEST-CAQTDM-CAMERA:FPICTURE",
+          "widthChannel": "MTEST-CAQTDM-CAMERA:WIDTH",
+          "heightChannel": "MTEST-CAQTDM-CAMERA:HEIGHT",
+          "encoding": "yuv422",
+          "packing": "msb12",
+          "simpleView": true,
+          "minLevel": 800,
+          "maxLevel": 4500,
+          "fit": true,
+          "roiReadChannels": ["loc://FIGX", "loc://FIGY", "loc://FIGW", "loc://FIGH"],
+          "roiReadType": "center-size",
+          "roiReadMarker": "box-crosshairs",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 690,
+          "y": 400,
+          "width": 294,
+          "height": 229
+        },
+        "warnings": [
+          "cacamera_2: receives the connection comboBox.activated(QString) -> setDecodemodeStr(QString), which is not carried",
+          "cacamera_2: receives the connection comboBox_2.activated(QString) -> setPackingmodeStr(QString), which is not carried"
+        ]
+      },
+      {
+        "id": "w-025",
+        "type": "pv-enum-combobox",
+        "props": {
+          "customItems": [
+            "Mono",
+            "RGB1_CA",
+            "RGB2_CA",
+            "RGB3_CA",
+            "BayerRG_8",
+            "BayerGB_8",
+            "BayerGR_8",
+            "BayerBG_8",
+            "BayerRG_12",
+            "BayerGB_12",
+            "BayerGR_12",
+            "BayerBG_12",
+            "RGB_8",
+            "BGR_8",
+            "RGBA_8",
+            "BRGA_8",
+            "RGB12",
+            "YUV444",
+            "YUV422",
+            "YUV411",
+            "YUV421"
+          ]
+        },
+        "geometry": {
+          "x": 690,
+          "y": 343,
+          "width": 110,
+          "height": 23
+        },
+        "warnings": [
+          "comboBox_3: a plain QComboBox has no channel in caQtDM; choosing an item writes nothing"
+        ]
+      },
+      {
+        "id": "w-026",
+        "type": "pv-enum-combobox",
+        "props": {
+          "customItems": ["packNo", "MSB12Bit", "LSB12Bit", "Reversed"]
+        },
+        "geometry": {
+          "x": 690,
+          "y": 370,
+          "width": 106,
+          "height": 23
+        },
+        "warnings": [
+          "comboBox_4: a plain QComboBox has no channel in caQtDM; choosing an item writes nothing"
+        ]
+      },
+      {
+        "id": "w-027",
+        "type": "text-label",
+        "props": {
+          "text": "W:",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 21
+        },
+        "geometry": {
+          "x": 827,
+          "y": 22,
+          "width": 40,
+          "height": 28
+        }
+      },
+      {
+        "id": "w-028",
+        "type": "text-label",
+        "props": {
+          "text": "H:",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 21
+        },
+        "geometry": {
+          "x": 827,
+          "y": 47,
+          "width": 40,
+          "height": 28
+        }
+      },
+      {
+        "id": "w-029",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "roi:x",
+          "precision": 0,
+          "precisionFromPV": false,
+          "minValue": 0.0,
+          "maxValue": 100000.0,
+          "limitsFromPV": false,
+          "digitStepping": "per-digit",
+          "integerDigits": 6,
+          "decimalDigits": 0,
+          "writeOn": "apply",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 816,
+          "y": 138,
+          "width": 175,
+          "height": 62
+        },
+        "warnings": [
+          "caapplynumeric: receives the connection cacalc_9.changeValue(double) -> UpdateDisplayedValue(double), which is not carried"
+        ]
+      },
+      {
+        "id": "w-030",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "roi:y",
+          "precision": 0,
+          "precisionFromPV": false,
+          "minValue": 0.0,
+          "maxValue": 100000.0,
+          "limitsFromPV": false,
+          "digitStepping": "per-digit",
+          "integerDigits": 6,
+          "decimalDigits": 0,
+          "writeOn": "apply",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 817,
+          "y": 220,
+          "width": 175,
+          "height": 62
+        },
+        "warnings": [
+          "caapplynumeric_2: receives the connection cacalc_10.changeValue(double) -> UpdateDisplayedValue(double), which is not carried"
+        ]
+      },
+      {
+        "id": "w-031",
+        "type": "text-label",
+        "props": {
+          "text": "set x value:",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#a0a0a400",
+          "fontSize": 18
+        },
+        "geometry": {
+          "x": 696,
+          "y": 156,
+          "width": 97,
+          "height": 30
+        }
+      },
+      {
+        "id": "w-032",
+        "type": "text-label",
+        "props": {
+          "text": "set y value:",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#a0a0a400",
+          "fontSize": 18
+        },
+        "geometry": {
+          "x": 698,
+          "y": 240,
+          "width": 97,
+          "height": 30
+        }
+      },
+      {
+        "id": "w-033",
+        "type": "pv-label",
+        "props": {
+          "pv": "roi:x",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffe0",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 867,
+          "y": 314,
+          "width": 100,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-034",
+        "type": "pv-label",
+        "props": {
+          "pv": "roi:y",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffe0",
+          "fontSize": 15,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 867,
+          "y": 345,
+          "width": 100,
+          "height": 20
+        }
+      }
+    ],
+    "warnings": [
+      "MainWindow: styleSheet rules not carried: caTable {background, alternate-background-color}, caLineEdit {border-radius}, caTextEntry {color, background-color, selection-color, selection-background-color, border, border-radius, padding}, caTextEntry:focus {padding, border, border-radius}, QPushButton {border-color, border-radius, padding, border-width, background}, QPushButton:hover {background}, QPushButton:pressed {background}, QPushButton:disabled {background}, caChoice {background}, caSlider::groove:horizontal {border, background, height, border-radius}, caSlider::handle:horizontal {background, border, width, margin-top, margin-bottom, border-radius}",
+      "caFrame_35 lies wholly outside its parent's (or the window's) rect, which Qt clips; not drawn"
+    ]
+  },
+  "macros": []
+}

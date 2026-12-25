@@ -1,0 +1,54 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "replaceMacro",
+  "metadata": {
+    "title": "replaceMacro",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "replaceMacro.ui"
+    },
+    "size": {
+      "width": 267,
+      "height": 133
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 267,
+      "height": 133
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 267,
+      "height": 133
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "text-label",
+        "props": {
+          "text": "$(NAME)",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 20
+        },
+        "geometry": {
+          "x": 101,
+          "y": 27,
+          "width": 90,
+          "height": 28
+        },
+        "warnings": [
+          "text macro $(NAME) is kept as written: it shows as $(NAME) unless the caller passes NAME (as in caQtDM)"
+        ]
+      }
+    ],
+    "warnings": ["statusbar: the window status bar is not drawn (the IR has no status bar)"]
+  },
+  "macros": []
+}

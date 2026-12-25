@@ -61,7 +61,8 @@ const STAGED_SCREEN = {
 
 /** Hare mode with the deployment's confirmWrites off, the staged screen, and a counted write route. */
 async function open(page: Page) {
-  await installHareMock(page);
+  // Both channels take writes: the mock serves `writable: false` by default.
+  await installHareMock(page, { writableByDefault: true });
   // Registered after the mock's: this one answers config.json.
   await page.route('**/config.json', async (route) => {
     const response = await route.fetch();

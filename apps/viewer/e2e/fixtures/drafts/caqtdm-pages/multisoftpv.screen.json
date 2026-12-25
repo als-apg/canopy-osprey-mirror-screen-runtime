@@ -1,0 +1,794 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "multisoftpv",
+  "metadata": {
+    "title": "multisoftpv",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "multisoftpv.ui"
+    },
+    "size": {
+      "width": 1016,
+      "height": 774
+    },
+    "colorMode": "light"
+  },
+  "formulas": [
+    {
+      "name": "calcarray1",
+      "kind": "scalar",
+      "expression": "{0} * 0.02",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray2",
+      "kind": "scalar",
+      "expression": "{0} * 0.03",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray3",
+      "kind": "scalar",
+      "expression": "{0} * 0.04",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray4",
+      "kind": "scalar",
+      "expression": "{0} * 0.05",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray5",
+      "kind": "scalar",
+      "expression": "{0} * 0.06",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray6",
+      "kind": "scalar",
+      "expression": "{0} * 0.1",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray7",
+      "kind": "scalar",
+      "expression": "{0} * 0.11",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray8",
+      "kind": "scalar",
+      "expression": "{0} * 0.12",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray9",
+      "kind": "scalar",
+      "expression": "{0} * 0.13",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "calcarray0",
+      "kind": "scalar",
+      "expression": "{0} * 0.14",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      },
+      "initialValue": 0.0
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 1016,
+      "height": 774
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 1016,
+      "height": 774
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "frame",
+        "props": {
+          "shape": "styled-panel",
+          "shadow": "raised"
+        },
+        "geometry": {
+          "x": 48,
+          "y": 32,
+          "width": 473,
+          "height": 136
+        },
+        "children": [
+          {
+            "id": "w-003",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray1",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 60,
+              "y": 42,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-004",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray2",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 60,
+              "y": 62,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-005",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray3",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 60,
+              "y": 82,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-006",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray4",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 60,
+              "y": 102,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-007",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray5",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 60,
+              "y": 122,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-008",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray6",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 138,
+              "y": 42,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-009",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray7",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 138,
+              "y": 62,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-010",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray8",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 138,
+              "y": 82,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-011",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray9",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 138,
+              "y": 102,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-012",
+            "type": "pv-label",
+            "props": {
+              "pv": "formula://calcarray0",
+              "precision": 2,
+              "precisionFromPV": false,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 15,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 138,
+              "y": 122,
+              "width": 70,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-013",
+            "type": "pv-label",
+            "props": {
+              "text": "vec_Calc1",
+              "foregroundColor": "#000000",
+              "backgroundColor": "#c0c0c0",
+              "fontSize": 13,
+              "align": "center",
+              "fitText": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 240,
+              "y": 46,
+              "width": 68,
+              "height": 20
+            }
+          },
+          {
+            "id": "w-014",
+            "type": "waveform-table",
+            "props": {
+              "pv": "loc://vec_Calc1",
+              "elementChannels": [
+                "formula://calcarray1",
+                "formula://calcarray2",
+                "ACM:COUNT:1",
+                "formula://calcarray3",
+                "formula://calcarray4",
+                "formula://calcarray5",
+                "formula://calcarray6",
+                "ACM:TEST:AO",
+                "formula://calcarray7",
+                "formula://calcarray8",
+                "formula://calcarray9",
+                "formula://calcarray0"
+              ],
+              "rows": 10,
+              "columns": 1,
+              "precision": 3,
+              "precisionFromPV": false,
+              "columnWidth": 80,
+              "writesBlockedReason": "Writes blocked: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited",
+              "hoverLabel": "Read-only: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited",
+              "hoverLabelAlways": true,
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 325,
+              "y": 40,
+              "width": 174,
+              "height": 113
+            },
+            "warnings": [
+              "cawavetable_9: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited; made read-only"
+            ]
+          },
+          {
+            "id": "w-015",
+            "type": "pv-spinbox",
+            "props": {
+              "pv": "ACM:TEST:AO",
+              "precision": 1,
+              "precisionFromPV": false,
+              "minValue": -99.9,
+              "maxValue": 99.9,
+              "limitsFromPV": true,
+              "digitStepping": "per-digit",
+              "integerDigits": 2,
+              "decimalDigits": 1,
+              "writeOn": "step",
+              "hoverShowsChannels": true
+            },
+            "geometry": {
+              "x": 218,
+              "y": 82,
+              "width": 100,
+              "height": 50
+            }
+          }
+        ]
+      },
+      {
+        "id": "w-016",
+        "type": "xy-plot",
+        "props": {
+          "curves": [
+            {
+              "name": " / vec_Calc1",
+              "y_channel": "loc://vec_Calc1",
+              "yElementChannels": [
+                "formula://calcarray1",
+                "formula://calcarray2",
+                "ACM:COUNT:1",
+                "formula://calcarray3",
+                "formula://calcarray4",
+                "formula://calcarray5",
+                "formula://calcarray6",
+                "ACM:TEST:AO",
+                "formula://calcarray7",
+                "formula://calcarray8",
+                "formula://calcarray9",
+                "formula://calcarray0"
+              ],
+              "color": "#ff303e",
+              "traceType": "line",
+              "lineStyle": 1,
+              "lineWidth": 3,
+              "symbol": "circle",
+              "symbolSize": 5,
+              "yAxisName": "y0"
+            }
+          ],
+          "xAxis": {
+            "name": "x",
+            "label": "",
+            "minRange": 0.0,
+            "maxRange": 100.0,
+            "autoRange": true,
+            "logMode": false,
+            "grid": true,
+            "visible": true,
+            "ticks": 5
+          },
+          "yAxes": [
+            {
+              "name": "y0",
+              "label": "",
+              "minRange": 0.0,
+              "maxRange": 100.0,
+              "autoRange": true,
+              "logMode": false,
+              "grid": true,
+              "visible": true
+            }
+          ],
+          "showLegend": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#000000",
+          "surroundColor": "#ffffff",
+          "gridColor": "#a0a0a4",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 550,
+          "y": 10,
+          "width": 417,
+          "height": 238
+        }
+      },
+      {
+        "id": "w-017",
+        "type": "xy-plot",
+        "props": {
+          "curves": [
+            {
+              "name": " / mywave",
+              "y_channel": "loc://mywave",
+              "yElementChannels": ["roi:x", "roi:y", "roi:w", "roi:h"],
+              "color": "#ff55ff",
+              "traceType": "line",
+              "lineStyle": 1,
+              "lineWidth": 3,
+              "symbol": "circle",
+              "symbolSize": 4,
+              "yAxisName": "y0"
+            }
+          ],
+          "xAxis": {
+            "name": "x",
+            "label": "",
+            "minRange": 0.0,
+            "maxRange": 100.0,
+            "autoRange": true,
+            "logMode": false,
+            "grid": true,
+            "visible": true,
+            "ticks": 5
+          },
+          "yAxes": [
+            {
+              "name": "y0",
+              "label": "",
+              "minRange": 0.0,
+              "maxRange": 100.0,
+              "autoRange": true,
+              "logMode": false,
+              "grid": true,
+              "visible": true
+            }
+          ],
+          "showLegend": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#000000",
+          "surroundColor": "#ffffff",
+          "gridColor": "#a0a0a4",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 46,
+          "y": 490,
+          "width": 367,
+          "height": 180
+        }
+      },
+      {
+        "id": "w-018",
+        "type": "pv-label",
+        "props": {
+          "text": "mywave1",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 15,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 498,
+          "y": 338,
+          "width": 70,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-019",
+        "type": "pv-label",
+        "props": {
+          "text": "mywave",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 15,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 50,
+          "y": 343,
+          "width": 70,
+          "height": 20
+        }
+      },
+      {
+        "id": "w-020",
+        "type": "waveform-table",
+        "props": {
+          "pv": "loc://mywave1",
+          "elementChannels": ["roi:x", "roi:y", "roi:w", "roi:h"],
+          "rows": 1,
+          "columns": 4,
+          "precision": 3,
+          "precisionFromPV": false,
+          "columnWidth": 80,
+          "writesBlockedReason": "Writes blocked: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited",
+          "hoverLabel": "Read-only: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited",
+          "hoverLabelAlways": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 498,
+          "y": 395,
+          "width": 414,
+          "height": 75
+        },
+        "warnings": [
+          "cawavetable_2: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited; made read-only"
+        ]
+      },
+      {
+        "id": "w-021",
+        "type": "xy-plot",
+        "props": {
+          "curves": [
+            {
+              "name": " / mywave1",
+              "y_channel": "loc://mywave1",
+              "yElementChannels": ["roi:x", "roi:y", "roi:w", "roi:h"],
+              "color": "#ff55ff",
+              "traceType": "line",
+              "lineStyle": 1,
+              "lineWidth": 3,
+              "symbol": "circle",
+              "symbolSize": 4,
+              "yAxisName": "y0"
+            }
+          ],
+          "xAxis": {
+            "name": "x",
+            "label": "",
+            "minRange": 0.0,
+            "maxRange": 100.0,
+            "autoRange": true,
+            "logMode": false,
+            "grid": true,
+            "visible": true,
+            "ticks": 5
+          },
+          "yAxes": [
+            {
+              "name": "y0",
+              "label": "",
+              "minRange": 0.0,
+              "maxRange": 100.0,
+              "autoRange": true,
+              "logMode": false,
+              "grid": true,
+              "visible": true
+            }
+          ],
+          "showLegend": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#000000",
+          "surroundColor": "#ffffff",
+          "gridColor": "#a0a0a4",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 494,
+          "y": 485,
+          "width": 367,
+          "height": 180
+        }
+      },
+      {
+        "id": "w-022",
+        "type": "waveform-table",
+        "props": {
+          "pv": "loc://mywave",
+          "elementChannels": ["roi:x", "roi:y", "roi:w", "roi:h"],
+          "rows": 1,
+          "columns": 4,
+          "precision": 3,
+          "precisionFromPV": false,
+          "columnWidth": 80,
+          "writesBlockedReason": "Writes blocked: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited",
+          "hoverLabel": "Read-only: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited",
+          "hoverLabelAlways": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 50,
+          "y": 400,
+          "width": 414,
+          "height": 75
+        },
+        "warnings": [
+          "cawavetable: its channel is a soft variable, and caQtDM writes nothing when a soft caWaveTable is edited; made read-only"
+        ]
+      },
+      {
+        "id": "w-023",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "roi:x",
+          "precision": 1,
+          "precisionFromPV": false,
+          "minValue": -99.9,
+          "maxValue": 99.9,
+          "limitsFromPV": true,
+          "digitStepping": "per-digit",
+          "integerDigits": 2,
+          "decimalDigits": 1,
+          "writeOn": "step",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 50,
+          "y": 280,
+          "width": 100,
+          "height": 50
+        }
+      },
+      {
+        "id": "w-024",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "roi:y",
+          "precision": 1,
+          "precisionFromPV": false,
+          "minValue": -99.9,
+          "maxValue": 99.9,
+          "limitsFromPV": true,
+          "digitStepping": "per-digit",
+          "integerDigits": 2,
+          "decimalDigits": 1,
+          "writeOn": "step",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 170,
+          "y": 280,
+          "width": 100,
+          "height": 50
+        }
+      },
+      {
+        "id": "w-025",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "roi:w",
+          "precision": 1,
+          "precisionFromPV": false,
+          "minValue": -99.9,
+          "maxValue": 99.9,
+          "limitsFromPV": false,
+          "digitStepping": "per-digit",
+          "integerDigits": 2,
+          "decimalDigits": 1,
+          "writeOn": "step",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 290,
+          "y": 280,
+          "width": 100,
+          "height": 50
+        }
+      },
+      {
+        "id": "w-026",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "roi:h",
+          "precision": 1,
+          "precisionFromPV": false,
+          "minValue": -99.9,
+          "maxValue": 99.9,
+          "limitsFromPV": true,
+          "digitStepping": "per-digit",
+          "integerDigits": 2,
+          "decimalDigits": 1,
+          "writeOn": "step",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 410,
+          "y": 280,
+          "width": 100,
+          "height": 50
+        }
+      }
+    ],
+    "warnings": ["statusbar: the window status bar is not drawn (the IR has no status bar)"]
+  },
+  "macros": []
+}

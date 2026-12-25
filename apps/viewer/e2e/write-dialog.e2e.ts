@@ -119,6 +119,8 @@ async function open(page: Page, notice: 'fallback' | null = null) {
 async function openWith(page: Page, notice: 'fallback' | null = null) {
   const socket = await installHareMock(page, {
     channels: CHANNELS,
+    // Every channel here takes writes: the mock serves `writable: false` by default.
+    writableByDefault: true,
     onOpen: () => heartbeat({ backend: 'sim', label: 'Simulator', binding: 'sim@1', notice }),
   });
   await page.route(`**/${SCREEN}.screen.json`, async (route) => {
