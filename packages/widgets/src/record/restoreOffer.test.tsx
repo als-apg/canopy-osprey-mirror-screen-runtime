@@ -19,7 +19,12 @@ import type { RecordedSetpoint, RestoreAnswer, RestoreRow } from './restoreOffer
 import { Staging, createStagingStore } from '../staging/staging.js';
 import type { StagingStore } from '../staging/staging.js';
 import { WriteGate } from '../writeGate/WriteGate.js';
-import type { PasswordRequest, WriteGateService, WritesState } from '../writeGate/types.js';
+import type {
+  PasswordRequest,
+  WriteGateService,
+  WriteRequest,
+  WritesState,
+} from '../writeGate/types.js';
 import { registerBuiltinWidgets } from '../registry/registerBuiltins.js';
 
 vi.mock('@slaclab/canopy-screen-widgets', () => import('../index.js'));
@@ -500,10 +505,10 @@ describe('an offer against the control operated by hand', () => {
         ])
       ).toEqual([expect.closeTo(2.3, 9)]);
       act(() => track.focus());
-      number(2);
+      act(() => number(2));
       expect(
         await byHand(press('slider', orientation === 'vertical' ? 'ArrowUp' : 'ArrowRight'))
-      ).toHaveLength(1);
+      ).toEqual([2.5]);
     }
   );
 
@@ -527,6 +532,16 @@ describe('an offer against the control operated by hand', () => {
     // A browser puts a drag on a whole step from the lowest value; jsdom does not.
     expect(await byHand(['0', '1', '2', '3', '4', '5'].map(set))).toEqual([0, 1, 2, 3, 4, 5]);
     expect(ask(scalar(2.7))).toHaveProperty('reason');
+  });
+
+  it('an upright slider counts fractional steps, and offers the values between them', () => {
+    number(0);
+    upright({ minValue: 0.1, maxValue: 1, increment: 0.1 });
+    expect(offered(tenths(0.1, 1))).toEqual(tenths(0.1, 1));
+    // A drag writes the value under the pointer, on a step or not.
+    expect(row(scalar(0.25)).write).toEqual({ pv: 'SP', value: 0.25 });
+    expect(row(scalar(0.1 + 0.2)).write).toEqual({ pv: 'SP', value: 0.1 + 0.2 });
+    expect(reason(scalar(0.05))).toMatch(/below/);
   });
 
   it('an upright slider with a step longer than its range stops on the ends, and drags between', async () => {
@@ -788,6 +803,78 @@ describe('a password', () => {
   });
 });
 
+/** The writes one act of the operator asks the gate for, as the control words them. */
+async function asksFor(gesture: () => void): Promise<WriteRequest[]> {
+  const sent: WriteRequest[] = [];
+  run.mockImplementation(async (writes: readonly WriteRequest[]) => {
+    sent.push(...writes);
+    return 'declined' as const;
+  });
+  await act(async () => gesture());
+  run.mockClear();
+  return sent;
+}
+
+describe('an offer is the write of the control operated by hand', () => {
+  const type = (value: string) => () => {
+    const field = screen.getByRole('textbox');
+    fireEvent.change(field, { target: { value } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+  };
+  const click = (role: string) => () => void fireEvent.click(screen.getByRole(role));
+
+  it.each(['12', '12 abc', 'Infinity', ''])(
+    'a text entry on a string channel: "%s"',
+    async (raw) => {
+      service.set('SP', { value: 'now', displayValue: 'now' });
+      show([node('pv-text-input', { pv: 'SP' })]);
+      const { write } = row(text(raw));
+      expect(await asksFor(type(raw))).toEqual([expect.objectContaining(write)]);
+    }
+  );
+
+  it.each<[string, Record<string, unknown>]>([
+    ['its units shown', { showUnits: true }],
+    ['a base', { entryBase: 'hex' }],
+    ['a binary format', { format: 'binary' }],
+    ['limits of its own', { minValue: 0, maxValue: 5 }],
+  ])('a text entry on a string channel, with %s', async (_what, props) => {
+    service.set('SP', { value: 'now', displayValue: 'now', units: 'mA' });
+    show([node('pv-text-input', { pv: 'SP', ...props })]);
+    const { write } = row(text('12'));
+    expect(write).toEqual({ pv: 'SP', value: '12' });
+    expect(await asksFor(type('12'))).toEqual([expect.objectContaining(write)]);
+  });
+
+  it.each([
+    [0, state(1, 'ON')],
+    [1, state(0, 'OFF')],
+  ])('a check box with two stated values, on an enum channel at %d', async (now, recorded) => {
+    enumerated(now, ['OFF', 'ON']);
+    show([node('pv-checkbox', { pv: 'SP', onValue: 'ON', offValue: '0' })]);
+    const { write } = row(recorded);
+    expect(await asksFor(click('checkbox'))).toEqual([expect.objectContaining(write)]);
+  });
+
+  it.each<[string, Partial<PVData>, RecordedSetpoint]>([
+    ['number', { value: 2 }, scalar(5)],
+    ['number', { value: 5 }, scalar(2)],
+    ['string', { value: '2', displayValue: '2' }, text('5')],
+  ])('a check box with two stated values, on a %s channel', async (_what, now, recorded) => {
+    service.set('SP', now);
+    show([node('pv-checkbox', { pv: 'SP', onValue: '5', offValue: '2' })]);
+    const { write } = row(recorded);
+    expect(await asksFor(click('checkbox'))).toEqual([expect.objectContaining(write)]);
+  });
+
+  it('a toggle button on one bit of a signed word', async () => {
+    number(0);
+    show([node('pv-button', { pv: 'SP', buttonType: 'toggle', bit: 31, signedWord: true })]);
+    const { write } = row(scalar(-(2 ** 31), [31]));
+    expect(await asksFor(click('button'))).toEqual([expect.objectContaining(write)]);
+  });
+});
+
 describe('what a control writes today', () => {
   it('a text entry keeps its own limits, and types in its base', () => {
     number(1);
@@ -902,17 +989,15 @@ describe('what a control writes today', () => {
     }
   });
 
-  it('a digit wheel, a table and a camera region have no offer', () => {
-    number(1);
+  it('a table and a camera region have no offer', () => {
     service.set('W', { value: [1, 2] as unknown as number, valueKind: 'waveform' });
     const roi = ['X', 'Y', 'WIDTH', 'HEIGHT'];
     show([
-      node('pv-spinbox', { pv: 'SP', digitStepping: 'per-digit' }),
       node('waveform-table', { pv: 'W', editable: true }, 't'),
       node('live-image', { roiWriteChannels: roi, roiWriteType: 'xywh' }, 'i'),
     ]);
-    expect(registry.get('#w')?.channels[0]?.write).toBe('setpoint');
-    for (const key of ['#w', '#t', '#i']) expect(registry.restoreOffer(key)).toBeUndefined();
+    expect(registry.get('#t')?.channels[0]?.write).toBe('setpoint');
+    for (const key of ['#t', '#i']) expect(registry.restoreOffer(key)).toBeUndefined();
   });
 
   it('a control in a hover display has none: it takes no input', async () => {
@@ -936,5 +1021,106 @@ describe('what a control writes today', () => {
     );
     expect(registry.get('/hover:w#in')?.channels[0]?.write).toBe('setpoint');
     expect(registry.restoreOffer('/hover:w#in')).toBeUndefined();
+  });
+});
+
+describe('a digit wheel', () => {
+  const wheel = (props: Record<string, unknown> = {}) =>
+    show([node('pv-spinbox', { pv: 'SP', digitStepping: 'per-digit', ...props })]);
+  const LIMITS = { lowerLimit: -5, upperLimit: 5, precision: 2 };
+
+  it.each(['per-digit', 'selected-digit'])('(%s) offers what its digits show exactly', (steps) => {
+    number(1, LIMITS);
+    wheel({ digitStepping: steps });
+    for (const raw of [0, 1.25, -3.5, 5, -5]) {
+      expect(row(scalar(raw)).write).toEqual({ pv: 'SP', value: raw });
+    }
+    // Never rounded: 0.1 + 0.2 is not 0.3.
+    for (const raw of [1.255, 0.1 + 0.2, 1e-7]) expect(reason(scalar(raw))).toMatch(/digits/);
+    expect(row(scalar(0.3)).write).toEqual({ pv: 'SP', value: 0.3 });
+  });
+
+  it('with digits enough offers 0.1 + 0.2 as it is', () => {
+    number(0, LIMITS);
+    wheel({ integerDigits: 1, decimalDigits: 17 });
+    expect(row(scalar(0.1 + 0.2)).write).toEqual({ pv: 'SP', value: 0.1 + 0.2 });
+  });
+
+  it('refuses a number with more digits than it has before the point', () => {
+    number(1, { precision: 1 });
+    wheel({ integerDigits: 2 });
+    expect(row(scalar(99.9)).write).toEqual({ pv: 'SP', value: 99.9 });
+    for (const raw of [100, -100, 1e21, 99.96]) expect(reason(scalar(raw))).toMatch(/digits/);
+  });
+
+  it('never clamps: it refuses a value outside the limits of its channel, or its own', () => {
+    number(1, LIMITS);
+    wheel();
+    expect(reason(scalar(5.01))).toMatch(/above/);
+    expect(reason(scalar(-5.01))).toMatch(/below/);
+    cleanup();
+    wheel({ limitsFromPV: false, minValue: 0, maxValue: 2 });
+    expect(row(scalar(2)).write).toEqual({ pv: 'SP', value: 2 });
+    expect(reason(scalar(2.01))).toMatch(/above/);
+    expect(reason(scalar(-0.01))).toMatch(/below/);
+  });
+
+  it.each([
+    ['its low limit above its high one', { limitsFromPV: false, minValue: 2, maxValue: 0 }],
+    ['a limit missing', { limitsFromPV: false, minValue: 0 }],
+  ])('offers nothing with %s', (_what, props) => {
+    number(1, LIMITS);
+    wheel(props);
+    expect(reason(scalar(1))).toMatch(/no range/);
+  });
+
+  it('offers nothing while it shows stars', () => {
+    number(1234, { precision: 0 });
+    const { container } = wheel({ integerDigits: 2 });
+    expect(container.querySelector('[data-digit="0"]')?.textContent).toBe('*');
+    expect(reason(scalar(12))).toMatch(/does not show/);
+    act(() => number(34, { precision: 0 }));
+    expect(row(scalar(12)).write).toEqual({ pv: 'SP', value: 12 });
+  });
+
+  it.each<[string, Partial<PVData>, RecordedSetpoint]>([
+    ['is disconnected', { value: 1, connected: false }, scalar(1)],
+    ['holds a state', { value: 0, enumChoices: ['OFF', 'ON'] }, state(1, 'ON')],
+    ['holds a text', { value: '1', displayValue: '1' }, text('1')],
+    ['holds an array', { value: [1] as unknown as number, valueKind: 'waveform' }, scalar(1)],
+    ['states no kind', { value: 1, valueKind: undefined }, scalar(1)],
+  ])('offers nothing on a channel that %s', (_what, data, recorded) => {
+    service.set('SP', data);
+    wheel();
+    expect(ask(recorded)).toHaveProperty('reason');
+  });
+
+  it('typed into by hand sends the write it offers', async () => {
+    number(1, LIMITS);
+    wheel();
+    const { write } = row(scalar(2.75));
+    fireEvent.doubleClick(screen.getByRole('group'));
+    const sent = await asksFor(() => {
+      const field = screen.getByRole('textbox');
+      fireEvent.change(field, { target: { value: '2.75' } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+    });
+    expect(sent).toEqual([expect.objectContaining(write)]);
+  });
+
+  it('with an apply button offers the write its button makes, past a draft', async () => {
+    number(1, LIMITS);
+    const { container } = wheel({ writeOn: 'apply' });
+    const { write } = row(scalar(2));
+    expect(write).toEqual({ pv: 'SP', value: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'Increase digit 1' }));
+    expect(container.querySelector('[data-draft]')).not.toBeNull();
+    expect(row(scalar(3)).write).toEqual({ pv: 'SP', value: 3 });
+    const apply = screen.getByRole('button', { name: 'APPLY' });
+    const sent = await asksFor(() => {
+      fireEvent.mouseDown(apply);
+      fireEvent.click(apply);
+    });
+    expect(sent).toEqual([expect.objectContaining(write)]);
   });
 });

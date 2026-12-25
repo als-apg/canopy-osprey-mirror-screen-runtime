@@ -347,8 +347,12 @@ ones.
   offers the value: the control is disabled, hidden or on another tab page,
   the channel is not connected or has a staged value, the value is outside the
   control's range, or a state has another name now.
-- A digit wheel, a table, a camera region and a control inside a hover display
-  offer no value.
+- A table, a camera region and a control inside a hover display offer no value.
+- A slider with an increment offers any value in its range, because a drag
+  writes the value under the pointer. A drag moves by whole pixels, so an
+  operator may not reach each of these values by hand.
+- A digit wheel is written only a number its digits show exactly. One with an
+  apply button is written when the dialog is confirmed, without that button.
 - An array is never restored; one the reply names is listed as such.
 - A control that also switches a tab page writes its channel and leaves the
   page as it is.

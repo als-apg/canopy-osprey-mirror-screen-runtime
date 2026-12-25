@@ -17,6 +17,8 @@ import { useRenderProfile } from '../renderMode.js';
 import type { WidgetProps } from '../types.js';
 import { useGatedWrite } from '../writeGate/useGatedWrite.js';
 import { useLiveDisplay } from '../record/liveRegistry.js';
+import { sendsWithin, useRestoreOffer } from '../record/restoreOffer.js';
+import type { RestoreSend } from '../record/restoreOffer.js';
 import { QT_POINT_PX } from './gaugeParts.js';
 import {
   WHITE_FACE,
@@ -301,6 +303,38 @@ function readbackShown(pv: WheelChannel, digits: WheelDigits): Shown {
   return data === null ? { kind: 'star' } : { kind: 'value', data };
 }
 
+type WheelRange = ReturnType<typeof wheelRange>;
+
+/** The number a wheel writes for `data`; null outside its digits or its range. */
+function wheelWrite(data: bigint, digits: WheelDigits, range: WheelRange): number | null {
+  if (range === null || range.low > range.high) return null;
+  const cap = capacityOf(digits);
+  if (data > cap || data < -cap) return null;
+  const value = fromFixedPoint(data, digits.dec);
+  return value < range.low || value > range.high ? null : value;
+}
+
+/**
+ * The restore of a wheel: a number its digits show exactly, as a step or a
+ * typed entry that leads there writes it. Never rounded, never clamped.
+ */
+function sendsShown(readback: Shown, digits: WheelDigits, range: WheelRange): RestoreSend {
+  return (raw, recorded) => {
+    if (range === null || range.low > range.high) {
+      return { reason: 'The control has no range to write in' };
+    }
+    if (readback.kind !== 'value') {
+      return { reason: 'The digit wheel does not show the current value, so it writes nothing' };
+    }
+    const data = typeof raw === 'number' ? shownFixed(raw, digits) : null;
+    if (data === null || fromFixedPoint(data, digits.dec) !== raw) {
+      return { reason: 'The digit wheel has too few digits for the recorded value' };
+    }
+    const value = wheelWrite(data, digits, range);
+    return value === null ? sendsWithin(range.low, range.high)(raw, recorded) : { value };
+  };
+}
+
 /** Whether two shown values are the same. */
 function sameShown(a: Shown, b: Shown): boolean {
   return a.kind === b.kind && (a.kind !== 'value' || a.data === (b as typeof a).data);
@@ -327,7 +361,8 @@ export function DigitWheel({ id, layout, props, isEditing }: WidgetRendererProps
   const apply = props.writeOn === 'apply';
   const pv = usePV(props.pvName as string | undefined);
   const profile = useRenderProfile();
-  const gated = useGatedWrite(pv, wheelWriteOptions(props, apply));
+  const options = wheelWriteOptions(props, apply);
+  const gated = useGatedWrite(pv, options);
   const kindRefusal = useNumberRefusal(pv);
   const inert = useInert(
     disabledReason(props) ??
@@ -374,6 +409,15 @@ export function DigitWheel({ id, layout, props, isEditing }: WidgetRendererProps
   const now: Now = { value: pv.value, connected: pv.connected, resetKey: gated.resetKey };
   const heldData = heldStep(stepped, now);
   const readback: Shown = readbackShown(pv, digits);
+  // With an apply button too: a confirmed restore is written at once.
+  useRestoreOffer({
+    pv,
+    isEditing,
+    inert,
+    gated,
+    dialog: options.dialog,
+    send: sendsShown(readback, digits, range),
+  });
   // The digits of the channel's value: never a step not yet read back.
   useLiveDisplay(
     props.pvName,
@@ -430,11 +474,8 @@ export function DigitWheel({ id, layout, props, isEditing }: WidgetRendererProps
   const attempt = (next: bigint): boolean => {
     const s = latest.current;
     if (s.isEditing || s.inert || channelKind(s.pv) !== 'scalar') return false;
-    if (s.range === null || s.range.low > s.range.high) return false;
-    const cap = capacityOf(s.digits);
-    if (next > cap || next < -cap) return false;
-    const value = fromFixedPoint(next, s.digits.dec);
-    if (value < s.range.low || value > s.range.high) return false;
+    const value = wheelWrite(next, s.digits, s.range);
+    if (value === null) return false;
     setStepped(next);
     if (s.apply) setModified(true);
     else void s.gated.write(value);
