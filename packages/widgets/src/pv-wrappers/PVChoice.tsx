@@ -25,8 +25,10 @@ import {
   WHITE_FACE,
   writerOptions,
   NO_CHANNEL_WRITES_NOTHING,
+  useNotOneValue,
   useTitleOnInner,
 } from './widgetCommon.js';
+import { holdsNoSingleValue } from './numericEntry.js';
 import {
   usePageSender,
   senderWrites,
@@ -611,12 +613,15 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
   // (none with writes off).
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
+  // An array takes no choice. A page sender still switches its page there.
+  const notOneValue = useNotOneValue(pv, sender === null);
   const inert = useSenderInert(
-    disabledReason(props) ?? own ?? hostInertReason(props),
+    disabledReason(props) ?? own ?? hostInertReason(props) ?? notOneValue,
     sender?.acts === true,
     own
   );
   const writeStopped = writeStoppedFor(sender, inert, props);
+  const noSingleValue = holdsNoSingleValue(pv);
   useSelfDisabled(!pv.connected && !!props.pvName);
   // It sends the index of a state it offers, never a text.
   useRestoreOffer({
@@ -633,10 +638,10 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
   });
   const handleChange = useCallback(
     (selection: string | number | undefined) => {
-      if (isEditing || writeStopped || typeof selection !== 'number') return;
+      if (isEditing || writeStopped || noSingleValue || typeof selection !== 'number') return;
       void gated.write(selection);
     },
-    [isEditing, writeStopped, gated]
+    [isEditing, writeStopped, noSingleValue, gated]
   );
 
   // Captions and rings take the authored foreground (the runtime's default is
@@ -929,8 +934,10 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   // (none with writes off).
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
+  // An array takes no choice. A page sender still switches its page there.
+  const notOneValue = useNotOneValue(pv, sender === null);
   const inert = useSenderInert(
-    disabledReason(props) ?? own ?? hostInertReason(props),
+    disabledReason(props) ?? own ?? hostInertReason(props) ?? notOneValue,
     sender?.acts === true,
     own
   );
@@ -955,6 +962,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const written = (index: number) => (typeof pv.value === 'number' ? index : items[index]!);
   const choose = (index: number) => {
     if (isEditing || writeStopped || off || noStates || index === selected) return;
+    if (holdsNoSingleValue(pv)) return;
     void gated.write(written(index));
   };
   useRestoreOffer({

@@ -57,6 +57,7 @@ import {
   writerOptions,
   noFocusWhenDisabled,
   NO_CHANNEL_WRITES_NOTHING,
+  useNotOneValue,
 } from './widgetCommon.js';
 
 /**
@@ -561,11 +562,13 @@ export function CarbonPVTextInput({
   const stages = pv.address !== '' && !isLocalChannel(pv.address) && hasStage(props);
   const scope = stages ? stageScope(props) : null;
   const { store: staging, staged, locked, conflict } = useStaged(scope, pv.address);
+  const notOneValue = useNotOneValue(pv);
   const inert = useInert(
     disabledReason(props) ??
       (props.writeOnEnter === false ? NO_WRITE_KEY : null) ??
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
+      notOneValue ??
       (stages && scope === null
         ? STAGE_UNUSABLE
         : stages && staging === null

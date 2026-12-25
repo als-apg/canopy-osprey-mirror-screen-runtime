@@ -9,7 +9,13 @@ import { FramedLabel, framedInset } from '../shared/framedLabel.js';
 import { useResolveAsset } from '../assets.js';
 import { useGatedWrite } from '../writeGate/useGatedWrite.js';
 import type { WriteWhat } from '../writeGate/useGatedWrite.js';
-import { channelKind, isNumberLikeText, readStateText, readNumberText } from './numericEntry.js';
+import {
+  channelKind,
+  holdsNoSingleValue,
+  isNumberLikeText,
+  readNumberText,
+  readStateText,
+} from './numericEntry.js';
 import type { ChannelKind } from './numericEntry.js';
 import { textFace } from '../shared/textFace.js';
 import {
@@ -35,6 +41,7 @@ import {
   askedAlarmFrame,
   WHITE_FACE,
   writerOptions,
+  useNotOneValue,
 } from './widgetCommon.js';
 import { writerKind } from '../record/writeKind.js';
 import { useLiveDisplay, useLiveHidden } from '../record/liveRegistry.js';
@@ -295,6 +302,9 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // `writesOnPress: false`: a press writes nothing and only arms the release,
   // which writes the release value.
   const writesOnPress = props.writesOnPress !== false;
+  // No array takes the 1 or 0 of a toggle, or the 1 of a press that states no
+  // value.
+  const noSingleValue = holdsNoSingleValue(controlPV);
   // What a press writes: its value; a stated value that reads nothing writes
   // nothing; unstated, 1 (on one bit: the bit set).
   const pressStated = props.pressValue !== undefined && props.pressValue !== null;
@@ -304,10 +314,12 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         ? undefined
         : pressStated
           ? pressValue
-          : bit === undefined
-            ? 1
-            : bitWrite(bit, true, signedWord),
-    [writesOnPress, pressStated, pressValue, bit, signedWord]
+          : bit !== undefined
+            ? bitWrite(bit, true, signedWord)
+            : noSingleValue
+              ? undefined
+              : 1,
+    [writesOnPress, pressStated, pressValue, bit, signedWord, noSingleValue]
   );
   // For a confirmation dialog that builds its own title: a push button is a
   // press named by the caption pressed, a toggle sets its channel.
@@ -338,6 +350,10 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // that drives only Designer signals). A page sender still switches its page.
   const pushes = sender === null && buttonType !== 'toggle' && !isEditing;
   const drivesNothing = pushes && !controlPV.address;
+  const notOneValue = useNotOneValue(
+    controlPV,
+    sender === null && buttonType === 'toggle' && bit === undefined
+  );
   const writesNothing =
     pushes &&
     !!controlPV.address &&
@@ -349,6 +365,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       own ??
       hostInertReason(props) ??
       (controlPV.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
+      notOneValue ??
       (bitOnText ? BIT_NOT_ON_NUMBER : null) ??
       (bitUnknown ? BIT_VALUE_UNKNOWN : null),
     sender?.acts === true,
@@ -375,11 +392,19 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const writesAtPointerDown = releaseValue !== undefined;
 
   // What a toggle writes to go on or off: nothing where its press writes
-  // nothing.
+  // nothing, or on a channel that takes no 1 or 0.
   const switchTo = useCallback(
     (on: boolean): WriteWhat | undefined =>
-      !writesOnPress ? undefined : bit !== undefined ? bitWrite(bit, on, signedWord) : on ? 1 : 0,
-    [writesOnPress, bit, signedWord]
+      !writesOnPress
+        ? undefined
+        : bit !== undefined
+          ? bitWrite(bit, on, signedWord)
+          : noSingleValue
+            ? undefined
+            : on
+              ? 1
+              : 0,
+    [writesOnPress, noSingleValue, bit, signedWord]
   );
   // A whole-value toggle sends the opposite of its readback's state. With no
   // readback that tells one state from the other it sends the same value on

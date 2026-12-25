@@ -12,7 +12,8 @@ import { writeDialogAction, writerKind } from '../record/writeKind.js';
 import type { WriterType } from '../record/writeKind.js';
 import { styleProp } from '../shared/styleProp.js';
 import { textFace } from '../shared/textFace.js';
-import { isDisabled } from '../writeGate/inert.js';
+import { isDisabled, useSelfDisabled } from '../writeGate/inert.js';
+import { holdsNoSingleValue } from './numericEntry.js';
 
 /**
  * Whether a state widget shows "no state" for its own PV: a machine PV is
@@ -91,6 +92,24 @@ export function noFocusWhenDisabled(props: Readonly<Record<string, unknown>>): {
  * writes nothing.
  */
 export const NO_CHANNEL_WRITES_NOTHING = 'Writes nothing: no channel';
+
+/** Why a control that writes one value is inert on an array (or a table, an image). */
+export const NOT_ONE_VALUE = 'Writes nothing: the channel does not hold a single value';
+
+/**
+ * {@link NOT_ONE_VALUE} for a control that writes one value while its channel
+ * holds none ({@link holdsNoSingleValue}), else null. The widget puts it in its
+ * inert reasons; its host is told too, and frames the control read-only.
+ * `applies` false: the control has a rule of its own.
+ */
+export function useNotOneValue(
+  pv: { readonly address: string; readonly valueKind?: unknown },
+  applies = true
+): string | null {
+  const reason = applies && pv.address !== '' && holdsNoSingleValue(pv) ? NOT_ONE_VALUE : null;
+  useSelfDisabled(reason !== null, reason);
+  return reason;
+}
 
 /**
  * Sets `title` on the element `selector` finds inside `ref`, for a library

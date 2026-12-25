@@ -150,6 +150,16 @@ export function readStateText(
   return index !== null && index >= 0 && index < states.length ? index : null;
 }
 
+/**
+ * Whether the channel states a kind of value that is not one value: an array,
+ * a table, an image. False where no kind is stated, which is not known to be
+ * one. Read whether the channel is connected or not, as the kind stays stated.
+ */
+export function holdsNoSingleValue(pv: { readonly valueKind?: unknown }): boolean {
+  const kind = pv.valueKind;
+  return kind !== undefined && kind !== null && channelKind({ valueKind: kind }) === null;
+}
+
 // ── Entries in a base ─────────────────────────────────
 
 /** The base a pv-text-input reads typed text in, besides decimal. */
