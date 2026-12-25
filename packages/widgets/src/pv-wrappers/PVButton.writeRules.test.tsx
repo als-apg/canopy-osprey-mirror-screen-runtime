@@ -364,13 +364,10 @@ describe('pv-button press and release values', () => {
       expect(await pressWrites(unknown, value), String(value)).toEqual([]);
   });
 
-  it('before its channel connects, number text is a number, other text as written, number-like text nothing', async () => {
-    const waiting: Channel = { connected: false, value: 0 };
-    expect(await pressWrites(waiting, '2')).toEqual([2]);
-    expect(await pressWrites(waiting, 'RESET')).toEqual(['RESET']);
-    expect(await pressWrites(waiting, '0b101')).toEqual([]);
-    expect(await pressWrites(waiting, '  ')).toEqual([]);
-    expect(await pressWrites(waiting, undefined)).toEqual([1]);
+  it('writes nothing while its channel is not connected', async () => {
+    for (const valueKind of [undefined, 'scalar', 'string'])
+      for (const value of ['2', 'RESET', undefined])
+        expect(await pressWrites({ connected: false, value: 0, valueKind }, value)).toEqual([]);
   });
 });
 

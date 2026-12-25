@@ -14,7 +14,9 @@ let pvState: Record<string, { connected: boolean; value: number | string }> = {}
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: (address && pvState[address]?.connected) || false,
+    // A channel no case gives a state is connected.
+    connected: address ? (pvState[address]?.connected ?? true) : false,
+    valueKind: address && typeof pvState[address]?.value === 'string' ? 'string' : 'scalar',
     value: address ? pvState[address]?.value : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
@@ -59,6 +61,7 @@ describe('CarbonPVButton write values', () => {
   });
 
   it('writes a non-numeric pressValue as a string (enum-name writes)', () => {
+    pvState['SIM:CMD'] = { connected: true, value: '' };
     const btn = renderButton({ controlPV: 'SIM:CMD', pressValue: 'RESET' });
     fireEvent.click(btn);
     expect(puts['SIM:CMD']).toEqual(['RESET']);
@@ -258,6 +261,7 @@ describe('CarbonPVButton state images', () => {
   });
 
   it('shows no state (no image, the plain label) when the readback is disconnected', () => {
+    pvState['SIM:STATE'] = { connected: false, value: 0 };
     const btn = renderButton({ controlPV: 'SIM:CTRL', readbackPV: 'SIM:STATE', ...imgs });
     expect(btn.querySelector('img')).toBeNull();
     expect(btn.dataset.pvNostate).toBe('true');

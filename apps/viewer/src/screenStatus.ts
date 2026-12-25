@@ -22,6 +22,7 @@
 // the active one publishes it.
 
 import type { PVData, PVService, SubscribeOptions, ValueKind } from '@slaclab/canopy-client';
+import { isChannelHold } from '@slaclab/canopy-screen-runtime';
 
 /** Whether the active screen is on screen: see the header. */
 export type CanopyScreenStatus = 'loading' | 'drawn' | 'failed';
@@ -68,6 +69,40 @@ export interface ChannelTracker {
   subscribe(listener: () => void): () => void;
 }
 
+/**
+ * How often each channel is subscribed on a page, over all its screens: by what
+ * a screen shows (`shown`), and only to know whether it is connected (`held`).
+ */
+export interface ChannelUse {
+  readonly shown: Map<string, number>;
+  readonly held: Map<string, number>;
+}
+
+const pageUse = new WeakMap<object, ChannelUse>();
+
+/** The one ChannelUse of the page that `page` (its services) stands for. */
+export function channelUseOf(page: object): ChannelUse {
+  let use = pageUse.get(page);
+  if (use === undefined) {
+    use = { shown: new Map(), held: new Map() };
+    pageUse.set(page, use);
+  }
+  return use;
+}
+
+/** Counts one more use of `pvName`; the returned function takes it back, once. */
+function counted(uses: Map<string, number>, pvName: string): () => void {
+  uses.set(pvName, (uses.get(pvName) ?? 0) + 1);
+  let counts = true;
+  return () => {
+    if (!counts) return;
+    counts = false;
+    const left = (uses.get(pvName) ?? 0) - 1;
+    if (left > 0) uses.set(pvName, left);
+    else uses.delete(pvName);
+  };
+}
+
 /** The length of each dimension of an array value; [] for anything else. */
 function shapeOf(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
@@ -103,8 +138,17 @@ function baselineOf(data: PVData): ChannelBaseline {
  * The tracker also keeps each channel's baseline, the first value it delivers
  * while connected from now on, on both paths below: a channel another screen
  * already holds gives its current snapshot when that is connected.
+ *
+ * A subscription that only keeps a channel's connection known (the channels a
+ * node's actions write, `isChannelHold`) is none of the screen's: it is not
+ * waited for, it takes no baseline, and a channel nothing else on the page
+ * (`use`) subscribes has no snapshot here, as if it were not subscribed.
  */
-export function trackChannels(base: PVService, now: () => Date = () => new Date()): ChannelTracker {
+export function trackChannels(
+  base: PVService,
+  now: () => Date = () => new Date(),
+  use: ChannelUse = { shown: new Map(), held: new Map() }
+): ChannelTracker {
   const openedAt = now().toISOString();
   const plain = channelForm();
   const numbers = channelForm(NUMBERS);
@@ -119,15 +163,11 @@ export function trackChannels(base: PVService, now: () => Date = () => new Date(
     }
   };
   /** `unsubscribe`, which also gives up the hold on `form` (once). */
-  const releasing = ({ held }: ChannelForm, pvName: string, unsubscribe: () => void) => {
-    let holds = true;
+  const releasing = (form: ChannelForm, pvName: string, unsubscribe: () => void) => {
+    const giveUp = [counted(form.held, pvName), counted(use.shown, pvName)];
     return () => {
       unsubscribe();
-      if (!holds) return;
-      holds = false;
-      const left = (held.get(pvName) ?? 0) - 1;
-      if (left > 0) held.set(pvName, left);
-      else held.delete(pvName);
+      for (const end of giveUp) end();
     };
   };
   const answered = new Set<string>();
@@ -148,8 +188,15 @@ export function trackChannels(base: PVService, now: () => Date = () => new Date(
   // text form to a widget that asked for its bytes. Each form is held, and has
   // its baseline, on its own.
   const subscribe: PVService['subscribe'] = (pvName, listener, options) => {
+    if (isChannelHold(listener)) {
+      const end = counted(use.held, pvName);
+      const stop = base.subscribe(pvName, listener, options);
+      return () => {
+        stop();
+        end();
+      };
+    }
     const form = formOf(options);
-    form.held.set(pvName, (form.held.get(pvName) ?? 0) + 1);
     const heard: typeof listener = (data) => {
       keep(form, pvName, data);
       answer(pvName);
@@ -185,7 +232,10 @@ export function trackChannels(base: PVService, now: () => Date = () => new Date(
   return {
     pv,
     openedAt,
-    snapshot: (pvName) => base.getSnapshot(pvName, readForm(pvName).options),
+    snapshot: (pvName) =>
+      use.held.has(pvName) && !use.shown.has(pvName)
+        ? undefined
+        : base.getSnapshot(pvName, readForm(pvName).options),
     baseline: (pvName) => readForm(pvName).baselines.get(pvName),
     pending: () => waiting.size,
     subscribe(listener) {

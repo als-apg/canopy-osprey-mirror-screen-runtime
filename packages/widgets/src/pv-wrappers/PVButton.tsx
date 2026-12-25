@@ -7,7 +7,7 @@ import { useRenderProfile } from '../renderMode.js';
 import { MIN_FONT_SIZE } from '../shared/useFitText.js';
 import { FramedLabel, framedInset } from '../shared/framedLabel.js';
 import { useResolveAsset } from '../assets.js';
-import { useGatedWrite } from '../writeGate/useGatedWrite.js';
+import { NOT_CONNECTED_REASON, notConnected, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import type { WriteWhat } from '../writeGate/useGatedWrite.js';
 import {
   channelKind,
@@ -283,9 +283,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // A press or release value stated on the node is read at the write;
   // on one bit it sets the bit (a non-zero number) or clears it.
   //
-  // The kind the channel states, read connected or not: a press on a channel
-  // not (yet) connected still states its write, which the write path then
-  // shows as not connected (the value is read by kind, not by connection).
+  // The kind the channel states, read connected or not: the release of a press
+  // is written also when the channel is lost during the hold.
   const statedKind = channelKind({ valueKind: controlPV.valueKind });
   // An array, or a connected channel that states no kind, takes nothing: no
   // message, and not the 1 or 0 of a toggle or of a press that states no value.
@@ -364,6 +363,10 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     (writesOnPress ? pressed === undefined : releaseValue === undefined);
   // Inert for its own control write, or for the actions its host runs on a click.
   const own = ownInertReason(gated, controlPV.address);
+  // On a channel that is not connected the button is inert, a page sender too:
+  // it switches no page there.
+  const lost = !isEditing && notConnected(controlPV);
+  useSelfDisabled(lost);
   const inert = useSenderInert(
     disabledReason(props) ??
       own ??
@@ -371,7 +374,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       (controlPV.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
       kindRefusal ??
       (bitOnText ? BIT_NOT_ON_NUMBER : null) ??
-      (bitUnknown ? BIT_VALUE_UNKNOWN : null),
+      (bitUnknown ? BIT_VALUE_UNKNOWN : null) ??
+      (lost ? NOT_CONNECTED_REASON : null),
     sender?.acts === true,
     own
   );

@@ -1,7 +1,6 @@
 // The controls that write one value, on a channel whose value is not one (an
 // array, a table, an image) or whose source states no kind: each is inert, says
-// why, and writes nothing. On a channel that holds one value they write, and so
-// they do on a local channel nothing has written yet.
+// why, and writes nothing. On a channel that holds one value they write.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
@@ -386,10 +385,10 @@ describe('a channel whose source states no kind', () => {
     expect((await gesture(control, states)).written).toHaveLength(1);
   });
 
-  it('a button on a channel that is not connected is not one: the write path answers it', async () => {
+  it('gives no reason of its kind where it is not connected either', async () => {
     const { told, written } = await gesture(button, { value: 0, connected: false });
-    expect(written).toEqual([[1]]);
-    expect(told).toEqual([]);
+    expect(written).toEqual([]);
+    expect(told).toEqual([null]);
   });
 });
 

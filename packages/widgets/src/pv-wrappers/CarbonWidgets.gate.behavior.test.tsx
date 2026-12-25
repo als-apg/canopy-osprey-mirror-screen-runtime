@@ -23,14 +23,10 @@ let pvState: Record<string, { connected: boolean; value: number | string }> = {}
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: (address && pvState[address]?.connected) || false,
+    // A channel no case gives a state is connected.
+    connected: address ? (pvState[address]?.connected ?? true) : false,
     value: address ? pvState[address]?.value : undefined,
-    valueKind:
-      typeof (address ? pvState[address]?.value : undefined) === 'string'
-        ? 'string'
-        : typeof (address ? pvState[address]?.value : undefined) === 'number'
-          ? 'scalar'
-          : undefined,
+    valueKind: address && typeof pvState[address]?.value === 'string' ? 'string' : 'scalar',
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
     precision: 0,

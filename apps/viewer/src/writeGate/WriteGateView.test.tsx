@@ -29,7 +29,8 @@ vi.mock('@slaclab/canopy-react', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: (address && pvState[address]?.connected) || false,
+    // A channel no case gives a state is connected.
+    connected: address ? (pvState[address]?.connected ?? true) : false,
     value: address ? pvState[address]?.value : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     enumChoices: address ? pvState[address]?.enumChoices : undefined,

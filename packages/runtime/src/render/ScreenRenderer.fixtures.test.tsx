@@ -367,7 +367,7 @@ describe('ScreenRenderer — fixture mode: disconnected widgets are marked, neve
     expect(live.querySelector('img')?.getAttribute('src')).toBe('on.png');
     const ctrl = wrapperOf(container, 'btn-ctrl');
     expect(ctrl.querySelector('[data-pv-nostate]')).toBeNull();
-    expect(ctrl.textContent).toBe('Go');
+    expect(ctrl.querySelector('button')!.textContent).toBe('Go');
     expect(wrapperOf(container, 'led-live').querySelector('[data-pv-nostate]')).toBeNull();
   });
 

@@ -635,6 +635,95 @@ describe('passwords', () => {
   });
 });
 
+describe('the rules of a write', () => {
+  const A = node('pv-slider', { pv: 'A' }, 'a');
+  const B = node('pv-slider', { pv: 'B' }, 'b');
+  const lose = (pv: string) => act(() => set(pv, 1, { connected: false }));
+  const deselect = (at: number) =>
+    void fireEvent.click(screen.getAllByTestId('canopy-write-select')[at]!);
+  beforeEach(() => {
+    // The gate asks the connection itself, as on a page with a live source.
+    services.writes!.connected = (pv) => data.get(pv)?.connected === true;
+    services.writes!.writable = (pv) =>
+      (data.get(pv) as { writable?: boolean } | undefined)?.writable ?? null;
+    set('A', 1);
+    set('B', 1);
+  });
+
+  it('a channel lost under the open dialog stops the whole run before its first write', async () => {
+    await press([A, B], { A: scalar(5), B: scalar(6) });
+    lose('B');
+    await confirm();
+    expect(sent).toEqual([]);
+    expect(screen.getByTestId('canopy-write-toast').textContent).toContain('not connected');
+  });
+
+  it('a deselected one stops nothing', async () => {
+    await press([A, B], { A: scalar(5), B: scalar(6) });
+    deselect(1);
+    lose('B');
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['A', 5]]);
+  });
+
+  it('lists what no write may reach: not writable, of no stated kind, an array', async () => {
+    const wave = [1, 2, 3] as unknown as number;
+    set('RO', 1, { writable: false } as Partial<PVData>);
+    set('KINDLESS', 1, { valueKind: undefined });
+    set('WAVE', wave, { valueKind: 'waveform' });
+    const entry = (pv: string) => node('pv-text-input', { pv }, pv);
+    await press(
+      [
+        A,
+        entry('RO'),
+        entry('KINDLESS'),
+        entry('WAVE'),
+        node('waveform-table', { pv: 'WAVE', editable: true }, 'table'),
+      ],
+      { A: scalar(5), RO: scalar(2), KINDLESS: scalar(2), WAVE: scalar(2) }
+    );
+    expect(rows()).toEqual(['Write A']);
+    expect(unwritten().map(([pv]) => pv)).toEqual(['RO', 'KINDLESS', 'WAVE']);
+    await confirm();
+    expect(sent.map(([pv]) => pv)).toEqual(['A']);
+  });
+
+  it.each([
+    ['its elements', { kind: 'waveform', raw: [1, 2, 3], bits: null }],
+    ['its shape', { kind: 'waveform', shape: [3], bits: null }],
+    ['an array called a scalar', { kind: 'scalar', raw: [1, 2, 3], bits: null }],
+    ['what a write changed', { array: { length: 3, changed: [], more: 0 } }],
+  ])('writes no array, whole or in part, for a value that is %s', async (_what, value) => {
+    set('WAVE', [1, 2, 3] as unknown as number, { valueKind: 'waveform' });
+    await press([A, node('waveform-table', { pv: 'WAVE', editable: true }, 'table')], {
+      A: scalar(5),
+      WAVE: value,
+    });
+    expect(rows()).toEqual(['Write A']);
+    expect(unwritten()).toEqual([['WAVE', expect.stringContaining('cannot be read')]]);
+    await confirm();
+    expect(sent.map(([pv]) => pv)).toEqual(['A']);
+  });
+
+  it('a page sender writes its channel and switches no page', async () => {
+    set('E', 0, { enumChoices: ['OFF', 'ON'], displayValue: 'OFF' });
+    const pages = node('tabs', { tabs: ['One', 'Two'] }, 'pages', [
+      node('text-label', { text: 'page one' }, 'p1'),
+      node('text-label', { text: 'page two' }, 'p2'),
+    ]);
+    await press(
+      [
+        pages,
+        node('pv-radio-group', { pv: 'E', selectsPage: { target: 'pages', offset: 0 } }, 'sender'),
+      ],
+      { E: { kind: 'enum', raw: 1, display: 'ON', bits: null } }
+    );
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['E', 1]]);
+    expect(screen.getByText('page one')).toBeTruthy();
+  });
+});
+
 describe('the macros the screen is drawn with', () => {
   // A chooser that waits for the reload, a button that reloads, a setpoint on the macro.
   const CHOICES = ['1', '2'];

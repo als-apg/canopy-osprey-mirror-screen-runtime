@@ -62,6 +62,9 @@
 // `write`/`press` refuse up front: `skipped`, no prompt, no gate run, nothing
 // put. A page sender's write is skipped the same way (`skipsWhileOff`). The
 // viewer's gate refuses such a channel again, at the run and at the send.
+//
+// A machine channel that is not connected is the gate's to refuse; here only a
+// page sender's write is skipped (`skipsWhileOff`).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useWriteGate, useWritesState } from './WriteGate.js';
@@ -110,6 +113,17 @@ export type WriteWhat =
 
 /** Why a channel served `writable: false` takes no write: the widget's reason and hover. */
 export const NOT_WRITABLE_REASON = 'The channel does not accept writes';
+
+/** Why a machine channel that is not connected takes no new write. */
+export const NOT_CONNECTED_REASON = 'The channel is not connected';
+
+/**
+ * Whether `handle`'s machine channel is not connected: lost, or never
+ * connected. A local channel nothing has written yet takes its first write.
+ */
+export function notConnected(handle: WritableHandle): boolean {
+  return handle.address !== '' && handle.connected === false && !isLocalChannel(handle.address);
+}
 
 /** Whether `handle`'s channel is served `writable: false`. */
 export function servedNotWritable(handle: WritableHandle): boolean {
@@ -476,7 +490,11 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
   const notWritable = servedNotWritable(handle);
   const skipped =
     options?.skipsWhileOff === true &&
-    (blocked !== undefined || writes.disabled || unavailable !== null || notWritable);
+    (blocked !== undefined ||
+      writes.disabled ||
+      unavailable !== null ||
+      notWritable ||
+      notConnected(handle));
   // A writer on a channel served `writable: false` writes nothing on its
   // gesture: it tells its host, which draws it as a control the screen
   // disables, the read-only cue with this reason.

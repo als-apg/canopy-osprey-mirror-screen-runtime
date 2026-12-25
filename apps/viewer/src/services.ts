@@ -262,6 +262,9 @@ export function createServices(
       controlLimits: (pv) => statedLimits(hare.getMeta(pv)),
       // The served `writable` (Hare's meta): false refuses every write.
       writable: (pv) => hare.getMeta(pv)?.writable ?? null,
+      // A channel with no snapshot has not answered: not connected.
+      connected: (pv) => connected(pv) !== undefined,
+      keep: (pv) => hare.subscribe(pv, () => {}),
       // The value the page holds for the channel, as its widgets and the
       // dialog's "now" row read it. `options` is the form: a write on
       // elements asks for the numbers form, so a CHAR array reads as

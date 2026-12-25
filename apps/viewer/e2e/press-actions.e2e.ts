@@ -20,7 +20,7 @@
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { installHareMock } from './hostFixture';
-import type { MockChannel } from './hostFixture';
+import type { MachineSocket, MockChannel } from './hostFixture';
 
 test.describe.configure({ timeout: 30_000 });
 
@@ -127,8 +127,8 @@ interface SeenSetRequest {
 }
 
 interface Host {
-  /** What each channel holds; the socket answers a subscribe from here. */
-  channels: Record<string, MockChannel>;
+  /** The mocked PV socket, to move a channel while the page is open. */
+  socket: MachineSocket;
   /** PV writes (PUT), in order. */
   writes: SeenWrite[];
   /** Requests to the value-set route, in order. */
@@ -144,10 +144,9 @@ interface Host {
  * every plan.
  */
 async function open(page: Page): Promise<Host> {
-  const channels = { ...CHANNELS };
   // Every channel here takes writes: the mock serves `writable: false` by default.
-  await installHareMock(page, { channels, writableByDefault: true });
-  const host: Host = { channels, writes: [], sets: [], plans: [] };
+  const socket = await installHareMock(page, { channels: CHANNELS, writableByDefault: true });
+  const host: Host = { socket, writes: [], sets: [], plans: [] };
   // Registered after the mock's: this one answers config.json.
   await page.route('**/config.json', async (route) => {
     const response = await route.fetch();
@@ -284,9 +283,9 @@ test('save then restore: the host keeps the values; the restore asks, then write
   await expect(dialog(page), 'a save asks nothing').toHaveCount(0);
   expect(host.writes, 'a save writes nothing to the machine').toEqual([]);
 
-  // The machine moves after the save. Nothing on the screen shows the
-  // channel, so the dialog's own subscription is what reads it.
-  host.channels[GAP] = { value: 20, precision: 1 };
+  // The machine moves after the save. No widget shows the channel: the page
+  // holds it subscribed because the button's restore writes it.
+  await host.socket.update(GAP, { value: 20 });
 
   await press(page, 'pa-restore').click();
   await expect(dialog(page)).toBeVisible();

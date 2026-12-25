@@ -130,7 +130,10 @@ describe('the gate refuses a channel served writable: false', () => {
     expect(f.sent.map((s) => [s.pv, s.value])).toEqual([['SIM:A', 1]]);
     expect(result).toEqual([
       expect.objectContaining({ outcome: 'confirmed' }),
-      expect.objectContaining({ outcome: 'refused', detail: refusal('SIM:B') }),
+      expect.objectContaining({
+        outcome: 'refused',
+        detail: `SIM:B: ${NOT_WRITABLE_REASON}; not sent`,
+      }),
     ]);
   });
 

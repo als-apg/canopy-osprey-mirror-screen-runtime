@@ -68,6 +68,7 @@ export type {
 export { FormulaSubscriberContext, useFormulaSubscriber } from './formula.js';
 
 export { ScreenPVService, formatFormulaValue } from './screenPV.js';
+export { isChannelHold } from './render/heldActionChannels.js';
 export { ScreenPVScope } from './render/ScreenPVScope.js';
 
 export { createFormulaEngineSubscriber } from './rules/formulaEngineAdapter.js';

@@ -123,6 +123,12 @@
 //                 be sent comes, and the run stops there. One toast names the
 //                 channel. This is the backstop for every writer, the widgets'
 //                 hook (which refuses first) and action dispatch alike.
+//   not connected a write to a channel the page does not show as connected
+//                 (lost, or never connected) is refused in the same places and
+//                 with the same toast. One write is let through: a release
+//                 directly after the press this gate sent to the same channel
+//                 in the same run, so that a channel lost while a button is
+//                 held is not left at the press value.
 //   quiet         a run with the `quiet` option (an intermediate run of a
 //                 ROI drag) shows no toast when every write was confirmed
 //                 or a newer value replaced one (coalesced); any other ending
@@ -159,6 +165,7 @@
 import { WRITE_OUTCOME_COALESCED_TOAST, clientOutcome } from '@slaclab/canopy-client';
 import {
   BIT_VALUE_UNKNOWN,
+  NOT_CONNECTED_REASON,
   NOT_WRITABLE_REASON,
   valueToSend,
 } from '@slaclab/canopy-screen-widgets';
@@ -277,6 +284,18 @@ export interface WriteBackend {
    * source does not say.
    */
   writable?(pv: string): boolean | null;
+  /**
+   * Whether the page shows the channel as connected now: `false` (lost, never
+   * connected, not answered yet) refuses every new write to it. A backend
+   * without it states none, and refuses nothing for it.
+   */
+  connected?(pv: string): boolean;
+  /**
+   * Keeps the channel subscribed until the returned function is called. A run
+   * keeps its channels: a page that asks and then switches away takes its
+   * widgets' subscriptions with it, and the channel is not lost for that.
+   */
+  keep?(pv: string): () => void;
   /**
    * The channel's value now, or undefined while it has none (not connected,
    * no value yet): the word a write on one bit changes when it is sent. A
@@ -528,6 +547,9 @@ function whetherSent(o: WriteOutcome): string {
   }
 }
 
+/** The gate's own refusals of a channel for its state: their detail names it. */
+const namesItsChannel = new WeakSet<WriteOutcome>();
+
 /**
  * The one summary toast of a run of `n` writes that resolved `outcomes`, or
  * null when none is shown: a single coalesced write (the value that replaced
@@ -538,7 +560,8 @@ function whetherSent(o: WriteOutcome): string {
  * is headed by the channel of the write it belongs to and whether its value
  * was sent: "<channel>: not sent; <detail>". A write on elements is named by
  * its channel and the elements it sets, in the dialog's words (never the
- * whole array): "<channel> [3] → 7: not sent; <detail>".
+ * whole array): "<channel> [3] → 7: not sent; <detail>". The gate's own refusal
+ * of a channel names it already, and stands as it is.
  */
 export function summarize(
   outcomes: readonly WriteOutcome[],
@@ -565,7 +588,7 @@ export function summarize(
       ? stopped?.pv
       : `${stopped.pv} ${writtenText(stopped, '')}`;
   const base =
-    channel === undefined
+    channel === undefined || namesItsChannel.has(stop)
       ? said
       : { ...said, text: `${channel}: ${whetherSent(stop)}; ${said.text}` };
   if (n <= 1) return base;
@@ -832,7 +855,7 @@ export function createWriteGate(
     if (open !== null || !active) return;
     const next = queue.shift();
     if (next === undefined) return;
-    const { refusal } = statement();
+    const refusal = statement().refusal ?? refusedAny(next.writes);
     if (refusal !== null) {
       next.resolve({ kind: 'inert', outcome: refusal });
       pump();
@@ -982,9 +1005,42 @@ export function createWriteGate(
     return read(backend.writable, pv, null) === false;
   }
 
-  /** The refusal of a write to a channel served `writable: false`. */
-  function refusedNotWritable(pv: string): WriteOutcome {
-    return refusedHere(`${pv}: ${NOT_WRITABLE_REASON}; nothing written`);
+  /**
+   * The refusal of `w` for the state of its channel now, or null: not
+   * connected, or served `writable: false`. Let through to a lost channel: the
+   * release of a press sent to `pressed`, unless the last the channel said is
+   * that it takes no writes (what it stated is kept while it is lost).
+   * `partWay`: writes of the run went before it, so not nothing was written.
+   */
+  function refusedChannel(
+    w: WriteRequest,
+    pressed: string | null = null,
+    partWay = false
+  ): WriteOutcome | null {
+    const lost = !read(backend.connected, w.pv, true);
+    if (lost && w.release === true && w.pv === pressed && !notWritable(w.pv)) return null;
+    const reason = lost ? NOT_CONNECTED_REASON : notWritable(w.pv) ? NOT_WRITABLE_REASON : null;
+    if (reason === null) return null;
+    const refusal = refusedHere(`${w.pv}: ${reason}; ${partWay ? 'not sent' : 'nothing written'}`);
+    namesItsChannel.add(refusal);
+    return refusal;
+  }
+
+  /** Keeps the channels of `writes` subscribed until the returned function is called. */
+  function keepChannels(writes: readonly WriteRequest[]): () => void {
+    const ends = [...new Set(writes.map((w) => w.pv))].map((pv) => backend.keep?.(pv));
+    return () => {
+      for (const end of ends) end?.();
+    };
+  }
+
+  /** The first refusal among `writes` ({@link refusedChannel}), or null. */
+  function refusedAny(writes: readonly WriteRequest[]): WriteOutcome | null {
+    for (const w of writes) {
+      const refusal = refusedChannel(w);
+      if (refusal !== null) return refusal;
+    }
+    return null;
   }
 
   /**
@@ -1025,6 +1081,8 @@ export function createWriteGate(
     const outcomes: WriteOutcome[] = [];
     let n = listed.length;
     let prev: WriteOutcome | null = null;
+    // The channel of the write just sent: its release may follow it (`refusedChannel`).
+    let pressed: string | null = null;
     // A backend fault ends the run: nothing follows it, a release included.
     let faulted = false;
     const sendOne = async (w: WriteRequest, index?: number): Promise<boolean> => {
@@ -1035,11 +1093,9 @@ export function createWriteGate(
       if (w.waitBefore !== undefined && w.waitBefore > 0) {
         await new Promise((resolve) => setTimeout(resolve, w.waitBefore! * 1000));
       }
-      const gone = notWritable(w.pv)
-        ? refusedNotWritable(w.pv)
-        : index === undefined
-          ? null
-          : unsendable(check, w, index);
+      const gone =
+        refusedChannel(w, pressed, outcomes.length > 0) ??
+        (index === undefined ? null : unsendable(check, w, index));
       if (gone !== null) {
         outcomes.push(gone);
         prev = gone;
@@ -1086,6 +1142,8 @@ export function createWriteGate(
       }
       outcomes.push(o);
       prev = o;
+      // A press only: a release sent, or a value never sent, has no release.
+      pressed = o.coalesced || w.release === true ? null : w.pv;
       return true;
     };
     for (const { write, index } of listed) {
@@ -1129,8 +1187,8 @@ export function createWriteGate(
     }
     const { refusal } = statement();
     if (refusal !== null) return unsent(refusal, listed.length);
-    const closed = listed.find((w) => notWritable(w.pv));
-    if (closed !== undefined) return unsent(refusedNotWritable(closed.pv), listed.length);
+    const closed = refusedAny(listed);
+    if (closed !== null) return unsent(closed, listed.length);
 
     // The run's own request only adds a dialog; it never removes the gate's.
     const dialog = asks() || options?.confirm === true || select !== undefined;
@@ -1138,6 +1196,7 @@ export function createWriteGate(
     const multi = listed.length > 1 || tail !== undefined;
     let held = dialog || multi;
     if (held) hold(1);
+    const letGo = keepChannels(listed);
     try {
       let binding: string | null;
       if (dialog) {
@@ -1215,6 +1274,7 @@ export function createWriteGate(
         release();
       }
     } finally {
+      letGo();
       if (held) hold(-1);
     }
   }

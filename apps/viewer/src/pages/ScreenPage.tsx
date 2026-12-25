@@ -123,7 +123,12 @@ import { printScreen, usePrintFit } from '../screenActions/print.js';
 import type { ScreenTarget } from '../screenActions/types.js';
 import { useServices } from '../services.js';
 import { fetchManifestShared, loadScreenDocument } from '../screenDocuments.js';
-import { createScreenStatusReporter, publishScreenStatus, trackChannels } from '../screenStatus.js';
+import {
+  channelUseOf,
+  createScreenStatusReporter,
+  publishScreenStatus,
+  trackChannels,
+} from '../screenStatus.js';
 import type { CanopyScreenStatus } from '../screenStatus.js';
 import { useRecordProvider } from '../record/publish.js';
 import { RestoreBar } from '../record/RestoreBar.js';
@@ -609,7 +614,10 @@ export function ScreenPage({
   }, [scope]);
   // The scope's PV service as the widgets get it: the channels that have not
   // answered yet are counted, for the screen status below.
-  const channels = useMemo(() => trackChannels(scope.pv), [scope]);
+  const channels = useMemo(
+    () => trackChannels(scope.pv, undefined, channelUseOf(services)),
+    [scope, services]
+  );
   // This screen's status, kept whether or not the screen is active, for its
   // record and its restore; the active screen's is the page's
   // (screenStatus.ts).

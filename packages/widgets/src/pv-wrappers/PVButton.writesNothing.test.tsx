@@ -172,9 +172,9 @@ describe('a pv-button whose press writes nothing', () => {
     expect(reported.off).toBe(false);
   });
 
-  it('the channel kind not known yet: live until it connects', () => {
+  it('a channel not connected yet: off, whatever its press would write', () => {
     pvState = {};
     const { reported } = show({ controlPV: 'M', label: 'Clear', pressValue: 'CLEAR' });
-    expect(reported.off).toBe(false);
+    expect(reported.off).toBe(true);
   });
 });

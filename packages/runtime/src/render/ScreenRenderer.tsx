@@ -228,6 +228,7 @@ import {
   FADED_WHEN_DISABLED,
   READ_ONLY_CONTROLS,
 } from './nodeWrites.js';
+import { useHeldActionChannels } from './heldActionChannels.js';
 import {
   useStagingChanges,
   stagingScopes,
@@ -775,6 +776,7 @@ function MountedNodeView({
   useStagingChanges(followsStaging ? staging : null);
   // Widget actions (reserved `props.actions`, macro-substituted).
   const actions = readNodeActions(effective.props);
+  useHeldActionChannels(pvService, actions, macros);
   // Actions offered in the right-click menu (`actionsOn: 'menu'`): a click runs none.
   const onMenu = actions.length > 0 && actionsOnMenu(effective.props);
   // A node with nothing to click that still hovers takes no pointer, so a
