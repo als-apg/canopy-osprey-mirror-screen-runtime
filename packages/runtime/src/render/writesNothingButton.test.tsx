@@ -239,6 +239,41 @@ describe('a table whose writes are blocked', () => {
   });
 });
 
+describe('a three-state box whose value its channel does not take', () => {
+  const REFUSED = 'Toggle value is not written on this channel';
+  /** Every channel an enum channel of two states. */
+  class States extends Served {
+    override subscribe(pv: string, listener: PVListener): () => void {
+      return super.subscribe(pv, (d) =>
+        listener({ ...d, valueKind: 'enum', enumChoices: ['Closed', 'Open'] } as PVData)
+      );
+    }
+  }
+  const box = (onValue: string, offValue: string, source = 'caqtdm-converter') => {
+    const served = new States();
+    const props = { pv: 'M', label: 'Valve', onValue, offValue };
+    return { served, node: draw(source, {}, 'pv-checkbox', props, served) };
+  };
+
+  it('caQtDM (tests w-585): framed read-only, inert with the reason; a click writes nothing', () => {
+    const { served, node } = box('RESET', 'OFF');
+    expect(frame(node)).not.toBeNull();
+    expect(inert(node)).toEqual({ aria: 'true', title: REFUSED });
+    fireEvent.click(node.querySelector('input')!);
+    expect(served.puts).toEqual([]);
+  });
+
+  it('one value of two refused is enough', () => {
+    expect(frame(box('Open', 'OFF').node)).not.toBeNull();
+  });
+
+  it('both values states of the channel: no frame, live', () => {
+    const { node } = box('Open', 'Closed');
+    expect(frame(node)).toBeNull();
+    expect(inert(node).aria).toBeNull();
+  });
+});
+
 describe('a check box with no channel', () => {
   it('a plain check box (tests w-821): live, no frame (it steps its mark)', () => {
     const node = draw('caqtdm-converter', {}, 'pv-checkbox', { label: 'CheckBox' });

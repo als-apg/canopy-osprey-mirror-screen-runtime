@@ -919,6 +919,12 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   const gated = useGatedWrite(pv, options);
   // The three states refuse such a channel below.
   const kindRefusal = useSwitchRefusal(pv, tri === null, bit !== undefined);
+  const valueRefused =
+    tri !== null &&
+    pv.connected &&
+    (toggleWrite(tri.on, kind, pv.enumChoices) === null ||
+      toggleWrite(tri.off, kind, pv.enumChoices) === null);
+  useSelfDisabled(valueRefused, TOGGLE_VALUE_NOT_WRITTEN);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
@@ -928,12 +934,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
       (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
         ? BIT_VALUE_UNKNOWN
         : null) ??
-      (tri !== null &&
-      pv.connected &&
-      (toggleWrite(tri.on, kind, pv.enumChoices) === null ||
-        toggleWrite(tri.off, kind, pv.enumChoices) === null)
-        ? TOGGLE_VALUE_NOT_WRITTEN
-        : null)
+      (valueRefused ? TOGGLE_VALUE_NOT_WRITTEN : null)
   );
   useRestoreOffer({
     pv,
