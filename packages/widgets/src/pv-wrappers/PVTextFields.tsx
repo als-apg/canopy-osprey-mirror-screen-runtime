@@ -443,6 +443,8 @@ function readEntry(
       base !== undefined ? parseBaseEntry(text, base, limits) : parseLimitedEntry(text, limits);
     return parsed.ok ? { value: parsed.value, text, number: true } : { message: parsed.message };
   }
+  // The typed text, never a number read from its start: `12:30:00` is not 12.
+  if (kind === 'string') return { value: text, text, number: false };
   // A channel that holds no number now, or whose value is a state.
   const value = parseFloat(text);
   return { value: isNaN(value) ? text : value, text, number: false };
@@ -608,12 +610,15 @@ export function CarbonPVTextInput({
   // the write dialog, and the field says why.
   // With `entryBase` (octal or hex) the entry is caQtDM's caTextEntry in that
   // base: what it reads and writes follows the channel's kind, and only a
-  // scalar channel is numeric.
+  // scalar channel is numeric. A string channel is never numeric.
   const base = entryBaseOf(props);
   const kind = channelKind(pv);
   const numeric =
     base === undefined
-      ? pv.connected && typeof pv.value === 'number' && pv.enumChoices === undefined
+      ? pv.connected &&
+        typeof pv.value === 'number' &&
+        pv.enumChoices === undefined &&
+        kind !== 'string'
       : kind === 'scalar';
   if (numeric) inputStyle.fontVariantNumeric = 'tabular-nums';
   // Every numeric channel is checked against the entry's limits, integer and
