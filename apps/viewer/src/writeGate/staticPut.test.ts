@@ -5,7 +5,12 @@
 // Allowed, by the name of the top-level function the call sits in (never by
 // file, and never dispatchActions):
 //   useGatedWrite         the widgets' write hook (its pass-through)
+//   useGatedWrites        the widgets' multi-channel hook: its one put, for
+//                         local channels (and every entry with no gate)
 //   ScreenPVService       the screen PV scope's forwarder (every non-formula:// name)
+//   ElementChannelsPVService  a node's composed-array scope (elementChannels.ts):
+//                         forwards every name but its own read-only array to
+//                         the screen scope it wraps
 //   dispatchLocalWrite    dispatchActions' local / ungated write
 // Test files are not scanned (they call put on local services).
 import { describe, expect, it } from 'vitest';
@@ -23,7 +28,9 @@ const sources: Record<string, string> = import.meta.glob(
 
 const ALLOWED_FUNCTIONS: ReadonlySet<string> = new Set([
   'useGatedWrite',
+  'useGatedWrites',
   'ScreenPVService',
+  'ElementChannelsPVService',
   'dispatchLocalWrite',
 ]);
 
@@ -78,7 +85,9 @@ describe('no .put( outside the gated write paths', () => {
       return { file, n: text.split('\n').filter((l) => PUT_CALL.test(l)).length };
     };
     expect(calls('writeGate/useGatedWrite.ts').n).toBeGreaterThan(0);
+    expect(calls('writeGate/useGatedWrites.ts').n).toBe(1);
     expect(calls('runtime/src/screenPV.ts').n).toBe(1);
+    expect(calls('runtime/src/render/elementChannels.ts').n).toBe(1);
     expect(calls('actions/dispatch.ts').n).toBe(1);
   });
 

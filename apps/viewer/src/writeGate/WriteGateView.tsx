@@ -24,7 +24,12 @@
 // step it makes and the channel's control limits), several as a table with
 // right-aligned "now" and "writes" columns. "now" is the value the channel
 // holds, read live from the screen's PV service while the dialog is open; a
-// channel with no live value says "not connected". The wording is built in
+// channel with no live value says "not connected". A write on elements of an
+// array writes "[index] current → new" per changed element (at most five, then
+// "and N more") in `canopy-write-value`, the array's length beside it
+// (`canopy-write-elements`, "of N elements"), or `canopy-write-array` while the
+// channel's readback cannot carry the write; its one-change form has no "now"
+// row, and "now" never shows the whole array. The wording is built in
 // dialogWords.ts.
 //
 // A run with row selection (its `select` option) is always drawn as the table,
@@ -89,10 +94,14 @@ import { PVServiceContext } from '@slaclab/canopy-react';
 import { WriteGate } from '@slaclab/canopy-screen-widgets';
 import type { PlanRequest, WriteRequest, WriteValue } from '@slaclab/canopy-screen-widgets';
 import {
+  ARRAY_NOT_KNOWN,
   changeCount,
   dialogTitle,
   dialogVerb,
   differenceText,
+  elementChangesText,
+  elementTargets,
+  elementWords,
   enteredNote,
   planArgumentText,
   planTitle,
@@ -105,7 +114,7 @@ import {
   wordNote,
   writtenText,
 } from './dialogWords.js';
-import { createWriteGate } from './gate.js';
+import { createWriteGate, ELEMENT_READBACK } from './gate.js';
 import type {
   DialogSelection,
   PasswordPromptState,
@@ -170,12 +179,20 @@ function toastKind(t: WriteToastState): 'success' | 'warning' | 'error' {
 type Live = (pv: string) => PVData | undefined;
 
 /**
- * The live data of each of `pvs`, read from the PV service in context (each
- * channel subscribed once, while mounted). With no service no channel has any.
+ * The live data of each channel `writes` names, read from the PV service in
+ * context (each channel subscribed once, while mounted). With no service no
+ * channel has any. A channel a write on elements targets is read in the
+ * numbers form (`ELEMENT_READBACK`), as the gate reads it when it sends,
+ * so the dialog's `[i] current → new` and "of N elements" count a CHAR array's
+ * bytes, not the characters of its text.
  */
-function useLiveValues(pvs: readonly string[]): Live {
+function useLiveValues(writes: readonly WriteRequest[]): Live {
   const service = useContext(PVServiceContext);
-  const key = [...new Set(pvs)].join('\n');
+  const numbers = new Set(writes.filter((w) => elementTargets(w) !== null).map((w) => w.pv));
+  // One line per channel: its name, and a tab when it is read as numbers.
+  const key = [...new Set(writes.map((w) => w.pv))]
+    .map((pv) => (numbers.has(pv) ? `${pv}\t` : pv))
+    .join('\n');
   const [received, setReceived] = useState<{ key: string; data: Record<string, PVData> }>({
     key,
     data: {},
@@ -183,22 +200,30 @@ function useLiveValues(pvs: readonly string[]): Live {
   useEffect(() => {
     if (!service || key === '') return;
     let active = true;
-    const stops = key.split('\n').map((pv) =>
-      service.subscribe(pv, (data) => {
-        if (active) {
-          setReceived((prev) => ({
-            key,
-            data: { ...(prev.key === key ? prev.data : {}), [pv]: data },
-          }));
-        }
-      })
-    );
+    const stops = key.split('\n').map((line) => {
+      const pv = line.endsWith('\t') ? line.slice(0, -1) : line;
+      const options = line.endsWith('\t') ? ELEMENT_READBACK : undefined;
+      return service.subscribe(
+        pv,
+        (data) => {
+          if (active) {
+            setReceived((prev) => ({
+              key,
+              data: { ...(prev.key === key ? prev.data : {}), [pv]: data },
+            }));
+          }
+        },
+        options
+      );
+    });
     return () => {
       active = false;
       for (const stop of stops) stop();
     };
   }, [service, key]);
-  return (pv) => (received.key === key ? received.data[pv] : undefined) ?? service?.getSnapshot(pv);
+  return (pv) =>
+    (received.key === key ? received.data[pv] : undefined) ??
+    service?.getSnapshot(pv, numbers.has(pv) ? ELEMENT_READBACK : undefined);
 }
 
 /** The "now" value of a channel: what it holds, or plainly that it holds nothing. */
@@ -222,13 +247,16 @@ function Now({ data }: { data: PVData | undefined }) {
  */
 function Written({
   write,
-  unit,
+  data,
   sends,
 }: {
   write: WriteRequest;
-  unit: string;
+  data: PVData | undefined;
   sends: WriteValue | null;
 }) {
+  if (elementTargets(write) !== null)
+    return <ElementsWritten write={write} data={data} sends={sends} />;
+  const unit = unitOf(data);
   const entered = enteredNote(write);
   return (
     <>
@@ -241,6 +269,38 @@ function Written({
           data-known={sends === null ? 'false' : 'true'}
         >
           {wordNote(sends)}
+        </span>
+      )}
+    </>
+  );
+}
+
+/**
+ * A write on elements: each changed element "[index] current → new" against
+ * the channel's live array, the array's length, and that it is not sent while
+ * the gate cannot build it (`sends` null).
+ */
+function ElementsWritten({
+  write,
+  data,
+  sends,
+}: {
+  write: WriteRequest;
+  data: PVData | undefined;
+  sends: WriteValue | null;
+}) {
+  const words = elementWords(write, data);
+  return (
+    <>
+      <strong data-testid="canopy-write-value">{elementChangesText(words)}</strong>
+      {words.of !== null && (
+        <span className="canopy-write-dialog__more" data-testid="canopy-write-elements">
+          {words.of}
+        </span>
+      )}
+      {sends === null && (
+        <span className="canopy-write-dialog__more" data-testid="canopy-write-array">
+          {ARRAY_NOT_KNOWN}
         </span>
       )}
     </>
@@ -281,17 +341,20 @@ function WriteRows({
             <code>{write.pv}</code>
           </td>
         </tr>
-        <tr className="canopy-write-dialog__row">
-          <th scope="row">now</th>
-          <td>
-            <Now data={data} />
-          </td>
-        </tr>
+        {/* A write on elements says each element's current value in its writes row. */}
+        {elementTargets(write) === null && (
+          <tr className="canopy-write-dialog__row">
+            <th scope="row">now</th>
+            <td>
+              <Now data={data} />
+            </td>
+          </tr>
+        )}
         <tr className="canopy-write-dialog__row">
           <th scope="row">writes</th>
           <td>
             <code>
-              <Written write={write} unit={unit} sends={gate.sends(write)} />
+              <Written write={write} data={data} sends={gate.sends(write)} />
               {write.release ? ' (release)' : ''}
               {difference !== null && (
                 <span className="canopy-write-dialog__more" data-testid="canopy-write-difference">
@@ -417,7 +480,7 @@ function WritesTable({
                 </td>
                 <td className="canopy-write-dialog__n" style={cell}>
                   <code>
-                    <Written write={w} unit={unitOf(data)} sends={gate.sends(w)} />
+                    <Written write={w} data={data} sends={gate.sends(w)} />
                     {w.release ? ' (release)' : ''}
                     {waitNote(w) === null ? '' : ` ${waitNote(w)}`}
                   </code>
@@ -491,7 +554,7 @@ function targetText(dialog: WriteDialogState): string {
 
 /** The confirmation dialog of `gate`. */
 function WriteDialog({ gate, dialog }: { gate: ScreenWriteGate; dialog: WriteDialogState }) {
-  const live = useLiveValues(dialog.writes.map((w) => w.pv));
+  const live = useLiveValues(dialog.writes);
   const say = dialog.say;
   const consequence = say?.kind === 'consequence';
   const plan = dialog.plan;

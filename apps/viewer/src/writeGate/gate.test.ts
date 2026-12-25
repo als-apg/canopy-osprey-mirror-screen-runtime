@@ -500,7 +500,7 @@ describe('gate.run — a run that stops unless confirmed', () => {
     }
   });
 
-  it('a run without the option goes on after a mismatch and an unconfirmed write, as before', async () => {
+  it('a run without the option goes on after a mismatch and an unconfirmed write', async () => {
     const f = fakeBackend({ confirm: false });
     f.st.answers = [outcome('mismatch', 'm'), outcome('unconfirmed', 'u'), outcome('confirmed')];
     const gate = createWriteGate(f.backend, ORIGIN);
@@ -602,7 +602,7 @@ describe('gate.run — a run with a check', () => {
 });
 
 describe('gate.run — a backend fault and existing runs', () => {
-  it('a throw on a single write now shows a toast; the result is one unknown, as before', async () => {
+  it('a throw on a single write shows a toast; the result is one unknown', async () => {
     const f = fakeBackend({ confirm: false });
     f.backend.submit = () => Promise.reject(new Error('boom'));
     const gate = createWriteGate(f.backend, ORIGIN);
@@ -611,7 +611,7 @@ describe('gate.run — a backend fault and existing runs', () => {
     expect(gate.getSnapshot().toasts.map((t) => t.outcome)).toEqual(['unknown']);
   });
 
-  it('after a throw on a momentary press no release is sent, as before', async () => {
+  it('after a throw on a momentary press no release is sent', async () => {
     for (const tailed of [false, true]) {
       const f = fakeBackend({ confirm: false });
       const pvs: string[] = [];
@@ -1684,7 +1684,7 @@ describe('gate.run — the writes refusal', () => {
     expect(gate.getSnapshot().dialog).toBeNull();
   });
 
-  it('a legacy (null) statement on a live socket opens the dialog and sends as before', async () => {
+  it('a legacy (null) statement on a live socket opens the dialog and sends once confirmed', async () => {
     const f = fakeBackend();
     f.st.answers = [outcome('confirmed')];
     f.state(null);
@@ -1696,7 +1696,7 @@ describe('gate.run — the writes refusal', () => {
     expect(f.sent.map((s) => [s.pv, s.value])).toEqual([['A', 1]]);
   });
 
-  it('a statement of on runs as before', async () => {
+  it('a statement of on runs and sends', async () => {
     const f = fakeBackend({ confirm: false });
     f.st.answers = [outcome('confirmed')];
     f.state(ws('on'));
@@ -2257,5 +2257,62 @@ describe('gate.askPassword', () => {
     expect(await answer).toBe(false);
     expect(gate.getSnapshot().password).toBeNull();
     expect(await gate.askPassword({ hash: HASH })).toBe(false);
+  });
+});
+
+describe('gate.run — a quiet run', () => {
+  const four = () => [w('CAM:X', 1), w('CAM:Y', 2), w('CAM:W', 3), w('CAM:H', 4)];
+
+  it('shows no toast when every write was confirmed', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.answers = four().map(() => outcome('confirmed'));
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const result = await gate.run(four(), { quiet: true });
+    expect(f.sent.map((s) => [s.pv, s.value])).toEqual([
+      ['CAM:X', 1],
+      ['CAM:Y', 2],
+      ['CAM:W', 3],
+      ['CAM:H', 4],
+    ]);
+    expect(result).toHaveLength(4);
+    expect(gate.getSnapshot().toasts).toEqual([]);
+  });
+
+  it('shows no toast when a newer value replaced one of its writes', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.answers = [outcome('confirmed'), outcome('confirmed', 'written', true)];
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const result = await gate.run(four(), { quiet: true });
+    expect(result).toHaveLength(2);
+    expect(gate.getSnapshot().toasts).toEqual([]);
+  });
+
+  it('still toasts a write that failed', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.answers = [outcome('confirmed'), outcome('refused', 'refused by the connector')];
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run(four(), { quiet: true });
+    expect(gate.getSnapshot().toasts.map((t) => [t.outcome, t.text])).toEqual([
+      ['refused', 'refused by the connector (1 of 4 written)'],
+    ]);
+  });
+
+  it('still toasts a refusal before anything is sent', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.state({ state: 'off', reason: null, cause: null });
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run(four(), { quiet: true });
+    expect(f.sent).toEqual([]);
+    expect(gate.getSnapshot().toasts).toHaveLength(1);
+  });
+
+  it('a run that is not quiet toasts "written"', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.answers = four().map(() => outcome('confirmed'));
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run(four());
+    expect(gate.getSnapshot().toasts.map((t) => [t.outcome, t.text])).toEqual([
+      ['confirmed', 'written'],
+    ]);
   });
 });
