@@ -153,6 +153,39 @@ describe('a caQtDM button whose press writes nothing', () => {
   });
 });
 
+describe('a toggle whose separate readback is not connected', () => {
+  const UNKNOWN = 'The current state is not known, so it cannot be switched';
+  const toggle = { pv: 'M', readbackPV: 'LOST:R', label: 'Valve', buttonType: 'toggle' };
+
+  it('caQtDM: the lost cue alone, inert with the reason; a click writes nothing', () => {
+    const served = new Served();
+    const node = draw('caqtdm-converter', {}, 'pv-button', toggle, served);
+    expect(frame(node)).toBeNull();
+    expect(node.querySelector(':scope > [data-canopy-link-cue]')).not.toBeNull();
+    expect(inert(node)).toEqual({ aria: 'true', title: UNKNOWN });
+    fireEvent.click(node.querySelector('button')!);
+    expect(served.puts).toEqual([]);
+  });
+
+  it('Phoebus: inert with the reason, faded as a disabled Phoebus button', () => {
+    const node = draw('bob-converter', {}, 'pv-button', toggle);
+    expect(inert(node)).toEqual({ aria: 'true', title: UNKNOWN });
+    expect(node.style.opacity).toBe('0.4');
+  });
+
+  it('its own channel lost too: the lost cue alone', () => {
+    const node = draw('caqtdm-converter', {}, 'pv-button', { ...toggle, pv: 'LOST:M' });
+    expect(frame(node)).toBeNull();
+    expect(node.querySelector(':scope > [data-canopy-link-cue]')).not.toBeNull();
+  });
+
+  it('a connected readback: no frame, live', () => {
+    const node = draw('caqtdm-converter', {}, 'pv-button', { ...toggle, readbackPV: 'R' });
+    expect(frame(node)).toBeNull();
+    expect(inert(node).aria).toBeNull();
+  });
+});
+
 describe('a push button with no channel and no page to switch', () => {
   const plain = { label: 'Standard', buttonType: 'push', writesOnPress: false };
 

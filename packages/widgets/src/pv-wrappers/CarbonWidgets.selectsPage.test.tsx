@@ -525,6 +525,30 @@ describe('a PV button sender', () => {
     }
   );
 
+  it('a toggle whose readback is lost still selects, and writes nothing', async () => {
+    pvState = {
+      'SIM:GO': { connected: true, value: 1 },
+      'SIM:RB': { connected: false, value: 1 },
+    };
+    renderSender(W.CarbonPVButton, {
+      controlPV: 'SIM:GO',
+      readbackPV: 'SIM:RB',
+      label: 'Go',
+      buttonType: 'toggle',
+      selectsPage: sends({ page: 2 }),
+    });
+    const button = screen.getByRole('button', { name: 'Go' });
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(description(button)).toBe(
+      ONLY_SWITCHES('The current state is not known, so it cannot be switched')
+    );
+    fireEvent.click(button, { detail: 1 });
+    await flush();
+    expect(shown()).toBe(2);
+    expect(runs).toEqual([]);
+    expect(puts).toEqual([]);
+  });
+
   it('a button without page selects nothing (and still writes)', async () => {
     pvState['SIM:GO'] = { connected: true, value: 0 };
     renderSender(W.CarbonPVButton, { controlPV: 'SIM:GO', label: 'Go', selectsPage: sends() });

@@ -623,14 +623,22 @@ describe('an offer against the control operated by hand', () => {
     button({ readbackPV: 'RB' });
     expect(offered([-1, 0, 0.5, 1, 2])).toEqual([0, 1]);
     expect(await byHand([click, click])).toEqual([0, 1]);
-    // The readback leaves: from now on it only switches on.
+    // The readback leaves: from now on nothing is offered and nothing written.
     act(() => service.set('RB', { value: 1, connected: false }));
-    expect(offered([0, 1])).toEqual([1]);
+    expect(offered([0, 1])).toEqual([]);
+    expect(await byHand([click, click])).toEqual([]);
+  });
+
+  it('a toggle button with a disconnected readback sends nothing on every press', async () => {
+    number(1);
+    service.set('RB', { value: 1, connected: false });
+    button({ readbackPV: 'RB' });
+    expect(offered([0, 1])).toEqual([]);
+    expect(await byHand([click, click, click])).toEqual([]);
   });
 
   it.each<[string, Partial<PVData> | null, number]>([
     ['no readback', null, 1],
-    ['a disconnected readback', { value: 1, connected: false }, 1],
     ['a readback with no value yet', { value: undefined }, 1],
     ['a readback that is a text', { value: 'OFF' }, 0],
     ['a readback that is no number', { value: NaN }, 0],

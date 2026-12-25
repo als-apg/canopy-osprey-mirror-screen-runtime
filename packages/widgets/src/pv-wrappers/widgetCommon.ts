@@ -149,6 +149,9 @@ export function useNumberRefusal(pv: {
   return refusal ?? reason;
 }
 
+/** Why a toggle is inert while the channel that shows its state is not connected. */
+export const STATE_UNKNOWN = 'The current state is not known, so it cannot be switched';
+
 /**
  * {@link useKindRefusal} for a control that writes 1 or 0 because its screen
  * states no values: a string channel too. On one bit (`onBit`) the bit's own

@@ -32,6 +32,7 @@ import {
   bitIsSet,
   bitNotValid,
   bitWord,
+  unwrittenLocal,
   widgetBit,
   withBit,
 } from './bits.js';
@@ -42,6 +43,7 @@ import {
   ownBorder,
   WHITE_FACE,
   writerOptions,
+  STATE_UNKNOWN,
   useSwitchRefusal,
 } from './widgetCommon.js';
 import { writerKind } from '../record/writeKind.js';
@@ -368,6 +370,20 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // it switches no page there.
   const lost = !isEditing && notConnected(controlPV);
   useSelfDisabled(lost);
+  // A toggle writes the opposite of the state its readback shows: nothing while
+  // that is not known. On one bit the state is the control channel's own; a
+  // local readback nothing has written shows off. A page sender still switches.
+  const stateUnknown =
+    buttonType === 'toggle' &&
+    bit === undefined &&
+    !isEditing &&
+    !lost &&
+    !!controlPV.address &&
+    readbackPV.address !== '' &&
+    !readbackPV.connected &&
+    !unwrittenLocal(readbackPV.address, readbackPV.connected);
+  useSelfDisabled(stateUnknown && sender === null, STATE_UNKNOWN);
+  const unknown = stateUnknown ? STATE_UNKNOWN : null;
   const inert = useSenderInert(
     disabledReason(props) ??
       own ??
@@ -376,9 +392,9 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       kindRefusal ??
       (bitOnText ? BIT_NOT_ON_NUMBER : null) ??
       (bitUnknown ? BIT_VALUE_UNKNOWN : null) ??
-      (lost ? NOT_CONNECTED_REASON : null),
+      (lost ? NOT_CONNECTED_REASON : unknown),
     sender?.acts === true,
-    own
+    own ?? unknown
   );
   useSelfDisabled(
     writesNothing || drivesNothing,
@@ -392,7 +408,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         hostInertReason(props) !== null ||
         (!!controlPV.address && bitNotValid(props)) ||
         bitOnText ||
-        bitUnknown;
+        bitUnknown ||
+        stateUnknown;
 
   // A press with a release value writes at pointerdown; any other writes at
   // the click, and so does a toggle, which has no press and no release. A sender
