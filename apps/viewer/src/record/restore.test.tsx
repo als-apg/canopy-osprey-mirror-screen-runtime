@@ -690,7 +690,6 @@ describe('the rules of a write', () => {
 
   it.each([
     ['its elements', { kind: 'waveform', raw: [1, 2, 3], bits: null }],
-    ['its shape', { kind: 'waveform', shape: [3], bits: null }],
     ['an array called a scalar', { kind: 'scalar', raw: [1, 2, 3], bits: null }],
     ['what a write changed', { array: { length: 3, changed: [], more: 0 } }],
   ])('writes no array, whole or in part, for a value that is %s', async (_what, value) => {
@@ -703,6 +702,31 @@ describe('the rules of a write', () => {
     expect(unwritten()).toEqual([['WAVE', expect.stringContaining('cannot be read')]]);
     await confirm();
     expect(sent.map(([pv]) => pv)).toEqual(['A']);
+  });
+
+  it.each(['waveform', 'image'])('says that an array (%s) is not restored', async (kind) => {
+    set('WAVE', [1, 2, 3] as unknown as number, { valueKind: 'waveform' });
+    await press([A, node('waveform-table', { pv: 'WAVE', editable: true }, 'table')], {
+      A: scalar(5),
+      WAVE: { kind },
+    });
+    expect(rows()).toEqual(['Write A']);
+    expect(unwritten()).toEqual([['WAVE', expect.stringContaining('An array is not restored')]]);
+    await confirm();
+    expect(sent.map(([pv]) => pv)).toEqual(['A']);
+  });
+
+  it('with arrays only shows the list, and nothing to confirm', async () => {
+    set('WAVE', [1, 2, 3] as unknown as number, { valueKind: 'waveform' });
+    await press([node('waveform-table', { pv: 'WAVE', editable: true }, 'table')], {
+      WAVE: { kind: 'waveform' },
+    });
+    expect(rows()).toEqual([]);
+    expect(unwritten()).toEqual([['WAVE', expect.stringContaining('An array is not restored')]]);
+    expect(screen.getByTestId<HTMLButtonElement>('canopy-write-confirm').disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('canopy-write-confirm'));
+    await flush();
+    expect(sent).toEqual([]);
   });
 
   it('a page sender writes its channel and switches no page', async () => {

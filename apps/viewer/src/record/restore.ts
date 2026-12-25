@@ -43,8 +43,8 @@ export interface RestoreReply {
   readonly target: { readonly label: string | null; readonly binding: string | null };
   readonly screen: { readonly category: string; readonly id: string };
   readonly macros: Readonly<Record<string, string>>;
-  /** By channel; null for a value that cannot be read. */
-  readonly values: ReadonlyMap<string, RecordedSetpoint | null>;
+  /** By channel; `array` for an array, which has no value here, null for a value that cannot be read. */
+  readonly values: ReadonlyMap<string, RecordedSetpoint | 'array' | null>;
   /** The record was cut to its size limit, so setpoints may be missing from it. */
   readonly truncated: boolean;
 }
@@ -85,10 +85,11 @@ function parseTarget(raw: unknown): RestoreReply['target'] | null {
   return isTextOrNull(label) && isTextOrNull(binding) ? { label, binding } : null;
 }
 
-/** One recorded setpoint, or null when any part of it cannot be read. */
-function parseSetpoint(raw: unknown): RecordedSetpoint | null {
+/** One recorded setpoint: `array` for an array the host names without a value, null when any part cannot be read. */
+function parseSetpoint(raw: unknown): RecordedSetpoint | 'array' | null {
   if (!isRecord(raw)) return null;
   const { kind, raw: value, display = null, bits } = raw;
+  if ((kind === 'waveform' || kind === 'image') && value === undefined) return 'array';
   if (kind !== 'scalar' && kind !== 'enum' && kind !== 'string') return null;
   if (typeof value !== 'number' && typeof value !== 'string') return null;
   if (!isTextOrNull(display)) return null;
@@ -275,8 +276,10 @@ function planRows(
   const rows: PlannedRow[] = [];
   const unwritten: Unwritten[] = [];
   for (const [channel, recorded] of values) {
-    if (recorded === null) {
-      unwritten.push({ channel, reason: 'The recorded value cannot be read' });
+    if (recorded === null || recorded === 'array') {
+      const reason =
+        recorded === null ? 'The recorded value cannot be read' : 'An array is not restored';
+      unwritten.push({ channel, reason });
       continue;
     }
     for (const bit of recorded.bits ?? [null]) {

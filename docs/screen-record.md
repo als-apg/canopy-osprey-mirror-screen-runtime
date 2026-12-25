@@ -324,6 +324,8 @@ once each time the host opens the screen. The route answers with the values:
 - `values` holds the channels recorded with `write: "setpoint"`. `bits` is
   `null` for a value recorded whole, else the recorded bits. `display` is left
   out when the recorded widgets showed different texts.
+- An array setpoint is named without a value, as `{ "kind": "waveform" }` or
+  `{ "kind": "image" }`.
 - `truncated` is true for a record that was cut; the dialog then says that
   setpoints may be missing.
 - A record that cannot be restored is answered with `{ "source", "target",
@@ -346,7 +348,8 @@ ones.
   the channel is not connected or has a staged value, the value is outside the
   control's range, or a state has another name now.
 - A digit wheel, a table, a camera region and a control inside a hover display
-  offer no value. An array is never restored.
+  offer no value.
+- An array is never restored; one the reply names is listed as such.
 - A control that also switches a tab page writes its channel and leaves the
   page as it is.
 - A control with a write password asks for it first. Without the password its
