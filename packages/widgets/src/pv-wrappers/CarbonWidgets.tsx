@@ -200,8 +200,7 @@ function PlainSpinbox({ id, layout, props, isEditing }: WidgetRendererProps) {
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     send: (raw, recorded) =>
       typeof raw === 'number' && kept(raw) === null
         ? { reason: 'The control has no range to write in' }
@@ -403,8 +402,7 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     send:
       current === undefined
         ? () => ({ reason: 'The current value is not known, so the control writes nothing' })
@@ -610,8 +608,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     bit,
     send: { switchTo: (on) => switchWrite(bit, on) },
   });
@@ -942,8 +939,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     bit,
     send:
       tri === null

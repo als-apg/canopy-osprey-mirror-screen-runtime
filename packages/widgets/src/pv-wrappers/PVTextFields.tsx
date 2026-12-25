@@ -645,8 +645,7 @@ export function CarbonPVTextInput({
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     ...(stages
       ? {
           staging: {

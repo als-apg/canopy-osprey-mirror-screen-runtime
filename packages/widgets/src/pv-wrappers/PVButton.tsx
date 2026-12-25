@@ -426,8 +426,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
           pv: controlPV,
           isEditing,
           inert,
-          gated,
-          dialog: options.dialog,
+          options,
           bit,
           send: {
             switchTo: (on) =>

@@ -264,8 +264,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     send: (raw, recorded) => {
       const item = String(raw);
       return recorded !== 'enum' &&
@@ -428,8 +427,7 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     nameOf: (index) => items.find((item) => item.index === index)?.text,
     send: (raw) => {
       const item = items.find((i) => (typeof raw === 'number' ? i.index : i.write) === raw);
@@ -640,8 +638,7 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     nameOf: (index) => (offersState(offered, index) ? items[index] : undefined),
     send: (raw) =>
       typeof raw === 'number' && offersState(offered, raw)
@@ -982,8 +979,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     nameOf: (index) => (offersState(offered, index) ? items[index] : undefined),
     send: (raw) => {
       const index = offered.find(({ state }) => written(state) === raw)?.state;

@@ -414,8 +414,7 @@ export function DigitWheel({ id, layout, props, isEditing }: WidgetRendererProps
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     send: sendsShown(readback, digits, range),
   });
   // The digits of the channel's value: never a step not yet read back.

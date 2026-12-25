@@ -26,15 +26,18 @@
 // two cannot come to differ.
 //
 // The answer says whether a password is needed and how to ask for it; it
-// carries neither the password nor its hash.
+// carries neither the password nor its hash. A password given to a restore is
+// for the restore alone: the control's own next write asks again.
 
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { bitIsSet, withBit } from '../pv-wrappers/bits.js';
 import { takesNoValue } from '../pv-wrappers/numericEntry.js';
 import type { Inert } from '../writeGate/inert.js';
-import type { WriteContent, WriteDialogText, WriteRequest } from '../writeGate/types.js';
-import { isLocalChannel, writeContent } from '../writeGate/useGatedWrite.js';
-import type { GatedWrite, WriteWhat } from '../writeGate/useGatedWrite.js';
+import type { WriteContent, WriteGateService, WriteRequest } from '../writeGate/types.js';
+import { isLocalChannel, refuseWith, writeContent } from '../writeGate/useGatedWrite.js';
+import type { GatedWriteOptions, WriteWhat } from '../writeGate/useGatedWrite.js';
+import { passwordGranted } from '../writeGate/writePassword.js';
+import { useWriteGate } from '../writeGate/WriteGate.js';
 import { LiveNodeContext } from './liveRegistry.js';
 import type { LiveRegistry } from './liveRegistry.js';
 
@@ -90,9 +93,8 @@ export interface RestoreControl {
   };
   readonly isEditing: boolean | undefined;
   readonly inert: Pick<Inert, 'inert' | 'reason'>;
-  readonly gated: Pick<GatedWrite, 'askPassword'>;
-  /** What its writes say in the confirmation dialog. */
-  readonly dialog: WriteDialogText | undefined;
+  /** Its write options: what its writes say in the dialog, and its password. */
+  readonly options: Pick<GatedWriteOptions, 'dialog' | 'password'>;
   /** The one bit it writes, when it writes one. */
   readonly bit?: number;
   /** The name it shows for state `index`; by default the channel's own. */
@@ -190,6 +192,7 @@ function answer(
   registry: LiveRegistry,
   key: string,
   control: RestoreControl,
+  gate: WriteGateService | null,
   recorded: RecordedSetpoint
 ): RestoreAnswer {
   const refused = refusal(registry, key, control);
@@ -211,14 +214,19 @@ function answer(
   if ('reason' in content) return content;
 
   const write: WriteRequest = { pv: pv.address, ...content };
-  const { text, kind: warns } = control.dialog ?? {};
+  const { dialog, password } = control.options;
+  const { text, kind: warns } = dialog ?? {};
   if (text !== undefined || warns !== undefined) {
     write.say = {
       ...(text !== undefined ? { text } : {}),
       ...(warns !== undefined ? { kind: warns } : {}),
     };
   }
-  return { row: { write, askPassword: control.gated.askPassword } };
+  const askPassword =
+    password === undefined
+      ? null
+      : () => passwordGranted(gate, password, dialog, (reason) => refuseWith(gate, reason));
+  return { row: { write, askPassword } };
 }
 
 /**
@@ -315,9 +323,10 @@ export const RestoreOffersContext = createContext(true);
 export function useRestoreOffer(control: RestoreControl | null): void {
   const node = useContext(LiveNodeContext);
   const reports = useContext(RestoreOffersContext);
-  const latest = useRef(control);
+  const gate = useWriteGate();
+  const latest = useRef({ control, gate });
   useLayoutEffect(() => {
-    latest.current = control;
+    latest.current = { control, gate };
   });
   const writes = reports && control !== null;
   useLayoutEffect(() => {
@@ -325,12 +334,16 @@ export function useRestoreOffer(control: RestoreControl | null): void {
     const { registry, key } = node;
     let mounted = true;
     registry.setRestore(key, {
-      offer: (recorded) =>
-        mounted && latest.current !== null
-          ? answer(registry, key, latest.current, recorded)
-          : { reason: NOT_DRAWN },
-      stagedChannel: () =>
-        latest.current?.staging?.holds() === true ? latest.current.pv.address : null,
+      offer: (recorded) => {
+        const { control, gate } = latest.current;
+        return mounted && control !== null
+          ? answer(registry, key, control, gate, recorded)
+          : { reason: NOT_DRAWN };
+      },
+      stagedChannel: () => {
+        const { control } = latest.current;
+        return control?.staging?.holds() === true ? control.pv.address : null;
+      },
     });
     return () => {
       mounted = false;

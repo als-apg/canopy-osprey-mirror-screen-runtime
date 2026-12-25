@@ -623,6 +623,31 @@ describe('passwords', () => {
     await drawn();
   });
 
+  it.each(['confirmed', 'cancelled', 'stopped'])(
+    'given to a %s restore are asked again by the next write by hand',
+    async (end) => {
+      set('A', 0);
+      await press([node('pv-toggle', { pv: 'A', writePasswordHash: HASH }, 'switch')], {
+        A: scalar(1),
+      });
+      if (end === 'stopped') binding = 'va@2';
+      // The channel does not follow: nothing draws the switch again.
+      fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: '1234' } });
+      fireEvent.click(screen.getByTestId('canopy-password-submit'));
+      await flush();
+      expect(rows()).toEqual(end === 'stopped' ? [] : ['Write A']);
+      if (end === 'confirmed') await confirm();
+      if (end === 'cancelled') fireEvent.click(screen.getByTestId('canopy-write-decline'));
+      await flush();
+      expect(prompts()).toBe(0);
+      const before = sent.length;
+      fireEvent.click(screen.getByRole('switch'));
+      await flush();
+      expect(prompts()).toBe(1);
+      expect(sent).toHaveLength(before);
+    }
+  );
+
   it('end in no dialog when the target changed meanwhile', async () => {
     set('A', 1);
     await press([locked('A')], { A: scalar(5) });

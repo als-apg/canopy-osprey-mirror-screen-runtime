@@ -860,8 +860,7 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
     pv,
     isEditing,
     inert,
-    gated,
-    dialog: options.dialog,
+    options,
     send: sendsWithin(min, max, (raw) =>
       // With `increment` a drag writes the value under the pointer as it is.
       stepping !== undefined
