@@ -25,11 +25,10 @@ import {
   WHITE_FACE,
   writerOptions,
   NO_CHANNEL_WRITES_NOTHING,
-  useKindNotStated,
   useKindRefusal,
   useTitleOnInner,
 } from './widgetCommon.js';
-import { kindNotStated, takesNoValue } from './numericEntry.js';
+import { takesNoValue } from './numericEntry.js';
 import {
   usePageSender,
   senderWrites,
@@ -248,7 +247,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const gated = useGatedWrite(pv, options);
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
-  const refusal = useKindNotStated(pv, sender === null);
+  const refusal = useKindRefusal(pv, sender === null);
   const inert = useSenderInert(
     disabledReason(props) ?? own ?? hostInertReason(props) ?? refusal,
     sender?.acts === true,
@@ -257,7 +256,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const writeStopped = writeStoppedFor(sender, inert, props);
   // A page sender stays operable: its write alone is not made.
   const write = (item: string) => {
-    if (!kindNotStated(pv)) void gated.write(item);
+    if (!takesNoValue(pv)) void gated.write(item);
   };
   // It writes an item's text, never a number: so a channel's recorded number
   // is one of its items only as that text, and an enum's index names no item.
@@ -401,7 +400,7 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   // empty-labelled states count, masked-out ones do not.
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
-  const refusal = useKindNotStated(pv, sender === null && items.length > 0);
+  const refusal = useKindRefusal(pv, sender === null && items.length > 0);
   const inert = useSenderInert(
     disabledReason(props) ??
       own ??
@@ -421,7 +420,7 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const writeStopped = writeStoppedFor(sender, inert, props) || items.length === 0;
   // A page sender stays operable: its write alone is not made.
   const writeItem = (item: EnumItem) => {
-    if (kindNotStated(pv)) return;
+    if (takesNoValue(pv)) return;
     const { value, chosen } = itemWrite(item);
     void gated.write(value, chosen === undefined ? undefined : { chosen });
   };

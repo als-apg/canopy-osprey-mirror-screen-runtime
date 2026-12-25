@@ -356,7 +356,7 @@ describe('a channel whose source states no kind', () => {
   it.each([
     ['of the screen', { customItems: ['A', 'B'] }, {}],
     ["of the channel's states", {}, { enumChoices: ['A', 'B'] }],
-  ])('takes no choice from a drop-down %s', async (_, props, facts) => {
+  ])('and an array take no choice from a drop-down %s', async (_, props, facts) => {
     const control: Control = {
       name: 'drop-down',
       Widget: CarbonPVDropdown as React.FC<WidgetRendererProps>,
@@ -370,10 +370,20 @@ describe('a channel whose source states no kind', () => {
       writes: 0,
       reason: KIND_NOT_STATED,
     };
-    const { inert, told, written } = await gesture(control, { ...NO_KIND, ...facts });
-    expect(written).toEqual([]);
-    expect(told).toEqual([KIND_NOT_STATED]);
-    expect(inert.getAttribute('aria-disabled')).toBe('true');
+    for (const [on, reason] of [
+      [NO_KIND, KIND_NOT_STATED],
+      [{ value: [1, 2], valueKind: 'waveform' }, NOT_ONE_VALUE],
+      [{ value: {}, valueKind: 'table' }, NOT_ONE_VALUE],
+    ] as const) {
+      const { inert, told, written } = await gesture(control, { ...on, ...facts });
+      expect(written).toEqual([]);
+      expect(told).toEqual([reason]);
+      expect(inert.getAttribute('aria-disabled')).toBe('true');
+      cleanup();
+    }
+    // The positive control: the same gesture on a channel of states writes.
+    const states = { value: 0, valueKind: 'enum', enumChoices: ['A', 'B'] };
+    expect((await gesture(control, states)).written).toHaveLength(1);
   });
 
   it('a button on a channel that is not connected is not one: the write path answers it', async () => {

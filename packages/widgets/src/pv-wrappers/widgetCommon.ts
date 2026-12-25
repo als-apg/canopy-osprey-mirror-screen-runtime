@@ -154,16 +154,6 @@ export function useSwitchRefusal(
   return refusal ?? reason;
 }
 
-/** {@link KIND_NOT_STATED} for a drop-down, told to its host as by {@link useKindRefusal}. */
-export function useKindNotStated(
-  pv: { readonly address: string; readonly connected?: boolean; readonly valueKind?: unknown },
-  applies: boolean
-): string | null {
-  const reason = applies && pv.address !== '' && kindNotStated(pv) ? KIND_NOT_STATED : null;
-  useSelfDisabled(reason !== null, reason);
-  return reason;
-}
-
 /**
  * Sets `title` on the element `selector` finds inside `ref`, for a library
  * control that keeps a title of its own there (Carbon's Dropdown field shows
