@@ -56,6 +56,30 @@ describe('applyRuleOutputs', () => {
     expect(applyRuleOutputs({}, GEOM, rules, [1, 0]).visible).toBe(false);
   });
 
+  it.each([
+    ['no', false],
+    ['No', false],
+    ['False', false],
+    ['false', false],
+    [' 0 ', false],
+    ['0', false],
+    ['', true],
+    ['yes', true],
+    ['0.0', true],
+  ])('reads the text %j the same from a visible rule as from the prop', (text, visible) => {
+    expect(applyRuleOutputs({ visible: text }, GEOM, undefined, []).visible).toBe(visible);
+    expect(applyRuleOutputs({}, GEOM, [rule('visible')], [text]).visible).toBe(visible);
+  });
+
+  it('hides on a visible rule that gives false, 0 or no value', () => {
+    for (const output of [false, 0, null]) {
+      expect(applyRuleOutputs({}, GEOM, [rule('visible')], [output]).visible).toBe(false);
+    }
+    for (const output of [true, 1, -2]) {
+      expect(applyRuleOutputs({}, GEOM, [rule('visible')], [output]).visible).toBe(true);
+    }
+  });
+
   it('geometry targets patch geometry, not props', () => {
     const out = applyRuleOutputs({}, GEOM, [rule('width')], [250]);
     expect(out.geometry).toEqual({ ...GEOM, width: 250 });
