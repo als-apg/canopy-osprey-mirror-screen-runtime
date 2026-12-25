@@ -116,6 +116,8 @@ export type {
 
 // The screen record (docs/screen-record.md): built from what the page knows,
 // then cut to a byte limit.
+export { arrayWrite, singleValue } from './record/arrayWrite.js';
+export type { ArrayWrite, LoggedValue } from './record/arrayWrite.js';
 export { buildRecord } from './record/buildRecord.js';
 export type {
   BuildRecordInput,

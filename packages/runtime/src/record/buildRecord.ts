@@ -13,14 +13,18 @@ import type { PVData } from '@slaclab/canopy-client';
 import type { ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
 import type { LiveChannel, LiveNodeEntry } from '@slaclab/canopy-screen-widgets';
 import { isGateBypass } from '../channels.js';
+import { singleValue } from './arrayWrite.js';
+import type { ArrayWrite } from './arrayWrite.js';
 import type {
   RecordNumber,
   RecordWriteValue,
   ScreenRecord,
+  ScreenRecordArrayWrite,
   ScreenRecordChannel,
   ScreenRecordSeverity,
   ScreenRecordTarget,
   ScreenRecordValueKind,
+  ScreenRecordValueWrite,
   ScreenRecordWidget,
   ScreenRecordWrite,
   ScreenRecordWriteOutcome,
@@ -44,18 +48,28 @@ export type RecordChannelData = Pick<PVData, 'value' | 'connected'> &
 /** What a channel held when the screen was opened: a value, or a shape for an array. */
 export type RecordBaseline = { readonly value: unknown } | { readonly shape: readonly number[] };
 
-/** One write of the gate's log. */
-export interface RecordWriteLogEntry {
+/** One write of the gate's log: of a single value, or of an array. */
+export type RecordWriteLogEntry = {
   /** When it was sent, ISO 8601 UTC. */
   readonly time: string;
   readonly channel: string;
-  /** The value just before the send; null or undefined when unknown. */
-  readonly old: unknown;
-  /** The value sent; the whole word for a bit write. */
-  readonly value: unknown;
   readonly outcome: ScreenRecordWriteOutcome;
   readonly via?: string | null;
-}
+} & (
+  | {
+      /** The value just before the send; null or undefined when unknown. */
+      readonly old: unknown;
+      /** The value sent; the whole word for a bit write. */
+      readonly value: unknown;
+      readonly array?: undefined;
+    }
+  | {
+      /** What a write of an array changed. */
+      readonly array: ArrayWrite;
+      readonly old?: undefined;
+      readonly value?: undefined;
+    }
+);
 
 /** The backend badge, as far as the record reads it. */
 export interface RecordBadge {
@@ -85,7 +99,7 @@ export interface BuildRecordInput {
     readonly category: string;
     readonly id: string;
     readonly rev: string | null;
-    /** The macros the screen was opened with. */
+    /** The macros the screen is drawn with. */
     readonly macros: Readonly<Record<string, string>>;
     /** The screen document; `null` while it has not loaded. */
     readonly document: ScreenJSON | null;
@@ -98,9 +112,9 @@ export interface BuildRecordInput {
   readonly channel: (name: string) => RecordChannelData | undefined;
   /** A channel's baseline; `undefined` while it has delivered no value while connected. */
   readonly baseline: (name: string) => RecordBaseline | undefined;
-  /** When the screen's write gate began, ISO 8601 UTC. */
+  /** When the screen was opened, or last reloaded itself, ISO 8601 UTC. */
   readonly openedAt: string;
-  /** The write gate's log, oldest first; empty for a page without a gate. */
+  /** The writes sent since then, oldest first; empty for a page without a write gate. */
   readonly writes: readonly RecordWriteLogEntry[];
   /** The capture time. */
   readonly now: Date;
@@ -201,19 +215,32 @@ function recordChannel(
   return { ...head, connected: true, kind, raw, display: shown, opened, ...facts };
 }
 
-/** A value of the write log as the record holds it, or `undefined` when it is none. */
-function writeValue(value: unknown): RecordWriteValue | undefined {
-  const scalar = (v: unknown): number | string | boolean | undefined => {
-    if (typeof v === 'number') return recordNumber(v);
-    return typeof v === 'string' || typeof v === 'boolean' ? v : undefined;
-  };
-  if (Array.isArray(value)) {
-    const items = value.map(scalar);
-    return items.every((v) => v !== undefined)
-      ? (items as Array<number | string | boolean>)
-      : undefined;
+/** A single value of the write log as the record holds it, or `null` when it is none. */
+function writeValue(value: unknown): RecordWriteValue | null {
+  const single = singleValue(value);
+  return typeof single === 'number' ? recordNumber(single) : single;
+}
+
+/** What a logged write says it sent, as the record holds it, or `null` when it says nothing. */
+function writtenPart(
+  entry: RecordWriteLogEntry
+): Pick<ScreenRecordValueWrite, 'old' | 'new'> | Pick<ScreenRecordArrayWrite, 'array'> | null {
+  if (entry.array !== undefined) {
+    const { length, changed, more } = entry.array;
+    return {
+      array: {
+        length,
+        changed: changed.map((c) => ({
+          index: c.index,
+          old: writeValue(c.old),
+          new: writeValue(c.new)!,
+        })),
+        more,
+      },
+    };
   }
-  return scalar(value);
+  const sent = writeValue(entry.value);
+  return sent === null ? null : { old: writeValue(entry.old), new: sent };
 }
 
 function recordWrites(input: BuildRecordInput): ScreenRecordWrite[] {
@@ -221,13 +248,12 @@ function recordWrites(input: BuildRecordInput): ScreenRecordWrite[] {
   const writes: ScreenRecordWrite[] = [];
   for (const entry of input.writes) {
     if (isGateBypass(entry.channel)) continue;
-    const sent = writeValue(entry.value);
-    if (sent === undefined) continue;
+    const written = writtenPart(entry);
+    if (written === null) continue;
     const write: ScreenRecordWrite = {
       at: new Date(entry.time).toISOString(),
       channel: entry.channel,
-      old: writeValue(entry.old) ?? null,
-      new: sent,
+      ...written,
       outcome: entry.outcome,
     };
     if (typeof entry.via === 'string' && entry.via !== '') write.via = entry.via;
