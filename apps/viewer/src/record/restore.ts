@@ -60,6 +60,8 @@ export interface RestorePage {
   /** The macros the screen is drawn with, as its record states them. */
   readonly macros: Readonly<Record<string, string>>;
   readonly registry: LiveRegistry;
+  /** Which drawing of the screen it is: another one after each reload. */
+  readonly drawing: string;
   /** Null where the page writes to no machine. */
   readonly gate: ScreenWriteGate | null;
   readonly writes: WriteBackend | undefined;
@@ -326,13 +328,15 @@ export async function restoreSetpoints(
   const page = read();
   const refused = unready(reply, page);
   if (refused !== null) return refused;
-  const { registry, writes } = page;
+  const { registry, writes, drawing } = page;
   const gate = page.gate!;
   const binding = bindingOf(page);
   /** Why the page is no longer the one of the click, or null. */
   const moved = (): string | null => {
     const now = read();
-    if (now.registry !== registry || now.gate !== gate) return 'The screen changed';
+    if (now.registry !== registry || now.gate !== gate || now.drawing !== drawing) {
+      return 'The screen changed';
+    }
     return (
       unready(reply, now) ?? (bindingOf(now) === binding ? null : 'The target changed since then')
     );
@@ -341,6 +345,9 @@ export async function restoreSetpoints(
   const { rows: offered, unwritten } = planRows(registry, reply.values);
   const rows: PlannedRow[] = [];
   for (const planned of offered) {
+    // The prompt before it is closed by a reload too: no other one is opened.
+    const since = moved();
+    if (since !== null) return since;
     const { askPassword } = planned.row;
     const granted = askPassword === null || (await askPassword().catch(() => false));
     if (granted) rows.push(planned);

@@ -275,6 +275,12 @@ export interface WriteRunOptions {
    * it sent: each write the run sends is listed with it. Sends nothing.
    */
   via?: string;
+  /**
+   * An action list asks for this run after it reloaded the screen itself. The
+   * control that started it is gone on purpose, so the arrival of the reloaded
+   * document does not close its dialog; a later reload does.
+   */
+  afterReload?: boolean;
 }
 
 /** A plan a press asks the plan queue to take: its name and its arguments by name. */
@@ -328,7 +334,7 @@ export interface WriteGateService {
    */
   queuePlan?(
     request: PlanRequest,
-    options?: Pick<WriteRunOptions, 'confirm' | 'dialog'>
+    options?: Pick<WriteRunOptions, 'confirm' | 'dialog' | 'afterReload'>
   ): Promise<PlanResult>;
   /**
    * Show `text` where the gate shows the results of writes, as done: for

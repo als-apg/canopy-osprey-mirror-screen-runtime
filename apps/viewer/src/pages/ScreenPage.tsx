@@ -564,7 +564,6 @@ export function ScreenPage({
   // Each reload re-fetches the document and remounts the renderer (keyed by
   // the count), so every widget resubscribes its PVs.
   const [reloads, setReloads] = useState(0);
-  const reload = useCallback(() => setReloads((n) => n + 1), []);
   // Every ?NAME=value query parameter is a macro value, except the viewer's
   // reserved parameters, and only within the hub's rule (see macros.ts): a URL
   // that breaks it shows the refusal and loads nothing.
@@ -652,6 +651,16 @@ export function ScreenPage({
     [entry, id]
   );
   const writeGate = useScreenWriteGate(services.writes, writeOrigin, `${category}/${id}`);
+  // A reload, the operator's or the screen's own, removes the controls that
+  // asked, and so may a draft's: what the gate asks then is closed and its
+  // write dropped.
+  const drawing = `${reloads}/${screenReloads}`;
+  const drawn = state.status === 'ready' ? state.screen : null;
+  const reload = useCallback(() => {
+    writeGate?.dropOpen();
+    setReloads((n) => n + 1);
+  }, [writeGate]);
+  useLayoutEffect(() => () => writeGate?.dropOpen(true), [writeGate, drawing, drawn]);
   // The record lists the writes sent since the screen was opened or last
   // reloaded itself: from this place in its gate's order of sending on. A new
   // screen has a new gate, and all of its writes are listed.
@@ -689,7 +698,6 @@ export function ScreenPage({
   const handoff = tabKey === undefined ? urlHandoff : (handoffProp ?? null);
   // Its tab pages are for the drawing it opened: a reload, the operator's or
   // the screen's own, starts on the screen's first pages.
-  const drawing = `${reloads}/${screenReloads}`;
   const [opened, setOpened] = useState({ handoff, drawing });
   if (opened.handoff !== handoff) setOpened({ handoff, drawing });
   const openPages =
@@ -953,6 +961,8 @@ export function ScreenPage({
   });
   const reloadScreen = useCallback((replaced?: Readonly<Record<string, string>>) => {
     const now = live.current;
+    // What the action list asks after this is its own and stays open.
+    now.writeGate?.dropOpen();
     setHeld({ key: now.heldKey, macros: { ...now.screenMacros, ...replaced } });
     setReloadedAt({ gate: now.writeGate, sent: now.writeGate?.sentCount() ?? 0 });
     setScreenReloads((n) => n + 1);
@@ -1060,6 +1070,7 @@ export function ScreenPage({
             id,
             macros: screenMacros,
             registry: liveRegistry,
+            drawing,
             gate: writeGate,
             writes: services.writes,
           }}

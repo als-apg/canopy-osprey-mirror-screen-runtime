@@ -23,6 +23,7 @@ import { NAVIGATE_MESSAGE } from '../workspace/host/useHostNavigation.js';
 import { WorkspacePage } from '../workspace/WorkspacePage.js';
 import type { WriteBackend } from '../writeGate/gate.js';
 import { ZoomProvider } from '../ZoomContext.js';
+import type { ScreenTarget } from '../screenActions/types.js';
 import { BIT_PAUSE_S } from './restore.js';
 
 const BASE = 'http://host/lib';
@@ -549,6 +550,130 @@ describe('a bit of an enum channel', () => {
     act(change);
     await confirm();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('a reload while the gate asks', () => {
+  const again = node(
+    'regular-button',
+    { label: 'Again', actions: [{ type: 'reload_display' }] },
+    'again'
+  );
+  const own = () => fireEvent.click(screen.getByText('Again'));
+  let screenNow: ScreenTarget | null = null;
+  const operator = () => act(() => screenNow!.reload!());
+  const prompts = () => screen.queryAllByTestId('canopy-password-dialog').length;
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) await flush();
+  };
+  const show = async (children: TestNode[], query = '') => {
+    docs.top = doc('top', children);
+    render(
+      <ServicesContext.Provider value={services}>
+        <MemoryRouter initialEntries={[`/s/lib/top?${query}`]}>
+          <ScreenPage
+            screensBaseUrl={BASE}
+            chrome
+            category="lib"
+            id="top"
+            config={CONFIG}
+            onScreen={(target) => (screenNow = target)}
+          />
+        </MemoryRouter>
+      </ServicesContext.Provider>
+    );
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+  };
+  describe.each([
+    ["the screen's own", own],
+    ["the operator's", operator],
+  ])('%s', (whose, reload) => {
+    it.each([
+      ['a control', 'password'],
+      ['a control', 'dialog'],
+      ['an action', 'password'],
+      ['an action', 'dialog'],
+    ])('closes the prompt of %s (%s) and writes nothing', async (what, how) => {
+      services.writes!.confirmWrites = () => how === 'dialog';
+      set('A', 0);
+      const password = how === 'password' ? { writePasswordHash: HASH } : {};
+      const write = { type: 'write_pv', pvName: 'A', value: 1 };
+      await show([
+        again,
+        node('pv-toggle', { pv: 'A', ...password }, 's'),
+        node('regular-button', { label: 'Go', actions: [write], ...password }, 'go'),
+      ]);
+      const click = () =>
+        fireEvent.click(what === 'a control' ? screen.getByRole('switch') : screen.getByText('Go'));
+      const dialogs = () => prompts() + screen.queryAllByTestId('canopy-write-dialog').length;
+      click();
+      await flush();
+      expect(dialogs()).toBe(1);
+      reload();
+      await settle();
+      expect(dialogs()).toBe(0);
+      expect(sent).toEqual([]);
+      // The screen drawn anew asks again.
+      await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+      click();
+      await flush();
+      expect(dialogs()).toBe(1);
+      expect(sent).toEqual([]);
+    });
+
+    it('leaves the dialog of a write an action list makes after its own reload', async () => {
+      services.writes!.confirmWrites = () => true;
+      set('A', 0);
+      const list = [{ type: 'reload_display' }, { type: 'write_pv', pvName: 'A', value: 1 }];
+      await show([node('regular-button', { label: 'Go', actions: list }, 'go')]);
+      const first = document.querySelector('[data-node-id="go"]');
+      fireEvent.click(screen.getByText('Go'));
+      await settle();
+      expect(document.querySelector('[data-node-id="go"]')).not.toBe(first);
+      expect(screen.getByTestId('canopy-write-dialog')).toBeTruthy();
+      expect(sent).toEqual([]);
+      if (whose === "the operator's") {
+        // A later reload closes it as any other.
+        reload();
+        await settle();
+        expect(screen.queryByTestId('canopy-write-dialog')).toBeNull();
+        expect(sent).toEqual([]);
+      } else {
+        await confirm();
+        expect(sent.map(([pv, value]) => [pv, value])).toEqual([['A', 1]]);
+      }
+    });
+
+    it('closes the prompt of a restore, opens no other and no dialog', async () => {
+      set('A', 1);
+      set('B', 1);
+      reply = values({ A: scalar(5), B: scalar(6) });
+      const locked = (pv: string) => node('pv-slider', { pv, writePasswordHash: HASH }, pv);
+      await show([again, locked('A'), locked('B')], `_canopyRestore=${SOURCE}`);
+      await drawn();
+      fireEvent.click(button()!);
+      await flush();
+      expect(prompts()).toBe(1);
+      reload();
+      await settle();
+      expect(prompts()).toBe(0);
+      expect(screen.queryByTestId('canopy-write-dialog')).toBeNull();
+      expect(sent).toEqual([]);
+    });
+
+    it('closes the dialog of a restore', async () => {
+      set('A', 1);
+      reply = values({ A: scalar(5) });
+      await show([again, node('pv-slider', { pv: 'A' }, 'a')], `_canopyRestore=${SOURCE}`);
+      await drawn();
+      fireEvent.click(button()!);
+      await flush();
+      expect(rows()).toEqual(['Write A']);
+      reload();
+      await settle();
+      expect(screen.queryByTestId('canopy-write-dialog')).toBeNull();
+      expect(sent).toEqual([]);
+    });
   });
 });
 

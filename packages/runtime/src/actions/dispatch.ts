@@ -602,6 +602,22 @@ function splitsRuns(action: RuntimeAction): boolean {
   );
 }
 
+/** `gate` for what a list does after it reloaded its screen: each run says so. */
+function afterReload(gate: WriteGateService | null): WriteGateService | null {
+  if (gate === null) return null;
+  const { queuePlan } = gate;
+  return {
+    ...gate,
+    run: (writes, options) => gate.run(writes, { ...options, afterReload: true }),
+    ...(queuePlan === undefined
+      ? {}
+      : {
+          queuePlan: (request, options) =>
+            queuePlan.call(gate, request, { ...options, afterReload: true }),
+        }),
+  };
+}
+
 /** The seconds of a `wait` action; 0 for any other. */
 function secondsOf(action: RuntimeAction): number {
   return action.type === 'wait' ? action.seconds : 0;
@@ -618,8 +634,9 @@ function secondsOf(action: RuntimeAction): number {
  */
 export async function dispatchActions(
   actions: readonly RuntimeAction[],
-  ctx: ActionContext
+  given: ActionContext
 ): Promise<void> {
+  let ctx = given;
   const refused = (text: string) => void refuse(ctx, text);
   if (!(await passwordGranted(ctx.gate ?? null, ctx.password, ctx.dialog, refused))) return;
   if (ctx.beside === true) {
@@ -627,7 +644,7 @@ export async function dispatchActions(
       if (action.type === 'open_display') await openDisplay(action, ctx);
     return;
   }
-  const gate = ctx.gate ?? null;
+  let gate = ctx.gate ?? null;
   // The stretch each action belongs to: a new one starts after an apply_staged.
   let stretch = 0;
   const stretchOf = actions.map((a) => (splitsRuns(a) ? stretch++ : stretch));
@@ -705,8 +722,11 @@ export async function dispatchActions(
         ctx.close();
         break;
       case 'reload_display':
-        if (ctx.reload) ctx.reload(ctx.replacedMacros?.());
-        else ctx.showError('Reloading this screen is not available here');
+        if (ctx.reload) {
+          ctx.reload(ctx.replacedMacros?.());
+          gate = afterReload(gate);
+          ctx = { ...ctx, gate };
+        } else ctx.showError('Reloading this screen is not available here');
         break;
       case 'print_display':
         if (ctx.print) ctx.print();

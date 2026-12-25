@@ -1633,6 +1633,34 @@ describe('window commands', () => {
     expect(ctx.showError).not.toHaveBeenCalled();
   });
 
+  it('says of each run after a reload_display that it follows one, and of none before', async () => {
+    const run = vi.fn(async (writes: readonly unknown[]) =>
+      writes.map(() => ({ outcome: 'confirmed' }))
+    );
+    const queuePlan = vi.fn(async () => 'queued');
+    const gate = { confirmWrites: () => false, run, queuePlan, refused: () => {} };
+    const plan = { type: 'queue_plan', plan: 'p', args: {} } as const;
+    await dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'A', value: 1 },
+        plan,
+        { type: 'reload_display' },
+        { type: 'write_pv', pvName: 'B', value: 2 },
+        plan,
+      ],
+      makeCtx({ reload: vi.fn(), gate: gate as never, confirm: true })
+    );
+    const later = { confirm: true, afterReload: true };
+    expect(run.mock.calls).toEqual([
+      [[{ pv: 'A', value: 1 }], { confirm: true }],
+      [[{ pv: 'B', value: 2 }], later],
+    ]);
+    expect((queuePlan.mock.calls as unknown[][]).map(([, options]) => options)).toEqual([
+      { confirm: true },
+      later,
+    ]);
+  });
+
   it('reload_display without a replaced-macro store reloads with none', async () => {
     const reload = vi.fn();
     await dispatchActions([{ type: 'reload_display' }], makeCtx({ reload }));

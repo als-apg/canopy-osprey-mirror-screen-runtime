@@ -145,6 +145,11 @@
 //   busy          an open or queued dialog, or a multi-write run (a held
 //                 momentary press included) from its start to its end; the
 //                 transitions are reported to the window's guard.
+//   dropOpen()    a screen that reloads: the open dialog and those queued
+//                 behind it are dropped as on dispose() (resolved 'declined',
+//                 nothing sent, nothing shown), and an open password prompt is
+//                 answered false. Runs already sending go on. When only the
+//                 document is replaced, `afterReload` runs stay.
 //   dispose()     drops queued runs and an open dialog (resolved 'declined',
 //                 nothing sent, nothing shown) and an open password prompt
 //                 (answered false); runs already sending finish without a
@@ -495,6 +500,12 @@ export interface ScreenWriteGate extends WriteGateService {
   releaseToast(id: number): void;
   /** The origin later writes carry (the screen and its revision). */
   setOrigin(origin: PVWriteOrigin): void;
+  /**
+   * The screen reloads: close what the gate asks now and drop what it waits to
+   * ask; nothing is sent. `keepAfterReload`: the reloaded document has arrived,
+   * so what an action list asks after its own reload (`afterReload`) stays.
+   */
+  dropOpen(keepAfterReload?: boolean): void;
   /** (Re)activate after a dispose (React effects may run twice). */
   activate(): void;
   /** Drop queued runs and the open dialog; no further toasts. */
@@ -613,6 +624,8 @@ interface QueuedDialog {
   plan: PlanRequest | null;
   say: WriteDialogText | null;
   selection: DialogSelection | null;
+  /** Asked by an action list after its own reload (`WriteRunOptions.afterReload`). */
+  afterReload: boolean;
   resolve(answer: DialogAnswer): void;
 }
 
@@ -853,6 +866,20 @@ export function createWriteGate(
     p.resolve(granted);
   }
 
+  /**
+   * Drop the open dialog, those queued behind it and the open prompt: nothing
+   * is sent. With `keepAfterReload` the dialogs of `afterReload` runs stay.
+   */
+  function dropOpen(keepAfterReload = false): void {
+    const dropped = (d: QueuedDialog) => !(keepAfterReload && d.afterReload);
+    for (const q of queue.splice(0)) {
+      if (dropped(q)) q.resolve({ kind: 'dropped' });
+      else queue.push(q);
+    }
+    if (open !== null && dropped(open)) closeDialog({ kind: 'dropped' });
+    closePrompt(false);
+  }
+
   function pump(): void {
     if (open !== null || !active) return;
     const next = queue.shift();
@@ -917,11 +944,15 @@ export function createWriteGate(
   function askFirst(
     writes: readonly WriteRequest[],
     say: WriteDialogText | null,
-    { plan = null, select }: { plan?: PlanRequest | null; select?: WriteRowSelection } = {}
+    {
+      plan = null,
+      select,
+      afterReload = false,
+    }: { plan?: PlanRequest | null; select?: WriteRowSelection; afterReload?: boolean } = {}
   ): Promise<DialogAnswer> {
     const selection = select === undefined ? null : { ...select, selected: writes.map(() => true) };
     return new Promise((resolve) => {
-      queue.push({ writes, plan, say, selection, resolve });
+      queue.push({ writes, plan, say, selection, afterReload, resolve });
       pump();
     });
   }
@@ -1209,7 +1240,10 @@ export function createWriteGate(
     try {
       let binding: string | null;
       if (dialog) {
-        const answer = await askFirst(listed, options?.dialog ?? null, { select });
+        const answer = await askFirst(listed, options?.dialog ?? null, {
+          select,
+          afterReload: options?.afterReload,
+        });
         if (!multi) {
           held = false;
           hold(-1);
@@ -1297,7 +1331,7 @@ export function createWriteGate(
   async function queuePlan(
     submit: NonNullable<WriteBackend['queuePlan']>,
     request: PlanRequest,
-    options?: Pick<WriteRunOptions, 'confirm' | 'dialog'>
+    options?: Pick<WriteRunOptions, 'confirm' | 'dialog' | 'afterReload'>
   ): Promise<PlanResult> {
     if (!active) return 'declined';
     if (guard.isArmed()) {
@@ -1311,7 +1345,10 @@ export function createWriteGate(
     try {
       let binding: string | null;
       if (dialog) {
-        const answer = await askFirst([], options?.dialog ?? null, { plan: request });
+        const answer = await askFirst([], options?.dialog ?? null, {
+          plan: request,
+          afterReload: options?.afterReload,
+        });
         if (answer.kind === 'declined' || answer.kind === 'dropped') return 'declined';
         if (answer.kind === 'inert') return unqueued(answer.outcome);
         if (answer.kind === 'target_changed') {
@@ -1357,7 +1394,7 @@ export function createWriteGate(
       : {
           queuePlan: (
             request: PlanRequest,
-            options?: Pick<WriteRunOptions, 'confirm' | 'dialog'>
+            options?: Pick<WriteRunOptions, 'confirm' | 'dialog' | 'afterReload'>
           ) => queuePlan(submitPlan, request, options).catch((): PlanResult => 'refused'),
         }),
     run: (writes, options) =>
@@ -1454,11 +1491,10 @@ export function createWriteGate(
     activate() {
       active = true;
     },
+    dropOpen,
     dispose() {
       active = false;
-      for (const q of queue.splice(0)) q.resolve({ kind: 'dropped' });
-      closeDialog({ kind: 'dropped' });
-      closePrompt(false);
+      dropOpen();
       dropDeferral();
       for (const id of [...timers.keys()]) clearToastTimer(id);
       setState(EMPTY);

@@ -814,6 +814,42 @@ describe('gate.run — a write on one bit', () => {
   });
 });
 
+describe('gate.dropOpen', () => {
+  it('closes the dialog, those behind it and the prompt; a run that is sending goes on', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const sending = gate.run([w('A', 1)]);
+    await tick();
+    gate.confirm(gate.getSnapshot().dialog!.id);
+    await tick();
+    const runs = [gate.run([w('B', 1)]), gate.run([w('C', 1)])];
+    const hash = { algorithm: 'sha-256', salt: '00', digest: '00' } as const;
+    const password = gate.askPassword({ hash } as Parameters<typeof gate.askPassword>[0]);
+    await tick();
+    gate.dropOpen();
+    expect(await Promise.all(runs)).toEqual(['declined', 'declined']);
+    expect(await password).toBe(false);
+    expect(gate.getSnapshot()).toMatchObject({ dialog: null, password: null, toasts: [] });
+    f.sent[0]!.resolve(outcome('confirmed'));
+    await sending;
+    expect(f.sent.map((s) => s.pv)).toEqual(['A']);
+    // A replaced document leaves what a list asks after its own reload.
+    const after = gate.run([w('E', 1)], { afterReload: true });
+    const other = gate.run([w('F', 1)]);
+    const later = gate.run([w('G', 1)], { afterReload: true });
+    await tick();
+    gate.dropOpen(true);
+    expect(await other).toBe('declined');
+    expect(gate.getSnapshot().dialog!.writes).toEqual([w('E', 1)]);
+    gate.dropOpen();
+    expect(await Promise.all([after, later])).toEqual(['declined', 'declined']);
+    // It asks again as before.
+    void gate.run([w('D', 1)]);
+    await tick();
+    expect(gate.getSnapshot().dialog!.writes).toEqual([w('D', 1)]);
+  });
+});
+
 describe('gate.run — one dialog slot', () => {
   it('queues further runs FIFO and never stacks dialogs', async () => {
     const f = fakeBackend();

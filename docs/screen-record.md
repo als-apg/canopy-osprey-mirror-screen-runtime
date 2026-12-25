@@ -363,8 +363,10 @@ ones.
 The confirmation dialog then lists every write with a checkbox. The confirmed
 writes are sent one after another, and the run stops at the first one that is
 not confirmed, or as soon as the page's target or what a control offers has
-changed, or the screen reloads itself. Two bits of one channel are sent a second apart, and the second is
-sent only while the channel shows the first.
+changed. Two bits of one channel are sent a second apart, and the second is
+sent only while the channel shows the first. A reload of the screen, by the
+operator or by itself, closes the password prompt and the dialog of a restore:
+nothing more is written.
 
 ## Size
 
