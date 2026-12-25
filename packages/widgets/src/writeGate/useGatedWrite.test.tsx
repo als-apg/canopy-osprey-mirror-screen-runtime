@@ -843,6 +843,43 @@ describe('useGatedWrite with a write password', () => {
     });
     expect(runs).toEqual([]);
   });
+
+  it.each(['write', 'press'] as const)(
+    "a page sender's channel is kept from its %s to the end of its run, or of a prompt with no answer",
+    async (how) => {
+      const { h } = handle('SIM:X');
+      const options = { ...gatedWriteOptions({ writePasswordHash: HASH }), skipsWhileOff: true };
+      for (const given of [true, false]) {
+        const { gate, runs } = passwordGate(true);
+        const kept: string[] = [];
+        gate.keep = (pv) => {
+          kept.push(pv);
+          return () => void kept.pop();
+        };
+        let answer: (given: boolean) => void = () => {};
+        gate.askPassword = () => new Promise((resolve) => (answer = resolve));
+        const run = gate.run.bind(gate);
+        const keptAtRun: string[][] = [];
+        gate.run = (writes, runOptions) => {
+          keptAtRun.push([...kept]);
+          return run(writes, runOptions);
+        };
+        const { result, unmount } = renderHook(() => useGatedWrite(h, options), {
+          wrapper: withGate(gate),
+        });
+        const written = how === 'write' ? result.current.write(1) : result.current.press(1, 0, 1);
+        // Its own switch takes the sender off the screen while the prompt is open.
+        unmount();
+        expect(kept).toEqual(['SIM:X']);
+        answer(given);
+        await written;
+        expect(runs).toHaveLength(given ? 1 : 0);
+        expect(keptAtRun).toEqual(given ? [['SIM:X']] : []);
+        expect(kept).toEqual([]);
+      }
+    }
+  );
+
   it('is inert, saying why, where the password cannot be asked for or checked', () => {
     const { h } = handle('SIM:X');
     const alone = renderHook(() => useGatedWrite(h, guarded));

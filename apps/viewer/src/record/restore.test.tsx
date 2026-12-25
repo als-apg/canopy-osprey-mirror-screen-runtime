@@ -648,6 +648,101 @@ describe('passwords', () => {
     }
   );
 
+  describe('and a page sender', () => {
+    /** How often each channel is kept now. */
+    let kept: Map<string, number>;
+    const held = () => [...kept].filter(([, n]) => n !== 0).map(([pv]) => pv);
+    const sender = (writePasswordHash?: object) =>
+      node(
+        'pv-radio-group',
+        { pv: 'E', selectsPage: { target: 'pages', offset: 0 }, writePasswordHash },
+        'sender'
+      );
+    const pages = node('tabs', { tabs: ['One', 'Two'] }, 'pages', [
+      node('text-label', { text: 'page one' }, 'p1'),
+      node('text-label', { text: 'page two' }, 'p2'),
+    ]);
+    const give = async () => {
+      fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: '1234' } });
+      fireEvent.click(screen.getByTestId('canopy-password-submit'));
+      await flush();
+    };
+    const choose = async (at: number) => {
+      fireEvent.click(screen.getAllByRole('radio')[at]!);
+      await flush();
+    };
+    beforeEach(() => {
+      kept = new Map();
+      services.writes!.keep = (pv) => {
+        kept.set(pv, (kept.get(pv) ?? 0) + 1);
+        let ended = false;
+        return () => {
+          if (!ended) kept.set(pv, kept.get(pv)! - 1);
+          ended = true;
+        };
+      };
+      set('A', 1);
+      set('E', 0, { enumChoices: ['OFF', 'ON'], displayValue: 'OFF' });
+    });
+
+    it.each(['confirmed', 'cancelled', 'stopped', 'refused'])(
+      'keep no channel and no password after a %s restore',
+      async (end) => {
+        // The channel does not follow: nothing draws the control again.
+        onSubmit = () => 'confirmed';
+        await press([pages, sender(HASH)], {
+          E: { kind: 'enum', raw: 1, display: 'ON', bits: null },
+        });
+        expect(held()).toEqual([]);
+        if (end === 'refused') {
+          fireEvent.click(screen.getByTestId('canopy-password-cancel'));
+          await flush();
+          fireEvent.click(screen.getByTestId('canopy-write-decline'));
+        } else {
+          if (end === 'stopped') binding = 'va@2';
+          await give();
+          if (end === 'confirmed' || end === 'cancelled') expect(held()).toEqual(['E']);
+          if (end === 'confirmed') await confirm();
+          if (end === 'cancelled') fireEvent.click(screen.getByTestId('canopy-write-decline'));
+        }
+        await flush();
+        expect(held()).toEqual([]);
+        const before = sent.length;
+        await choose(1);
+        expect(prompts()).toBe(1);
+        expect(held()).toEqual(['E']);
+        expect(sent).toHaveLength(before);
+        fireEvent.click(screen.getByTestId('canopy-password-cancel'));
+        await flush();
+        expect(held()).toEqual([]);
+      }
+    );
+
+    it.each(['confirmed', 'cancelled'])(
+      'asked for under the open dialog leave the %s restore as it is',
+      async (end) => {
+        await press([pages, sender(HASH), node('pv-slider', { pv: 'A' }, 'a')], { A: scalar(5) });
+        expect(rows()).toEqual(['Write A']);
+        await choose(1);
+        expect(prompts()).toBe(1);
+        expect(held().sort()).toEqual(['A', 'E']);
+        if (end === 'confirmed') await confirm();
+        else fireEvent.click(screen.getByTestId('canopy-write-decline'));
+        await flush();
+        expect(sent.map(([pv]) => pv)).toEqual(end === 'confirmed' ? ['A'] : []);
+        expect(held()).toEqual(['E']);
+        // The sender's own write comes after it, with a dialog of its own.
+        await give();
+        expect(rows()).toEqual([]);
+        await confirm();
+        expect(sent.at(-1)!.slice(0, 2)).toEqual(['E', 1]);
+        expect(held()).toEqual([]);
+        await choose(0);
+        expect(prompts()).toBe(1);
+      }
+    );
+  });
+
   it('end in no dialog when the target changed meanwhile', async () => {
     set('A', 1);
     await press([locked('A')], { A: scalar(5) });

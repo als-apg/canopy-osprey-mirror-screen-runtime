@@ -339,6 +339,12 @@ export interface WriteGateService {
    */
   askPassword?(request: PasswordRequest): Promise<boolean>;
   /**
+   * Keep `pv` subscribed until the returned function is called, as a run keeps
+   * its channels: for a writer that may leave the screen between its act and
+   * its run. A gate without it knows a channel by the widgets that show it.
+   */
+  keep?(pv: string): () => void;
+  /**
    * The control limits the machine states for `pv` (its low and high drive
    * limits), or null while it states none. A gate without it states none for
    * any channel.

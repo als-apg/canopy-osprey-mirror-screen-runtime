@@ -55,6 +55,9 @@
 // has no write to make; the act settles as unwritten (`resetKey` steps). Writes
 // that come back on are attempted again, and a state that changes between the
 // act and the send is still the gate's to refuse.
+// Its own switch may take it off the screen while its password is asked for,
+// and its subscription with it: its channel is kept until the write ends, as a
+// gate run keeps its channels while the confirmation dialog is open.
 //
 // A channel served `writable: false` (the handle's `writable`, from the
 // source's meta) accepts no write: the hook reports `disabled` with
@@ -488,8 +491,9 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
   // Whether a write is skipped, not attempted (`skipsWhileOff`).
   // A channel served `writable: false` takes no write.
   const notWritable = servedNotWritable(handle);
+  const sender = options?.skipsWhileOff === true;
   const skipped =
-    options?.skipsWhileOff === true &&
+    sender &&
     (blocked !== undefined ||
       writes.disabled ||
       unavailable !== null ||
@@ -500,12 +504,12 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
   // disables, the read-only cue with this reason.
   // A page sender says it through its sender (usePageSender): a click on
   // some still switches the page, and those act.
-  useSelfDisabled(notWritable && options?.skipsWhileOff !== true, NOT_WRITABLE_REASON);
+  useSelfDisabled(notWritable && !sender, NOT_WRITABLE_REASON);
 
   // The gate and handle of the latest commit, read by the stable callbacks.
-  const latest = useRef({ gate, handle, asks, dialog, password, blocked, skipped });
+  const latest = useRef({ gate, handle, asks, dialog, password, blocked, skipped, sender });
   useLayoutEffect(() => {
-    latest.current = { gate, handle, asks, dialog, password, blocked, skipped };
+    latest.current = { gate, handle, asks, dialog, password, blocked, skipped, sender };
   });
 
   const mounted = useRef(false);
@@ -579,7 +583,21 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
   const held = useHeldGrant(latest, granted);
   const takeHeld = held.take;
 
-  const write = useCallback(
+  /** `act`, a write of this hook, with a page sender's channel kept until it ends. */
+  const keeping = useCallback(async <T>(act: () => Promise<T>): Promise<T> => {
+    const { gate, handle: h, password, sender } = latest.current;
+    const letGo =
+      sender && password !== undefined && h.address
+        ? gateFor(gate, h.address)?.keep?.(h.address)
+        : undefined;
+    try {
+      return await act();
+    } finally {
+      letGo?.();
+    }
+  }, []);
+
+  const writeNow = useCallback(
     async (value: WriteWhat, options?: WriteOptions): Promise<GatedWriteResult> => {
       if (refusedOutright()) return NOTHING_SENT;
       const { gate, handle: h, asks, dialog, password } = latest.current;
@@ -606,7 +624,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
     [settle, granted, refusedOutright, refusedNotWritable, refusedArray, takeHeld]
   );
 
-  const press = useCallback(
+  const pressNow = useCallback(
     async (
       pressValue: WriteWhat,
       releaseValue: WriteWhat,
@@ -691,6 +709,15 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       return result;
     },
     [settle, granted, refusedOutright, refusedNotWritable, refusedArray, takeHeld]
+  );
+
+  const write = useCallback<GatedWrite['write']>(
+    (...args) => keeping(() => writeNow(...args)),
+    [keeping, writeNow]
+  );
+  const press = useCallback<GatedWrite['press']>(
+    (...args) => keeping(() => pressNow(...args)),
+    [keeping, pressNow]
   );
 
   // A blocked node is asked: the answer is no, before any prompt.

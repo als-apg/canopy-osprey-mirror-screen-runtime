@@ -1394,6 +1394,7 @@ export function createWriteGate(
       };
       setState({ ...state, dialog: { ...state.dialog, selection: d.selection } });
     },
+    keep: (pv) => backend.keep?.(pv) ?? (() => {}),
     confirm(id) {
       const d = open;
       if (d === null || d.id !== id) return;
