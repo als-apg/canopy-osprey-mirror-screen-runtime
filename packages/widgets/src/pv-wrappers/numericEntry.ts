@@ -180,12 +180,79 @@ export function kindNotStated(pv: {
   return pv.connected === true && (pv.valueKind === undefined || pv.valueKind === null);
 }
 
-/** Whether no control that writes one value writes to the channel, by its kind. */
-export function takesNoValue(pv: {
+/** Why nothing is written to an enum channel that lists no states ({@link listsNoStates}). */
+export const NO_STATES_TO_CHOOSE = 'The channel has no states to choose';
+
+/**
+ * Whether the channel is an enum channel that lists no states: a record with
+ * state values and no state names, or one whose states could not be read. No
+ * number or text is known to be a state of it, so no whole value is written.
+ */
+export function listsNoStates(pv: {
   readonly connected?: boolean;
   readonly valueKind?: unknown;
+  readonly enumChoices?: readonly string[] | null;
 }): boolean {
-  return holdsNoSingleValue(pv) || kindNotStated(pv);
+  return channelKind(pv) === 'enum' && (pv.enumChoices ?? []).length === 0;
+}
+
+/** Why a value is not written to an enum channel that lists states: it is none of them. */
+export const NOT_A_STATE = 'The value to write is not a state of the channel';
+
+/** Whether `value` is one of `states`: the number of one, or a text that names one. */
+function isState(value: unknown, states: readonly string[]): boolean {
+  if (typeof value === 'string') return readStateText(value, states) !== null;
+  if (typeof value === 'boolean') return Number(value) < states.length;
+  return (
+    typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < states.length
+  );
+}
+
+/**
+ * Why `values`, whole values of one gesture (a press with its release), are
+ * not written to the channel as it is now, or null: on an enum channel each
+ * must be a state it lists. `endsPress`: it is the release of a press already
+ * sent, which is written also where none are listed, so that the press value
+ * does not stay. Every write is judged by this, in the control and
+ * again by the write gate just before it sends; a write on one bit by
+ * `bitRefusal`.
+ */
+export function stateRefusal(
+  values: readonly unknown[],
+  pv: {
+    readonly connected?: boolean;
+    readonly valueKind?: unknown;
+    readonly enumChoices?: readonly string[] | null;
+  },
+  endsPress = false
+): string | null {
+  if (channelKind(pv) !== 'enum') return null;
+  if (listsNoStates(pv)) return endsPress ? null : NO_STATES_TO_CHOOSE;
+  return values.every((value) => isState(value, pv.enumChoices ?? [])) ? null : NOT_A_STATE;
+}
+
+/** {@link stateRefusal} of a control that offers `values` to choose from: when it can write none. */
+export function choiceRefusal(
+  values: readonly unknown[],
+  pv: Parameters<typeof stateRefusal>[1]
+): string | null {
+  const some = values.length === 0 || values.some((value) => stateRefusal([value], pv) === null);
+  return some ? stateRefusal([], pv) : stateRefusal(values, pv);
+}
+
+/**
+ * Whether no control that writes one value writes to the channel, by its kind.
+ * On one bit (`onBit`) the bit's own rules answer an enum channel.
+ */
+export function takesNoValue(
+  pv: {
+    readonly connected?: boolean;
+    readonly valueKind?: unknown;
+    readonly enumChoices?: readonly string[];
+  },
+  onBit = false
+): boolean {
+  return holdsNoSingleValue(pv) || kindNotStated(pv) || (!onBit && listsNoStates(pv));
 }
 
 // ── Entries in a base ─────────────────────────────────

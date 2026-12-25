@@ -103,8 +103,8 @@ describe('dropdown of an enum channel', () => {
   });
 
   it('keeps the items the screen states', () => {
-    show({ customItems: ['A', 'B'] });
-    expect(options()).toEqual(['A', 'B']);
+    show({ customItems: ['On', 'Off'] });
+    expect(options()).toEqual(['On', 'Off']);
   });
 
   it('takes the strings of the channel when the screen states an empty list', () => {
@@ -233,9 +233,9 @@ describe('an open list of enum strings', () => {
 
 describe('dropdown with stated items', () => {
   it('shows the value as it is, also on a channel with enum strings', () => {
-    show({ customItems: ['A', 'B'] });
+    show({ customItems: ['On', 'Off'] });
     expect(screen.getByRole('combobox').textContent).toContain('1');
     expect(screen.getByRole('combobox').textContent).not.toContain('Standby');
-    expect(options()).toEqual(['A', 'B']);
+    expect(options()).toEqual(['On', 'Off']);
   });
 });

@@ -33,7 +33,12 @@
 
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { BIT_NOT_A_STATE, bitIsSet, bitRefusal, withBit } from '../pv-wrappers/bits.js';
-import { takesNoValue } from '../pv-wrappers/numericEntry.js';
+import {
+  listsNoStates,
+  NO_STATES_TO_CHOOSE,
+  stateRefusal,
+  takesNoValue,
+} from '../pv-wrappers/numericEntry.js';
 import type { Inert } from '../writeGate/inert.js';
 import type { WriteContent, WriteGateService, WriteRequest } from '../writeGate/types.js';
 import { isLocalChannel, refuseWith, writeContent } from '../writeGate/useGatedWrite.js';
@@ -161,7 +166,8 @@ function refusal(registry: LiveRegistry, key: string, control: RestoreControl): 
   const byState = control.bit !== undefined && inert.reason === BIT_NOT_A_STATE;
   if (inert.inert && !byState) return inert.reason || DISABLED;
   // A page sender is not inert there: it still switches its page.
-  if (takesNoValue(pv)) return NO_SINGLE_VALUE;
+  if (takesNoValue(pv, true)) return NO_SINGLE_VALUE;
+  if (control.bit === undefined && listsNoStates(pv)) return NO_STATES_TO_CHOOSE;
   return null;
 }
 
@@ -223,6 +229,8 @@ function answer(
   const content: ReturnType<RestoreSend> =
     typeof send === 'function' ? send(raw, kind) : switched(send.switchTo, raw, bit, pv.value);
   if ('reason' in content) return content;
+  const noState = content.value === undefined ? null : stateRefusal([content.value], pv);
+  if (noState !== null) return { reason: noState };
 
   const write: WriteRequest = { pv: pv.address, ...content };
   const { dialog, password } = control.options;

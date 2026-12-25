@@ -1,10 +1,12 @@
 // A Phoebus boolean button, check box and slide button on an enum channel (a
 // `bo` record). Phoebus gives each bit 0 when its file states none, and so do
 // the converted widgets: they write 1 at the first state and 0 at the second.
-// A number that would be no state of the channel is not written.
+// A number that would be no state of the channel is not written, by a control on
+// the whole value (no `bit`) either.
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { buildHareFrames } from './hareFrames';
 import { installHareMock, installPvWriteRoute } from './hostFixture';
 import { countIssuedWrites, expectNoWrite, settle, written } from './issuedWrites';
 import { node } from './screenNodes';
@@ -47,7 +49,7 @@ const WIDGETS = [
   },
 ];
 
-const screenOf = (bit: number, button: object) => ({
+const screenOf = (bit: number | null, button: object) => ({
   schemaVersion: '1.0',
   kind: 'screen',
   id: 'write-probe',
@@ -65,7 +67,7 @@ const screenOf = (bit: number, button: object) => ({
     children: WIDGETS.map((w, i) => ({
       id: w.id,
       type: w.type,
-      props: { ...w.props, bit, ...(w.id === 'button' ? button : {}) },
+      props: { ...w.props, ...(bit === null ? {} : { bit }), ...(w.id === 'button' ? button : {}) },
       geometry: { x: 10, y: 10 + 50 * i, width: 150, height: 30 },
     })),
   },
@@ -74,7 +76,7 @@ const screenOf = (bit: number, button: object) => ({
 async function open(
   page: Page,
   value: number,
-  bit = 0,
+  bit: number | null = 0,
   { states = ['Off', 'On'], button = {} }: { states?: string[]; button?: object } = {}
 ) {
   const channel = { value, writable: true, enumChoices: states };
@@ -145,3 +147,47 @@ test('a release that became no state during the hold is not sent, and the messag
   await settle(page, puts);
   expect(written(puts, PV), 'the press value stays').toEqual([0]);
 });
+
+test.describe('a momentary button on the whole value, held while its channel changes', () => {
+  const WHOLE = { buttonType: 'push', labelType: 'pvState' };
+  const cases = [
+    { what: 'its release is a state still', states: ['Shut', 'Open', 'Bad'], release: 2, sent: 2 },
+    { what: 'its release is a state no more', states: ['Off', 'On'], release: 2, sent: 1 },
+    { what: 'no states are listed', states: [], release: 0, sent: 2 },
+  ];
+  for (const { what, states, release, sent } of cases) {
+    test(`${what}: ${sent} of 2 written`, async ({ page }) => {
+      const { socket, puts, channel } = await open(page, 0, null, {
+        states: ['Off', 'On', 'Fault'],
+        button: { ...WHOLE, pressValue: 1, releaseValue: release },
+      });
+      await node(page, 'button').getByRole('button').hover();
+      await page.mouse.down();
+      await settle(page, puts);
+      expect(written(puts, PV)).toEqual([1]);
+      // The states come with a channel's meta, as when its server starts again.
+      const now = { ...channel, value: 1, valueKind: 'enum' as const, enumChoices: states };
+      await socket.send(buildHareFrames({ type: 'initial', pvs: [PV], channels: { [PV]: now } }));
+      // The button's caption is the state's name: the page has the new states.
+      await expect(node(page, 'button')).toContainText(states[1] ?? '1');
+      await page.mouse.up();
+      await settle(page, puts);
+      expect(written(puts, PV)).toEqual(sent === 2 ? [1, release] : [1]);
+      if (sent === 1)
+        await expect(page.getByTestId('canopy-write-toast')).toContainText('(1 of 2 written)');
+    });
+  }
+});
+
+for (const { id } of WIDGETS) {
+  test(`${id}: writes no 1 to a channel with one state`, async ({ page }) => {
+    const { puts } = await open(page, 0, null, { states: ['Off'] });
+    await expect(node(page, id)).toHaveAttribute('aria-disabled', 'true');
+    await expect(node(page, id)).toHaveAttribute(
+      'title',
+      'The value to write is not a state of the channel'
+    );
+    await operate(page, id);
+    await expectNoWrite(page, puts, 0, 'state 1 of one');
+  });
+}

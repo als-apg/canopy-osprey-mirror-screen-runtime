@@ -15,6 +15,7 @@ import {
   isNumberLikeText,
   readNumberText,
   readStateText,
+  stateRefusal,
   takesNoValue,
 } from './numericEntry.js';
 import type { ChannelKind } from './numericEntry.js';
@@ -159,6 +160,11 @@ function IconLabel({
   );
 }
 
+/** Whether a press or release value states nothing: absent, or blank after macro expansion. */
+function isBlank(v: unknown): boolean {
+  return v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+}
+
 /**
  * The value a pv-button writes for a press or release value `v` stated on the
  * node, read at the write on a channel of `kind`; null writes nothing. A value
@@ -269,9 +275,10 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // The kind the channel states, read connected or not: the release of a press
   // is written also when the channel is lost during the hold.
   const statedKind = channelKind({ valueKind: controlPV.valueKind });
-  // An array, or a connected channel that states no kind, takes nothing: no
-  // message, and not the 1 or 0 of a toggle or of a press that states no value.
-  const noValueTaken = takesNoValue(controlPV);
+  // An array, a connected channel that states no kind, or an enum channel that
+  // lists no states takes nothing: no message, and not the 1 or 0 of a toggle or
+  // of a press that states no value.
+  const noValueTaken = takesNoValue(controlPV, bit !== undefined);
   // Nor does a string channel take that 1 or 0: it is no text of the screen.
   const noSwitchTaken = noValueTaken || (bit === undefined && statedKind === 'string');
   const states = controlPV.enumChoices;
@@ -286,7 +293,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     return typeof value === 'number' ? bitTarget(bit, value !== 0, signedWord) : undefined;
   };
   const pressValue = message(props.pressValue);
-  const releaseValue = message(props.releaseValue);
+  const releaseStated = message(props.releaseValue);
   // `writesOnPress: false`: a press writes nothing and only arms the release,
   // which writes the release value.
   const writesOnPress = props.writesOnPress !== false;
@@ -295,7 +302,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // What a press writes: its value; a stated value that reads nothing writes
   // nothing; unstated, 1 (on one bit: the bit set), and nothing on a string channel.
   const pressStated = props.pressValue !== undefined && props.pressValue !== null;
-  const pressed: WriteWhat | undefined = !writesOnPress
+  const pressWrites: WriteWhat | undefined = !writesOnPress
     ? undefined
     : pressStated
       ? pressValue
@@ -304,6 +311,20 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         : bit === undefined
           ? 1
           : bitTo(true);
+  // On an enum channel a press and its release go together or not at all: each
+  // must be a state it lists. On one bit the bit's own rule judges them.
+  const notAState =
+    bit !== undefined || buttonType === 'toggle'
+      ? null
+      : stateRefusal(
+          [
+            ...(pressWrites === undefined ? [] : [pressWrites]),
+            ...(isBlank(props.releaseValue) ? [] : [props.releaseValue]),
+          ],
+          controlPV
+        );
+  const pressed = notAState === null ? pressWrites : undefined;
+  const releaseValue = notAState === null ? releaseStated : undefined;
   // On one bit, a toggle asks for the opposite of the state the bit has at the
   // click, and keeps asking for it until the write is sent.
   const switchedOn = bit === undefined ? isOn : bitIsSet(current, bit);
@@ -339,7 +360,8 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   const kindRefusal = useSwitchRefusal(
     controlPV,
     sender === null && buttonType === 'toggle',
-    bit !== undefined
+    bit !== undefined,
+    isOn ? 0 : 1
   );
   // On one bit: what its next gesture writes, a press with its release.
   const bitWrites = buttonType === 'toggle' ? [bitTo(!switchedOn)] : [pressed, releaseValue];
@@ -386,7 +408,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   );
   useSelfDisabled(
     writesNothing || drivesNothing,
-    drivesNothing ? DRIVES_NOTHING : PRESS_WRITES_NOTHING
+    drivesNothing ? DRIVES_NOTHING : (notAState ?? PRESS_WRITES_NOTHING)
   );
 
   const writeStopped =

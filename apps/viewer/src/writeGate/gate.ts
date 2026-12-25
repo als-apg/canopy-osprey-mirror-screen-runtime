@@ -183,6 +183,7 @@ import {
   madeForOf,
   NOT_CONNECTED_REASON,
   NOT_WRITABLE_REASON,
+  stateRefusal,
   valueToSend,
   writeOutdated,
 } from '@slaclab/canopy-screen-widgets';
@@ -1071,10 +1072,36 @@ export function createWriteGate(
     const lost = !read(backend.connected, w.pv, true);
     if (lost && w.release === true && w.pv === pressed && !notWritable(w.pv)) return null;
     const reason = lost ? NOT_CONNECTED_REASON : notWritable(w.pv) ? NOT_WRITABLE_REASON : null;
-    if (reason === null) return null;
-    const refusal = refusedHere(`${w.pv}: ${reason}; ${partWay ? 'not sent' : 'nothing written'}`);
+    return reason === null ? null : refusedNaming(w.pv, reason, partWay);
+  }
+
+  /** A refusal that names the channel `pv` it is about. */
+  function refusedNaming(pv: string, reason: string, partWay: boolean): WriteOutcome {
+    const refusal = refusedHere(`${pv}: ${reason}; ${partWay ? 'not sent' : 'nothing written'}`);
     namesItsChannel.add(refusal);
     return refusal;
+  }
+
+  /**
+   * The refusal of `w` because its whole value is no state of the enum channel
+   * it goes to (`stateRefusal`), or null. A press is judged with `next`, the
+   * release listed after it: they go together or not at all. The release of a
+   * press sent to `pressed` goes out where no states are listed any more.
+   */
+  function refusedNoState(
+    w: WriteRequest,
+    next?: WriteRequest,
+    pressed: string | null = null,
+    partWay = false
+  ): WriteOutcome | null {
+    if (w.value === undefined) return null;
+    const { valueKind, states } = channelNow(w.pv);
+    const values = [w.value];
+    if (next?.release === true && next.pv === w.pv && next.value !== undefined)
+      values.push(next.value);
+    const endsPress = w.release === true && w.pv === pressed;
+    const reason = stateRefusal(values, { valueKind, enumChoices: states }, endsPress);
+    return reason === null ? null : refusedNaming(w.pv, reason, partWay);
   }
 
   /** Keeps the channels of `writes` subscribed until the returned function is called. */
@@ -1085,10 +1112,10 @@ export function createWriteGate(
     };
   }
 
-  /** The first refusal among `writes` ({@link refusedChannel}), or null. */
+  /** The first refusal among `writes` ({@link refusedChannel}, {@link refusedNoState}), or null. */
   function refusedAny(writes: readonly WriteRequest[]): WriteOutcome | null {
     for (const w of writes) {
-      const refusal = refusedChannel(w);
+      const refusal = refusedChannel(w) ?? refusedNoState(w);
       if (refusal !== null) return refusal;
     }
     return null;
@@ -1204,7 +1231,8 @@ export function createWriteGate(
       const gone =
         refusedChannel(w, pressed, outcomes.length > 0) ??
         (index === undefined ? null : unsendable(check, w, index)) ??
-        refusedOutdated(w, atStart);
+        refusedOutdated(w, atStart) ??
+        refusedNoState(w, next, pressed, outcomes.length > 0);
       if (gone !== null) {
         outcomes.push(gone);
         prev = gone;

@@ -47,8 +47,8 @@ function stateNamed(value: WriteValue, { kind, states }: MadeFor): string | unde
 /**
  * Why `value`, made for the channel as it was (`then`), is not sent to it as it
  * is `now`, or null. A value that named no state then is not judged by its
- * state. A `release` ends a press that was sent, so it goes out unless its
- * value named a state and names none now, or the kind changed.
+ * state. A `release` ends a press that was sent, so it goes out unless the kind
+ * changed, or its value named a state and is none of those listed now.
  */
 export function writeOutdated(
   value: WriteValue,
@@ -59,6 +59,7 @@ export function writeOutdated(
   if (now?.kind !== then.kind) return KIND_CHANGED;
   const named = stateNamed(value, then);
   if (named === undefined) return null;
+  if (release && (now.states ?? []).length === 0) return null;
   const names = stateNamed(value, now);
   return names === undefined || (names !== named && !release) ? STATE_CHANGED : null;
 }

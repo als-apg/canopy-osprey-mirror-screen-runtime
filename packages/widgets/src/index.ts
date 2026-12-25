@@ -101,6 +101,7 @@ export { allConfirmed, valueToSend } from './writeGate/types.js';
 export { madeForOf, writeOutdated } from './writeGate/madeFor.js';
 export type { MadeFor } from './writeGate/madeFor.js';
 export { BIT_NOT_A_STATE, BIT_VALUE_UNKNOWN, bitRefusal } from './pv-wrappers/bits.js';
+export { stateRefusal } from './pv-wrappers/numericEntry.js';
 export {
   WRITE_PASSWORD_PROP,
   checkPassword,

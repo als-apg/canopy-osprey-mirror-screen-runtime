@@ -15,6 +15,8 @@ import { useGatedWrite } from '../writeGate/useGatedWrite.js';
 import type { WriteWhat } from '../writeGate/useGatedWrite.js';
 import {
   channelKind,
+  listsNoStates,
+  NO_STATES_TO_CHOOSE,
   parseNumericEntry,
   readIntegerText,
   readNumberText,
@@ -58,12 +60,7 @@ export {
   CarbonPVByteIndicator,
 } from './PVIndicators.js';
 
-export {
-  NO_STATES_TO_CHOOSE,
-  CarbonPVDropdown,
-  CarbonPVRadioGroup,
-  qtActiveColor,
-} from './PVChoice.js';
+export { CarbonPVDropdown, CarbonPVRadioGroup, qtActiveColor } from './PVChoice.js';
 
 export {
   EXCLAMATION_ICON,
@@ -583,7 +580,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
   const options = writerOptions('PVToggle', props);
   const gated = useGatedWrite(pv, options);
-  const kindRefusal = useSwitchRefusal(pv, true, bit !== undefined);
+  const kindRefusal = useSwitchRefusal(pv, true, bit !== undefined, isOn ? 0 : 1);
   const target = bit === undefined ? null : bitTarget(bit, !isOn);
   const bitRefused = useBitRefusal(pv, props, current, target === null ? null : [target]);
   const inert = useInert(
@@ -909,7 +906,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   const options = writerOptions('PVCheckbox', props);
   const gated = useGatedWrite(pv, options);
   // The three states refuse such a channel below.
-  const kindRefusal = useSwitchRefusal(pv, tri === null, bit !== undefined);
+  const kindRefusal = useSwitchRefusal(pv, tri === null, bit !== undefined, isChecked ? 0 : 1);
   const states = pv.enumChoices;
   const target = bit === undefined ? null : bitTarget(bit, !isChecked);
   const bitRefused = useBitRefusal(pv, props, current, target === null ? null : [target]);
@@ -918,14 +915,19 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     pv.connected &&
     (toggleWrite(tri.on, kind, pv.enumChoices) === null ||
       toggleWrite(tri.off, kind, pv.enumChoices) === null);
-  useSelfDisabled(valueRefused, TOGGLE_VALUE_NOT_WRITTEN);
+  const valueReason = !valueRefused
+    ? null
+    : listsNoStates(pv)
+      ? NO_STATES_TO_CHOOSE
+      : TOGGLE_VALUE_NOT_WRITTEN;
+  useSelfDisabled(valueRefused, valueReason);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
       kindRefusal ??
       bitRefused ??
-      (valueRefused ? TOGGLE_VALUE_NOT_WRITTEN : null)
+      valueReason
   );
   useRestoreOffer({
     pv,

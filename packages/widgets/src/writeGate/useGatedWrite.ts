@@ -72,6 +72,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useWriteGate, useWritesState } from './WriteGate.js';
 import { useSelfDisabled } from './inert.js';
 import { bitRefusal, bitWord } from '../pv-wrappers/bits.js';
+import { stateRefusal } from '../pv-wrappers/numericEntry.js';
 import { madeForOf, writeOutdated } from './madeFor.js';
 import type { MadeFor } from './madeFor.js';
 import { WRITES_LIVE, allConfirmed, valueToSend } from './types.js';
@@ -603,6 +604,26 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
   }, []);
 
   /**
+   * Whether `whats`, the write of one gesture (a press with its release), are
+   * no state of the enum channel `h` is now (`stateRefusal`): says so and
+   * settles it. Judged at the gesture, by the gate again just before it sends,
+   * and through the handle again after a password prompt. `endsPress`: it is
+   * the release of a press already sent.
+   */
+  const refusedNoState = useCallback(
+    (h: WritableHandle, whats: readonly WriteContent[], endsPress = false): boolean => {
+      const values = whats.flatMap(({ value }) => (value === undefined ? [] : [value]));
+      const reason = values.length === 0 ? null : stateRefusal(values, h, endsPress);
+      if (reason === null) return false;
+      const unsent = endsPress ? 'not sent' : 'nothing written';
+      refuseWith(latest.current.gate, `${h.address}: ${reason}; ${unsent}`);
+      settle(NOTHING_SENT);
+      return true;
+    },
+    [settle]
+  );
+
+  /**
    * Whether `what`, a write through the handle, was made for another channel
    * than `h` is now (`writeOutdated`): says so and settles it.
    */
@@ -626,13 +647,14 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       if (refusedNotWritable()) return 'skipped';
       const what = writeContent(value);
       if (refusedArray(h.address, [what])) return NOTHING_SENT;
+      if (refusedNoState(h, [what])) return NOTHING_SENT;
       const made = madeAtClick(h, password);
       // Only a node with a password waits here: the others write in the event.
       if (password !== undefined && !(await granted())) return 'declined';
       const g = gateFor(gate, h.address);
       if (g === null) {
         const at = handleNow(h);
-        if (outdated(at, what, made.madeFor)) return NOTHING_SENT;
+        if (outdated(at, what, made.madeFor) || refusedNoState(at, [what])) return NOTHING_SENT;
         const now = handleValue(at, what);
         if (now === null) return 'skipped';
         h.put(now);
@@ -645,7 +667,16 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       settle(result);
       return result;
     },
-    [settle, granted, refusedOutright, refusedNotWritable, refusedArray, handleNow, outdated]
+    [
+      settle,
+      granted,
+      refusedOutright,
+      refusedNotWritable,
+      refusedArray,
+      handleNow,
+      outdated,
+      refusedNoState,
+    ]
   );
 
   const pressNow = useCallback(
@@ -663,6 +694,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       const pressWhat = writeContent(pressValue);
       const releaseWhat = writeContent(releaseValue);
       if (refusedArray(pv, [pressWhat, releaseWhat])) return NOTHING_SENT;
+      if (refusedNoState(h, [pressWhat, releaseWhat])) return NOTHING_SENT;
       const made = madeAtClick(h, password);
       if (password !== undefined && !(await granted())) return 'declined';
       const g = gateFor(gate, pv);
@@ -672,6 +704,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       if (g === null) {
         const at = handleNow(h);
         if (outdated(at, pressWhat, made.madeFor)) return NOTHING_SENT;
+        if (refusedNoState(at, [pressWhat, releaseWhat])) return NOTHING_SENT;
         if (pairRefused(at, pressWrite, releaseWrite)) return 'skipped';
       }
       // Asked for a password, the pointer is up by now: through the handle
@@ -720,8 +753,10 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
         if (tail === null) {
           const at = handleNow(h);
           const now = handleValue(at, releaseWrite);
-          // A channel served `writable: false` since the press takes no release.
-          if (now !== null && !servedNotWritable(at)) h.put(now);
+          // A channel served `writable: false` since the press takes no release,
+          // nor does an enum channel that lists states, none of which it is.
+          if (now !== null && !servedNotWritable(at) && !refusedNoState(at, [releaseWhat], true))
+            h.put(now);
         } else appended.release?.();
       };
       endHold.current = end;
@@ -734,7 +769,16 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       settle(result);
       return result;
     },
-    [settle, granted, refusedOutright, refusedNotWritable, refusedArray, handleNow, outdated]
+    [
+      settle,
+      granted,
+      refusedOutright,
+      refusedNotWritable,
+      refusedArray,
+      handleNow,
+      outdated,
+      refusedNoState,
+    ]
   );
 
   const write = useCallback<GatedWrite['write']>(

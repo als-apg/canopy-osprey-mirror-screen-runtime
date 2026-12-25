@@ -28,7 +28,7 @@ import {
   useKindRefusal,
   useTitleOnInner,
 } from './widgetCommon.js';
-import { takesNoValue } from './numericEntry.js';
+import { choiceRefusal, listsNoStates, NO_STATES_TO_CHOOSE, takesNoValue } from './numericEntry.js';
 import {
   usePageSender,
   senderWrites,
@@ -41,9 +41,6 @@ import {
 /** `v` when it is a whole number, else undefined. */
 const whole = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isInteger(v) ? v : undefined;
-
-/** The hover of a caQtDM choice whose channel has no states: one blank button. */
-export const NO_STATES_TO_CHOOSE = 'The channel has no states to choose';
 
 /** One item of a dropdown whose list comes from the channel. */
 interface EnumItem {
@@ -247,7 +244,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const gated = useGatedWrite(pv, options);
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
-  const refusal = useKindRefusal(pv, sender === null);
+  const refusal = useKindRefusal(pv, sender === null, choiceRefusal(items, pv));
   const inert = useSenderInert(
     disabledReason(props) ?? own ?? hostInertReason(props) ?? refusal,
     sender?.acts === true,
@@ -394,12 +391,14 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
       ? NO_DATA
       : offers !== null && hasStates
         ? MASKED_ALL
-        : NO_CHOICES;
+        : listsNoStates(pv)
+          ? NO_STATES_TO_CHOOSE
+          : NO_CHOICES;
   // A page sender's position is the number of offered states before the chosen one:
   // empty-labelled states count, masked-out ones do not.
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
-  const refusal = useKindRefusal(pv, sender === null && items.length > 0);
+  const refusal = useKindRefusal(pv, sender === null && (items.length > 0 || listsNoStates(pv)));
   const inert = useSenderInert(
     disabledReason(props) ??
       own ??
@@ -439,7 +438,7 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   useInertOnInner(boxRef, 'button', inert);
   // Not connected, or nothing to offer: disabled, as the screen disables a control.
-  useSelfDisabled((!pv.connected && !!props.pvName) || items.length === 0);
+  useSelfDisabled((!pv.connected && !!props.pvName) || (items.length === 0 && refusal === null));
 
   // The item of the live value: by index, or by its string.
   const selected =
@@ -624,7 +623,14 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
   const own = ownInertReason(gated, pv.address);
   // An array, or a channel of no stated kind, takes no choice. A page sender
   // still switches its page there.
-  const kindRefusal = useKindRefusal(pv, sender === null);
+  const kindRefusal = useKindRefusal(
+    pv,
+    sender === null,
+    choiceRefusal(
+      offered.map(({ state }) => state),
+      pv
+    )
+  );
   const inert = useSenderInert(
     disabledReason(props) ?? own ?? hostInertReason(props) ?? kindRefusal,
     sender?.acts === true,
@@ -934,6 +940,8 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const pv = usePV(props.pvName as string | undefined);
   const items = phoebusItems(props, pv.enumChoices);
   const offered = laidOut(props, rangedItems(props, items));
+  // An index to a channel that holds a number, a text to one that holds a text.
+  const written = (index: number) => (typeof pv.value === 'number' ? index : items[index]!);
   const vertical = props.orientation === 'vertical';
   const buttons = props.variant === 'buttons';
   const options = senderWrites(props, writerOptions('PVRadioGroup', props));
@@ -945,7 +953,14 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const own = ownInertReason(gated, pv.address);
   // An array, or a channel of no stated kind, takes no choice. A page sender
   // still switches its page there.
-  const kindRefusal = useKindRefusal(pv, sender === null);
+  const kindRefusal = useKindRefusal(
+    pv,
+    sender === null,
+    choiceRefusal(
+      offered.map(({ state }) => written(state)),
+      pv
+    )
+  );
   const inert = useSenderInert(
     disabledReason(props) ?? own ?? hostInertReason(props) ?? kindRefusal,
     sender?.acts === true,
@@ -970,8 +985,6 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   }
   useLiveDisplay(props.pvName, pv.connected ? choiceText(items, offered, selected) : undefined);
   const writeStopped = writeStoppedFor(sender, inert, props);
-  // An index to a channel that holds a number, a text to one that holds a text.
-  const written = (index: number) => (typeof pv.value === 'number' ? index : items[index]!);
   const choose = (index: number) => {
     if (isEditing || writeStopped || off || noStates || index === selected) return;
     if (takesNoValue(pv)) return;

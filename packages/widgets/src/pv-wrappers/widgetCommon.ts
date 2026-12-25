@@ -21,7 +21,7 @@ import {
   bitRefusal,
 } from './bits.js';
 import type { BitTarget } from '../writeGate/types.js';
-import { channelKind, holdsNoSingleValue, kindNotStated } from './numericEntry.js';
+import { channelKind, holdsNoSingleValue, kindNotStated, stateRefusal } from './numericEntry.js';
 
 /**
  * Whether a state widget shows "no state" for its own PV: a machine PV is
@@ -119,42 +119,52 @@ export const NOT_ONE_VALUE = 'Writes nothing: the channel does not hold a single
 /** Why a control is inert on a channel whose source states no kind of value. */
 export const KIND_NOT_STATED = 'Writes nothing: the kind of value the channel holds is not known';
 
+/** A control's channel, as the reasons of its kind read it. */
+interface KindOf {
+  readonly address: string;
+  readonly connected?: boolean;
+  readonly valueKind?: unknown;
+  readonly enumChoices?: readonly string[];
+}
+
+/** Why no control that writes one value writes to the channel, whatever it writes, else null. */
+function notOneValue(pv: KindOf): string | null {
+  return holdsNoSingleValue(pv) ? NOT_ONE_VALUE : kindNotStated(pv) ? KIND_NOT_STATED : null;
+}
+
+/** Tells the host of a control why it is inert, and returns the reason. */
+function useTold(reason: string | null): string | null {
+  useSelfDisabled(reason !== null, reason);
+  return reason;
+}
+
 /**
  * Why a control that writes one value writes nothing to its channel, by the
- * channel's kind ({@link NOT_ONE_VALUE}, {@link KIND_NOT_STATED}), else null.
+ * channel's kind ({@link NOT_ONE_VALUE}, {@link KIND_NOT_STATED}), else
+ * `noState`: why what it writes is no state of an enum channel (by default, that
+ * the channel lists none).
  * The widget puts it in its inert reasons; its host is told too, and frames the
  * control read-only. `applies` false: the control has a rule of its own.
  */
 export function useKindRefusal(
-  pv: { readonly address: string; readonly connected?: boolean; readonly valueKind?: unknown },
-  applies = true
+  pv: KindOf,
+  applies = true,
+  noState: string | null = stateRefusal([], pv)
 ): string | null {
-  const reason =
-    !applies || pv.address === ''
-      ? null
-      : holdsNoSingleValue(pv)
-        ? NOT_ONE_VALUE
-        : kindNotStated(pv)
-          ? KIND_NOT_STATED
-          : null;
-  useSelfDisabled(reason !== null, reason);
-  return reason;
+  return useTold(!applies || pv.address === '' ? null : (notOneValue(pv) ?? noState));
 }
 
 /** Why a control that writes only numbers is inert on a string channel (a slider on an enum too). */
 export const NOT_A_NUMBER = 'Writes nothing: the channel does not hold a number';
 
-/** {@link useKindRefusal} for a control that writes numbers only: a string or an enum channel too. */
-export function useNumberRefusal(pv: {
-  readonly address: string;
-  readonly connected?: boolean;
-  readonly valueKind?: unknown;
-}): string | null {
-  const refusal = useKindRefusal(pv);
+/** {@link useKindRefusal} for a control that writes numbers only: on every enum channel, and on text. */
+export function useNumberRefusal(pv: KindOf): string | null {
   const kind = channelKind({ valueKind: pv.valueKind });
-  const reason = pv.address !== '' && (kind === 'string' || kind === 'enum') ? NOT_A_NUMBER : null;
-  useSelfDisabled(reason !== null, reason);
-  return refusal ?? reason;
+  return useTold(
+    pv.address === ''
+      ? null
+      : (notOneValue(pv) ?? (kind === 'string' || kind === 'enum' ? NOT_A_NUMBER : null))
+  );
 }
 
 /**
@@ -200,19 +210,19 @@ export const STATE_UNKNOWN = 'The current state is not known, so it cannot be sw
 
 /**
  * {@link useKindRefusal} for a control that writes 1 or 0 because its screen
- * states no values: a string channel too. On one bit (`onBit`) the bit's own
- * reasons answer a string channel.
+ * states no values, `next` at its next gesture: a string channel too, and an
+ * enum channel of which `next` is no state. On one bit (`onBit`) the bit's own
+ * reasons answer a string channel and an enum channel.
  */
 export function useSwitchRefusal(
-  pv: { readonly address: string; readonly connected?: boolean; readonly valueKind?: unknown },
+  pv: KindOf,
   applies: boolean,
-  onBit: boolean
+  onBit: boolean,
+  next: 0 | 1
 ): string | null {
-  const refusal = useKindRefusal(pv, applies);
   const text = channelKind({ valueKind: pv.valueKind }) === 'string';
-  const reason = applies && !onBit && pv.address !== '' && text ? NOT_A_NUMBER : null;
-  useSelfDisabled(reason !== null, reason);
-  return refusal ?? reason;
+  const whole = text ? NOT_A_NUMBER : stateRefusal([next], pv);
+  return useTold(applies && pv.address !== '' ? (notOneValue(pv) ?? (onBit ? null : whole)) : null);
 }
 
 /**

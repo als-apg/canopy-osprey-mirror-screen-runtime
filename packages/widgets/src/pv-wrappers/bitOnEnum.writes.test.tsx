@@ -147,6 +147,8 @@ describe('a push button on one bit of an enum channel', () => {
     ['the release is no state', 1, 3, { bit: 1, pressValue: 0, releaseValue: 1 }],
     ['the press is no state, its release is', 1, 3, { bit: 1, pressValue: 1, releaseValue: 0 }],
     ['a release only is no state', 1, 3, { bit: 1, writesOnPress: false, releaseValue: 1 }],
+    ['the channel lists no states', 0, null, { bit: 0 }],
+    ['the channel lists none, with a release', 0, null, { bit: 0, pressValue: 1, releaseValue: 0 }],
   ])('writes nothing at all: %s', async (_, from, count, props) => {
     const el = show(CarbonPVButton, states(from, count), push(props));
     await gesture(el);

@@ -54,7 +54,9 @@ const { PageSelectionContext, PageSelectionStore } = await import('../shared/pag
 Element.prototype.scrollIntoView ??= () => {};
 
 let runs: WriteRequest[][] = [];
+let refused: string[] = [];
 const gate: WriteGateService = {
+  refused: (text) => void refused.push(text),
   confirmWrites: () => false,
   run: async (writes) => {
     runs.push([...writes]);
@@ -72,6 +74,7 @@ const gate: WriteGateService = {
 afterEach(cleanup);
 beforeEach(() => {
   runs = [];
+  refused = [];
 });
 
 type Act = (el: HTMLElement) => void;
@@ -92,10 +95,11 @@ interface Control {
 }
 
 const NOT_ONE_VALUE = 'Writes nothing: the channel does not hold a single value';
-const typeFive: Act = (el) => {
-  fireEvent.change(el, { target: { value: '5' } });
+const typed = (el: HTMLElement, text: string) => {
+  fireEvent.change(el, { target: { value: text } });
   fireEvent.keyDown(el, { key: 'Enter' });
 };
+const typeFive: Act = (el) => typed(el, '5');
 const KIND_NOT_STATED = 'Writes nothing: the kind of value the channel holds is not known';
 const click: Act = (el) => {
   fireEvent.pointerDown(el, { button: 0, pointerId: 1 });
@@ -434,4 +438,198 @@ describe('a channel that holds text or a state', () => {
       expect(told).toEqual([]);
     }
   );
+});
+
+describe('an enum channel that lists no states', () => {
+  const NO_STATES = 'The channel has no states to choose';
+  const NONE: Channel[] = [
+    { value: 5, valueKind: 'enum' },
+    { value: 5, valueKind: 'enum', enumChoices: [] },
+  ];
+  const NUMBERS_ONLY = ['slider', 'spin box', 'scrollbar'];
+  const button = CONTROLS.find((c) => c.name === 'push button without a press value')!;
+  const checkBox = CONTROLS.find((c) => c.name === 'check box')!;
+  const dropDown: Control = {
+    ...checkBox,
+    name: 'drop-down of the channel',
+    Widget: CarbonPVDropdown as React.FC<WidgetRendererProps>,
+    selector: '[role="combobox"]',
+    act: (el) => {
+      fireEvent.click(el);
+      const option = [...document.querySelectorAll('[role="option"]')].at(-1);
+      if (option !== undefined) fireEvent.click(option);
+    },
+  };
+  const withProps = (control: Control, name: string, props: Record<string, unknown>): Control => ({
+    ...control,
+    name,
+    props: { ...control.props, ...props },
+  });
+  const all = [
+    ...CONTROLS.filter(
+      (c) => !NUMBERS_ONLY.includes(c.name) && !c.name.startsWith('digit wheel')
+    ).map((c) =>
+      c.name === 'group of choice buttons'
+        ? { ...c, selector: '[role="radio"]', act: (el: HTMLElement | null) => el?.click() }
+        : c
+    ),
+    withProps(button, 'button that presses a number', { pressValue: 2 }),
+    withProps(button, 'button that presses a text', { pressValue: 'RESET' }),
+    withProps(button, 'momentary button', { pressValue: 1, releaseValue: 0 }),
+    withProps(button, 'momentary button with no press value', { releaseValue: 0 }),
+    withProps(button, 'button that writes on release', { writesOnPress: false, releaseValue: 0 }),
+    withProps(checkBox, 'check box with values of its own', { onValue: 1, offValue: 0 }),
+    dropDown,
+    withProps(dropDown, 'drop-down of the screen', { customItems: ['0', '1'] }),
+  ];
+
+  it.each(all)('takes nothing from a $name, which says why', async (control) => {
+    for (const on of NONE) {
+      const { inert, told, written } = await gesture(control, on);
+      expect(written).toEqual([]);
+      expect(new Set(told)).toEqual(new Set([NO_STATES]));
+      // With an empty list the group of choice buttons draws no button at all.
+      const drawn = inert !== null;
+      if (drawn && (control.Widget !== button.Widget || control.name === 'toggle button')) {
+        const note = document.getElementById(inert.getAttribute('aria-describedby') ?? '');
+        expect(inert.getAttribute('aria-disabled')).toBe('true');
+        expect(note?.textContent).toBe(NO_STATES);
+      }
+      cleanup();
+      runs = [];
+    }
+  });
+
+  it.each(all.filter((c) => c.switchesPage))(
+    'a $name that switches a page still does, and writes nothing',
+    async (control) => {
+      const store = new PageSelectionStore();
+      const spec = { pages: 8, activeTab: 0 };
+      const sender = withProps(control, control.name, {
+        selectsPage: { target: 'tabs', page: 3 },
+      });
+      const { told, written } = await gesture(sender, NONE[0]!, {
+        store,
+        instanceKey: '',
+        token: 't',
+        specs: new Map([['tabs', spec]]),
+      });
+      expect(store.shown('', 't', 'tabs', spec)).toBe(3);
+      expect(written).toEqual([]);
+      expect(told).toEqual([]);
+    }
+  );
+});
+
+describe('an enum channel takes only its states', () => {
+  const NOT_A_STATE = 'The value to write is not a state of the channel';
+  const SAID = `W: ${NOT_A_STATE}; nothing written`;
+  const at = (value: number, ...enumChoices: string[]): Channel => ({
+    value,
+    valueKind: 'enum',
+    enumChoices,
+  });
+  const by = (name: string, props: Record<string, unknown> = {}): Control => {
+    const control = CONTROLS.find((c) => c.name === name)!;
+    return { ...control, props: { ...control.props, ...props } };
+  };
+  const push = (props: Record<string, unknown>) => by('push button without a press value', props);
+  const dropDown = (...customItems: string[]): Control => ({
+    ...by('check box'),
+    Widget: CarbonPVDropdown as React.FC<WidgetRendererProps>,
+    props: { pvName: 'W', customItems },
+    selector: '[role="combobox"]',
+    act: (el) => {
+      fireEvent.click(el);
+      const option = [...document.querySelectorAll('[role="option"]')].at(-1);
+      if (option !== undefined) fireEvent.click(option);
+    },
+  });
+  const sending = (control: Control): Control => ({
+    ...control,
+    props: { ...control.props, selectsPage: { target: 'tabs', page: 3 } },
+  });
+  const pages = () => ({
+    store: new PageSelectionStore(),
+    instanceKey: '',
+    token: 't',
+    specs: new Map([['tabs', { pages: 8, activeTab: 0 }]]),
+  });
+
+  it.each<[string, Control]>([
+    ['a toggle that would write 1', by('toggle')],
+    ['a check box that would write 1', by('check box')],
+    ['a toggle button that would write 1', by('toggle button')],
+    ['a push button with no press value', push({})],
+    ['a press whose release is no state', push({ pressValue: 0, releaseValue: 1 })],
+    ['a press whose release is no label', push({ pressValue: 0, releaseValue: 'Off' })],
+    ['a radio group with no state among its items', by('radio group', { firstState: 1 })],
+    [
+      'choice buttons with no state among them',
+      {
+        ...by('group of choice buttons', { itemsFromPV: false, firstState: 1 }),
+        selector: 'button',
+      },
+    ],
+    ['a drop-down with no state among its items', dropDown('1', 'On')],
+  ])('%s is read-only and says why', async (_, control) => {
+    const { inert, told, written } = await gesture(control, at(0, 'Only'));
+    expect(written).toEqual([]);
+    expect(told).toEqual([NOT_A_STATE]);
+    if (!control.name.startsWith('push'))
+      expect(document.getElementById(inert.getAttribute('aria-describedby')!)?.textContent).toBe(
+        NOT_A_STATE
+      );
+    expect(refused).toEqual([]);
+  });
+
+  it.each<[string, Control]>([
+    ['a radio group', by('radio group')],
+    ['choice buttons', by('group of choice buttons', { itemsFromPV: false })],
+    ['a drop-down', dropDown('Only', '1')],
+  ])('%s stays live for its states, and says why another item is not sent', async (_, control) => {
+    const { told, written } = await gesture(control, at(0, 'Only'));
+    expect(written).toEqual([]);
+    expect(told).toEqual([]);
+    expect(refused).toEqual([SAID]);
+  });
+
+  it.each<[string, Control]>([
+    ['a toggle button', by('toggle button')],
+    ['a push button with no press value', push({})],
+    ['a press whose release is no state', push({ pressValue: 0, releaseValue: 1 })],
+    ['a radio group', by('radio group')],
+    ['a drop-down', dropDown('Only', '1')],
+  ])('%s that switches a page does so, and writes no other value', async (_, control) => {
+    const scope = pages();
+    const { told, written } = await gesture(sending(control), at(0, 'Only'), scope);
+    expect(scope.store.shown('', 't', 'tabs', scope.specs.get('tabs')!)).toBe(3);
+    expect(written).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it.each<[string, Control, unknown[]]>([
+    ['a toggle', by('toggle'), [1]],
+    ['a check box', by('check box'), [1]],
+    ['a toggle button', by('toggle button'), [1]],
+    ['a push button', push({}), [1]],
+    ['a press and its release', push({ pressValue: 'On', releaseValue: '0' }), ['On']],
+    ['a press with a blank release', push({ pressValue: 1, releaseValue: ' ' }), [1]],
+    ['a radio group', by('radio group'), [1]],
+    ['choice buttons', by('group of choice buttons', { itemsFromPV: false }), [1]],
+    ['a drop-down', dropDown('Off', 'On'), ['On']],
+    ['a drop-down of numbers', dropDown('0', '1'), ['1']],
+    ['a text entry', { ...by('text entry'), act: (el) => typed(el, '1') }, [1]],
+  ])('%s still writes a state', async (_, control, values) => {
+    const { told, written } = await gesture(control, at(0, 'Off', 'On'));
+    expect(written).toEqual([values]);
+    expect(told).toEqual([]);
+    expect(refused).toEqual([]);
+  });
+
+  it('a toggle on the one state of its channel cannot leave it, and one past it goes back', async () => {
+    const { told, written } = await gesture(by('toggle'), at(3, 'Only'));
+    expect(written).toEqual([[0]]);
+    expect(told).toEqual([]);
+  });
 });

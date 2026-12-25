@@ -2,7 +2,7 @@
 // run per action otherwise, the reset key, the momentary press/release, and the
 // writes state (disabled/reason) a machine write reads from the gate.
 import type React from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { WriteGate, useWritesState } from './WriteGate.js';
 import { asksToConfirm, dialogText, gatedWriteOptions, useGatedWrite } from './useGatedWrite.js';
@@ -86,6 +86,73 @@ describe('useGatedWrite.write', () => {
     expect(r).toBe('passthrough');
     expect(puts).toEqual([3]);
     expect(result.current.resetKey).toBe(0);
+  });
+
+  it('puts nothing to an enum channel that lists no states, with no provider', async () => {
+    for (const enumChoices of [undefined, []]) {
+      const { h, puts } = handle('SIM:X');
+      Object.assign(h, { connected: true, value: 0, valueKind: 'enum', enumChoices });
+      const { result } = renderHook(() => useGatedWrite(h));
+      await act(async () => {
+        await result.current.write(1);
+        await result.current.press(1, 0, 1);
+      });
+      firePointer(window, 'pointerup', 1);
+      expect(puts).toEqual([]);
+    }
+  });
+
+  it('sends an enum channel only its states, through the gate and with no provider', async () => {
+    const SAID = 'SIM:X: The value to write is not a state of the channel; nothing written';
+    for (const provided of [true, false]) {
+      const { gate, runs } = fakeGate('confirmed');
+      const said: string[] = [];
+      gate.refused = (text) => void said.push(text);
+      const { h, puts } = handle('SIM:X');
+      Object.assign(h, { connected: true, value: 0, valueKind: 'enum', enumChoices: ['A', 'B'] });
+      const { result } = renderHook(() => useGatedWrite(h), {
+        wrapper: withGate(provided ? gate : null),
+      });
+      await act(async () => {
+        for (const value of [2, -1, 0.5, 'Z', '2']) await result.current.write(value);
+        await result.current.press(0, 2, 1);
+        await result.current.press(2, 0, 1);
+      });
+      firePointer(window, 'pointerup', 1);
+      expect(puts).toEqual([]);
+      expect(runs).toEqual([]);
+      expect(said).toEqual(provided ? Array<string>(7).fill(SAID) : []);
+      await act(async () => void (await result.current.write('B')));
+      expect(provided ? runs[0]!.writes : puts).toEqual(
+        provided ? [{ pv: 'SIM:X', value: 'B' }] : ['B']
+      );
+      cleanup();
+    }
+  });
+
+  it.each<[string, readonly string[] | undefined, unknown[]]>([
+    ['is a state still', ['Shut', 'Open'], [1, 0]],
+    ['is a state no more', ['Off'], [1]],
+    ['is not known to be one, as none are listed', undefined, [1, 0]],
+    ['is not known to be one, in an empty list', [], [1, 0]],
+  ])('puts the release of a press with no provider where it %s', async (_, enumChoices, sent) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { h, puts } = handle('SIM:X');
+    const on = { ...h, connected: true, value: 0, valueKind: 'enum' };
+    const { result, rerender } = renderHook(({ at }) => useGatedWrite(at), {
+      initialProps: { at: { ...on, enumChoices: ['Off', 'On'] } as WritableHandle },
+    });
+    const release = sent[1] === undefined ? 1 : 0;
+    await act(async () => void (await result.current.press(1, release, 1)));
+    rerender({ at: { ...on, enumChoices } });
+    firePointer(window, 'pointerup', 1);
+    expect(puts).toEqual(sent);
+    expect(warn.mock.calls.flat()).toEqual(
+      sent.length === 2
+        ? []
+        : ['[canopy] SIM:X: The value to write is not a state of the channel; not sent']
+    );
+    warn.mockRestore();
   });
 
   it.each(['loc://tv', 'formula://lab/x'])(
@@ -992,6 +1059,34 @@ describe('useGatedWrite with a write password', () => {
     });
     expect(local.puts).toEqual(puts.length === 0 ? [] : ['C', 'C', 'A']);
   });
+
+  it.each([
+    ['a value, the kind stated only since', {}, 'C', null],
+    ['a release that is no state any more', ENUM('A', 'B', 'C'), 'A', 'C'],
+  ])(
+    'a local channel takes only its states after the prompt: %s',
+    async (_, before, value, end) => {
+      const { gate, refused } = passwordGate(true);
+      let give: (given: boolean) => void = () => {};
+      gate.askPassword = () => new Promise((resolve) => (give = resolve));
+      const { h, puts } = handle('loc://x');
+      const at = (more: object) => ({ ...h, connected: true, value: 0, ...more }) as WritableHandle;
+      const { result, rerender } = renderHook(({ on }) => useGatedWrite(on, guarded), {
+        wrapper: withGate(gate),
+        initialProps: { on: at(before) },
+      });
+      const done = end === null ? result.current.write(value) : result.current.press(value, end);
+      rerender({ on: at(ENUM('A', 'B')) });
+      await act(async () => {
+        give(true);
+        await done;
+      });
+      expect(puts).toEqual([]);
+      expect(refused).toEqual([
+        'loc://x: The value to write is not a state of the channel; nothing written',
+      ]);
+    }
+  );
 
   it('with no gate a press on one bit whose release would be no state writes nothing', async () => {
     const { h, puts } = handle('SIM:X');

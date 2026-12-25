@@ -875,7 +875,8 @@ describe('gate.run — the channel as it is at the send', () => {
     const C = ['A', 'B', 'C'];
     expect((await changed([BIT1], states(...C), states(...C, 'D'))).sent).toEqual([2]);
     expect((await changed([w('X', 'C')], states(...C), states('C', 'A'))).sent).toEqual(['C']);
-    expect((await changed([w('X', 'Z')], states(...C), states('A'))).sent).toEqual(['Z']);
+    expect((await changed([w('X', 2)], states(...C), states(...C, 'D'))).sent).toEqual([2]);
+    expect((await changed([w('X', '1')], states(...C), states(...C))).sent).toEqual(['1']);
     const f = fakeBackend({ confirm: false });
     delete f.backend.valueKind;
     f.st.answers = [outcome('confirmed')];
@@ -914,6 +915,163 @@ describe('gate.run — the channel as it is at the send', () => {
       await p;
       expect(f.sent.map((s) => s.value)).toEqual([1, 0]);
     }
+  });
+
+  describe('an enum channel takes only its states', () => {
+    const NOT_A_STATE = 'X: The value to write is not a state of the channel; nothing written';
+
+    it.each<[string, readonly WriteRequest[]]>([
+      ['a number past the last', [w('X', 2)]],
+      ['a negative number', [w('X', -1)]],
+      ['a fraction', [w('X', 0.5)]],
+      ['a text that is no label', [w('X', 'Z')]],
+      ['a number text past the last', [w('X', '2')]],
+      ['a press whose release is no state', [w('X', 1), w('X', 2, true)]],
+      ['the last of a list', [w('Y', 1), w('X', 2)]],
+    ])('nothing is asked and nothing sent: %s', async (_what, writes) => {
+      const f = fakeBackend();
+      f.st.states.X = ['A', 'B'];
+      const gate = createWriteGate(f.backend, ORIGIN);
+      const result = (await gate.run(writes)) as WriteOutcome[];
+      expect(gate.getSnapshot().dialog).toBeNull();
+      expect(f.sent).toEqual([]);
+      expect(result.map((o) => [o.outcome, o.detail])).toEqual([['refused', NOT_A_STATE]]);
+    });
+
+    it('a press is judged with its release again at the send', async () => {
+      // The press still names its state; its release names none any more.
+      const press = [w('X', 0), w('X', 2, true)];
+      const { sent, result } = await changed(press, states('A', 'B', 'C'), states('A', 'B'));
+      expect(sent).toEqual([]);
+      expect(result.map((o) => o.detail)).toEqual([NOT_A_STATE]);
+    });
+
+    it('a number channel takes any number', async () => {
+      expect((await changed([w('X', 7)], number, number)).sent).toEqual([7]);
+    });
+  });
+
+  describe('an enum channel that lists no states', () => {
+    const NO_STATES = 'X: The channel has no states to choose; nothing written';
+    const none: Change = (f) => void (f.st.kinds.X = 'enum');
+    const goes: Change = (f) => {
+      delete f.st.states.X;
+      none(f);
+    };
+
+    it.each<[string, readonly WriteRequest[]]>([
+      ['a number', [w('X', 1)]],
+      ['a text', [w('X', 'On')]],
+      ['a press and its release', [w('X', 1), w('X', 0, true)]],
+      ['a release with no press', [w('X', 0, true)]],
+      ['a list of writes', [w('Y', 1), w('X', 1)]],
+    ])('is sent nothing, and nothing is asked: %s', async (_what, writes) => {
+      for (const listed of [undefined, []]) {
+        const f = fakeBackend();
+        none(f);
+        if (listed !== undefined) f.st.states.X = listed;
+        const gate = createWriteGate(f.backend, ORIGIN);
+        const result = (await gate.run(writes)) as WriteOutcome[];
+        expect(gate.getSnapshot().dialog).toBeNull();
+        expect(f.sent).toEqual([]);
+        expect(result.map((o) => [o.outcome, o.detail])).toEqual([['refused', NO_STATES]]);
+      }
+    });
+
+    it('is sent nothing when its states go while the dialog is open', async () => {
+      const { sent, result } = await changed([w('X', 1)], states('A', 'B'), goes);
+      expect(sent).toEqual([]);
+      expect(result.map((o) => o.outcome)).toEqual(['refused']);
+    });
+  });
+
+  describe('the release of a press that was sent, by the states the channel lists then', () => {
+    const goes: Change = (f) => {
+      delete f.st.states.X;
+      f.st.kinds.X = 'enum';
+    };
+    it.each<[string, Change, number | string, unknown[]]>([
+      ['its number is a state still', states('Shut', 'Open'), 0, [1, 0]],
+      ['its number is a state no more', states('A', 'B'), 2, [1]],
+      ['its number is a state no more, and never was', states('A', 'B'), 7, [1]],
+      ['its label is a state no more', states('A', 'B'), 'C', [1]],
+      ['none are listed', goes, 0, [1, 0]],
+      ['none are listed, by its label', goes, 'A', [1, 'A']],
+      ['none are listed, in an empty list', states(), 0, [1, 0]],
+      ['the channel holds a number now', (f) => void (f.st.kinds.X = 'scalar'), 0, [1]],
+    ])('%s', async (_what, change, value, sent) => {
+      const f = fakeBackend({ confirm: false });
+      f.st.states.X = ['A', 'B', 'C'];
+      f.st.answers = [outcome('confirmed'), outcome('confirmed')];
+      let release: (w: readonly WriteRequest[]) => void = () => {};
+      const gate = createWriteGate(f.backend, ORIGIN);
+      const p = gate.run([w('X', 1)], { tail: new Promise((r) => (release = r)) });
+      await tick();
+      change(f);
+      release([w('X', value, true)]);
+      await p;
+      expect(f.sent.map((s) => s.value)).toEqual(sent);
+      expect(gate.getSnapshot().toasts.map((x) => x.text)).toEqual([
+        sent.length === 2 ? 'written' : expect.stringContaining('(1 of 2 written)'),
+      ]);
+    });
+  });
+
+  it('sends no release on one bit to a channel that lists no states', async () => {
+    for (const listed of [undefined, []]) {
+      const f = fakeBackend({ confirm: false });
+      f.st.states.X = ['A', 'B'];
+      f.st.values.X = 0;
+      f.st.answers = [outcome('confirmed'), outcome('confirmed')];
+      let release: (w: readonly WriteRequest[]) => void = () => {};
+      const gate = createWriteGate(f.backend, ORIGIN);
+      const p = gate.run([{ pv: 'X', bit: { index: 0, on: true } }], {
+        tail: new Promise((r) => (release = r)),
+      });
+      await tick();
+      f.st.values.X = 1;
+      f.st.kinds.X = 'enum';
+      if (listed === undefined) delete f.st.states.X;
+      else f.st.states.X = listed;
+      release([{ pv: 'X', bit: { index: 0, on: false }, release: true }]);
+      await p;
+      expect(f.sent.map((s) => s.value)).toEqual([1]);
+      expect(gate.getSnapshot().toasts.map((x) => x.text)).toEqual([
+        expect.stringMatching(/no state of the channel.*\(1 of 2 written\)/),
+      ]);
+    }
+  });
+
+  it('sends a release to a channel that lists no states only straight after its press', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.states.X = ['A', 'B'];
+    f.st.answers = [outcome('confirmed'), outcome('confirmed'), outcome('confirmed')];
+    let release: (w: readonly WriteRequest[]) => void = () => {};
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const p = gate.run([w('X', 1)], { tail: new Promise((r) => (release = r)) });
+    await tick();
+    delete f.st.states.X;
+    f.st.kinds.X = 'enum';
+    // The first ends the press; a second has none to end.
+    release([w('X', 0, true), w('X', 0, true)]);
+    await p;
+    expect(f.sent.map((s) => s.value)).toEqual([1, 0]);
+    // Nor has one after a press of another run, or a press of another channel.
+    await gate.run([w('X', 0, true)]);
+    f.st.states.X = ['A', 'B'];
+    delete f.st.kinds.X;
+    let later: (w: readonly WriteRequest[]) => void = () => {};
+    const other = gate.run([w('Y', 1)], { tail: new Promise((r) => (later = r)) });
+    await tick();
+    delete f.st.states.X;
+    f.st.kinds.X = 'enum';
+    later([w('X', 0, true)]);
+    await other;
+    expect(f.sent.map((s) => [s.pv, s.value])).toEqual([
+      ['X', 1],
+      ['X', 0],
+      ['Y', 1],
+    ]);
   });
 
   it('judges a press on one bit with its own release only', async () => {

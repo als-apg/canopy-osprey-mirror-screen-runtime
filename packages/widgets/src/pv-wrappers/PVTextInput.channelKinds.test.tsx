@@ -196,9 +196,11 @@ describe('a text entry on an enum channel', () => {
   );
 
   it('writes nothing while the channel states no states', async () => {
-    const { refusal } = await enter({ value: 0, valueKind: 'enum' }, '1');
+    const { el } = await enter({ value: 0, valueKind: 'enum' }, '1');
     expect(written()).toEqual([]);
-    expect(refusal).toBe('Not a state of this channel');
+    expect(document.getElementById(el.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'The channel has no states to choose'
+    );
   });
 });
 

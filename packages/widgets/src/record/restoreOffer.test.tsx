@@ -686,6 +686,37 @@ describe('named states', () => {
     expect(reason(state(1, 'ON'))).toMatch(/does not hold a number/);
   });
 
+  it.each<[string, Record<string, unknown>]>([
+    ...kinds,
+    ['pv-checkbox', {}],
+    ['pv-button', { buttonType: 'toggle' }],
+  ])('%s %j offers nothing on an enum channel that lists no states', (type, props) => {
+    for (const more of [{}, { enumChoices: [] }]) {
+      service.set('SP', { value: 0, displayValue: '0', valueKind: 'enum', ...more });
+      show([node(type, { pv: 'SP', ...props })]);
+      for (const recorded of [scalar(1), state(1, 'ON'), state(1, '1'), text('1')])
+        expect(reason(recorded)).toBe('The channel has no states to choose');
+      cleanup();
+    }
+  });
+
+  it('a control offers no value that is no state of its channel', () => {
+    enumerated(0, ['Low']);
+    show([node('pv-radio-group', { pv: 'SP', customItems: ['Low', 'High'] })]);
+    expect(row(state(0, 'Low')).write).toEqual({ pv: 'SP', value: 0 });
+    expect(reason(state(1, 'High'))).toBe('The value to write is not a state of the channel');
+  });
+
+  it('a page sender, live there for its page, offers nothing on it either', () => {
+    const pages = { id: 'T', type: 'tabs', props: { tabs: ['', ''], tabHeight: 0 }, geometry: BOX };
+    const sender = { pv: 'SP', items: ['Low', 'High'], selectsPage: { target: 'T' } };
+    enumerated(0, ['Low', 'High']);
+    show([pages, node('pv-radio-group', sender)]);
+    expect(row(state(1, 'High')).write).toEqual({ pv: 'SP', value: 1 });
+    act(() => service.set('SP', { value: 0, displayValue: '0', valueKind: 'enum' }));
+    expect(reason(state(1, 'High'))).toBe('The channel has no states to choose');
+  });
+
   it('a drop-down sends a repeated name as its index', () => {
     enumerated(0, ['OFF', 'ON', 'ON', '']);
     show([node('pv-enum-combobox', { pv: 'SP' })]);
