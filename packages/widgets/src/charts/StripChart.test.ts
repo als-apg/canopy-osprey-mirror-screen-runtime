@@ -68,6 +68,63 @@ describe('buildStripOption', () => {
     ) as { yAxis: Obj[] };
     expect(auto.yAxis[0]).not.toHaveProperty('min');
   });
+
+  describe('a fixed axis that states no end', () => {
+    // Samples outside 0 to 100: an axis that followed them would show it.
+    const yOf = (yAxes: Obj[] | undefined, limits = {}) =>
+      (
+        buildStripOption(
+          { traces: [{ pv: 'A' }], ...(yAxes ? { yAxes } : {}) },
+          { 'A\u00000': [[90_000, 500]] },
+          now,
+          undefined,
+          undefined,
+          limits
+        ) as { yAxis: Obj[] }
+      ).yAxis[0];
+
+    it('spans 0 to 100, each absent end on its own', () => {
+      expect(yOf([{ autoscale: false }])).toMatchObject({ min: 0, max: 100 });
+      expect(yOf([{ title: 'y' }])).toMatchObject({ min: 0, max: 100 });
+      expect(yOf([{ autoscale: false, minimum: -5 }])).toMatchObject({ min: -5, max: 100 });
+      expect(yOf([{ autoscale: false, maximum: 7 }])).toMatchObject({ min: 0, max: 7 });
+    });
+
+    it('starts three decades under its high end on a log scale, which cannot reach 0', () => {
+      expect(yOf([{ logScale: true }])).toMatchObject({ min: 0.1, max: 100 });
+      expect(yOf([{ logScale: true, minimum: 2 }])).toMatchObject({ min: 2, max: 100 });
+    });
+
+    it('takes 0 and 100 for a channel end until the channel reports its limits', () => {
+      const axis = { autoscale: false, minSource: 'channel', maxSource: 'channel' };
+      expect(yOf([axis])).toMatchObject({ min: 0, max: 100 });
+      expect(yOf([axis], { A: { lower: -3, upper: 3 } })).toMatchObject({ min: -3, max: 3 });
+    });
+
+    it.each([
+      ['a minimum above 100', { minimum: 200 }, 'min', 200],
+      ['a minimum of 100', { minimum: 100 }, 'min', 100],
+      ['a maximum below 0', { maximum: -5 }, 'max', -5],
+      ['a maximum of 0', { maximum: 0 }, 'max', 0],
+      ['a log minimum above 100', { minimum: 500, logScale: true }, 'min', 500],
+      ['a channel minimum above 100', { minSource: 'channel' }, 'min', 200],
+      ['a channel minimum of 100', { minSource: 'channel' }, 'min', 100],
+    ])('lets the other end follow the data for %s', (_, axis, end, value) => {
+      const y = yOf([{ autoscale: false, ...axis }], { A: { lower: value } });
+      expect(y).toHaveProperty(end, value);
+      expect(y).not.toHaveProperty(end === 'min' ? 'max' : 'min');
+    });
+
+    it('keeps two stated ends as they are, inverted ones included', () => {
+      expect(yOf([{ minimum: 200, maximum: 100 }])).toMatchObject({ min: 200, max: 100 });
+    });
+
+    it('leaves the axis of a chart that states none following its data', () => {
+      const y = yOf(undefined);
+      expect(y).not.toHaveProperty('min');
+      expect(y).not.toHaveProperty('max');
+    });
+  });
 });
 
 describe('buildStripOption axis lines of a converted chart', () => {

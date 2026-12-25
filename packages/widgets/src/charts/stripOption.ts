@@ -128,28 +128,50 @@ function emptyRange(axis: StripAxis): { min: number; max: number } {
   return { min: axis.logScale && !(min > 0) ? max / 1000 : min, max };
 }
 
+/** The one value axis of a chart that states no `yAxes`: it follows its data. */
+const UNSTATED_AXIS: StripAxis = {};
+
+/**
+ * The ends of an axis that is not autoscaled, an absent one at the format's
+ * default: 0 to 100. A log axis cannot reach 0: there an absent low end is
+ * three decades under the high one, as in {@link emptyRange}. An absent end
+ * whose default would leave the axis empty or inverted stays absent, and
+ * follows the data.
+ */
+function withDefaultEnds(
+  axis: StripAxis,
+  min: number | undefined,
+  max: number | undefined
+): { min?: number; max?: number } {
+  const high = max ?? 100;
+  const low = min ?? (axis.logScale ? high / 1000 : 0);
+  return low < high ? { min: low, max: high } : { min, max };
+}
+
 /**
  * The y range of a value axis that is not autoscaled. On an axis carrying
  * `minSource` or `maxSource`, each `channel` end is the channel's display limit
  * (the stated value until the channel reports one), and the range falls back to
  * 0..10 when the resulting ends are equal (`caqtdm_lib.cpp:6486-6495`). An axis
- * with neither field keeps its stated ends.
+ * with neither field keeps its stated ends. An end neither gives is
+ * {@link withDefaultEnds}'.
  */
 function axisRange(
   axis: StripAxis,
   channel: string | undefined,
   channelLimits: Readonly<Record<string, ChannelLimits>>
 ): { min?: number; max?: number } {
+  if (axis === UNSTATED_AXIS) return {};
   const stated = { min: finiteOrUndefined(axis.minimum), max: finiteOrUndefined(axis.maximum) };
   const sourced = axis.minSource !== undefined || axis.maxSource !== undefined;
-  if (!sourced || channel === undefined) return stated;
+  if (!sourced || channel === undefined) return withDefaultEnds(axis, stated.min, stated.max);
   const limits = channelLimits[channel] ?? {};
   const min =
     axis.minSource === 'channel' ? (finiteOrUndefined(limits.lower) ?? stated.min) : stated.min;
   const max =
     axis.maxSource === 'channel' ? (finiteOrUndefined(limits.upper) ?? stated.max) : stated.max;
-  if (min !== undefined && max !== undefined && min === max) return { min: 0, max: 10 };
-  return { min, max };
+  if (min !== undefined && min === max) return { min: 0, max: 10 };
+  return withDefaultEnds(axis, min, max);
 }
 
 /**
@@ -222,7 +244,7 @@ export function buildStripOption(
 ): Record<string, unknown> {
   const traces = asList<StripTrace>(props.traces);
   const axes = asList<StripAxis>(props.yAxes);
-  const yAxes = axes.length > 0 ? axes : [{}];
+  const yAxes = axes.length > 0 ? axes : [UNSTATED_AXIS];
   const rangeS = rangeSeconds(props);
   const grid = props.showGrid === true;
   const title = typeof props.title === 'string' ? props.title : '';
