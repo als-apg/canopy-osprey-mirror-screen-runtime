@@ -6,10 +6,12 @@
 
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { StrictMode } from 'react';
+import { StrictMode, useLayoutEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Router, createPath, parsePath, useLocation } from 'react-router-dom';
+import type { Navigator, To } from 'react-router-dom';
 import { LocalPVService, MockPVService } from '@slaclab/canopy-client';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 import '../test/memoryStorage.js';
@@ -226,11 +228,42 @@ function single(query: string) {
   );
 }
 
-function workspace(path: string) {
+/**
+ * A router that shows a navigation only when the test lets it. `written` lists
+ * what the page navigated to; `show` renders the last of them and none before
+ * it, as React does when it renders again only after both; `link` is a
+ * navigation that neither the page nor its host makes.
+ */
+const held: { written: string[]; show: () => void; link: (path: string) => void } = {
+  written: [],
+  show: () => held.link(held.written.at(-1)!),
+  link: () => {},
+};
+const pathOf = (to: To) => (typeof to === 'string' ? to : createPath(to));
+function HeldRouter({ path, children }: { path: string; children: ReactNode }) {
+  const [shown, setShown] = useState({ path, key: 0 });
+  const [navigator] = useState((): Navigator => {
+    const go = (to: To) => void held.written.push(pathOf(to));
+    return { createHref: pathOf, go: () => {}, push: go, replace: go };
+  });
+  useLayoutEffect(() => {
+    held.link = (to) => act(() => setShown(({ key }) => ({ path: to, key: key + 1 })));
+  }, []);
+  return (
+    <Router location={{ ...parsePath(shown.path), key: `k${shown.key}` }} navigator={navigator}>
+      {children}
+    </Router>
+  );
+}
+
+function workspace(path: string, routed?: (children: ReactNode) => ReactNode) {
+  const inRouter =
+    routed ??
+    ((children: ReactNode) => <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>);
   return render(
     <StrictMode>
       <ServicesContext.Provider value={services}>
-        <MemoryRouter initialEntries={[path]}>
+        {inRouter(
           <ZoomProvider>
             <EmbedThemeContext.Provider
               value={{ mode: 'dark', id: 'dark', anchorRef: { current: null } }}
@@ -239,7 +272,7 @@ function workspace(path: string) {
               <Here />
             </EmbedThemeContext.Provider>
           </ZoomProvider>
-        </MemoryRouter>
+        )}
       </ServicesContext.Provider>
     </StrictMode>
   );
@@ -457,6 +490,30 @@ describe('the workspace', () => {
     await waitFor(() => expect(screen.queryByText('third')).toBeNull(), { timeout: 5_000 });
     navigate('/embed/lib/top?P=X');
     expect(await screen.findByText('first of X')).toBeTruthy();
+  });
+
+  it('opens the screen the host names while the URL of its closed tab is still shown', async () => {
+    framed();
+    held.written = [];
+    workspace('/embed/lib/other', (children) => (
+      <HeldRouter path="/embed/lib/other">{children}</HeldRouter>
+    ));
+    await screen.findByText('the other screen');
+    navigate('/embed/lib/top?P=X');
+    held.show();
+    await screen.findByText('first of X');
+    await waitFor(() => expect(hub.getWorkspace().seq).toBeGreaterThan(0));
+    hub.setWorkspace({ commands: [{ cmd: 'close_tab', args: { key: 'lib/top?P=X' } }] });
+    await waitFor(() => expect(held.written.at(-1)).toBe('/embed/lib/other'), { timeout: 5_000 });
+    // The router has not shown that yet; it shows only what the host asks for now.
+    expect(here()).toBe('/embed/lib/top?P=X');
+    navigate('/embed/lib/top?P=X');
+    held.show();
+    expect(await screen.findByText('first of X')).toBeTruthy();
+    expect(here()).toBe('/embed/lib/top?P=X');
+    // The page keeps no write waiting: it takes a link to the same URL as one.
+    held.link('/embed/lib/other');
+    await waitFor(() => expect(storage()).toContain('"active":"lib/other"'));
   });
 
   it.each([

@@ -650,6 +650,29 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   }, []);
   // Recent's choke point, set once the collections hook exists (below).
   const recordUrlOpen = useRef<(key: string) => void>(() => {});
+  /** Opens the tab `key` of a URL the workspace did not write. */
+  const openUrlKey = useCallback(
+    (key: string) => {
+      // An outside navigation (a link, a host or agent open) is history (Recent).
+      recordUrlOpen.current(key);
+      const now = stateRef.current;
+      if (key === now.active) return;
+      if (key.startsWith('@')) {
+        const problem =
+          toolProblem(key, tools) ??
+          (canOpen(now, key)
+            ? null
+            : `At most ${MAX_TOOL_INSTANCES} ${toolLabel(toolOf(key)!)} tabs`);
+        if (problem !== null) {
+          console.warn(`Workspace: ${problem}; ignoring /embed/${key}.`);
+          restoreUrl();
+          return;
+        }
+      }
+      dispatch({ type: 'open', key, mode: 'append' });
+    },
+    [restoreUrl, tools]
+  );
   useEffect(() => {
     if (urlKey === lastUrlKey.current) {
       // A write that only dropped a tool URL's query still comes back as our own.
@@ -670,24 +693,10 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       if (warnRefusedMacros(here)) restoreUrl();
       return;
     }
-    // An outside navigation (a link, a host or agent open) is history (Recent).
-    recordUrlOpen.current(urlKey);
-    if (urlKey === state.active) return;
-    if (urlKey.startsWith('@')) {
-      const problem =
-        toolProblem(urlKey, tools) ??
-        (canOpen(state, urlKey)
-          ? null
-          : `At most ${MAX_TOOL_INSTANCES} ${toolLabel(toolOf(urlKey)!)} tabs`);
-      if (problem !== null) {
-        console.warn(`Workspace: ${problem}; ignoring /embed/${urlKey}.`);
-        restoreUrl();
-        return;
-      }
-    }
-    dispatch({ type: 'open', key: urlKey, mode: 'append' });
+    openUrlKey(urlKey);
+    // The key too: a navigation to the URL already shown also reports a write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlKey, here]);
+  }, [urlKey, here, location.key]);
 
   // Refused at mount: with chrome the active tab's URL is written anyway;
   // without it, of the URL's query only the viewer's own parameters stay.
@@ -1659,7 +1668,17 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         if (handed !== null) {
           setHandoffs((prev) => ({ ...prev, [handed.key]: handed.handoff }));
         }
-        void navigateRef.current(handed?.url ?? to, { replace: true });
+        const url = handed?.url ?? to;
+        const key = keyForUrl(url);
+        if (key === null) {
+          void navigateRef.current(url, { replace: true });
+          return;
+        }
+        // The tab opens now, not when the router shows the URL: it shows no
+        // change when the URL is the one it still shows, a write of the
+        // workspace's own (a tab just closed) being on its way.
+        writeUrl(url);
+        openUrlKey(key);
         return;
       }
       const outcome = toolUrlOutcome(
@@ -1678,7 +1697,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         dispatch(outcome.action);
       }
     },
-    [tools, config]
+    [tools, config, writeUrl, openUrlKey]
   );
   useHostNavigation({ basename, runDeepLink, navigate: navigateReplace });
   // Save open tabs as collection: opened from the strip's menu and the
