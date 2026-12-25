@@ -135,9 +135,11 @@ export function channelKind(pv: {
 
 /**
  * The state `text` names on an enum channel with the labels `states`, as the
- * value to write: text equal to a state's label (both trimmed) is that label,
- * else integer text from 0 to the number of states − 1 is that number. `null`
- * for blank text and any other: it names no state, and nothing is written.
+ * value to write: text equal to a state's label (both trimmed) is that label
+ * exactly as the channel states it, blanks included, as the control system
+ * compares it; else integer text from 0 to the number of states − 1 is that
+ * number. `null` for blank text and any other: it names no state, and nothing
+ * is written.
  */
 export function readStateText(
   text: string,
@@ -145,7 +147,8 @@ export function readStateText(
 ): number | string | null {
   const label = text.trim();
   if (label === '' || states === undefined) return null;
-  if (states.some((state) => state.trim() === label)) return label;
+  const named = states.includes(text) ? text : states.find((state) => state.trim() === label);
+  if (named !== undefined) return named;
   const index = readIntegerText(label);
   return index !== null && index >= 0 && index < states.length ? index : null;
 }

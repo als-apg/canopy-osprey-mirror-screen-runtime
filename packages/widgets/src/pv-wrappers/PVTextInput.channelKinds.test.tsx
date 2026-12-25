@@ -141,6 +141,26 @@ describe('a text entry on an enum channel', () => {
     expect(written()).toEqual([['10 Hz']]);
   });
 
+  it.each([
+    ['On', 'On '],
+    ['On ', 'On '],
+    ['1', ' 1'],
+    [' 1 ', ' 1'],
+    ['b', 'b'],
+    ['3', 3],
+  ])('writes %j as %j, a label exactly as the channel states it', async (text, value) => {
+    await enter({ ...RATES, displayValue: 'a', enumChoices: ['a', 'b', ' 1', 'On '] }, text);
+    expect(written()).toEqual([[value]]);
+  });
+
+  it('takes the label typed exactly before another that differs in blanks', async () => {
+    const on = { ...RATES, displayValue: 'x', enumChoices: ['On', 'On ', 'x'] };
+    await enter(on, 'On ');
+    expect(written()).toEqual([['On ']]);
+    await enter(on, 'On');
+    expect(written()).toEqual([['On']]);
+  });
+
   it('a label that reads as a number is the label, not the state of that number', async () => {
     await enter({ ...RATES, displayValue: '2', enumChoices: ['2', '1', '0'] }, '1');
     expect(written()).toEqual([['1']]);

@@ -126,8 +126,8 @@ describe('a three-state box', () => {
     // on value, off value, what a click writes on an enum channel of three states
     ['1', '0', ['1']],
     [' 1 ', '0', ['1']],
-    ['On', 'Off', ['On']],
-    ['On ', 'Off', ['On']],
+    ['On', 'Off', ['On ']],
+    ['On ', 'Off', ['On ']],
     ['2', 'Off', ['2']],
     ['3', '0', []],
     ['7', '0', []],
@@ -138,7 +138,8 @@ describe('a three-state box', () => {
     ['On', 'foo', []],
     [' ', 'Off', []],
   ])('on %j, off %j writes %j on an enum channel', async (onValue, offValue, writes) => {
-    // The label of state 1 carries a blank: labels are compared trimmed.
+    // The label of state 1 carries a blank: labels are compared trimmed and
+    // written as the channel states them.
     const box = show(CarbonPVCheckbox, enumOf(0, 'Off', 'On ', 'Fault'), { onValue, offValue });
     await box.click();
     expect(sent).toEqual(writes);
@@ -206,6 +207,12 @@ it.each(NOT_STATED.slice(0, 4))('a %s on a string channel is inert and says why'
   expect(el.getAttribute('aria-disabled')).toBe('true');
   const note = document.getElementById(el.getAttribute('aria-describedby') ?? '');
   expect(note?.textContent).toBe('Writes nothing: the channel does not hold a number');
+});
+
+it('a button writes a state label exactly as the channel states it, at press and release', async () => {
+  const on = enumOf(0, 'a', 'b', ' 1', 'On ');
+  await show(CarbonPVButton, on, { label: 'Go', pressValue: '1', releaseValue: 'On' }).click();
+  expect(sent).toEqual([' 1', 'On ']);
 });
 
 it('a push button with a press value still writes its text on a string channel', async () => {

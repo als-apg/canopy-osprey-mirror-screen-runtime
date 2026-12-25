@@ -169,8 +169,8 @@ function IconLabel({
  * node, read at the write on a channel of `kind`; null writes nothing. A value
  * empty or blank after macro expansion writes nothing. A string channel takes
  * the text verbatim; an enum channel a text equal to a state label (both
- * trimmed) as that string, else integer text naming a state as that number; a
- * scalar channel number text as that number, nothing for other text; a channel
+ * trimmed) as that state's own label, else integer text naming a state as that
+ * number; a scalar channel number text as that number, nothing for other text; a channel
  * of any other kind (`other`: a waveform) nothing. Where no kind is stated on
  * a channel not connected (a local one nothing has written yet) number text is
  * that number, number-like text nothing and any other text the text — never the
