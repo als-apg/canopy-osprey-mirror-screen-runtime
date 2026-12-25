@@ -25,10 +25,11 @@ import {
   WHITE_FACE,
   writerOptions,
   NO_CHANNEL_WRITES_NOTHING,
-  useNotOneValue,
+  useKindNotStated,
+  useKindRefusal,
   useTitleOnInner,
 } from './widgetCommon.js';
-import { holdsNoSingleValue } from './numericEntry.js';
+import { kindNotStated, takesNoValue } from './numericEntry.js';
 import {
   usePageSender,
   senderWrites,
@@ -247,12 +248,17 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   const gated = useGatedWrite(pv, options);
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
+  const refusal = useKindNotStated(pv, sender === null);
   const inert = useSenderInert(
-    disabledReason(props) ?? own ?? hostInertReason(props),
+    disabledReason(props) ?? own ?? hostInertReason(props) ?? refusal,
     sender?.acts === true,
     own
   );
   const writeStopped = writeStoppedFor(sender, inert, props);
+  // A page sender stays operable: its write alone is not made.
+  const write = (item: string) => {
+    if (!kindNotStated(pv)) void gated.write(item);
+  };
   // It writes an item's text, never a number: so a channel's recorded number
   // is one of its items only as that text, and an enum's index names no item.
   useRestoreOffer({
@@ -284,7 +290,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
     if (isEditing || writeStopped || item === undefined || current) return;
     shown.current = item;
     senderWrote.current = item;
-    void gated.write(item);
+    write(item);
   };
   // Carbon's Dropdown keeps its own description and title on its field button.
   const boxRef = useRef<HTMLDivElement | null>(null);
@@ -346,7 +352,7 @@ function StatedDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
             return;
           }
           if (selectedItem) shown.current = selectedItem;
-          if (!isEditing && !writeStopped && selectedItem) void gated.write(selectedItem);
+          if (!isEditing && !writeStopped && selectedItem) write(selectedItem);
         }}
       />
       {inert.note}
@@ -395,8 +401,12 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
   // empty-labelled states count, masked-out ones do not.
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
+  const refusal = useKindNotStated(pv, sender === null && items.length > 0);
   const inert = useSenderInert(
-    disabledReason(props) ?? own ?? hostInertReason(props) ?? (items.length === 0 ? nothing : null),
+    disabledReason(props) ??
+      own ??
+      hostInertReason(props) ??
+      (items.length === 0 ? nothing : refusal),
     sender?.acts === true,
     items.length === 0 ? null : own
   );
@@ -409,7 +419,9 @@ function EnumDropdown({ id, layout, props, isEditing }: WidgetRendererProps) {
     return before;
   };
   const writeStopped = writeStoppedFor(sender, inert, props) || items.length === 0;
+  // A page sender stays operable: its write alone is not made.
   const writeItem = (item: EnumItem) => {
+    if (kindNotStated(pv)) return;
     const { value, chosen } = itemWrite(item);
     void gated.write(value, chosen === undefined ? undefined : { chosen });
   };
@@ -613,15 +625,16 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
   // (none with writes off).
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
-  // An array takes no choice. A page sender still switches its page there.
-  const notOneValue = useNotOneValue(pv, sender === null);
+  // An array, or a channel of no stated kind, takes no choice. A page sender
+  // still switches its page there.
+  const kindRefusal = useKindRefusal(pv, sender === null);
   const inert = useSenderInert(
-    disabledReason(props) ?? own ?? hostInertReason(props) ?? notOneValue,
+    disabledReason(props) ?? own ?? hostInertReason(props) ?? kindRefusal,
     sender?.acts === true,
     own
   );
   const writeStopped = writeStoppedFor(sender, inert, props);
-  const noSingleValue = holdsNoSingleValue(pv);
+  const noValueTaken = takesNoValue(pv);
   useSelfDisabled(!pv.connected && !!props.pvName);
   // It sends the index of a state it offers, never a text.
   useRestoreOffer({
@@ -638,10 +651,10 @@ function CarbonRadioGroup({ id, layout, props, isEditing }: WidgetRendererProps)
   });
   const handleChange = useCallback(
     (selection: string | number | undefined) => {
-      if (isEditing || writeStopped || noSingleValue || typeof selection !== 'number') return;
+      if (isEditing || writeStopped || noValueTaken || typeof selection !== 'number') return;
       void gated.write(selection);
     },
-    [isEditing, writeStopped, noSingleValue, gated]
+    [isEditing, writeStopped, noValueTaken, gated]
   );
 
   // Captions and rings take the authored foreground (the runtime's default is
@@ -934,10 +947,11 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   // (none with writes off).
   const sender = usePageSender(props, pv, isEditing);
   const own = ownInertReason(gated, pv.address);
-  // An array takes no choice. A page sender still switches its page there.
-  const notOneValue = useNotOneValue(pv, sender === null);
+  // An array, or a channel of no stated kind, takes no choice. A page sender
+  // still switches its page there.
+  const kindRefusal = useKindRefusal(pv, sender === null);
   const inert = useSenderInert(
-    disabledReason(props) ?? own ?? hostInertReason(props) ?? notOneValue,
+    disabledReason(props) ?? own ?? hostInertReason(props) ?? kindRefusal,
     sender?.acts === true,
     own
   );
@@ -962,7 +976,7 @@ function PhoebusChoices({ id, layout, props, isEditing }: WidgetRendererProps) {
   const written = (index: number) => (typeof pv.value === 'number' ? index : items[index]!);
   const choose = (index: number) => {
     if (isEditing || writeStopped || off || noStates || index === selected) return;
-    if (holdsNoSingleValue(pv)) return;
+    if (takesNoValue(pv)) return;
     void gated.write(written(index));
   };
   useRestoreOffer({

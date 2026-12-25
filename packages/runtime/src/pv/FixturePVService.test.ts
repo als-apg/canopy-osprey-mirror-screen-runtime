@@ -80,6 +80,12 @@ describe('FixturePVService', () => {
     });
   });
 
+  it('states the kind of each recorded value, and none for a channel it does not hold', () => {
+    const s = service({ pvs: { N: 2.5, FLAG: true, TEXT: '2' } });
+    const kinds = ['N', 'FLAG', 'TEXT', 'ABSENT'].map((pv) => s.getSnapshot(pv)?.valueKind);
+    expect(kinds).toEqual(['scalar', 'scalar', 'string', undefined]);
+  });
+
   it('renders a recorded disconnected PV as disconnected (severity 4), ignoring its SEVR', () => {
     const listener = vi.fn();
     service().subscribe('SYN:GONE', listener);

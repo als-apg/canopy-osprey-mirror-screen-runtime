@@ -160,6 +160,26 @@ export function holdsNoSingleValue(pv: { readonly valueKind?: unknown }): boolea
   return kind !== undefined && kind !== null && channelKind({ valueKind: kind }) === null;
 }
 
+/**
+ * Whether the channel is connected and its source states no kind of value: what
+ * a write would do there is not known. A local channel states its kind once it
+ * holds a value, and one never written reads as not connected.
+ */
+export function kindNotStated(pv: {
+  readonly connected?: boolean;
+  readonly valueKind?: unknown;
+}): boolean {
+  return pv.connected === true && (pv.valueKind === undefined || pv.valueKind === null);
+}
+
+/** Whether no control that writes one value writes to the channel, by its kind. */
+export function takesNoValue(pv: {
+  readonly connected?: boolean;
+  readonly valueKind?: unknown;
+}): boolean {
+  return holdsNoSingleValue(pv) || kindNotStated(pv);
+}
+
 // ── Entries in a base ─────────────────────────────────
 
 /** The base a pv-text-input reads typed text in, besides decimal. */

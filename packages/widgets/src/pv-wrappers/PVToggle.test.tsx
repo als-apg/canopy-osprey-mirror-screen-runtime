@@ -15,6 +15,12 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: pvState.connected,
     value: pvState.value,
+    valueKind:
+      typeof pvState.value === 'string'
+        ? 'string'
+        : typeof pvState.value === 'number'
+          ? 'scalar'
+          : undefined,
     severity: 0,
     put: () => {
       throw new Error('a write must go through the gate');

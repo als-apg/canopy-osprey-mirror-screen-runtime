@@ -1,6 +1,7 @@
 // The controls that write one value, on a channel whose value is not one (an
-// array, a table, an image): each is inert, says why, and writes nothing. On a
-// channel that holds one value, or states no kind, they write as ever.
+// array, a table, an image) or whose source states no kind: each is inert, says
+// why, and writes nothing. On a channel that holds one value they write, and so
+// they do on a local channel nothing has written yet.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
@@ -9,8 +10,10 @@ import type { WriteGateService, WriteRequest } from '../writeGate/types.js';
 import type { PageScope } from '../shared/pageSelection.js';
 
 interface Channel {
+  connected?: boolean;
   value: unknown;
-  valueKind?: string;
+  enumChoices?: string[];
+  valueKind?: string | null | undefined;
 }
 
 let channel: Channel;
@@ -35,7 +38,9 @@ vi.mock('@slaclab/canopy-react', () => ({
 const {
   CarbonPVButton,
   CarbonPVCheckbox,
+  CarbonPVDropdown,
   CarbonPVRadioGroup,
+  CarbonPVScrollbar,
   CarbonPVSlider,
   CarbonPVSpinbox,
   CarbonPVTextInput,
@@ -45,6 +50,9 @@ const {
 const { WriteGate } = await import('../writeGate/WriteGate.js');
 const { SelfDisabledContext } = await import('../writeGate/inert.js');
 const { PageSelectionContext, PageSelectionStore } = await import('../shared/pageSelection.js');
+
+// jsdom has no scrollIntoView; Carbon's list calls it on the highlighted option.
+Element.prototype.scrollIntoView ??= () => {};
 
 let runs: WriteRequest[][] = [];
 const gate: WriteGateService = {
@@ -89,6 +97,7 @@ const typeFive: Act = (el) => {
   fireEvent.change(el, { target: { value: '5' } });
   fireEvent.keyDown(el, { key: 'Enter' });
 };
+const KIND_NOT_STATED = 'Writes nothing: the kind of value the channel holds is not known';
 const click: Act = (el) => {
   fireEvent.pointerDown(el, { button: 0, pointerId: 1 });
   fireEvent.pointerUp(el, { button: 0, pointerId: 1 });
@@ -125,6 +134,15 @@ const CONTROLS: Control[] = [
     props: { pvName: 'W' },
     selector: '[role="slider"]',
     inertSelector: '.carbon-pv-slider',
+    act: slide,
+    writes: 1,
+    reason: NOT_ONE_VALUE,
+  },
+  {
+    name: 'scrollbar',
+    Widget: CarbonPVScrollbar as React.FC<WidgetRendererProps>,
+    props: { pvName: 'W' },
+    selector: '[role="scrollbar"]',
     act: slide,
     writes: 1,
     reason: NOT_ONE_VALUE,
@@ -236,15 +254,22 @@ describe.each(CONTROLS)('$name', (control) => {
     expect(told).toEqual([control.reason]);
   });
 
-  it('writes as ever on a scalar channel and on one that states no kind', async () => {
-    for (const valueKind of ['scalar', undefined]) {
-      cleanup();
-      runs = [];
-      const { told, written } = await gesture(control, { value: 0, valueKind });
-      expect(written, String(valueKind)).toEqual([[control.writes]]);
-      expect(told).toEqual([]);
-    }
+  it('writes as ever on a scalar channel', async () => {
+    const { told, written } = await gesture(control, { value: 0, valueKind: 'scalar' });
+    expect(written).toEqual([[control.writes]]);
+    expect(told).toEqual([]);
   });
+
+  it.each([[undefined], [null]])(
+    'writes nothing where the source states no kind (%s) and says why',
+    async (valueKind) => {
+      const { told, written } = await gesture(control, { value: 0, valueKind });
+      expect(written).toEqual([]);
+      expect(told).toEqual([
+        control.reason === PRESS_WRITES_NOTHING ? PRESS_WRITES_NOTHING : KIND_NOT_STATED,
+      ]);
+    }
+  );
 });
 
 it.each(CONTROLS.filter((c) => c.reason === NOT_ONE_VALUE))(
@@ -276,3 +301,64 @@ it.each(CONTROLS.filter((c) => c.switchesPage))(
     expect(told).toEqual([]);
   }
 );
+
+describe('a channel whose source states no kind', () => {
+  const NO_KIND: Channel = { value: 0 };
+  const button = CONTROLS.find((c) => c.name === 'push button without a press value')!;
+
+  it.each([
+    [{ pressValue: 2 }],
+    [{ pressValue: '2' }],
+    [{ pressValue: 'RESET' }],
+    [{ pressValue: 1, releaseValue: 0 }],
+    [{ writesOnPress: false, releaseValue: 'RESET' }],
+    [{ bit: 3 }],
+    [{ bit: 3, buttonType: 'toggle' }],
+  ])('takes nothing from a button with %j', async (props) => {
+    const control = { ...button, props: { ...button.props, ...props } };
+    expect((await gesture(control, NO_KIND)).written).toEqual([]);
+  });
+
+  it.each(CONTROLS.filter((c) => c.name === 'toggle' || c.name === 'check box'))(
+    'takes no bit from a $name',
+    async (control) => {
+      const onBit = { ...control, props: { ...control.props, bit: 3 } };
+      expect((await gesture(onBit, NO_KIND)).written).toEqual([]);
+    }
+  );
+
+  it('takes no state from a check box with values of its own', async () => {
+    const control = CONTROLS.find((c) => c.name === 'check box')!;
+    const states = { ...control, props: { ...control.props, onValue: 'On', offValue: 'Off' } };
+    expect((await gesture(states, NO_KIND)).written).toEqual([]);
+  });
+
+  it.each([
+    ['of the screen', { customItems: ['A', 'B'] }, {}],
+    ["of the channel's states", {}, { enumChoices: ['A', 'B'] }],
+  ])('takes no choice from a drop-down %s', async (_, props, facts) => {
+    const control: Control = {
+      name: 'drop-down',
+      Widget: CarbonPVDropdown as React.FC<WidgetRendererProps>,
+      props: { pvName: 'W', ...props },
+      selector: '[role="combobox"]',
+      act: (el) => {
+        fireEvent.click(el);
+        const option = [...document.querySelectorAll('[role="option"]')].at(-1);
+        if (option !== undefined) fireEvent.click(option);
+      },
+      writes: 0,
+      reason: KIND_NOT_STATED,
+    };
+    const { inert, told, written } = await gesture(control, { ...NO_KIND, ...facts });
+    expect(written).toEqual([]);
+    expect(told).toEqual([KIND_NOT_STATED]);
+    expect(inert.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('a button on a channel that is not connected is not one: the write path answers it', async () => {
+    const { told, written } = await gesture(button, { value: 0, connected: false });
+    expect(written).toEqual([[1]]);
+    expect(told).toEqual([]);
+  });
+});

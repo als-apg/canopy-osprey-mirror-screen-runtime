@@ -15,6 +15,7 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: true,
     value: pvState.value,
+    valueKind: 'scalar',
     displayValue: String(pvState.value),
     severity: 0,
     precision: 0,

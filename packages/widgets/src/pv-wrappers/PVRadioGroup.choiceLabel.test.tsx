@@ -34,6 +34,7 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     severity: 0,
     put: vi.fn(),
+    valueKind: 'enum',
     ...channel,
   }),
 }));

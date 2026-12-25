@@ -11,10 +11,10 @@ import { useGatedWrite } from '../writeGate/useGatedWrite.js';
 import type { WriteWhat } from '../writeGate/useGatedWrite.js';
 import {
   channelKind,
-  holdsNoSingleValue,
   isNumberLikeText,
   readNumberText,
   readStateText,
+  takesNoValue,
 } from './numericEntry.js';
 import type { ChannelKind } from './numericEntry.js';
 import { textFace } from '../shared/textFace.js';
@@ -41,7 +41,7 @@ import {
   askedAlarmFrame,
   WHITE_FACE,
   writerOptions,
-  useNotOneValue,
+  useKindRefusal,
 } from './widgetCommon.js';
 import { writerKind } from '../record/writeKind.js';
 import { useLiveDisplay, useLiveHidden } from '../record/liveRegistry.js';
@@ -171,8 +171,8 @@ function IconLabel({
  * the text verbatim; an enum channel a text equal to a state label (both
  * trimmed) as that string, else integer text naming a state as that number; a
  * scalar channel number text as that number, nothing for other text; a channel
- * of any other kind (`other`: a waveform) nothing. Where no kind is stated (no
- * `valueKind`, as for a local channel or a source without one) number text is
+ * of any other kind (`other`: a waveform) nothing. Where no kind is stated on
+ * a channel not connected (a local one nothing has written yet) number text is
  * that number, number-like text nothing and any other text the text — never the
  * `Number()` coercion of `0b101` or a blank. A label such as `ADD` is never
  * read as hexadecimal.
@@ -287,7 +287,11 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // not (yet) connected still states its write, which the write path then
   // shows as not connected (the value is read by kind, not by connection).
   const statedKind = channelKind({ valueKind: controlPV.valueKind });
+  // An array, or a connected channel that states no kind, takes nothing: no
+  // message, and not the 1 or 0 of a toggle or of a press that states no value.
+  const noValueTaken = takesNoValue(controlPV);
   const message = (v: unknown): WriteWhat | undefined => {
+    if (noValueTaken) return undefined;
     const value = pressMessage(
       v,
       statedKind ?? (controlPV.valueKind === undefined ? null : 'other'),
@@ -302,9 +306,6 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // `writesOnPress: false`: a press writes nothing and only arms the release,
   // which writes the release value.
   const writesOnPress = props.writesOnPress !== false;
-  // No array takes the 1 or 0 of a toggle, or the 1 of a press that states no
-  // value.
-  const noSingleValue = holdsNoSingleValue(controlPV);
   // What a press writes: its value; a stated value that reads nothing writes
   // nothing; unstated, 1 (on one bit: the bit set).
   const pressStated = props.pressValue !== undefined && props.pressValue !== null;
@@ -314,12 +315,12 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
         ? undefined
         : pressStated
           ? pressValue
-          : bit !== undefined
-            ? bitWrite(bit, true, signedWord)
-            : noSingleValue
-              ? undefined
-              : 1,
-    [writesOnPress, pressStated, pressValue, bit, signedWord, noSingleValue]
+          : noValueTaken
+            ? undefined
+            : bit === undefined
+              ? 1
+              : bitWrite(bit, true, signedWord),
+    [writesOnPress, pressStated, pressValue, bit, signedWord, noValueTaken]
   );
   // For a confirmation dialog that builds its own title: a push button is a
   // press named by the caption pressed, a toggle sets its channel.
@@ -350,10 +351,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // that drives only Designer signals). A page sender still switches its page.
   const pushes = sender === null && buttonType !== 'toggle' && !isEditing;
   const drivesNothing = pushes && !controlPV.address;
-  const notOneValue = useNotOneValue(
-    controlPV,
-    sender === null && buttonType === 'toggle' && bit === undefined
-  );
+  const kindRefusal = useKindRefusal(controlPV, sender === null && buttonType === 'toggle');
   const writesNothing =
     pushes &&
     !!controlPV.address &&
@@ -365,7 +363,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
       own ??
       hostInertReason(props) ??
       (controlPV.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
-      notOneValue ??
+      kindRefusal ??
       (bitOnText ? BIT_NOT_ON_NUMBER : null) ??
       (bitUnknown ? BIT_VALUE_UNKNOWN : null),
     sender?.acts === true,
@@ -395,16 +393,14 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // nothing, or on a channel that takes no 1 or 0.
   const switchTo = useCallback(
     (on: boolean): WriteWhat | undefined =>
-      !writesOnPress
+      !writesOnPress || noValueTaken
         ? undefined
         : bit !== undefined
           ? bitWrite(bit, on, signedWord)
-          : noSingleValue
-            ? undefined
-            : on
-              ? 1
-              : 0,
-    [writesOnPress, noSingleValue, bit, signedWord]
+          : on
+            ? 1
+            : 0,
+    [writesOnPress, noValueTaken, bit, signedWord]
   );
   // A whole-value toggle sends the opposite of its readback's state. With no
   // readback that tells one state from the other it sends the same value on

@@ -358,15 +358,19 @@ describe('pv-button press and release values', () => {
     expect(sent).toEqual([2, 0]);
   });
 
-  it('other source: with no channel kind known, number text is a number, other text as written, number-like text nothing', async () => {
-    // An EDM or Phoebus button on a channel whose kind is not known (no valueKind).
+  it('writes nothing where the source states no kind for a connected channel', async () => {
     const unknown: Channel = { connected: true, value: 0 };
-    expect(await pressWrites(unknown, '2')).toEqual([2]);
-    expect(await pressWrites(unknown, 'RESET')).toEqual(['RESET']);
-    // Today's Number() coercion wrote 5 and 0 here.
-    expect(await pressWrites(unknown, '0b101')).toEqual([]);
-    expect(await pressWrites(unknown, '  ')).toEqual([]);
-    expect(await pressWrites(unknown, undefined)).toEqual([1]);
+    for (const value of ['2', 'RESET', '0b101', '  ', undefined])
+      expect(await pressWrites(unknown, value), String(value)).toEqual([]);
+  });
+
+  it('before its channel connects, number text is a number, other text as written, number-like text nothing', async () => {
+    const waiting: Channel = { connected: false, value: 0 };
+    expect(await pressWrites(waiting, '2')).toEqual([2]);
+    expect(await pressWrites(waiting, 'RESET')).toEqual(['RESET']);
+    expect(await pressWrites(waiting, '0b101')).toEqual([]);
+    expect(await pressWrites(waiting, '  ')).toEqual([]);
+    expect(await pressWrites(waiting, undefined)).toEqual([1]);
   });
 });
 

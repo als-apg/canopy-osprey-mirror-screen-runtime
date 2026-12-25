@@ -16,6 +16,12 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: (address && pvState[address]?.connected) || false,
     value: address ? pvState[address]?.value : undefined,
+    valueKind:
+      typeof (address ? pvState[address]?.value : undefined) === 'string'
+        ? 'string'
+        : typeof (address ? pvState[address]?.value : undefined) === 'number'
+          ? 'scalar'
+          : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
     precision: 0,
@@ -153,8 +159,8 @@ describe('a staging text entry', () => {
   it('shows what a text channel will be sent when the text starts with a number', async () => {
     renderEntry({ pvName: 'SIM:TXT', stage: 'view' });
     await enter('12abc');
-    expect(store.list('view')).toEqual([{ pv: 'SIM:TXT', value: 12, entered: '12abc' }]);
-    expect(input().value).toBe('12');
+    expect(store.list('view')).toEqual([{ pv: 'SIM:TXT', value: '12abc', entered: '12abc' }]);
+    expect(input().value).toBe('12abc');
   });
 
   it('drops its staged value when it unmounts', async () => {

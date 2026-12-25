@@ -42,6 +42,7 @@ class Channels implements PVService {
       connected: true,
       value,
       ...(enumChoices ? { enumChoices } : {}),
+      valueKind: enumChoices ? 'enum' : typeof value === 'number' ? 'scalar' : 'string',
     };
     this.data.set(pv, data);
     for (const l of this.listeners.get(pv) ?? []) l(data);

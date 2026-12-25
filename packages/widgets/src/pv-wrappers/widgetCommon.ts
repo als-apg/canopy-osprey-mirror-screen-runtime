@@ -13,7 +13,7 @@ import type { WriterType } from '../record/writeKind.js';
 import { styleProp } from '../shared/styleProp.js';
 import { textFace } from '../shared/textFace.js';
 import { isDisabled, useSelfDisabled } from '../writeGate/inert.js';
-import { holdsNoSingleValue } from './numericEntry.js';
+import { holdsNoSingleValue, kindNotStated } from './numericEntry.js';
 
 /**
  * Whether a state widget shows "no state" for its own PV: a machine PV is
@@ -96,17 +96,37 @@ export const NO_CHANNEL_WRITES_NOTHING = 'Writes nothing: no channel';
 /** Why a control that writes one value is inert on an array (or a table, an image). */
 export const NOT_ONE_VALUE = 'Writes nothing: the channel does not hold a single value';
 
+/** Why a control is inert on a channel whose source states no kind of value. */
+export const KIND_NOT_STATED = 'Writes nothing: the kind of value the channel holds is not known';
+
 /**
- * {@link NOT_ONE_VALUE} for a control that writes one value while its channel
- * holds none ({@link holdsNoSingleValue}), else null. The widget puts it in its
- * inert reasons; its host is told too, and frames the control read-only.
- * `applies` false: the control has a rule of its own.
+ * Why a control that writes one value writes nothing to its channel, by the
+ * channel's kind ({@link NOT_ONE_VALUE}, {@link KIND_NOT_STATED}), else null.
+ * The widget puts it in its inert reasons; its host is told too, and frames the
+ * control read-only. `applies` false: the control has a rule of its own.
  */
-export function useNotOneValue(
-  pv: { readonly address: string; readonly valueKind?: unknown },
+export function useKindRefusal(
+  pv: { readonly address: string; readonly connected?: boolean; readonly valueKind?: unknown },
   applies = true
 ): string | null {
-  const reason = applies && pv.address !== '' && holdsNoSingleValue(pv) ? NOT_ONE_VALUE : null;
+  const reason =
+    !applies || pv.address === ''
+      ? null
+      : holdsNoSingleValue(pv)
+        ? NOT_ONE_VALUE
+        : kindNotStated(pv)
+          ? KIND_NOT_STATED
+          : null;
+  useSelfDisabled(reason !== null, reason);
+  return reason;
+}
+
+/** {@link KIND_NOT_STATED} for a drop-down, told to its host as by {@link useKindRefusal}. */
+export function useKindNotStated(
+  pv: { readonly address: string; readonly connected?: boolean; readonly valueKind?: unknown },
+  applies: boolean
+): string | null {
+  const reason = applies && pv.address !== '' && kindNotStated(pv) ? KIND_NOT_STATED : null;
   useSelfDisabled(reason !== null, reason);
   return reason;
 }

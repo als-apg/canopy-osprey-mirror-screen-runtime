@@ -9,7 +9,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import type { WriteGateService, WriteRequest } from '../writeGate/types.js';
 
-let pvState: Record<string, { connected: boolean; value: number | string | undefined }> = {};
+let pvState: Record<
+  string,
+  { connected: boolean; value: number | string | undefined; valueKind?: string }
+> = {};
 let puts: [string, unknown][] = [];
 
 vi.mock('@slaclab/canopy-react', () => ({
@@ -17,6 +20,10 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: (address && pvState[address]?.connected) || false,
     value: address ? pvState[address]?.value : undefined,
+    valueKind: address
+      ? (pvState[address]?.valueKind ??
+        (typeof pvState[address]?.value === 'string' ? 'string' : 'scalar'))
+      : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
     precision: 0,
@@ -137,7 +144,7 @@ describe('button and checkbox on one bit', () => {
   });
 
   it('writes nothing while the current word is not known', async () => {
-    pvState['W'] = { connected: true, value: 'busy' };
+    pvState['W'] = { connected: true, value: 'busy', valueKind: 'scalar' };
     show(W.CarbonPVButton, { controlPV: 'W', bit: 3, buttonType: 'toggle', label: 'B' });
     const btn = screen.getByRole('button');
     expect(btn.getAttribute('title')).toBe(BIT_VALUE_UNKNOWN);

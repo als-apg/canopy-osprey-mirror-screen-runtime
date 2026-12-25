@@ -30,7 +30,7 @@
 
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { bitIsSet, withBit } from '../pv-wrappers/bits.js';
-import { holdsNoSingleValue } from '../pv-wrappers/numericEntry.js';
+import { takesNoValue } from '../pv-wrappers/numericEntry.js';
 import type { Inert } from '../writeGate/inert.js';
 import type { WriteContent, WriteDialogText, WriteRequest } from '../writeGate/types.js';
 import { isLocalChannel, writeContent } from '../writeGate/useGatedWrite.js';
@@ -109,7 +109,7 @@ const DISABLED = 'The control is disabled';
 const NO_CHANNEL = 'The control has no channel';
 const LOCAL = 'The channel is local to this screen';
 const NOT_CONNECTED = 'The channel is not connected';
-const NO_SINGLE_VALUE = 'The channel does not hold a single value';
+const NO_SINGLE_VALUE = 'The channel does not hold a single value of a known kind';
 const STAGED = 'A value is staged for this channel';
 const STAGES_ONLY = 'The control stages its value and never writes it';
 const NO_VALUE = 'The record holds no value that can be written';
@@ -154,7 +154,7 @@ function refusal(registry: LiveRegistry, key: string, control: RestoreControl): 
   // The reason may be empty: `inert` decides.
   if (inert.inert) return inert.reason || DISABLED;
   // A page sender is not inert there: it still switches its page.
-  if (holdsNoSingleValue(pv)) return NO_SINGLE_VALUE;
+  if (takesNoValue(pv)) return NO_SINGLE_VALUE;
   return null;
 }
 

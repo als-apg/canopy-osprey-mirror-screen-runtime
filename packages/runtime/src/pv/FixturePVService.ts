@@ -8,6 +8,8 @@
 // Serving rules:
 //   - `value` is the stored value; `displayValue` is that value as-is (an
 //     enum renders its index, since the snapshot carries no enum strings).
+//   - `valueKind` is that of the recorded value: `string` for text, else
+//     `scalar`, an enum's index too.
 //   - a base PV's severity comes from its `<pv>.SEVR` entry (0-3); without
 //     one, or with an out-of-range one, it is NO_ALARM.
 //   - a PV recorded as disconnected, or absent from the snapshot, renders as
@@ -152,6 +154,7 @@ export class FixturePVService implements PVService {
     return {
       value: entry.value,
       displayValue: String(entry.value),
+      valueKind: typeof entry.value === 'string' ? 'string' : 'scalar',
       severity: this.severity(pvName),
       connected: true,
       timestamp: this.timestamp,

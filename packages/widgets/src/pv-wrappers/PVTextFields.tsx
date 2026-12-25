@@ -57,7 +57,7 @@ import {
   writerOptions,
   noFocusWhenDisabled,
   NO_CHANNEL_WRITES_NOTHING,
-  useNotOneValue,
+  useKindRefusal,
 } from './widgetCommon.js';
 
 /**
@@ -460,7 +460,7 @@ function readEntry(
       ? { message: text.trim() === '' ? EMPTY_STATE_MESSAGE : NOT_A_STATE_MESSAGE }
       : { value: state, text, number: false };
   }
-  // A scalar channel that holds no number now, or one of no stated kind.
+  // A scalar channel that holds no number now.
   const value = parseFloat(text);
   return { value: isNaN(value) ? text : value, text, number: false };
 }
@@ -562,13 +562,13 @@ export function CarbonPVTextInput({
   const stages = pv.address !== '' && !isLocalChannel(pv.address) && hasStage(props);
   const scope = stages ? stageScope(props) : null;
   const { store: staging, staged, locked, conflict } = useStaged(scope, pv.address);
-  const notOneValue = useNotOneValue(pv);
+  const kindRefusal = useKindRefusal(pv);
   const inert = useInert(
     disabledReason(props) ??
       (props.writeOnEnter === false ? NO_WRITE_KEY : null) ??
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
-      notOneValue ??
+      kindRefusal ??
       (stages && scope === null
         ? STAGE_UNUSABLE
         : stages && staging === null
@@ -627,7 +627,7 @@ export function CarbonPVTextInput({
   // the write dialog, and the field says why.
   // With `entryBase` (octal or hex) the entry is caQtDM's caTextEntry in that
   // base: what it reads and writes follows the channel's kind, and only a
-  // scalar channel is numeric. A string or an enum channel is never numeric.
+  // scalar channel is numeric, as without.
   const base = entryBaseOf(props);
   const kind = channelKind(pv);
   const numeric =
@@ -635,8 +635,7 @@ export function CarbonPVTextInput({
       ? pv.connected &&
         typeof pv.value === 'number' &&
         pv.enumChoices === undefined &&
-        kind !== 'string' &&
-        kind !== 'enum'
+        kind === 'scalar'
       : kind === 'scalar';
   if (numeric) inputStyle.fontVariantNumeric = 'tabular-nums';
   // Every numeric channel is checked against the entry's limits, integer and

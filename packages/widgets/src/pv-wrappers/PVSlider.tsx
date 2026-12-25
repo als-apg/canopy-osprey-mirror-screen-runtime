@@ -25,7 +25,7 @@ import {
 } from '../record/restoreOffer.js';
 import { gaugeNumberText } from './pvText.js';
 import { styleProp } from '../shared/styleProp.js';
-import { noState, noStateAttr, useNotOneValue, writerOptions } from './widgetCommon.js';
+import { noState, noStateAttr, useKindRefusal, writerOptions } from './widgetCommon.js';
 import {
   sliderScaleLabel,
   labelBox,
@@ -801,12 +801,12 @@ export function CarbonPVSlider({ id, layout, props, isSelected, isEditing }: Wid
   const value = pv.connected ? (typeof pv.value === 'number' ? pv.value : 0) : 0;
   const options = writerOptions('PVSlider', props);
   const gated = useGatedWrite(pv, options);
-  const notOneValue = useNotOneValue(pv);
+  const kindRefusal = useKindRefusal(pv);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
-      notOneValue
+      kindRefusal
   );
   useSelfDisabled(!pv.connected && !!props.pvName);
 

@@ -14,6 +14,13 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: pvState.connected,
     value: pvState.value,
+    valueKind: pvState.enumChoices
+      ? 'enum'
+      : typeof pvState.value === 'string'
+        ? 'string'
+        : typeof pvState.value === 'number'
+          ? 'scalar'
+          : undefined,
     displayValue: String(pvState.value),
     enumChoices: pvState.enumChoices,
     severity: 0,

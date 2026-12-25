@@ -30,6 +30,13 @@ vi.mock('@slaclab/canopy-react', () => ({
       address: address ?? '',
       connected: ch?.connected ?? false,
       value: ch?.value,
+      valueKind: ch?.enumChoices
+        ? 'enum'
+        : typeof ch?.value === 'string'
+          ? 'string'
+          : typeof ch?.value === 'number'
+            ? 'scalar'
+            : undefined,
       displayValue: String(ch?.value ?? ''),
       severity: 0,
       precision: 0,
@@ -249,7 +256,7 @@ describe('channels a text entry never checks', () => {
     renderEntry({ pvName: 'SIM:TXT', minValue: 0, maxValue: 1 });
     await enter('5');
     expect(message()).toBeNull();
-    expect(written()).toEqual([[{ pv: 'SIM:TXT', value: 5 }]]);
+    expect(written()).toEqual([[{ pv: 'SIM:TXT', value: '5' }]]);
   });
 
   it('a loc:// channel', async () => {

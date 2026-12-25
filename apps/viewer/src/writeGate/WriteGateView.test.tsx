@@ -19,6 +19,11 @@ let pvState: Record<
   { connected: boolean; value: number | string; enumChoices?: string[] }
 > = {};
 const directPuts: Array<[string, unknown]> = [];
+/** The kind a source states for the channel, by what it holds. */
+const kindOf = (address = '') => {
+  const at = pvState[address];
+  return at?.enumChoices ? 'enum' : typeof at?.value === 'string' ? 'string' : 'scalar';
+};
 
 vi.mock('@slaclab/canopy-react', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -28,6 +33,7 @@ vi.mock('@slaclab/canopy-react', async (importOriginal) => ({
     value: address ? pvState[address]?.value : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     enumChoices: address ? pvState[address]?.enumChoices : undefined,
+    valueKind: kindOf(address),
     severity: 0,
     precision: 0,
     put: (v: unknown) => {
@@ -925,6 +931,7 @@ describe('a control on one bit behind the dialog', () => {
             connected: pvState[pv].connected,
             value: pvState[pv].value,
             displayValue: String(pvState[pv].value),
+            valueKind: kindOf(pv),
           };
     const svc = {
       subscribe(pv: string, listener: (d: unknown) => void) {

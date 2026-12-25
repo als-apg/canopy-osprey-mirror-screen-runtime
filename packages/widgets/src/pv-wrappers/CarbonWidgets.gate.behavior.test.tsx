@@ -25,6 +25,12 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: (address && pvState[address]?.connected) || false,
     value: address ? pvState[address]?.value : undefined,
+    valueKind:
+      typeof (address ? pvState[address]?.value : undefined) === 'string'
+        ? 'string'
+        : typeof (address ? pvState[address]?.value : undefined) === 'number'
+          ? 'scalar'
+          : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
     precision: 0,

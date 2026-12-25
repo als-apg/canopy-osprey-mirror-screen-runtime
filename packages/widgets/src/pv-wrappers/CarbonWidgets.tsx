@@ -53,7 +53,7 @@ import {
   noFocusWhenDisabled,
   NO_CHANNEL_WRITES_NOTHING,
   labelStyle,
-  useNotOneValue,
+  useKindRefusal,
 } from './widgetCommon.js';
 
 export {
@@ -159,12 +159,12 @@ function PlainSpinbox({ id, layout, props, isEditing }: WidgetRendererProps) {
   const nostate = noState(props.pvName, pv, isEditing);
   const options = writerOptions('PVSpinbox', props);
   const gated = useGatedWrite(pv, options);
-  const notOneValue = useNotOneValue(pv);
+  const kindRefusal = useKindRefusal(pv);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
-      notOneValue
+      kindRefusal
   );
   // Its channel has not connected: disabled, as a text entry is there; it
   // takes no typing that Enter would drop.
@@ -363,8 +363,12 @@ export function CarbonPVScrollbar({ layout, props, isEditing }: WidgetRendererPr
   const nostate = noState(props.pvName, pv, isEditing);
   const options = writerOptions('PVScrollbar', props);
   const gated = useGatedWrite(pv, options);
+  const kindRefusal = useKindRefusal(pv);
   const inert = useInert(
-    disabledReason(props) ?? ownInertReason(gated, pv.address) ?? hostInertReason(props)
+    disabledReason(props) ??
+      ownInertReason(gated, pv.address) ??
+      hostInertReason(props) ??
+      kindRefusal
   );
   const { min, max, step, page } = scrollbarRange(props, pv);
   const vertical = props.orientation === 'vertical';
@@ -587,13 +591,12 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
   const options = writerOptions('PVToggle', props);
   const gated = useGatedWrite(pv, options);
-  // On one bit, a channel that holds no word is refused below.
-  const notOneValue = useNotOneValue(pv, bit === undefined);
+  const kindRefusal = useKindRefusal(pv);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
-      notOneValue ??
+      kindRefusal ??
       (pv.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
       (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
         ? BIT_VALUE_UNKNOWN
@@ -913,13 +916,13 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
   const options = writerOptions('PVCheckbox', props);
   const gated = useGatedWrite(pv, options);
-  // One bit and the three states each refuse such a channel below.
-  const notOneValue = useNotOneValue(pv, bit === undefined && tri === null);
+  // The three states refuse such a channel below.
+  const kindRefusal = useKindRefusal(pv, tri === null);
   const inert = useInert(
     disabledReason(props) ??
       ownInertReason(gated, pv.address) ??
       hostInertReason(props) ??
-      notOneValue ??
+      kindRefusal ??
       (pv.address && bitNotValid(props) ? BIT_NOT_VALID : null) ??
       (bit !== undefined && !!pv.address && withBit(current, bit, true) === null
         ? BIT_VALUE_UNKNOWN

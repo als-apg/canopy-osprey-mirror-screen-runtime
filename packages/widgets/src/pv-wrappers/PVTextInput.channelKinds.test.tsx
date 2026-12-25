@@ -221,11 +221,10 @@ describe('a typed number on a numeric channel', () => {
 });
 
 describe('a text entry on a channel that states no kind', () => {
-  it.each([
-    ['12 mm', 12],
-    ['RESET', 'RESET'],
-  ])('writes %j as %j', async (text, value) => {
+  it.each([['5'], ['12 mm'], ['RESET'], ['']])('writes nothing for %j', async (text) => {
+    await enter({ value: 0 }, text);
+    expect(written()).toEqual([]);
     await enter({ value: 'idle' }, text);
-    expect(written()).toEqual([[value]]);
+    expect(written()).toEqual([]);
   });
 });
