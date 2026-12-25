@@ -420,8 +420,6 @@ function withoutUnits(text: string, units: string): string {
 interface EntryRules {
   readonly kind: ChannelKind | null;
   readonly base: EntryBase | undefined;
-  /** Whether it takes only a number. */
-  readonly numeric: boolean;
   readonly units: string;
   readonly limits: EntryLimits | null;
   readonly binary: boolean;
@@ -435,7 +433,7 @@ interface EntryRules {
  */
 function readEntry(
   draft: string,
-  { kind, base, numeric, units, limits, binary, states }: EntryRules
+  { kind, base, units, limits, binary, states }: EntryRules
 ): { value: number | string; text: string; number: boolean } | { message: string } | null {
   const text = withoutUnits(draft, units);
   if (base !== undefined && kind !== 'scalar') {
@@ -443,7 +441,7 @@ function readEntry(
     // channel or no kind known: nothing is written.
     return kind === 'string' ? { value: draft, text: draft, number: false } : null;
   }
-  if (numeric) {
+  if (kind === 'scalar') {
     const parsed =
       base !== undefined
         ? parseBaseEntry(text, base, limits)
@@ -452,17 +450,12 @@ function readEntry(
   }
   // The typed text, never a number read from its start: `12:30:00` is not 12.
   if (kind === 'string') return { value: text, text, number: false };
-  if (kind === 'enum') {
-    // One of the channel's states, never a number read from the text's start:
-    // `10 Hz` is not state 10.
-    const state = readStateText(text, states);
-    return state === null
-      ? { message: text.trim() === '' ? EMPTY_STATE_MESSAGE : NOT_A_STATE_MESSAGE }
-      : { value: state, text, number: false };
-  }
-  // A scalar channel that holds no number now.
-  const value = parseFloat(text);
-  return { value: isNaN(value) ? text : value, text, number: false };
+  // An enum channel (a field on any other kind is inert): one of its states,
+  // never a number read from the text's start: `10 Hz` is not state 10.
+  const state = readStateText(text, states);
+  return state === null
+    ? { message: text.trim() === '' ? EMPTY_STATE_MESSAGE : NOT_A_STATE_MESSAGE }
+    : { value: state, text, number: false };
 }
 
 /** Why a text entry does not send a recorded value. */
@@ -622,35 +615,24 @@ export function CarbonPVTextInput({
       : {}),
   };
 
-  // A numeric PV (a number that is not an enum state) takes only a number: the
-  // draft is checked at Enter, so an empty or non-numeric one never reaches
-  // the write dialog, and the field says why.
+  // A scalar channel takes only a number, also while its value is none (a
+  // boolean): the draft is checked at Enter, so an empty or non-numeric one
+  // never reaches the write dialog, and the field says why.
   // With `entryBase` (octal or hex) the entry is caQtDM's caTextEntry in that
-  // base: what it reads and writes follows the channel's kind, and only a
-  // scalar channel is numeric, as without.
+  // base: what it reads and writes follows the channel's kind, as without.
   const base = entryBaseOf(props);
   const kind = channelKind(pv);
-  const numeric =
-    base === undefined
-      ? pv.connected &&
-        typeof pv.value === 'number' &&
-        pv.enumChoices === undefined &&
-        kind === 'scalar'
-      : kind === 'scalar';
+  const numeric = kind === 'scalar';
+  // The arrow keys step a number the field shows, not a boolean or a label.
+  const steps =
+    numeric &&
+    (base !== undefined || (typeof pv.value === 'number' && pv.enumChoices === undefined));
   if (numeric) inputStyle.fontVariantNumeric = 'tabular-nums';
   // Every numeric channel is checked against the entry's limits, integer and
   // floating-point alike; an entry outside them is neither written nor staged.
   const limits = numeric ? textEntryLimits(props, pv) : null;
   const binary = numberFormat(props) === 'binary';
-  const rules: EntryRules = {
-    kind,
-    base,
-    numeric,
-    units,
-    limits,
-    binary,
-    states: pv.enumChoices,
-  };
+  const rules: EntryRules = { kind, base, units, limits, binary, states: pv.enumChoices };
   useRestoreOffer({
     pv,
     isEditing,
@@ -809,7 +791,7 @@ export function CarbonPVTextInput({
       }
       setDraft(null);
     }
-    if (numeric && !inert.inert && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    if (steps && !inert.inert && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
       nudge(e.key === 'ArrowUp' ? 1 : -1, e.shiftKey);
     }

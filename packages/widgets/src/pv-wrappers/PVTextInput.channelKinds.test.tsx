@@ -8,7 +8,7 @@ import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import type { WriteGateService, WriteRequest } from '../writeGate/types.js';
 
 interface Channel {
-  value: number | string;
+  value: number | string | boolean | null;
   displayValue?: string;
   units?: string;
   enumChoices?: string[];
@@ -216,6 +216,46 @@ describe('a typed number on a numeric channel', () => {
       expect(written()).toEqual([[5]]);
       await enter(NUMBER, '0o17', { format: 'binary' }, Widget);
       expect(written()).toEqual([]);
+    });
+  });
+});
+
+describe('a text entry on a numeric channel whose value is no number now', () => {
+  const VALUES: [string, Channel][] = [
+    ['true', { value: true, valueKind: 'scalar' }],
+    ['false', { value: false, valueKind: 'scalar' }],
+    ['null', { value: null, valueKind: 'scalar' }],
+  ];
+
+  describe.each(VALUES)('(%s)', (_, on) => {
+    it.each([
+      ['1', 1],
+      ['0', 0],
+      ['1.5', 1.5],
+      ['0x10', 16],
+      ['1e3', 1000],
+    ])('writes %j as %d', async (text, value) => {
+      await enter(on, text);
+      expect(written()).toEqual([[value]]);
+    });
+
+    it.each([['0b101'], ['0o17'], ['12abc'], ['abc'], ['true'], ['false'], ['']])(
+      'writes nothing for %j and says why',
+      async (text) => {
+        const { el, refusal } = await enter(on, text);
+        expect(written()).toEqual([]);
+        expect(el.value).toBe(text);
+        expect(refusal).toBe(text === '' ? 'Enter a number' : 'Not a number');
+      }
+    );
+
+    it('keeps to the limits of the entry', async () => {
+      const limits = { limitsFromPV: false, minValue: 0, maxValue: 5000 };
+      const { refusal } = await enter(on, '99999', limits);
+      expect(written()).toEqual([]);
+      expect(refusal).toBe('Out of range: 0 to 5000');
+      await enter(on, '5000', limits);
+      expect(written()).toEqual([[5000]]);
     });
   });
 });
