@@ -16,6 +16,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { PVServiceContext } from '@slaclab/canopy-react';
 import { isLocalChannel } from '../channels.js';
+import { isFormulaRef } from '../formulaRef.js';
 import type { PVData } from '@slaclab/canopy-screen-widgets';
 
 export type PVLinkState = 'pending' | 'connected' | 'partial' | 'disconnected';
@@ -45,6 +46,41 @@ export function linkStateOf(snapshots: readonly (PVData | undefined)[]): PVLinkS
   if (connected === snapshots.length) return 'connected';
   return connected === 0 ? 'disconnected' : 'partial';
 }
+/**
+ * Why the plain channels among `snapshots` are down, when their service says:
+ * the `error` of each disconnected non-`formula://` snapshot (a channel the
+ * server refused), unique, joined with `; `. Undefined when none gives one:
+ * a channel with nothing delivered yet, one lost without a reason, and one
+ * connected with a per-update error give none. Formula channels are left
+ * out: their problems come through the formula report.
+ */
+function linkReasonOf(
+  channels: readonly string[],
+  snapshots: readonly (PVData | undefined)[]
+): string | undefined {
+  const reasons: string[] = [];
+  snapshots.forEach((snapshot, i) => {
+    if (snapshot === undefined || snapshot.connected || isFormulaRef(channels[i])) return;
+    const reason = snapshot.error;
+    if (typeof reason === 'string' && reason !== '' && !reasons.includes(reason)) {
+      reasons.push(reason);
+    }
+  });
+  return reasons.length > 0 ? reasons.join('; ') : undefined;
+}
+
+/** The link state of a set of channels, and why its plain channels are down (see `linkReasonOf`). */
+interface PVLink {
+  readonly state: PVLinkState | null;
+  readonly reason: string | undefined;
+}
+
+const NO_LINK: PVLink = { state: null, reason: undefined };
+
+function linkOf(channels: readonly string[], snapshots: readonly (PVData | undefined)[]): PVLink {
+  const state = linkStateOf(snapshots);
+  return state === null ? NO_LINK : { state, reason: linkReasonOf(channels, snapshots) };
+}
 
 /**
  * The link state of `names` (see the module comment) on the ambient
@@ -53,41 +89,60 @@ export function linkStateOf(snapshots: readonly (PVData | undefined)[]): PVLinkS
  * the state is `disconnected`. The state is set only when it changes.
  */
 export function usePVLinkState(names: readonly string[]): PVLinkState | null {
+  return usePVLink(names).state;
+}
+
+/**
+ * `usePVLinkState` with the reason the server gave for a down plain channel
+ * (see `linkReasonOf`), from the same subscriptions. A new value is set only
+ * when the state or the reason changes.
+ */
+export function usePVLink(names: readonly string[]): PVLink {
   const service = useContext(PVServiceContext);
   // Keyed on the joined names, so a fresh array with the same names keeps
   // the subscriptions.
   const key = linkChannels(names).join('\n');
   const channels = useMemo(() => (key === '' ? [] : key.split('\n')), [key]);
 
-  const initial = (): PVLinkState | null => {
-    if (channels.length === 0) return null;
-    if (!service) return 'disconnected';
-    return linkStateOf(channels.map((name) => service.getSnapshot(name)));
+  const initial = (): PVLink => {
+    if (channels.length === 0) return NO_LINK;
+    if (!service) return { state: 'disconnected', reason: undefined };
+    return linkOf(
+      channels,
+      channels.map((name) => service.getSnapshot(name))
+    );
   };
-  const [state, setState] = useState<PVLinkState | null>(initial);
-  // The last state set, so a delivery that leaves it unchanged schedules no
+  const [link, setLink] = useState<PVLink>(initial);
+  // The last value set, so a delivery that leaves it unchanged schedules no
   // render at all (a same-value setState can still re-render once).
-  const current = useRef(state);
+  const current = useRef(link);
 
   useEffect(() => {
-    const set = (next: PVLinkState | null) => {
-      if (current.current === next) return;
+    const set = (next: PVLink) => {
+      const before = current.current;
+      if (before.state === next.state && before.reason === next.reason) return;
       current.current = next;
-      setState(next);
+      setLink(next);
     };
     if (channels.length === 0) {
-      set(null);
+      set(NO_LINK);
       return;
     }
     if (!service) {
-      set('disconnected');
+      set({ state: 'disconnected', reason: undefined });
       return;
     }
     const latest = new Map<string, PVData | undefined>(
       channels.map((name) => [name, service.getSnapshot(name)])
     );
     let subscribed = false;
-    const recompute = () => set(linkStateOf(channels.map((name) => latest.get(name))));
+    const recompute = () =>
+      set(
+        linkOf(
+          channels,
+          channels.map((name) => latest.get(name))
+        )
+      );
     const unsubscribes = channels.map((name) =>
       service.subscribe(name, (data) => {
         latest.set(name, data);
@@ -101,5 +156,5 @@ export function usePVLinkState(names: readonly string[]): PVLinkState | null {
     };
   }, [service, channels]);
 
-  return state;
+  return link;
 }

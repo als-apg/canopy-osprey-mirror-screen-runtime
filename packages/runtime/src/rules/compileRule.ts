@@ -30,7 +30,11 @@
 //    ("formula-of-formula composition is not supported"), so a rule PV
 //    binding of `formula://<name>` is INLINED: the referenced screen formula's
 //    expression is substituted (parenthesized) for `{N}`, with its own
-//    bindings merged in under namespaced `<name>.<key>` tokens;
+//    bindings merged in under namespaced `<name>.<key>` tokens. A formula the
+//    page evaluates (`isPageFormula`: it reads `{prev}`, has `periodMs`, or
+//    reads such a formula) holds state that inlining would copy, so it stays
+//    a `formula://<name>` binding, and the screen's scope evaluates that spec
+//    in the page (`createPageAwareFormulaSubscriber`);
 //  - a vector token (`{*}`: every binding; `{g.*}`: the bindings whose key
 //    starts with `g.`) uses each binding it covers, and must cover one;
 //  - `severity({x})`, `connected({x})` and `label({x})` take exactly one
@@ -50,6 +54,7 @@ import type { FormulaDeclaration, MacroValues, Rule, RuleValue } from '@slaclab/
 import type { FormulaSpec } from '../formula.js';
 import { formulaName, isFormulaRef } from '../formulaRef.js';
 import { substituteMacros } from '../macros.js';
+import { PREV_TOKEN } from './pageFormula.js';
 import { evaluatePyExpr, PyExprError } from './pyExpr.js';
 
 /** JSON scalar a rule may write to its target property. */
@@ -113,6 +118,79 @@ function outsideQuotes(text: string, rewrite: (code: string) => string): string 
 /** `text` with its string literals emptied: what is left is code. */
 function code(text: string): string {
   return text.replace(QUOTED_RE, "''");
+}
+
+/** `{prev}`, the token of a formula's own last answer (spec "Self-reading formulas"). */
+const PREV_RE = /\{prev\}/g;
+
+/** Whether a formula expression reads its own last answer: `{prev}` outside a string literal. */
+function readsPrev(expression: string): boolean {
+  return code(expression).includes(`{${PREV_TOKEN}}`);
+}
+
+/** A formula's `periodMs`; undefined for anything but a number. */
+export function periodOf(decl: FormulaDeclaration): number | undefined {
+  return typeof decl.periodMs === 'number' ? decl.periodMs : undefined;
+}
+
+/** A formula that reads `{prev}` or has `periodMs`: the page evaluates it, from the screen's start. */
+export function isSelfReading(decl: FormulaDeclaration): boolean {
+  return periodOf(decl) !== undefined || readsPrev(decl.expression);
+}
+
+/**
+ * Which of `formulas` the page evaluates, and which sit in a cycle of
+ * `formula://` bindings (those do not resolve). The page evaluates a formula
+ * that is self-reading, or that binds through `formula://` a formula the page
+ * evaluates: the Formula Engine sees neither the page's state nor its formulas.
+ */
+export function pageFormulas(formulas: readonly FormulaDeclaration[] | undefined): {
+  readonly page: ReadonlySet<string>;
+  readonly cyclic: ReadonlySet<string>;
+} {
+  const reads = new Map<string, string[]>();
+  for (const decl of formulas ?? []) {
+    reads.set(
+      decl.name,
+      Object.values(decl.bindings ?? {})
+        .filter(isFormulaRef)
+        .map(formulaName)
+    );
+  }
+  const cyclic = new Set<string>();
+  const state = new Map<string, 'open' | 'done'>();
+  const visit = (name: string, path: string[]) => {
+    if (state.get(name) === 'done' || !reads.has(name)) return;
+    if (state.get(name) === 'open') {
+      for (const member of path.slice(path.indexOf(name))) cyclic.add(member);
+      return;
+    }
+    state.set(name, 'open');
+    for (const next of reads.get(name)!) visit(next, [...path, name]);
+    state.set(name, 'done');
+  };
+  for (const name of reads.keys()) visit(name, []);
+
+  const page = new Set<string>();
+  for (const decl of formulas ?? []) {
+    if (!cyclic.has(decl.name) && isSelfReading(decl)) page.add(decl.name);
+  }
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [name, targets] of reads) {
+      if (page.has(name) || cyclic.has(name)) continue;
+      if (targets.some((target) => page.has(target))) {
+        page.add(name);
+        grew = true;
+      }
+    }
+  }
+  return { page, cyclic };
+}
+
+/** A spec that reads the page formula `name` through its channel. */
+function pageFormulaReference(name: string): FormulaSpec {
+  return { kind: 'scalar', expression: '{0}', bindings: { '0': `formula://${name}` } };
 }
 
 /**
@@ -181,9 +259,11 @@ function escapeRegExp(s: string): string {
  * is passed through untouched (already wire form); otherwise each binding key
  * is wrapped where it appears as a standalone identifier. Binding keys shadow
  * function names, matching the Formula Engine's own namespace behavior.
+ * `{prev}` is not a binding and does not count as wire form (`{prev} + a`
+ * becomes `{prev} + {a}`).
  */
 export function toWireExpression(expression: string, bindingKeys: readonly string[]): string {
-  if (HAS_TOKEN_RE.test(code(expression))) return expression;
+  if (HAS_TOKEN_RE.test(code(expression).replace(PREV_RE, ''))) return expression;
 
   let wire = expression;
   // Longest-first so a key that prefixes another (`A` vs `AB`) cannot split it.
@@ -296,10 +376,19 @@ function inlineFormula(decl: FormulaDeclaration, macros: MacroValues): InlinedFo
  * binding is used when a plain token names it or a vector token covers it.
  */
 export function compileFormulaSpec(decl: FormulaDeclaration, macros: MacroValues): FormulaSpec {
+  const selfReading = isSelfReading(decl);
+  if (selfReading && (decl.kind ?? 'scalar') !== 'scalar') {
+    throw new RuleCompileError(
+      `formula '${decl.name}' reads {prev} or has periodMs; only a scalar formula can`
+    );
+  }
   const sourceBindings = decl.bindings ?? {};
   const expression = toWireExpression(decl.expression, Object.keys(sourceBindings));
   const used = tokensIn(expression);
-  if (used.size === 0) {
+  // `{prev}` is the formula's own answer, not an input; a self-reading
+  // formula needs no input (the page evaluates it on its period).
+  if (readsPrev(expression)) used.delete(PREV_TOKEN);
+  if (used.size === 0 && !selfReading) {
     throw new RuleCompileError(
       `formula '${decl.name}' has no {token} inputs; the Formula Engine requires at least one bound variable`
     );
@@ -366,8 +455,13 @@ export function compileRule(
 ): CompiledRule {
   const targetProperty = rule.targetProperty;
 
+  const page = pageFormulas(screenFormulas).page;
   if ('formula' in rule) {
-    const decl = findFormula(formulaName(rule.formula), screenFormulas);
+    const name = formulaName(rule.formula);
+    const decl = findFormula(name, screenFormulas);
+    if (page.has(name)) {
+      return { kind: 'formula', targetProperty, spec: pageFormulaReference(name) };
+    }
     return { kind: 'formula', targetProperty, spec: compileFormulaSpec(decl, macros) };
   }
 
@@ -380,7 +474,10 @@ export function compileRule(
   const bindings: Record<string, string> = {};
   const inlined = new Map<number, InlinedFormula>();
   rule.pvs.forEach((pv, index) => {
-    if (isFormulaRef(pv.name)) {
+    if (isFormulaRef(pv.name) && page.has(formulaName(pv.name))) {
+      // Its channel, not its expression: the page holds its state.
+      bindings[String(index)] = `formula://${formulaName(pv.name)}`;
+    } else if (isFormulaRef(pv.name)) {
       inlined.set(index, inlineFormula(findFormula(formulaName(pv.name), screenFormulas), macros));
     } else {
       bindings[String(index)] = substituteMacros(pv.name, macros);

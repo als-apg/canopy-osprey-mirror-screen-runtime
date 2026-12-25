@@ -1,4 +1,5056 @@
 {
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/0/children/0/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:FILEPATH"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0055ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/1/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} / {1} > 0.9) else (-1)",
+      "bindings": {
+        "0": "${NAME}:PIC_BUFFER",
+        "1": "${NAME}:PIC_MAX"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/3/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:INIT"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#b0b0b0"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/3/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (label({0}) == 'PCOHS') else (-1)",
+      "bindings": {
+        "0": "${NAME}:QUERY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/3/children/5/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:BOARD"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#8b1a96"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/3/children/6/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (label({0}) == 'PYLON') else (-1)",
+      "bindings": {
+        "0": "${NAME}:QUERY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/3/children/6/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:SERIALNR"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#8b1a96"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/3/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} != 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:BUSY_INIT"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/3/children/8/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} != 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:BUSY_CAMERA"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/3/children/9/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (label({0}) == 'PYLON') else (-1)",
+      "bindings": {
+        "0": "${NAME}:QUERY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/6/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (label({0}) == 'PCOHS' or label({0}) == 'PYLON') else (-1)",
+      "bindings": {
+        "0": "${NAME}:QUERY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/18/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} != 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:BUSY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/19/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:BUSY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/21/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} != 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:READBACKTRIGGER"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/22/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:FILESAVEBUSY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/23/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} != 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:FILESAVEBUSY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/24/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:READBACKTRIGGER"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/26/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0 and {1} == 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:INIT",
+        "1": "${NAME}:CAMREMOVAL"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/27/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} != 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:CAMREMOVAL"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/28/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 6 and {1} == 1) else (-1)",
+      "bindings": {
+        "0": "${NAME}:STATUSCODE",
+        "1": "${NAME}:INIT"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/7/children/29/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 2 and {1} == 1) else (-1)",
+      "bindings": {
+        "0": "${NAME}:STATUSCODE",
+        "1": "${NAME}:INIT"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/8/children/1/children/8/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (label({0}) == 'ANDOR') else (-1)",
+      "bindings": {
+        "0": "${NAME}:QUERY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/8/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:SET_PARAM"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#888888"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/8/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} != 0) else (-1)",
+      "bindings": {
+        "0": "${NAME}:BUSY_SET_PARAM"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/10/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (label({0}) == 'PYLON') else (-1)",
+      "bindings": {
+        "0": "${NAME}:QUERY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/10/children/0/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:ASSIGNEDBANDWITH"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/10/children/0/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:DEVICETHROUGHPUT"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/10/children/0/children/9/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:DEVICEFREQUENCY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/10/children/0/children/10/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:DEVICEFREQUENCY.EGU"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/10/children/0/children/12/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:DEVICEREADOUTTIME"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/10/children/0/children/13/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:DEVICEREADOUTTIME.EGU"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/11/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (label({0}) == 'PCOHS') else (-1)",
+      "bindings": {
+        "0": "${NAME}:QUERY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/11/children/0/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:SERIAL"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/11/children/0/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:FWVERSION"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/11/children/0/children/9/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:HWVERSION"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/11/children/0/children/10/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:DEVICEFREQUENCY.EGU"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/11/children/0/children/12/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:COCTIME"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/CameraExpert.screen.json/root/children/11/children/0/children/13/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${NAME}:COCTIME.EGU"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "(1 if {prev} == 0 else 0) if {prev} >= 360 else {prev} + 5",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/1": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/2": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/3": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/4": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/5": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/6": {
+    "kind": "scalar",
+    "expression": "(1 if {prev} == 0 else 0) if {prev} >= 360 else {prev} + 2",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/7": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://testInc"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/8": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180) + 1",
+    "bindings": {
+      "0": "formula://testInc"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/9": {
+    "kind": "scalar",
+    "expression": "(1 if {prev} == 0 else 0) if {prev} >= {1} else {prev} + {0}",
+    "bindings": {
+      "0": "${DEVICE}:#INCVAL",
+      "1": "${DEVICE}:TEST-AO.HOPR"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/10": {
+    "kind": "scalar",
+    "expression": "(1 if {prev} == 0 else 0) if {prev} >= 360 else {prev} + 5",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/11": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://ANG"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/12": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://ANG"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/13": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://ANG"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/formulas/14": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://ANG"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/1/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/1/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/1/children/9/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/1/children/11/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#a0a0a4"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/1/children/14/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#a0a0a4"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/1/children/15/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/1/children/16/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/1/children/17/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/5/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/5/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/6/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/6/children/2/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/6/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/6/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/6/children/4/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/7/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/8/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 1) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/8/children/1/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/8/children/1/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/8/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff64"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/8/children/3/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/0/children/8/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/1/children/6/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/2/children/4/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:#INCVAL"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/3/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:#SEQ-DLY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/0/children/4/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/0/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 0) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/0/children/0/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/0/children/0/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/0/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 0) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/0/children/1/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/0/children/1/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/1/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} >= 0) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/2/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 1) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/2/children/0/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/2/children/0/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/2/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 1) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/2/children/2/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff64"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/2/children/2/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/3/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 2) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/4/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 3) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/1/children/5/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 4) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/0/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 1) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/0/children/1/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/0/children/1/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/0/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 1) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/0/children/2/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/0/children/2/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/1/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/2/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 2) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/2/children/0/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/2/children/0/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/2/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 2) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/2/children/2/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff64"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/2/children/2/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/3/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 3) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/4/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 4) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/2/children/2/children/5/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 5) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:#VISIBILITY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/1/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/1/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/1/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/5/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/6/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/8/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/9/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/9/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/10/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/11/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e6e6e6"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/12/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#9bffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/13/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/14/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/14/children/2/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/14/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/14/children/3/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/15/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/15/children/2/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/15/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff64"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/15/children/3/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/1/children/16/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/2/children/1/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/2/children/2/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/2/children/2/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/2/children/2/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/2/children/3/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e6e6e6"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/2/children/4/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#9bffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/5/children/2/children/5/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/0/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/1/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/2/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/3/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/4/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/5/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/6/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/7/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/0/children/3/children/1/children/8/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/1/children/8/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/1/children/8/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/1/children/8/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/1/children/8/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/1/children/8/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/1/children/8/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/2/children/0/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:caCalc_Calc"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/2/children/0/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/2/children/0/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "caCalt_T1:calc"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/2/children/0/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "caCalt_T1.calc"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/2/children/1/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#VALUE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#a0a0a4"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/2/children/1/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:#INCVAL"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#a0a0a4"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/6/children/2/children/1/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO.HOPR"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#a0a0a4"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/0/children/2/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/0/children/2/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#9bffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/0/children/2/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/0/children/2/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/0/children/2/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/0/children/2/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#9bffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/1/children/2/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/1/children/2/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#9bffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/1/children/2/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/1/children/2/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/2/children/2/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/2/children/2/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#9bffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/2/children/2/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/2/children/2/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/2/children/2/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-LT-MODE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#e8e8e8"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/7/children/2/children/2/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:OP:demoBI"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#9bffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/1/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/3/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/3/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/4/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/4/children/1/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/5/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/6/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 1) else (-1)",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/6/children/0/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/Display/TST-CAQTDM-MAIN.screen.json/root/children/0/children/8/children/0/children/6/children/0/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "${DEVICE}:TEST-AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/bpminclude_child1.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "{0}",
+    "bindings": {
+      "0": "${PV1}:X"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/bpminclude_child1.screen.json/formulas/1": {
+    "kind": "scalar",
+    "expression": "{0}",
+    "bindings": {
+      "0": "${PV1}:Y"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/bsreadtest.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "{1} - {0}",
+    "bindings": {
+      "0": "bsread://CHANNEL-1",
+      "1": "bsread://CHANNEL-2"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/bsreadtest.screen.json/formulas/1": {
+    "kind": "scalar",
+    "expression": "{1} - {0}",
+    "bindings": {
+      "0": "bsread://CHANNEL-2",
+      "1": "bsread://CHANNEL-3"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/camera.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "(((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5)",
+    "bindings": {
+      "0": "loc://FIGX",
+      "1": "loc://FIGY",
+      "2": "loc://FIGW",
+      "3": "loc://FIGH"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/camera.screen.json/formulas/1": {
+    "kind": "scalar",
+    "expression": "((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5",
+    "bindings": {
+      "0": "loc://FIGX",
+      "1": "loc://FIGY",
+      "2": "loc://FIGW",
+      "3": "loc://FIGH"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/camera.screen.json/formulas/2": {
+    "kind": "scalar",
+    "expression": "2 * {0}",
+    "bindings": {
+      "0": "loc://FIGX"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/camera.screen.json/formulas/3": {
+    "kind": "scalar",
+    "expression": "2 * {0}",
+    "bindings": {
+      "0": "loc://FIGY"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/json.screen.json/root/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/json.screen.json/root/children/21/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "{prev} + {0} + 1 if {prev} + {0} + 1 < 65535 else 0",
+    "bindings": {
+      "0": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/formulas/1": {
+    "kind": "scalar",
+    "expression": "{0} + {1} + 1",
+    "bindings": {
+      "0": "formula://trigger1",
+      "1": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/formulas/2": {
+    "kind": "scalar",
+    "expression": "{0} + {1} + 1",
+    "bindings": {
+      "0": "formula://trigger1",
+      "1": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/root/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":10,\"count\":1}"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/root/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":1,\"count\":1}"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/root/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":3,\"count\":1}"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/root/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "modbus://129.129.130.73:502{\"type\":\"HoldingRegisters\",\"addr\":6,\"count\":1}"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/root/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "modbus://129.129.130.73:502{\"type\":\"H\",\"addr\":0,\"count\":10}"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/root/children/15/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "modbus://129.129.130.73:502{\"type\":\"C\",\"addr\":2,\"count\":1}"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/root/children/23/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "modbus://testchannel4"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/modbus.screen.json/root/children/24/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "modbus://testchannel5"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "{0} * 0.02",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/1": {
+    "kind": "scalar",
+    "expression": "{0} * 0.03",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/2": {
+    "kind": "scalar",
+    "expression": "{0} * 0.04",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/3": {
+    "kind": "scalar",
+    "expression": "{0} * 0.05",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/4": {
+    "kind": "scalar",
+    "expression": "{0} * 0.06",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/5": {
+    "kind": "scalar",
+    "expression": "{0} * 0.1",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/6": {
+    "kind": "scalar",
+    "expression": "{0} * 0.11",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/7": {
+    "kind": "scalar",
+    "expression": "{0} * 0.12",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/8": {
+    "kind": "scalar",
+    "expression": "{0} * 0.13",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/multisoftpv.screen.json/formulas/9": {
+    "kind": "scalar",
+    "expression": "{0} * 0.14",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/pages-calc-stack.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "{0}",
+    "bindings": {
+      "0": "TEST:CALC:A"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/pages-guarded-sender.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "{0} + 1",
+    "bindings": {
+      "0": "TEST:GUARD:A"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/pages-guarded-sender.screen.json/root/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "enabled",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "TEST:GUARD:BUSY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/softImage.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "(((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5)",
+    "bindings": {
+      "0": "loc://FIGX",
+      "1": "loc://FIGY",
+      "2": "loc://FIGW",
+      "3": "loc://FIGH"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/softImage.screen.json/formulas/1": {
+    "kind": "scalar",
+    "expression": "((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5",
+    "bindings": {
+      "0": "loc://FIGX",
+      "1": "loc://FIGY",
+      "2": "loc://FIGW",
+      "3": "loc://FIGH"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/softImage.screen.json/formulas/2": {
+    "kind": "scalar",
+    "expression": "2 * {0}",
+    "bindings": {
+      "0": "loc://FIGX"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/softImage.screen.json/formulas/3": {
+    "kind": "scalar",
+    "expression": "2 * {0}",
+    "bindings": {
+      "0": "loc://FIGY"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/softpv-initial-value.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "{0}",
+    "bindings": {
+      "0": "CANOPY:TEST:NEVER_CONNECTS"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/status-fidelity.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "{0} + {1}",
+    "bindings": {
+      "0": "${P}:STATE",
+      "1": "${P}:OFFSET"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/test.prc.screen.json/root/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${A}:SOL:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/test.prc.screen.json/root/children/2/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==2) else (-1)",
+      "bindings": {
+        "0": "${A}:SOL:1"
+      }
+    },
+    "values": [
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/test.prc.screen.json/root/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${A}:SOLRB:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/test.prc.screen.json/root/children/4/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==2) else (-1)",
+      "bindings": {
+        "0": "${A}:SOLRB:1"
+      }
+    },
+    "values": [
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/test.prc.screen.json/root/children/6/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${A}:IST:2"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/test.prc.screen.json/root/children/6/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==2) else (-1)",
+      "bindings": {
+        "0": "${A}:IST:2"
+      }
+    },
+    "values": [
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/test.prc.screen.json/root/children/8/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (-1)))",
+      "bindings": {
+        "0": "${A}:IST:3"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/test.prc.screen.json/root/children/8/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==2) else (-1)",
+      "bindings": {
+        "0": "${A}:IST:3"
+      }
+    },
+    "values": [
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/0": {
+    "kind": "scalar",
+    "expression": "(1 if {prev} == 0 else 0) if {prev} >= 360 else {prev} + 5",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/1": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/2": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/3": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/4": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/5": {
+    "kind": "scalar",
+    "expression": "sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVar"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/6": {
+    "kind": "scalar",
+    "expression": "{0}",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/7": {
+    "kind": "scalar",
+    "expression": "{0}",
+    "bindings": {
+      "0": "loc://vacTest"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/8": {
+    "kind": "scalar",
+    "expression": "{0} * 12",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/9": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.25 if {prev} < 10 else 0",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/10": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.1 if {prev} < 9 else 0.1",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/11": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.15 if {prev} < 10 else 0",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/12": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.2 if {prev} < 9 else 0.1",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/13": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.3 if {prev} < 9 else 0.1",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/14": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.4 if {prev} < 9 else 0.1",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/15": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.35 if {prev} < 10 else 0",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/16": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.45 if {prev} < 10 else 0",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/17": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.55 if {prev} < 10 else 0",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/18": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.5 if {prev} < 9 else 0.1",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/19": {
+    "kind": "scalar",
+    "expression": "2 * {0}",
+    "bindings": {
+      "0": "loc://FIGX"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/20": {
+    "kind": "scalar",
+    "expression": "2 * {0}",
+    "bindings": {
+      "0": "loc://FIGY"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/21": {
+    "kind": "scalar",
+    "expression": "((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5",
+    "bindings": {
+      "0": "loc://FIGX",
+      "1": "loc://FIGY",
+      "2": "loc://FIGW",
+      "3": "loc://FIGH"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/22": {
+    "kind": "scalar",
+    "expression": "(((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5)",
+    "bindings": {
+      "0": "loc://FIGX",
+      "1": "loc://FIGY",
+      "2": "loc://FIGW",
+      "3": "loc://FIGH"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/23": {
+    "kind": "scalar",
+    "expression": "{prev} + 0.5",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/24": {
+    "kind": "scalar",
+    "expression": "1 if label({0}) == 'RESET' else 0",
+    "bindings": {
+      "0": "mystring"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/25": {
+    "kind": "scalar",
+    "expression": "1 if label({0}) == 'RESET' else 0",
+    "bindings": {
+      "0": "ACM:TEST:MBBO"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/26": {
+    "kind": "scalar",
+    "expression": "{0} * {1}",
+    "bindings": {
+      "0": "loc://mySoft1",
+      "1": "loc://mySoft2"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/27": {
+    "kind": "scalar",
+    "expression": "2 * {0} / {1}",
+    "bindings": {
+      "0": "loc://mySoft1",
+      "1": "loc://mySoft2"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/28": {
+    "kind": "scalar",
+    "expression": "{0}",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/29": {
+    "kind": "scalar",
+    "expression": "{0} * {1}",
+    "bindings": {
+      "0": "loc://mySoft1",
+      "1": "loc://mySoft2"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/30": {
+    "kind": "scalar",
+    "expression": "{0}",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/31": {
+    "kind": "scalar",
+    "expression": "{0} * 0.02",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/32": {
+    "kind": "scalar",
+    "expression": "{0} * 0.03",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/33": {
+    "kind": "scalar",
+    "expression": "{0} * 0.04",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/34": {
+    "kind": "scalar",
+    "expression": "{0} * 0.05",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/35": {
+    "kind": "scalar",
+    "expression": "{0} * 0.06",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/36": {
+    "kind": "scalar",
+    "expression": "{0} * 0.1",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/37": {
+    "kind": "scalar",
+    "expression": "{0} * 0.11",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/38": {
+    "kind": "scalar",
+    "expression": "{0} * 0.12",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/39": {
+    "kind": "scalar",
+    "expression": "{0} * 0.13",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/40": {
+    "kind": "scalar",
+    "expression": "{0} * 0.14",
+    "bindings": {
+      "0": "ACM:COUNT:1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/41": {
+    "kind": "scalar",
+    "expression": "{0} * {1}",
+    "bindings": {
+      "0": "demo://BIDON1",
+      "1": "ACM:TEST:AO"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/42": {
+    "kind": "scalar",
+    "expression": "{prev} + 1 if {prev} < 100 else {prev}",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/43": {
+    "kind": "scalar",
+    "expression": "1 if {0} > 5 else 0",
+    "bindings": {
+      "0": "formula://testtest"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/44": {
+    "kind": "scalar",
+    "expression": "sin({0} / 5.0)",
+    "bindings": {
+      "0": "loc://myDouble1"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/45": {
+    "kind": "scalar",
+    "expression": "(1 if {prev} == 0 else 0) if {prev} >= 360 else {prev} + 5",
+    "bindings": {}
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/46": {
+    "kind": "scalar",
+    "expression": "100 + 100 * cos({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVariation"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/47": {
+    "kind": "scalar",
+    "expression": "{1} * (100 + 100 * cos({0} * 3.1416 / 180))",
+    "bindings": {
+      "0": "formula://angleVariation",
+      "1": "loc://yfactor"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/48": {
+    "kind": "scalar",
+    "expression": "150 + 100 * sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVariation"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/49": {
+    "kind": "scalar",
+    "expression": "150 + 100 * cos({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVariation"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/50": {
+    "kind": "scalar",
+    "expression": "{1} * (150 + 100 * cos({0} * 3.1416 / 180))",
+    "bindings": {
+      "0": "formula://angleVariation",
+      "1": "loc://yfactor"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/51": {
+    "kind": "scalar",
+    "expression": "100 + 100 * sin({0} * 3.1416 / 180)",
+    "bindings": {
+      "0": "formula://angleVariation"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/52": {
+    "kind": "scalar",
+    "expression": "{1} * (100 + 100 * sin({0} * 3.1416 / 180))",
+    "bindings": {
+      "0": "formula://angleVariation",
+      "1": "loc://xfactor"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/formulas/53": {
+    "kind": "scalar",
+    "expression": "{1} * (150 + 100 * sin({0} * 3.1416 / 180))",
+    "bindings": {
+      "0": "formula://angleVariation",
+      "1": "loc://xfactor"
+    }
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/0/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/0/children/0/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/0/children/8/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/0/children/8/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/0/children/10/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/0/children/10/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/1/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 1) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/1/children/3/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/1/children/3/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/2/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 1) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/9/children/0/children/1/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} > 1) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/9/children/0/children/1/children/0/rules/1": {
+    "kind": "ladder",
+    "targetProperty": "fillColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ff0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/0/children/0/children/9/children/0/children/1/children/0/rules/2": {
+    "kind": "ladder",
+    "targetProperty": "lineColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/0/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "fallbackColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/3/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:LO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#fd0000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/4/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (({0} < 0) or ({0} > 2)) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#ff0000"
+    ],
+    "default": "#00cd00"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/4/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (({0} < 0) or ({0} > 2)) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#ff0000"
+    ],
+    "default": "#00cd00"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/4/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (({0} < 0) or ({0} > 2)) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#ff0000"
+    ],
+    "default": "#00cd00"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/4/children/8/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (({0} < 0) or ({0} > 2)) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#ff0000"
+    ],
+    "default": "#00cd00"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/5/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (({0} < 0) or ({0} > 2)) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#ff0000"
+    ],
+    "default": "#00cd00"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/5/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (({0} < 0) or ({0} > 2)) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#ff0000"
+    ],
+    "default": "#00cd00"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/5/children/11/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (({0} < 0) or ({0} > 2)) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#ff0000"
+    ],
+    "default": "#00cd00"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/5/children/17/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (({0} < 0) or ({0} > 2)) else (-1)",
+      "bindings": {
+        "0": "ACM:COUNT:1"
+      }
+    },
+    "values": [
+      "#ff0000"
+    ],
+    "default": "#00cd00"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/1/children/0/children/6/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:CHAR_WAVE"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#cdfffe"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/0/children/15/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#dedeb3"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/0/children/20/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/0/children/26/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#ffffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/1/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "enabled",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/1/children/28/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "foregroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:MBBO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#000000"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/3/children/6/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:MBBO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#aaffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/3/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "backgroundColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:MBBO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#aaffff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/0/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/4/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/5/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/6/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/7/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/8/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/9/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/10/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/11/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/12/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/13/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/14/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/15/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/16/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/17/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/18/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/19/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/20/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/21/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/22/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/23/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/24/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/25/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/26/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/27/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/28/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/29/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/30/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/2/children/0/children/6/children/5/children/31/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "onColor",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if (severity({0})==0) else (1 if (severity({0})==1) else (2 if (severity({0})==2) else (3 if (severity({0})==3) else (-1))))",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      "#00cd00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "default": "#0000ff"
+  },
+  "apps/viewer/e2e/fixtures/drafts/caqtdm-pages/tests.screen.json/root/children/0/children/7/children/3/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "enabled",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 0) else (-1)",
+      "bindings": {
+        "0": "ACM:TEST:AO"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
   "apps/viewer/e2e/fixtures/drafts/fixture-mode.screen.json/formulas/0": {
     "kind": "scalar",
     "expression": "'wide' if ({A} + {B}) > 5 else 'narrow'",
@@ -69,6 +5121,66 @@
       "fallback": "#24a148",
       "fallbackDark": "#42be65"
     }
+  },
+  "apps/viewer/e2e/fixtures/drafts/phoebus-enabled-rule.screen.json/root/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "enabled",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 1) else (-1)",
+      "bindings": {
+        "0": "PHB:PUMP:READY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/phoebus-enabled-rule.screen.json/root/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "enabled",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 1) else (-1)",
+      "bindings": {
+        "0": "PHB:PUMP:READY"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/phoebus-visible-rule.screen.json/root/children/1/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 1) else (-1)",
+      "bindings": {
+        "0": "PHB:PUMP:ARMED"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
+  },
+  "apps/viewer/e2e/fixtures/drafts/phoebus-visible-rule.screen.json/root/children/2/rules/0": {
+    "kind": "ladder",
+    "targetProperty": "visible",
+    "spec": {
+      "kind": "scalar",
+      "expression": "0 if ({0} == 1) else (-1)",
+      "bindings": {
+        "0": "PHB:PUMP:LOCAL"
+      }
+    },
+    "values": [
+      true
+    ],
+    "default": false
   },
   "apps/viewer/e2e/fixtures/drafts/role-screen.screen.json/root/children/1/rules/0": {
     "kind": "static",

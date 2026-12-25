@@ -106,7 +106,7 @@ describe('compileFormulaSpec with vector tokens', () => {
     );
   });
 
-  it('leaves an authored expression with bare names as before', () => {
+  it('an authored expression with bare names is a scalar one, bound to the names it uses', () => {
     expect(
       compileFormulaSpec({ name: 'n', expression: 'A * 2', bindings: { A: 'X', B: 'Y' } }, {})
     ).toEqual({ kind: 'scalar', expression: '{A} * 2', bindings: { A: 'X' } });

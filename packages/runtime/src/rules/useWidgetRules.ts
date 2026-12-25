@@ -12,7 +12,13 @@ import type {
   RuleValue,
 } from '@slaclab/canopy-screen-ir';
 import type { FormulaScalarValue, FormulaVectorInputs, VectorSource } from '../formula.js';
-import { formulaStartTimeoutMs, NO_ANSWER, useFormulaSubscriber } from '../formula.js';
+import {
+  AWAITING_ANSWER,
+  formulaStartTimeoutMs,
+  NO_ANSWER,
+  useFormulaSubscriber,
+} from '../formula.js';
+import { ENABLED_PROP } from '@slaclab/canopy-screen-widgets';
 import { vectorMembers } from './vectorMembers.js';
 import { TEXT_ROLE } from '../theme/defaultRoles.js';
 import { resolveRole } from '../theme/resolveRoles.js';
@@ -71,6 +77,27 @@ export interface WidgetRulesState {
   /** Some rule draws `NO_STATE_COLOR` on the node: the cue must stand out from it. */
   readonly noStateColor: boolean;
   /**
+   * Why the node is inert for want of an answer, else null: some rule on
+   * `enabled` has no current result (see {@link unansweredReason}). Its
+   * output is then `false`, and the renderer draws the cue and gives this as
+   * the hover.
+   */
+  readonly enabledUnanswered: string | null;
+  /**
+   * Why some rule on `visible` has no current result, else null, for the
+   * same reasons as {@link enabledUnanswered}. Its output is not forced (it
+   * stays undefined): the renderer draws the widget as an outline only, with
+   * this as the hover, unless another rule's answer hides it.
+   */
+  readonly visibleUnanswered: string | null;
+  /**
+   * Every rule on `visible` without a current result is still waiting for its
+   * first answer, within `formulaStartTimeoutMs()` of its subscription, and
+   * none has failed. The renderer then draws nothing rather than the
+   * outline, so that a screen does not flash outlines while it opens.
+   */
+  readonly visibleAwaiting: boolean;
+  /**
    * The active arm of each rule, aligned by index with `rules`: the index of
    * the condition whose value applies, or `null` when none does (the default
    * applies, no result yet, a stale result, a formula rule, a rule that
@@ -78,6 +105,18 @@ export interface WidgetRulesState {
    */
   readonly arms: readonly (number | null)[];
 }
+
+/** What a control says when a result of its `enabled` rule carries no value. */
+export const NO_VALUE_ANSWER = 'the formula service gave no value';
+
+/** What a control says when its `enabled` rule cannot be compiled. */
+export const UNREADABLE_RULE = 'the rule that enables this control cannot be evaluated';
+
+/** What a control says when its `visible` rule cannot be compiled. */
+export const UNREADABLE_VISIBLE_RULE = 'the rule that shows this widget cannot be evaluated';
+
+/** The prop a visibility rule targets. */
+const VISIBLE_PROP = 'visible';
 
 /**
  * The colour of a node without a state: the token the disconnected look of
@@ -156,6 +195,37 @@ function selectArms(
     if (rule.kind === 'formula') return result;
     return selectArm(rule, result);
   });
+}
+
+/**
+ * Why a rule on `enabled` or `visible` has no current result, else null
+ * (`unreadable` is what a rule that failed to compile says). A rule has one
+ * when it is static, or when its latest result is not stale, carries a value
+ * and selects an arm. Without one the control is inert (it fails closed):
+ * before the first answer, with no formula service, when the service is
+ * silent, unreachable or erroring, and when a rule that had answered loses
+ * its service.
+ */
+function unansweredReason(
+  rule: CompiledRule | undefined,
+  arm: RuleValue | undefined,
+  state: LiveState | undefined,
+  hasSubscriber: boolean,
+  unreadable: string
+): string | null {
+  if (rule === undefined) return unreadable;
+  if (rule.kind === 'static') return null;
+  if (!hasSubscriber) return NO_ANSWER;
+  if (state === undefined) return AWAITING_ANSWER;
+  if (state.stale) return state.problem ?? NO_ANSWER;
+  if (state.value === undefined || arm === undefined) return NO_VALUE_ANSWER;
+  return null;
+}
+
+/** The distinct reasons, joined for the hover, or null when there is none. */
+function joinReasons(reasons: readonly (string | null)[]): string | null {
+  const distinct = [...new Set(reasons.filter((r): r is string => r !== null))];
+  return distinct.length > 0 ? distinct.join('; ') : null;
 }
 
 /**
@@ -310,6 +380,26 @@ export function useWidgetRulesState(
   }, [compiled, subscriber]);
 
   const arms = useMemo(() => selectArms(compiled, live), [compiled, live]);
+  // The reason per rule on `enabled`, and per rule on `visible`, that has no
+  // current result (null where it has one, or targets another prop).
+  const [unanswered, visibleReasons] = useMemo(() => {
+    const reasonsFor = (target: string, unreadable: string) =>
+      (rules ?? []).map((rule, index) =>
+        rule.targetProperty === target
+          ? unansweredReason(
+              compiled[index],
+              arms[index],
+              compiled[index] === undefined ? undefined : live.get(compiled[index]),
+              subscriber !== null,
+              unreadable
+            )
+          : null
+      );
+    return [
+      reasonsFor(ENABLED_PROP, UNREADABLE_RULE),
+      reasonsFor(VISIBLE_PROP, UNREADABLE_VISIBLE_RULE),
+    ] as const;
+  }, [rules, compiled, arms, live, subscriber]);
   const armIndex = useMemo(() => armIndexes(rules, compiled, live), [rules, compiled, live]);
   // A colour whose rule has no state is the viewer's own no-state colour, not
   // the one the screen authored: that may be the colour of a good state.
@@ -317,13 +407,15 @@ export function useWidgetRulesState(
     () =>
       arms.map((arm, index) => {
         const rule = compiled[index];
+        // An `enabled` rule without a current result disables.
+        if (unanswered[index] != null) return false;
         if (isLive(rule) && drivesColor(rule) && hasNoState(live.get(rule))) {
           // Text stays readable on a no-state surface: the theme's text colour.
           return drivesForeground(rule) ? resolveRole(TEXT_ROLE, flat) : NO_STATE_COLOR;
         }
         return resolveArm(arm, flat);
       }),
-    [arms, compiled, live, flat]
+    [arms, compiled, live, flat, unanswered]
   );
 
   const liveRules = compiled.filter(isLive);
@@ -357,6 +449,14 @@ export function useWidgetRulesState(
       output === NO_STATE_COLOR && compiled[index]?.targetProperty !== 'outlineColor'
   );
 
+  const enabledUnanswered = joinReasons(unanswered);
+  const visibleUnanswered = joinReasons(visibleReasons);
+  // Only the first wait: a rule that timed out, failed or lost its answer
+  // has another reason than AWAITING_ANSWER.
+  const visibleAwaiting =
+    visibleUnanswered !== null &&
+    visibleReasons.every((reason) => reason === null || reason === AWAITING_ANSWER);
+
   return useMemo(
     () => ({
       outputs,
@@ -366,9 +466,24 @@ export function useWidgetRulesState(
       vectorSources,
       problem,
       noStateColor,
+      enabledUnanswered,
+      visibleUnanswered,
+      visibleAwaiting,
       arms: armIndex,
     }),
-    [outputs, stale, settled, delivered, vectorSources, problem, noStateColor, armIndex]
+    [
+      outputs,
+      stale,
+      settled,
+      delivered,
+      vectorSources,
+      problem,
+      noStateColor,
+      enabledUnanswered,
+      visibleUnanswered,
+      visibleAwaiting,
+      armIndex,
+    ]
   );
 }
 

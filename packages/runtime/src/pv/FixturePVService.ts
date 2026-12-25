@@ -100,12 +100,19 @@ export class FixturePVService implements PVService {
     return this.connectedFlag;
   }
 
+  /**
+   * `SubscribeOptions` (its `charArrays`) are accepted and need nothing: a
+   * snapshot records each value once, already in the form it was captured
+   * in, so there is no CHAR text form to convert from. Callers passing them
+   * type-check against `PVService`; the extra argument is ignored.
+   */
   subscribe(pvName: string, listener: PVListener): () => void {
     listener(this.data(pvName));
     // Static data: there is never a later update to stop.
     return () => {};
   }
 
+  /** `SubscribeOptions` are ignored, as on `subscribe`. */
   getSnapshot(pvName: string): PVData | undefined {
     return this.data(pvName);
   }

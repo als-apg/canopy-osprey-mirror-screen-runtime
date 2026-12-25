@@ -307,6 +307,9 @@ describe('rules end-to-end through a scripted subscriber', () => {
   it('composes visible by AND and unmounts/remounts the widget', () => {
     renderFixture();
 
+    // Not drawn while its visible rule waits for its first answer.
+    expect(screen.queryByText('HIDEME')).toBeNull();
+    stub.push(VIS_LADDER, -1);
     expect(screen.queryByText('HIDEME')).toBeTruthy();
     stub.push(VIS_LADDER, 0);
     expect(screen.queryByText('HIDEME')).toBeNull();

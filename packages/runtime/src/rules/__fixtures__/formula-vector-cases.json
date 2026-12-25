@@ -2197,6 +2197,46 @@
       "vectorInputs": null
     },
     {
+      "name": "label(): the enum string is compared as it is, not trimmed",
+      "expression": "label({v}) == 'Open'",
+      "bindings": {
+        "v": "DEV:V"
+      },
+      "channels": {
+        "DEV:V": {
+          "value": 1,
+          "severity": 0,
+          "labels": [
+            "Closed",
+            " Open"
+          ]
+        }
+      },
+      "value": false,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
+      "name": "label(): the enum string keeps its leading space",
+      "expression": "label({v}) == ' Open'",
+      "bindings": {
+        "v": "DEV:V"
+      },
+      "channels": {
+        "DEV:V": {
+          "value": 1,
+          "severity": 0,
+          "labels": [
+            "Closed",
+            " Open"
+          ]
+        }
+      },
+      "value": true,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
       "name": "label(): a ladder on the enum string",
       "expression": "0 if (label({v}) == 'Open') else (1 if (label({v}) == 'Moving') else (-1))",
       "bindings": {
@@ -3794,6 +3834,214 @@
         ],
         "more": 0
       }
+    },
+    {
+      "name": "caQtDM %P body `return (a*b)`, lowered, at (2.0, 3.0)",
+      "expression": "{0} * {1}",
+      "bindings": {
+        "0": "DEV:A",
+        "1": "DEV:B"
+      },
+      "channels": {
+        "DEV:A": {
+          "value": 2.0,
+          "severity": 0
+        },
+        "DEV:B": {
+          "value": 3.0,
+          "severity": 0
+        }
+      },
+      "value": 6.0,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
+      "name": "caQtDM %P body `return (a*b)`, lowered, at (-1.5, 4.0)",
+      "expression": "{0} * {1}",
+      "bindings": {
+        "0": "DEV:A",
+        "1": "DEV:B"
+      },
+      "channels": {
+        "DEV:A": {
+          "value": -1.5,
+          "severity": 0
+        },
+        "DEV:B": {
+          "value": 4.0,
+          "severity": 0
+        }
+      },
+      "value": -6.0,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
+      "name": "caQtDM %P body `try: return (2 * a / b) except: return NaN`, lowered, at (3.0, 4.0)",
+      "expression": "2 * {0} / {1}",
+      "bindings": {
+        "0": "DEV:A",
+        "1": "DEV:B"
+      },
+      "channels": {
+        "DEV:A": {
+          "value": 3.0,
+          "severity": 0
+        },
+        "DEV:B": {
+          "value": 4.0,
+          "severity": 0
+        }
+      },
+      "value": 1.5,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
+      "name": "caQtDM %P body `try: return (2 * a / b) except: return NaN`, lowered, at (-1.0, 0.5)",
+      "expression": "2 * {0} / {1}",
+      "bindings": {
+        "0": "DEV:A",
+        "1": "DEV:B"
+      },
+      "channels": {
+        "DEV:A": {
+          "value": -1.0,
+          "severity": 0
+        },
+        "DEV:B": {
+          "value": 0.5,
+          "severity": 0
+        }
+      },
+      "value": -4.0,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
+      "name": "caQtDM %P body `e = pow(int(c-a),2); f = pow(int(d-b),2); return pow(e+f, 0.5)`, lowered, at (0.0, 0.0, 3.7, 4.2)",
+      "expression": "((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5",
+      "bindings": {
+        "0": "DEV:A",
+        "1": "DEV:B",
+        "2": "DEV:C",
+        "3": "DEV:D"
+      },
+      "channels": {
+        "DEV:A": {
+          "value": 0.0,
+          "severity": 0
+        },
+        "DEV:B": {
+          "value": 0.0,
+          "severity": 0
+        },
+        "DEV:C": {
+          "value": 3.7,
+          "severity": 0
+        },
+        "DEV:D": {
+          "value": 4.2,
+          "severity": 0
+        }
+      },
+      "value": 5.0,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
+      "name": "caQtDM %P body `e = pow(int(c-a),2); f = pow(int(d-b),2); return pow(e+f, 0.5)`, lowered, at (1.5, -2.5, -1.9, 1.9)",
+      "expression": "((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5",
+      "bindings": {
+        "0": "DEV:A",
+        "1": "DEV:B",
+        "2": "DEV:C",
+        "3": "DEV:D"
+      },
+      "channels": {
+        "DEV:A": {
+          "value": 1.5,
+          "severity": 0
+        },
+        "DEV:B": {
+          "value": -2.5,
+          "severity": 0
+        },
+        "DEV:C": {
+          "value": -1.9,
+          "severity": 0
+        },
+        "DEV:D": {
+          "value": 1.9,
+          "severity": 0
+        }
+      },
+      "value": 5.0,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
+      "name": "caQtDM %P body `e = pow(int(c-a),2); f = pow(int(d-b),2); return pow(e+f, 0.5)`, lowered, at (5.0, 5.0, -0.5, 4.5)",
+      "expression": "((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5",
+      "bindings": {
+        "0": "DEV:A",
+        "1": "DEV:B",
+        "2": "DEV:C",
+        "3": "DEV:D"
+      },
+      "channels": {
+        "DEV:A": {
+          "value": 5.0,
+          "severity": 0
+        },
+        "DEV:B": {
+          "value": 5.0,
+          "severity": 0
+        },
+        "DEV:C": {
+          "value": -0.5,
+          "severity": 0
+        },
+        "DEV:D": {
+          "value": 4.5,
+          "severity": 0
+        }
+      },
+      "value": 5.0,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
+    },
+    {
+      "name": "caQtDM %P body `e = pow(int(c-a),2); f = pow(int(d-b),2); return pow(e+f, 0.5)`, lowered, at (-3.2, -7.9, 0.0, 0.0)",
+      "expression": "((floor({2} - {0}) if {2} - {0} >= 0 else ceil({2} - {0})) ** 2 + (floor({3} - {1}) if {3} - {1} >= 0 else ceil({3} - {1})) ** 2) ** 0.5",
+      "bindings": {
+        "0": "DEV:A",
+        "1": "DEV:B",
+        "2": "DEV:C",
+        "3": "DEV:D"
+      },
+      "channels": {
+        "DEV:A": {
+          "value": -3.2,
+          "severity": 0
+        },
+        "DEV:B": {
+          "value": -7.9,
+          "severity": 0
+        },
+        "DEV:C": {
+          "value": 0.0,
+          "severity": 0
+        },
+        "DEV:D": {
+          "value": 0.0,
+          "severity": 0
+        }
+      },
+      "value": 7.615773105863909,
+      "severity": "NO_ALARM",
+      "vectorInputs": null
     }
   ]
 }
