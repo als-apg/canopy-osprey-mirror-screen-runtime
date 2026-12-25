@@ -31,7 +31,7 @@
 //     channel are sent with a pause between them, and the run stops while the
 //     channel does not hold the bit sent before: the next word would undo it.
 
-import { valueToSend } from '@slaclab/canopy-screen-widgets';
+import { KIND_CHANGED, valueToSend } from '@slaclab/canopy-screen-widgets';
 import type { LiveRegistry, WriteContent, WriteRequest } from '@slaclab/canopy-screen-widgets';
 import type { CanopyScreenStatus } from '../screenStatus.js';
 import type { ScreenWriteGate, WriteBackend } from '../writeGate/gate.js';
@@ -432,6 +432,9 @@ export async function restoreSetpoints(
   };
 
   const { rows: offered, unwritten } = planRows(registry, writes, reply.values);
+  // What is written, and in how many writes, was planned for these.
+  const kindOf = (pv: string) => writes?.valueKind?.(pv) ?? null;
+  const kinds = new Map(offered.map(({ write }) => [write.pv, kindOf(write.pv)]));
   const rows: PlannedRow[] = [];
   for (const planned of offered) {
     let missing: string | null = null;
@@ -470,6 +473,7 @@ export async function restoreSetpoints(
       if ('reason' in answer) return answer.reason;
       if (!sameRow(answer.row, row)) return 'The control would send another value now';
     }
+    if (kindOf(write.pv) !== kinds.get(write.pv)) return KIND_CHANGED;
     // The controls each write a bit and the row the whole state.
     const joined = write !== controls[0]!.row.write;
     if (joined && !leadsThere(writes, rows[at]!)) return NOT_THERE;
