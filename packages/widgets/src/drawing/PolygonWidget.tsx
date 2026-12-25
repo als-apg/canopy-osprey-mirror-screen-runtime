@@ -9,11 +9,8 @@
 import { useMemo } from 'react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import { readHitShape } from './shapeHit.js';
-
-interface Point {
-  x: number;
-  y: number;
-}
+import { readContentRotation, turnPoints } from './contentRotation.js';
+import type { Point } from './contentRotation.js';
 
 export function PolygonWidget({ layout, props, isSelected }: WidgetRendererProps) {
   const lineColor = (props.lineColor as string) ?? '#6f6f6f';
@@ -24,16 +21,24 @@ export function PolygonWidget({ layout, props, isSelected }: WidgetRendererProps
   const fillColor = (props.fillColor as string) ?? lineColor;
 
   // Points are stored relative to widget layout (0,0 = top-left of widget bounds).
+  // `contentRotation` turns the outline inside the box, scaled down to fit
+  // and centred (caQtDM's caGraphics); the line width is kept. The pointer
+  // target turns with it.
   const rawPoints = props.points as Point[] | undefined;
+  const turn = readContentRotation(props);
   const points: Point[] = useMemo(() => {
-    if (rawPoints && rawPoints.length >= 2) return rawPoints;
-    // Fallback: a triangle spanning the widget bounds so an empty polygon is still visible.
-    return [
-      { x: layout.width / 2, y: 0 },
-      { x: layout.width, y: layout.height },
-      { x: 0, y: layout.height },
-    ];
-  }, [rawPoints, layout.width, layout.height]);
+    const stated: Point[] =
+      rawPoints && rawPoints.length >= 2
+        ? rawPoints
+        : // Fallback: a triangle spanning the widget bounds so an empty polygon is still visible.
+          [
+            { x: layout.width / 2, y: 0 },
+            { x: layout.width, y: layout.height },
+            { x: 0, y: layout.height },
+          ];
+    if (turn === 0) return stated;
+    return turnPoints(stated, turn, layout.width, layout.height, lineWidth);
+  }, [rawPoints, layout.width, layout.height, turn, lineWidth]);
 
   const pointsAttr = useMemo(() => points.map((p) => `${p.x},${p.y}`).join(' '), [points]);
   const hitShape = readHitShape(props);
@@ -78,7 +83,10 @@ export function PolygonWidget({ layout, props, isSelected }: WidgetRendererProps
       width={layout.width}
       height={layout.height}
       viewBox={`0 0 ${layout.width} ${layout.height}`}
-      style={{ overflow: 'visible', outline: isSelected ? '2px solid #0f62fe' : 'none' }}
+      style={{
+        overflow: turn === 0 ? 'visible' : 'hidden',
+        outline: isSelected ? '2px solid #0f62fe' : 'none',
+      }}
     >
       {closed ? <polygon {...shapeProps} /> : <polyline {...shapeProps} />}
       {hitProps && (closed ? <polygon {...hitProps} /> : <polyline {...hitProps} />)}

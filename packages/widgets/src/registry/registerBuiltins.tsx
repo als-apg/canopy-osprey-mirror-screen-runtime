@@ -1,3 +1,4 @@
+import type { CSSProperties, ReactNode } from 'react';
 import { widgetRegistry } from './WidgetRegistry.js';
 import type { WidgetRendererProps, PropSchema } from './WidgetRegistry.js';
 import {
@@ -27,13 +28,25 @@ import { XYPlot } from '../charts/XYPlot.js';
 import { PVArrayPlot } from '../charts/PVArrayPlot.js';
 import { StripChart } from '../charts/StripChart.js';
 import { useFitText } from '../shared/useFitText.js';
-import { textFace } from '../shared/textFace.js';
+import { styleProp } from '../shared/styleProp.js';
+import { FLEX_VERTICAL, textFace, textTurn, turnedTextBox } from '../shared/textFace.js';
 import type { WidgetProps } from '../types.js';
 import { TabPages } from '../shared/TabPages.js';
 import { tabTitles } from '../shared/pageSelection.js';
 import { QtFrame, SCROLL_AREA_FRAME_WIDTH, ScrollAreaFrame } from '../shared/QtFrame.js';
 import { QtScrollViewport } from '../shared/QtScrollViewport.js';
 import { ArcWidget } from '../drawing/ArcWidget.js';
+import { AnalogClock } from '../drawing/AnalogClock.js';
+import { PVTable } from '../tables/PVTable.js';
+import { WaveformTable } from '../tables/WaveformTable.js';
+import { LiveImage } from '../image/LiveImage.js';
+import { WaterfallPlot } from '../image/WaterfallPlot.js';
+import { COLOR_MAP_NAMES, ENCODINGS, PACKINGS } from '../image/core/index.js';
+import { ROI_MARKERS, ROI_TYPES } from '../image/liveImageChrome.js';
+import { ROI_WRITE_TYPES } from '../image/roiWrite.js';
+import { INTENSITY_FROM_PV } from '../image/waterfallModel.js';
+import { TABLE_FORMATS } from '../tables/waveformTableText.js';
+import { readContentRotation, turnedShapeTransform } from '../drawing/contentRotation.js';
 import { useRenderProfile } from '../renderMode.js';
 
 // ── Shared prop schemas ─────────────────────────────────────────────────────
@@ -44,6 +57,21 @@ const pvSchema: PropSchema = {
   type: 'pv',
   section: 'pv',
 };
+
+/** Select options whose labels are their values (IR enum words). */
+const options = (values: readonly string[]) => values.map((value) => ({ label: value, value }));
+
+/** The colour maps a live image and a waterfall plot share. */
+const colorMapSchema: PropSchema = {
+  key: 'colorMap',
+  label: 'Color Map',
+  type: 'select',
+  section: 'appearance',
+  options: options(COLOR_MAP_NAMES),
+};
+
+/** The markers a live image draws an ROI with. */
+const roiMarkerOptions = options(ROI_MARKERS);
 
 const alarmSchemas: PropSchema[] = [
   { key: 'alarmSensitiveBorder', label: 'Alarm Border', type: 'boolean', section: 'alarm' },
@@ -72,12 +100,43 @@ const fitTextSchema: PropSchema = {
   section: 'appearance',
 };
 
+const fontStyleSchemas: PropSchema[] = [
+  {
+    key: 'fontWeight',
+    label: 'Font Weight',
+    type: 'select',
+    section: 'appearance',
+    options: [
+      { label: 'Normal', value: 'normal' },
+      { label: 'Bold', value: 'bold' },
+    ],
+  },
+  {
+    key: 'fontStyle',
+    label: 'Font Style',
+    type: 'select',
+    section: 'appearance',
+    options: [
+      { label: 'Normal', value: 'normal' },
+      { label: 'Italic', value: 'italic' },
+    ],
+  },
+];
+
 // NOTE: containers render `children` (nested widget overlays from the canvas's
 // recursive renderer). Children are absolutely positioned against this box, so
 // do NOT add `overflow: hidden` here or to `.widget-overlay` — the imported Qt
 // `centralwidget` arrives as a 0×0 Rectangle wrapper, and clipping would make
 // every nested widget invisible again (the bug this whole change fixes).
 function RectangleWidget({ layout, props, isSelected, children }: WidgetRendererProps) {
+  const turn = readContentRotation(props);
+  if (turn !== 0) {
+    return (
+      <TurnedShape shape="rect" turn={turn} layout={layout} props={props} isSelected={isSelected}>
+        {children}
+      </TurnedShape>
+    );
+  }
   return (
     <div
       style={{
@@ -95,6 +154,20 @@ function RectangleWidget({ layout, props, isSelected, children }: WidgetRenderer
 }
 
 function EllipseWidget({ layout, props, isSelected, children }: WidgetRendererProps) {
+  const turn = readContentRotation(props);
+  if (turn !== 0) {
+    return (
+      <TurnedShape
+        shape="ellipse"
+        turn={turn}
+        layout={layout}
+        props={props}
+        isSelected={isSelected}
+      >
+        {children}
+      </TurnedShape>
+    );
+  }
   return (
     <div
       style={{
@@ -111,8 +184,119 @@ function EllipseWidget({ layout, props, isSelected, children }: WidgetRendererPr
   );
 }
 
+/**
+ * A Rectangle or Ellipse with `contentRotation`: the outline drawn in an SVG,
+ * turned clockwise, scaled down to fit the box and centred (caQtDM's
+ * caGraphics), clipped to the box, the line width kept. The box does not
+ * turn, and neither do its children.
+ */
+function TurnedShape({
+  shape,
+  turn,
+  layout,
+  props,
+  isSelected,
+  children,
+}: {
+  shape: 'rect' | 'ellipse';
+  turn: number;
+  layout: WidgetRendererProps['layout'];
+  props: WidgetProps;
+  isSelected: boolean;
+  children?: ReactNode;
+}) {
+  const { width, height } = layout;
+  const lineWidth = typeof props.lineWidth === 'number' ? props.lineWidth : 1;
+  const lineStyle = (props.lineStyle as string | undefined) ?? 'solid';
+  const dash =
+    lineStyle === 'dashed'
+      ? `${lineWidth * 4} ${lineWidth * 3}`
+      : lineStyle === 'dotted'
+        ? `${lineWidth} ${lineWidth * 2}`
+        : undefined;
+  const paint = {
+    fill: props.fill ? ((props.fillColor as string | undefined) ?? '#393939') : 'none',
+    stroke: lineWidth > 0 ? ((props.lineColor as string | undefined) ?? '#6f6f6f') : 'none',
+    strokeWidth: lineWidth,
+    strokeDasharray: dash,
+    vectorEffect: 'non-scaling-stroke' as const,
+    transform: turnedShapeTransform(shape, turn, width, height, lineWidth),
+  };
+  const inner = { w: Math.max(width - lineWidth, 0), h: Math.max(height - lineWidth, 0) };
+  return (
+    <div style={{ width, height, outline: isSelected ? '2px solid #0f62fe' : 'none' }}>
+      <svg
+        width={width}
+        height={height}
+        viewBox={`0 0 ${width} ${height}`}
+        style={{ display: 'block', overflow: 'hidden', pointerEvents: 'none' }}
+      >
+        {shape === 'rect' ? (
+          <rect
+            x={lineWidth / 2}
+            y={lineWidth / 2}
+            width={inner.w}
+            height={inner.h}
+            rx={(props.cornerRadius as number | undefined) ?? 0}
+            {...paint}
+          />
+        ) : (
+          <ellipse cx={width / 2} cy={height / 2} rx={inner.w / 2} ry={inner.h / 2} {...paint} />
+        )}
+      </svg>
+      {children}
+    </div>
+  );
+}
+
 const FLEX_ALIGN = { left: 'flex-start', center: 'center', right: 'flex-end' } as const;
-const FLEX_VERTICAL = { top: 'flex-start', middle: 'center', bottom: 'flex-end' } as const;
+
+/** One run of a text-label's rich text (IR `runs[]`), as the label draws it. */
+interface TextRun {
+  text: string;
+  style: CSSProperties;
+  /** The run's own font size in px, before any shrink to fit. */
+  fontSize?: number;
+}
+
+/** A run's `fontSize`: a number, or a numeric string; an unexpanded macro is none. */
+function runFontSize(value: unknown): number | undefined {
+  const size = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof size === 'number' && Number.isFinite(size) && size > 0 ? size : undefined;
+}
+
+/**
+ * IR `runs`, the caLabel rich text the converter carries as data in place of
+ * HTML: each run's text with its bold, italic, underline, colour and size.
+ * Items without string `text` are skipped. Null when the node has no runs to
+ * draw (absent, not an array, or none usable), so the plain `text` draws.
+ */
+function textRuns(value: unknown): TextRun[] | null {
+  if (!Array.isArray(value)) return null;
+  const runs: TextRun[] = [];
+  for (const item of value as unknown[]) {
+    if (typeof item !== 'object' || item === null) continue;
+    const run = item as Record<string, unknown>;
+    if (typeof run.text !== 'string') continue;
+    const style: CSSProperties = {};
+    if (run.bold === true) style.fontWeight = 'bold';
+    if (run.italic === true) style.fontStyle = 'italic';
+    if (run.underline === true) style.textDecoration = 'underline';
+    const color = styleProp(run.color);
+    if (color !== undefined) style.color = color;
+    runs.push({ text: run.text, style, fontSize: runFontSize(run.fontSize) });
+  }
+  return runs.length > 0 ? runs : null;
+}
+
+/**
+ * IR `padding` in authored px: a number of at least 0, or a macro that
+ * expanded to one. Undefined for anything else (absent, an unexpanded macro).
+ */
+function labelPadding(value: unknown): number | undefined {
+  const inset = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof inset === 'number' && Number.isFinite(inset) && inset >= 0 ? inset : undefined;
+}
 
 function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
   // No text prints nothing (a converted empty label or text box); the
@@ -133,11 +317,76 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
     typeof props.fontFamily === 'string' && props.fontFamily !== '' ? props.fontFamily : undefined;
   const maxFontSize = (props.fontSize as number) ?? 14;
   const fit = (props.fitText as boolean) ?? false;
+  // IR `runs` (caLabel rich text) draw in place of `text`, which holds their
+  // plain text. They are React text children, never parsed as HTML.
+  const runs = textRuns(props.runs);
   const { ref, fontSize } = useFitText<HTMLSpanElement>(
     maxFontSize,
-    [text, layout.width, layout.height],
+    [text, props.runs, layout.width, layout.height],
     undefined,
     fit
+  );
+
+  // IR `textDirection` (absent = horizontal) turns the text inside the box,
+  // as caLabelVertical does: the text block is placed in the box on its side,
+  // `align` along the text and `verticalAlign` across it.
+  const turn = textTurn(props);
+  const inset = labelPadding(props.padding);
+  const placement: CSSProperties = {
+    display: 'flex',
+    alignItems: FLEX_VERTICAL[vertical],
+    justifyContent: FLEX_ALIGN[align],
+    // IR `padding` (a Qt text edit's document margin) insets the text from
+    // every edge, `align` and `verticalAlign` inside it; absent, the render
+    // mode's text metrics (edm: flush like EDM's static text).
+    padding: inset ?? `0 ${textInset ?? 4}px`,
+  };
+  const span = (
+    <span
+      ref={ref}
+      style={{
+        fontSize,
+        fontFamily,
+        ...textFace(props),
+        textAlign: align,
+        // Authored line breaks are content (EDM draws one line per '\n');
+        // lines wrap at the box only with wordWrap.
+        whiteSpace: wrap ? 'pre-wrap' : 'pre',
+        // `lineSpacing: 'qt'` (a source look): Qt sets a text's lines at the
+        // font's line spacing, ascent + descent + leading
+        // (QFontMetrics::lineSpacing), CSS `normal`, not at 1 em.
+        ...(props.lineSpacing === 'qt' && (wrap || text.includes('\n'))
+          ? { lineHeight: 'normal' }
+          : {}),
+        // Clipped across only. The inherited line box is as high as the
+        // font size, lower than the font's ascent plus descent, so a clip
+        // at the line box cuts the foot of g, p and y. The widget's box
+        // above still clips at the layout height.
+        overflowX: 'clip',
+        overflowY: 'visible',
+        // A label too long for its box is cut at the box, as EDM cuts it:
+        // an ellipsis would take the place of characters that fit.
+        textOverflow: 'clip',
+        maxWidth: '100%',
+      }}
+    >
+      {runs === null
+        ? text
+        : runs.map((run, i) => (
+            <span
+              key={i}
+              style={{
+                ...run.style,
+                // A run's own size shrinks with the label when it fits text.
+                ...(run.fontSize !== undefined && {
+                  fontSize: (run.fontSize * fontSize) / maxFontSize,
+                }),
+              }}
+            >
+              {run.text}
+            </span>
+          ))}
+    </span>
   );
 
   return (
@@ -147,52 +396,40 @@ function StaticLabelWidget({ layout, props, isSelected }: WidgetRendererProps) {
         height: layout.height,
         color: props.foregroundColor,
         backgroundColor: (props.backgroundColor as string) ?? 'transparent',
-        display: 'flex',
-        alignItems: FLEX_VERTICAL[vertical],
-        justifyContent: FLEX_ALIGN[align],
-        // Render-mode text metrics (edm: flush like EDM's static text).
-        padding: `0 ${textInset ?? 4}px`,
+        ...(turn === null ? placement : { position: 'relative' }),
         outline: isSelected ? '1px solid #0f62fe' : 'none',
         userSelect: 'none',
         overflow: 'hidden',
         boxSizing: 'border-box',
       }}
     >
-      <span
-        ref={ref}
-        style={{
-          fontSize,
-          fontFamily,
-          ...textFace(props),
-          textAlign: align,
-          // Authored line breaks are content (EDM draws one line per '\n');
-          // lines wrap at the box only with wordWrap.
-          whiteSpace: wrap ? 'pre-wrap' : 'pre',
-          // Clipped across only. The inherited line box is as high as the
-          // font size, lower than the font's ascent plus descent, so a clip
-          // at the line box cuts the foot of g, p and y. The widget's box
-          // above still clips at the layout height.
-          overflowX: 'clip',
-          overflowY: 'visible',
-          // A label too long for its box is cut at the box, as EDM cuts it:
-          // an ellipsis would take the place of characters that fit.
-          textOverflow: 'clip',
-          maxWidth: '100%',
-        }}
-      >
-        {text}
-      </span>
+      {turn === null ? (
+        span
+      ) : (
+        <div
+          data-text-direction={turn.direction}
+          style={{ ...turnedTextBox(turn.degrees, layout.width, layout.height), ...placement }}
+        >
+          {span}
+        </div>
+      )}
     </div>
   );
 }
 
-function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetRendererProps) {
+function GroupWidget({ id, layout, props, isSelected, isEditing, children }: WidgetRendererProps) {
   // A group that names its pages (`tabs`, a converted tab widget) is a tabbed
   // container: one page at a time under its headers.
   const titles = tabTitles(props);
   if (titles !== undefined) {
     return (
-      <TabPages titles={titles} width={layout.width} height={layout.height} props={props}>
+      <TabPages
+        titles={titles}
+        width={layout.width}
+        height={layout.height}
+        props={props}
+        nodeId={id}
+      >
         {children}
       </TabPages>
     );
@@ -202,7 +439,7 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
   // them, and the outlines read as authored dashed rectangles.
   const border = isEditing ? `1px dashed ${isSelected ? '#0f62fe' : '#525252'}` : 'none';
   const title = typeof props.label === 'string' && props.label !== '' ? props.label : undefined;
-  const background = colorProp(props.backgroundColor);
+  const background = styleProp(props.backgroundColor);
   // A converted scroll area: its children in a scrolling viewport, inside
   // QScrollArea's own edge.
   const scrolls = props.scrollX !== undefined || props.scrollY !== undefined;
@@ -242,11 +479,6 @@ function GroupWidget({ layout, props, isSelected, isEditing, children }: WidgetR
   );
 }
 
-/** A colour prop's CSS value, `undefined` when unset. */
-function colorProp(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined;
-}
-
 /**
  * A group's authored chrome, drawn as Phoebus's GroupRepresentation draws it.
  * The title is in `foregroundColor` with the group's font, the frame in
@@ -258,8 +490,8 @@ function colorProp(value: unknown): string | undefined {
  * An unset foreground is the theme's text colour (a role the runtime fills in).
  */
 function GroupChrome({ props, title }: { props: WidgetProps; title: string | undefined }) {
-  const fg = colorProp(props.foregroundColor);
-  const line = colorProp(props.lineColor) ?? fg;
+  const fg = styleProp(props.foregroundColor);
+  const line = styleProp(props.lineColor) ?? fg;
   if (title === undefined) {
     if (line === undefined) return null;
     return (
@@ -312,6 +544,46 @@ function GroupChrome({ props, title }: { props: WidgetProps; title: string | und
           {title}
         </div>
       </div>
+    );
+  }
+  if (props.groupFrame === 'qt') {
+    // A caQtDM screen's QGroupBox (runtime look `groupFrame: 'qt'`): Qt moves
+    // only the frame's top, by half the title height (qcommonstyle.cpp:4376,
+    // 4382, Qt 6.10). The fieldset stays at the box edge and draws its top
+    // border through the middle of a legend one title height tall; the title
+    // starts 8 px in (qcommonstyle.cpp:4401).
+    return (
+      <fieldset
+        aria-hidden
+        style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          margin: 0,
+          padding: 0,
+          minWidth: 0,
+          border: '1px solid',
+          borderColor: line ?? 'currentColor',
+          pointerEvents: 'none',
+        }}
+      >
+        <legend
+          data-group-title=""
+          style={{
+            ...text,
+            height: titleHeight,
+            boxSizing: 'border-box',
+            display: 'flex',
+            alignItems: 'center',
+            marginLeft: 7,
+            padding: '0 1px',
+          }}
+        >
+          {title}
+        </legend>
+      </fieldset>
     );
   }
   const frameInset = Math.floor(titleHeight / 2);
@@ -396,6 +668,17 @@ export function registerBuiltinWidgets() {
       { key: 'confirmMessage', label: 'Confirm Message', type: 'string', section: 'behavior' },
       { key: 'minValue', label: 'Min Value', type: 'number', section: 'behavior' },
       { key: 'maxValue', label: 'Max Value', type: 'number', section: 'behavior' },
+      {
+        key: 'entryBase',
+        label: 'Entry Base',
+        type: 'select',
+        section: 'behavior',
+        options: [
+          { label: 'Decimal', value: 'decimal' },
+          { label: 'Octal', value: 'octal' },
+          { label: 'Hex', value: 'hex' },
+        ],
+      },
       ...alarmSchemas,
       ...appearanceSchemas,
     ],
@@ -434,6 +717,8 @@ export function registerBuiltinWidgets() {
         ],
       },
       { key: 'invisible', label: 'Invisible', type: 'boolean', section: 'behavior' },
+      { key: 'writesOnPress', label: 'Writes on Press', type: 'boolean', section: 'behavior' },
+      { key: 'signedWord', label: 'Signed Word', type: 'boolean', section: 'behavior' },
       { key: 'onLabel', label: 'On Label', type: 'string', section: 'display' },
       { key: 'offLabel', label: 'Off Label', type: 'string', section: 'display' },
       {
@@ -482,6 +767,7 @@ export function registerBuiltinWidgets() {
       },
       { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
       { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
+      { key: 'increment', label: 'Increment', type: 'number', section: 'behavior' },
       { key: 'showValueLabel', label: 'Show Value', type: 'boolean', section: 'display' },
       ...alarmSchemas,
     ],
@@ -501,8 +787,39 @@ export function registerBuiltinWidgets() {
       { key: 'minValue', label: 'Min', type: 'number', section: 'behavior' },
       { key: 'maxValue', label: 'Max', type: 'number', section: 'behavior' },
       { key: 'limitsFromPV', label: 'Limits from PV', type: 'boolean', section: 'behavior' },
+      {
+        key: 'digitStepping',
+        label: 'Digit Stepping',
+        type: 'select',
+        section: 'behavior',
+        options: [
+          { label: 'Per Digit', value: 'per-digit' },
+          { label: 'Selected Digit', value: 'selected-digit' },
+        ],
+      },
+      { key: 'integerDigits', label: 'Integer Digits', type: 'number', section: 'display', min: 0 },
+      { key: 'decimalDigits', label: 'Decimal Digits', type: 'number', section: 'display', min: 0 },
+      {
+        key: 'maxChannelPrecision',
+        label: 'Max Channel Precision',
+        type: 'number',
+        section: 'display',
+        min: 0,
+        max: 18,
+      },
+      {
+        key: 'writeOn',
+        label: 'Write On',
+        type: 'select',
+        section: 'behavior',
+        options: [
+          { label: 'Step', value: 'step' },
+          { label: 'Apply', value: 'apply' },
+        ],
+      },
       ...alarmSchemas,
       ...appearanceSchemas,
+      ...fontStyleSchemas,
     ],
   });
 
@@ -592,6 +909,8 @@ export function registerBuiltinWidgets() {
     propsSchema: [
       pvSchema,
       { key: 'label', label: 'Label', type: 'string', section: 'display' },
+      { key: 'onValue', label: 'On Value', type: 'string', section: 'behavior' },
+      { key: 'offValue', label: 'Off Value', type: 'string', section: 'behavior' },
       ...alarmSchemas,
     ],
   });
@@ -713,6 +1032,7 @@ export function registerBuiltinWidgets() {
       { key: 'numBits', label: 'Num Bits', type: 'number', section: 'behavior', min: 1, max: 32 },
       { key: 'startBit', label: 'Start Bit', type: 'number', section: 'behavior', min: 0, max: 31 },
       { key: 'bigEndian', label: 'Big Endian', type: 'boolean', section: 'behavior' },
+      { key: 'labelsChannel', label: 'Labels PV', type: 'pv', section: 'pv' },
       {
         key: 'orientation',
         label: 'Orientation',
@@ -726,6 +1046,217 @@ export function registerBuiltinWidgets() {
       { key: 'onColor', label: 'On Color', type: 'color', section: 'appearance' },
       { key: 'offColor', label: 'Off Color', type: 'color', section: 'appearance' },
       ...alarmSchemas,
+    ],
+  });
+
+  // A table of channels: `channels` and `names` are arrays, which no prop
+  // editor edits, so the schema lists the scalar props only.
+  widgetRegistry.register({
+    type: 'PVTable',
+    label: 'PV Table',
+    category: 'display',
+    icon: 'DataTable',
+    defaultLayout: { x: 0, y: 0, width: 240, height: 120 },
+    defaultProps: {},
+    component: PVTable,
+    propsSchema: [
+      { key: 'precision', label: 'Precision', type: 'number', section: 'display', min: 0 },
+      { key: 'precisionFromPV', label: 'Precision from PV', type: 'boolean', section: 'display' },
+      { key: 'minValue', label: 'Min Value', type: 'number', section: 'alarm' },
+      { key: 'maxValue', label: 'Max Value', type: 'number', section: 'alarm' },
+      ...alarmSchemas,
+    ],
+  });
+
+  widgetRegistry.register({
+    type: 'AnalogClock',
+    label: 'Analog Clock',
+    category: 'indicator',
+    icon: 'Time',
+    defaultLayout: { x: 0, y: 0, width: 100, height: 100 },
+    defaultProps: {},
+    component: AnalogClock,
+    propsSchema: [
+      pvSchema,
+      {
+        key: 'timeSource',
+        label: 'Time Source',
+        type: 'select',
+        section: 'behavior',
+        options: [
+          { label: 'Local', value: 'local' },
+          { label: 'Receive', value: 'receive' },
+        ],
+      },
+      { key: 'fastUpdate', label: 'Fast Update', type: 'boolean', section: 'behavior' },
+      { key: 'baseColor', label: 'Base Color', type: 'color', section: 'appearance' },
+      { key: 'scaleColor', label: 'Scale Color', type: 'color', section: 'appearance' },
+      ...alarmSchemas,
+    ],
+  });
+
+  // A waveform's elements in a grid. The label arrays (`rowLabels`,
+  // `columnLabels`) and the renderer's `menuHandle` are not editable scalars,
+  // so the schema lists the scalar props only.
+  widgetRegistry.register({
+    type: 'WaveformTable',
+    label: 'Waveform Table',
+    category: 'display',
+    icon: 'DataTable',
+    defaultLayout: { x: 0, y: 0, width: 240, height: 120 },
+    defaultProps: {},
+    component: WaveformTable,
+    propsSchema: [
+      { key: 'pv', label: 'PV Name', type: 'pv', section: 'pv' },
+      { key: 'rows', label: 'Rows (0 = adapt)', type: 'number', section: 'layout', min: 0 },
+      { key: 'columns', label: 'Columns (0 = adapt)', type: 'number', section: 'layout', min: 0 },
+      { key: 'columnWidth', label: 'Column Width', type: 'number', section: 'layout', min: 0 },
+      {
+        key: 'format',
+        label: 'Format',
+        type: 'select',
+        section: 'display',
+        options: options(TABLE_FORMATS),
+      },
+      { key: 'precision', label: 'Precision', type: 'number', section: 'display', min: 0 },
+      { key: 'precisionFromPV', label: 'Precision from PV', type: 'boolean', section: 'display' },
+      {
+        key: 'alignment',
+        label: 'Alignment',
+        type: 'select',
+        section: 'appearance',
+        options: options(['left', 'center', 'right']),
+      },
+      { key: 'alarmSensitive', label: 'Alarm Sensitive', type: 'boolean', section: 'alarm' },
+      { key: 'editable', label: 'Editable', type: 'boolean', section: 'behavior' },
+    ],
+  });
+
+  // A camera image. Channel lists (`roiReadChannels`, `roiWriteChannels`) and
+  // `customColors` are arrays, which no prop editor edits.
+  widgetRegistry.register({
+    type: 'LiveImage',
+    label: 'Live Image',
+    category: 'chart',
+    icon: 'Image',
+    defaultLayout: { x: 0, y: 0, width: 320, height: 240 },
+    defaultProps: {},
+    component: LiveImage,
+    propsSchema: [
+      { key: 'pv', label: 'Data PV', type: 'pv', section: 'pv' },
+      { key: 'widthChannel', label: 'Width PV', type: 'pv', section: 'pv' },
+      { key: 'heightChannel', label: 'Height PV', type: 'pv', section: 'pv' },
+      { key: 'rowChannel', label: 'Row PV (scan)', type: 'pv', section: 'pv' },
+      { key: 'newScanChannel', label: 'New Scan PV (scan)', type: 'pv', section: 'pv' },
+      {
+        key: 'encoding',
+        label: 'Encoding',
+        type: 'select',
+        section: 'display',
+        options: options(ENCODINGS),
+      },
+      {
+        key: 'packing',
+        label: 'Packing',
+        type: 'select',
+        section: 'display',
+        options: options(PACKINGS),
+      },
+      colorMapSchema,
+      {
+        key: 'discreteCustomColors',
+        label: 'Discrete Colors',
+        type: 'boolean',
+        section: 'appearance',
+      },
+      {
+        key: 'levels',
+        label: 'Levels',
+        type: 'select',
+        section: 'display',
+        options: options(['auto', 'fixed']),
+      },
+      { key: 'minLevel', label: 'Min Level', type: 'number', section: 'display' },
+      { key: 'maxLevel', label: 'Max Level', type: 'number', section: 'display' },
+      { key: 'minLevelChannel', label: 'Min Level PV', type: 'pv', section: 'pv' },
+      { key: 'maxLevelChannel', label: 'Max Level PV', type: 'pv', section: 'pv' },
+      { key: 'fit', label: 'Fit to Widget', type: 'boolean', section: 'appearance' },
+      { key: 'simpleView', label: 'Simple View', type: 'boolean', section: 'appearance' },
+      {
+        key: 'roiReadType',
+        label: 'ROI Read Type',
+        type: 'select',
+        section: 'behavior',
+        options: options(ROI_TYPES),
+      },
+      {
+        key: 'roiReadMarker',
+        label: 'ROI Read Marker',
+        type: 'select',
+        section: 'appearance',
+        options: roiMarkerOptions,
+      },
+      {
+        key: 'roiWriteType',
+        label: 'ROI Write Type',
+        type: 'select',
+        section: 'behavior',
+        options: options(['none', ...ROI_WRITE_TYPES]),
+      },
+      {
+        key: 'roiWriteMarker',
+        label: 'ROI Write Marker',
+        type: 'select',
+        section: 'appearance',
+        options: roiMarkerOptions,
+      },
+    ],
+  });
+
+  // A waveform's history as an intensity image, oldest row on top.
+  widgetRegistry.register({
+    type: 'WaterfallPlot',
+    label: 'Waterfall Plot',
+    category: 'chart',
+    icon: 'HeatMap',
+    defaultLayout: { x: 0, y: 0, width: 320, height: 240 },
+    defaultProps: {},
+    component: WaterfallPlot,
+    propsSchema: [
+      { key: 'pv', label: 'Waveform PV', type: 'pv', section: 'pv' },
+      { key: 'countChannel', label: 'Count PV', type: 'pv', section: 'pv' },
+      { key: 'count', label: 'Count (0 = all)', type: 'number', section: 'display', min: 0 },
+      { key: 'rows', label: 'History Rows', type: 'number', section: 'display', min: 0 },
+      {
+        key: 'updateMode',
+        label: 'Update Mode',
+        type: 'select',
+        section: 'behavior',
+        options: options(['period', 'monitor']),
+      },
+      { key: 'periodMs', label: 'Period (ms)', type: 'number', section: 'behavior', min: 0 },
+      colorMapSchema,
+      {
+        key: 'discreteCustomColors',
+        label: 'Discrete Colors',
+        type: 'boolean',
+        section: 'appearance',
+      },
+      {
+        key: 'intensityFromPV',
+        label: 'Intensity from PV',
+        type: 'select',
+        section: 'display',
+        options: options(INTENSITY_FROM_PV),
+      },
+      { key: 'intensityMin', label: 'Intensity Min', type: 'number', section: 'display' },
+      { key: 'intensityMax', label: 'Intensity Max', type: 'number', section: 'display' },
+      { key: 'title', label: 'Title', type: 'string', section: 'appearance' },
+      { key: 'xTitle', label: 'X Title', type: 'string', section: 'appearance' },
+      { key: 'yTitle', label: 'Y Title', type: 'string', section: 'appearance' },
+      { key: 'showGrid', label: 'Show Grid', type: 'boolean', section: 'appearance' },
+      { key: 'showXAxis', label: 'Show X Axis', type: 'boolean', section: 'appearance' },
+      { key: 'showYAxis', label: 'Show Y Axis', type: 'boolean', section: 'appearance' },
     ],
   });
 

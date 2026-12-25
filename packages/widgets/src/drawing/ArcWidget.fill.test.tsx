@@ -19,7 +19,7 @@ function draw(props: Record<string, unknown>) {
 }
 
 describe('ArcWidget fill', () => {
-  it('without fill draws only the line, as before', () => {
+  it('without fill draws only the line', () => {
     for (const props of [{}, { fillColor: '#ff0000' }, { fill: false, fillColor: '#ff0000' }]) {
       const svg = draw({ startAngle: 0, spanAngle: 90, ...props });
       expect(svg.querySelectorAll('path')).toHaveLength(1);

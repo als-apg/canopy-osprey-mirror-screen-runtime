@@ -1,7 +1,8 @@
 // A titled Group (a converted group-box) draws its frame and title in the
 // foreground it is given; an untitled Group stays an invisible container. A
 // Group with a frame shape (a converted QFrame / caFrame) draws that frame as
-// Qt does from its shape and shadow, in Qt's default 1 px lines and palette.
+// Qt does from its shape and shadow; with no line width or colour, in Qt's
+// default 1 px lines and palette (QtFrame.look.test.tsx covers the rest).
 
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
@@ -77,18 +78,19 @@ describe('Group with a Qt frame shape', () => {
     expect(el.style.borderTopColor).toBe('currentcolor');
   });
 
-  it('reads no line width, colour or fill: the Screen IR declares none for a frame', () => {
+  it("draws a frame's line width, colour and fill on the frame, not as the Group's", () => {
     const { container } = renderGroup({
       frameShape: 'box',
       frameLineWidth: 3,
-      frameMidLineWidth: 2,
-      frameColor: '#ff0000',
+      frameLineColor: '#ff0000',
       frameFill: '#3a5eab',
     });
     const el = chrome(container)!;
-    expect(edges(el)).toMatchObject({ width: '1px', style: 'solid' });
-    expect(el.style.borderTopColor).toBe('currentcolor');
+    expect(edges(el)).toMatchObject({ width: '3px', style: 'solid' });
+    expect(el.style.borderTopColor).toBe('rgb(255, 0, 0)');
     expect((container.firstElementChild as HTMLElement).style.backgroundColor).toBe('transparent');
+    const fill = container.querySelector<HTMLElement>('[data-frame-fill]')!;
+    expect(fill.style.backgroundColor).toBe('rgb(58, 94, 171)');
   });
 
   it('a raised panel is light above and left, dark below and right; sunken the reverse', () => {
@@ -117,7 +119,7 @@ describe('Group with a Qt frame shape', () => {
   });
 
   it('draws nothing for a shape the Screen IR does not declare', () => {
-    for (const frameShape of ['styled-panel', 'win-panel', 'h-line', 'v-line']) {
+    for (const frameShape of ['StyledPanel', 'WinPanel', 'h-line', 'v-line']) {
       expect(chrome(renderGroup({ frameShape, frameShadow: 'raised' }).container)).toBeNull();
       cleanup();
     }

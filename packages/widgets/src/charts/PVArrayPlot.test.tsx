@@ -284,7 +284,7 @@ describe('PVArrayPlot', () => {
     expect(option.yAxis.nameTextStyle.padding).toEqual([0, 0, 0, -PLOT_AREA_LEFT]);
   });
 
-  it('picks its own x range, laid out as before, without a usable xRange', () => {
+  it('picks its own x range without a usable xRange', () => {
     for (const xRange of [undefined, [], [1], [5, 5], [9, 2], ['a', 3], 'nope', [0, Infinity]]) {
       const { container } = renderPlot({
         xValues: [1, 2],

@@ -48,7 +48,11 @@
   gap: 6px;
   flex: 1;
   min-width: 0;
-  overflow: hidden;
+  /* Cut along the line only: the widget's box clips the text, not the line box.
+     At line-height 1 a glyph's descent (an underscore, a 'y') reaches past it;
+     QLabel paints its text in the widget (caQtDM esimplelabel.cpp:35). */
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 .carbon-pv-display__label {
@@ -64,7 +68,10 @@
   color: var(--canopy-text-primary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  overflow: hidden;
+  /* As the row: cut along the line only; min-width 0 lets an ellipsis cut shrink it. */
+  overflow-x: clip;
+  overflow-y: visible;
+  min-width: 0;
   text-overflow: ellipsis;
   flex: 1;
   text-align: right;
@@ -100,6 +107,15 @@
 .carbon-pv-input .cds--text-input-wrapper {
   height: 100%;
 }
+/* The field fills the authored height, as a QLineEdit fills its geometry: Carbon's field wrapper otherwise takes the input's own height, and the input's 100% resolves against nothing. */
+.carbon-pv-input .cds--text-input__field-wrapper {
+  flex: 1 1 auto;
+  min-block-size: 0;
+}
+/* Its outer wrapper is a flex item too: without this its floor is the field's own line height, and in a box lower than that line (a read-only frame, 2 px in or 3 px with the no-state cue) the field runs out of the bottom, over the frame. caQtDM's caLineEdit keeps its geometry and scales its font to it (calineedit.cpp:119, 341-343). */
+.carbon-pv-input .cds--text-input__field-outer-wrapper {
+  min-block-size: 0;
+}
 .carbon-pv-input .cds--text-input {
   height: 100%;
   font-family: var(--canopy-font-screen, var(--canopy-font-mono));
@@ -134,6 +150,11 @@
   font: inherit;
   letter-spacing: inherit;
 }
+/* A stated fill changes at once, as Qt repaints a combo box: Carbon's 70 ms
+   background ease would pass through colours the screen never states. */
+.carbon-pv-dropdown[data-stated-fill] .cds--dropdown {
+  transition: none;
+}
 /* Read-only with a stated fill: the screen's colour stays, as on a read-only text entry. */
 .carbon-pv-dropdown[data-stated-fill] .cds--dropdown--readonly,
 .carbon-pv-dropdown[data-stated-fill] .cds--dropdown--readonly:hover {
@@ -153,17 +174,10 @@
   outline-offset: -1px;
 }
 
-/* An invalid field's message is drawn under the field, outside the widget's box: it paints above the widgets that follow, is never wider than its field, and sits on the display background. */
-.carbon-pv-input--invalid {
-  position: relative;
-  z-index: 1;
-}
-.carbon-pv-input .cds--form-requirement {
-  margin-top: 0.125rem;
-  padding: 0 0.25rem;
-  width: max-content;
-  max-width: 100%;
-  background: var(--pydm-display-background, var(--cds-layer, var(--cds-background)));
+/* A field whose Enter was refused is outlined; the screen draws its reason as a label beside it (shared/fieldMessage.ts). */
+.carbon-pv-input--invalid .cds--text-input {
+  outline: 2px solid var(--cds-support-error);
+  outline-offset: -2px;
 }
 
 /* ── PV Button ────────────────────────────────────────────────────────────── */

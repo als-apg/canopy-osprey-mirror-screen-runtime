@@ -4,7 +4,7 @@
  * Plot chrome colours as CSS `light-dark()` strings, so the browser picks the arm from
  * the page's `color-scheme` and the option never depends on the mode. The light arm is
  * the colour ECharts 6.1.0 draws by default (`tokens.color` in echarts/lib/visual/tokens),
- * so light mode renders exactly as it did before; the dark arm is the Carbon g100 token.
+ * so light mode keeps ECharts' own look; the dark arm is the Carbon g100 token.
  */
 export const PLOT_COLORS = {
   /** Title text: ECharts `primary` / g100 text-primary. */
@@ -44,9 +44,38 @@ export function themedAxisParts(color?: string): {
   };
 }
 
-/** A colour prop as a CSS string, `undefined` when unset. */
-export function colorProp(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined;
+/**
+ * The grid line of an axis drawn in `axisColor`. A plot's own `gridColor` (a converted
+ * caQtDM plot) overrides it, drawn dashed as caQtDM draws its grid; without one the grid
+ * keeps the axis's colour, as `themedAxisParts` gives it.
+ *
+ * `wholePixels`: the grid's edges stand on pixel centres (a Qwt plot's,
+ * qwtCanvas.ts). A browser blends a dash end that falls inside a pixel at part
+ * intensity; Qt's cosmetic pen paints whole pixels. So the dash is 4 px with a
+ * square cap, half a pixel on at each end: each dash covers 5 whole pixels and
+ * each gap 5, the line's ends at the canvas edges included.
+ */
+export function gridLineStyle(
+  gridColor: string | undefined,
+  axisColor?: string,
+  wholePixels = false
+): { color: string; type?: number[]; cap?: 'square' } {
+  if (gridColor !== undefined && gridColor !== '')
+    return wholePixels
+      ? { color: gridColor, type: [4, 6], cap: 'square' }
+      : { color: gridColor, type: [5, 5] };
+  return themedAxisParts(axisColor).splitLine.lineStyle;
+}
+
+/**
+ * A plain number label, 6 significant digits and no group separators, as a Qwt
+ * scale prints one under caQtDM (`QLocale().toString(value)`,
+ * qwt_abstract_scale_draw.cpp:368-377, with the viewer's OmitGroupSeparator
+ * locale, caQtDM.cpp:202-205).
+ */
+export function numberLabel(v: number): string {
+  const n = Number(v.toPrecision(6));
+  return Object.is(n, -0) ? '0' : String(n);
 }
 
 /**
