@@ -1,0 +1,133 @@
+// What the PV wrappers share: reading authored props, the no-state mark, and the
+// words of a control that writes nothing. Imports no wrapper.
+
+import { useLayoutEffect } from 'react';
+import type { CSSProperties } from 'react';
+import { alarmBorderStyle } from '../alarm.js';
+import { AlarmSeverity } from '@slaclab/canopy-client';
+import type { RenderProfile } from '../renderMode.js';
+import type { WidgetProps } from '../types.js';
+import { gatedWriteOptions } from '../writeGate/useGatedWrite.js';
+import { writeDialogAction, writerKind } from '../record/writeKind.js';
+import type { WriterType } from '../record/writeKind.js';
+import { styleProp } from '../shared/styleProp.js';
+import { textFace } from '../shared/textFace.js';
+import { isDisabled } from '../writeGate/inert.js';
+
+/**
+ * Whether a state widget shows "no state" for its own PV: a machine PV is
+ * bound, it is not connected, and the widget renders live (an editor preview
+ * keeps its design look). A disconnected PV's value is a placeholder (`0`),
+ * never data, so state and value widgets draw nothing from it and carry
+ * `data-pv-nostate="true"`. A `loc://` local never reaches a machine (the link
+ * state skips it too): an undeclared local reads disconnected until it is
+ * written, and its widget keeps its normal rendering.
+ */
+export function noState(pvName: unknown, pv: { connected: boolean }, isEditing: boolean): boolean {
+  if (typeof pvName !== 'string') return false;
+  const name = pvName.trim();
+  return name !== '' && !name.startsWith('loc://') && !pv.connected && !isEditing;
+}
+
+/** The `data-pv-nostate` attribute, present only while there is no state to show. */
+export function noStateAttr(nostate: boolean): { 'data-pv-nostate'?: 'true' } {
+  return nostate ? { 'data-pv-nostate': 'true' } : {};
+}
+
+/**
+ * The alarm frame of a state or control widget that asks for one
+ * (`alarmSensitiveBorder: true`): the severity's colour from the profile's
+ * palette while the channel is in alarm. A widget that does not ask, or sets
+ * false, gets {}, whatever the profile's default.
+ */
+export function askedAlarmFrame(
+  props: WidgetProps,
+  severity: AlarmSeverity,
+  profile: RenderProfile
+): CSSProperties {
+  return alarmBorderStyle(severity, props.alarmSensitiveBorder === true, profile.alarmPalette);
+}
+
+/** caQtDM's AL_WHITE (alarmdefs.h:35): the face of a lost widget in the `white` look. */
+export const WHITE_FACE = '#ffffff';
+
+/**
+ * The gated-write options of a widget of type `type`: what its props ask, and
+ * for the confirmation dialog its label and how the run writes
+ * ({@link writerKind}: a setpoint is set, a command is pressed). `label` stands in for
+ * the `label` prop where the widget names the run otherwise. Every write hook
+ * of a widget takes its options from here, so a widget that writes is always
+ * one the screen record knows as a writer.
+ */
+export function writerOptions(
+  type: WriterType,
+  props: WidgetProps,
+  label: string | undefined = props.label as string | undefined
+) {
+  return gatedWriteOptions(props, {
+    label,
+    action: writeDialogAction(writerKind(type, props)),
+  });
+}
+
+/**
+ * The focus props of a field the screen disables (`enabled: false`): Carbon
+ * draws it read-only, and it is out of the tab order, so the keyboard does not
+ * stop where nothing can be typed. A press on it is the renderer's: it gives
+ * the focus to nothing (ScreenRenderer's `pressTakesNoFocus`). Its disabled
+ * state and reason stay on it for assistive technology. A field that is inert
+ * for another reason (the gate, staging) keeps the focus, so the keyboard
+ * reaches its reason.
+ */
+export function noFocusWhenDisabled(props: Readonly<Record<string, unknown>>): {
+  tabIndex?: number;
+} {
+  return isDisabled(props) ? { tabIndex: -1 } : {};
+}
+
+/**
+ * The hover of a check box, a combo box or an entry with no channel: it steps
+ * its own mark, shows the item chosen or the text typed, as Qt's does, and
+ * writes nothing.
+ */
+export const NO_CHANNEL_WRITES_NOTHING = 'Writes nothing: no channel';
+
+/**
+ * Sets `title` on the element `selector` finds inside `ref`, for a library
+ * control that keeps a title of its own there (Carbon's Dropdown field shows
+ * its item as its title): the hover a pointer on it shows. The library
+ * rewrites its title on a choice without a render here, so the title is set
+ * again whenever it does. Null sets nothing.
+ */
+export function useTitleOnInner(
+  ref: React.RefObject<HTMLElement | null>,
+  selector: string,
+  title: string | null
+) {
+  useLayoutEffect(() => {
+    const el = ref.current?.querySelector(selector);
+    if (!el || title === null) return;
+    const prev = el.getAttribute('title');
+    const keep = () => {
+      if (el.getAttribute('title') !== title) el.setAttribute('title', title);
+    };
+    keep();
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(keep);
+    observer?.observe(el, { attributes: true, attributeFilter: ['title'] });
+    return () => {
+      observer?.disconnect();
+      if (el.getAttribute('title') !== title) return;
+      if (prev === null) el.removeAttribute('title');
+      else el.setAttribute('title', prev);
+    };
+  });
+}
+
+/** Inline colour and font of a widget's label text: only what the props set. */
+export function labelStyle(props: WidgetProps): CSSProperties {
+  const style: CSSProperties = { ...textFace(props) };
+  const fg = styleProp(props.foregroundColor);
+  if (fg !== undefined) style.color = fg;
+  if (typeof props.fontSize === 'number' && props.fontSize > 0) style.fontSize = props.fontSize;
+  return style;
+}

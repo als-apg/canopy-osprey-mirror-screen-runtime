@@ -77,4 +77,14 @@ describe('useFitText in a box', () => {
     render(<Label text="Facility overview" maxFontSize={18} />);
     expect(parseFloat(screen.getByTestId('text').style.fontSize)).toBeLessThanOrEqual(11);
   });
+
+  it('keeps the largest size that fits, not where the proportional step lands', () => {
+    // A 15 px tall box; the text is one px taller than its size, so 14 px is the
+    // largest that fits. From 30 px the proportional step lands at 13 px; the
+    // fit climbs back to 14, as caQtDM's EPushButton keeps the largest size that
+    // fits (fontscalingwidget.cpp:178-179, 222).
+    stubLayout(300, 15, 0.55);
+    render(<Label text="Facility overview" maxFontSize={30} />);
+    expect(screen.getByTestId('text').style.fontSize).toBe('14px');
+  });
 });

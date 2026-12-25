@@ -199,7 +199,7 @@ describe('a staging text entry', () => {
   });
 });
 
-describe('an entry that does not stage writes as before', () => {
+describe('an entry that does not stage writes at once', () => {
   for (const [name, props, staging] of [
     ['no stage prop', { pvName: 'SIM:SP' }, undefined],
   ] as const) {

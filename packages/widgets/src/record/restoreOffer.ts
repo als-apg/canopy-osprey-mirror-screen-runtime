@@ -19,16 +19,21 @@
 //     bits, one bit each; one recorded whole only by whole-value controls.
 //   - An entry that stages its value (`stage`) never writes, so it offers
 //     nothing.
+//   - A control inside a hover display takes no input, so it reports no offer
+//     (RestoreOffersContext).
+//
+// A control derives its `send` from the function its own write uses, so the
+// two cannot come to differ.
 //
 // The answer says whether a password is needed and how to ask for it; it
 // carries neither the password nor its hash.
 
-import { useContext, useLayoutEffect, useRef } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import { bitIsSet, withBit } from '../pv-wrappers/bits.js';
 import type { Inert } from '../writeGate/inert.js';
 import type { WriteContent, WriteDialogText, WriteRequest } from '../writeGate/types.js';
-import { isLocalChannel } from '../writeGate/useGatedWrite.js';
-import type { GatedWrite } from '../writeGate/useGatedWrite.js';
+import { isLocalChannel, writeContent } from '../writeGate/useGatedWrite.js';
+import type { GatedWrite, WriteWhat } from '../writeGate/useGatedWrite.js';
 import { LiveNodeContext } from './liveRegistry.js';
 import type { LiveRegistry } from './liveRegistry.js';
 
@@ -70,12 +75,16 @@ export type RestoreSend = (
   kind: RecordedSetpoint['kind']
 ) => (WriteContent & Pick<WriteRequest, 'chosen'>) | { readonly reason: string };
 
+/** What a control with two states writes to go to the one (`on`) or the other, or why nothing. */
+export type RestoreSwitch = (on: boolean) => WriteWhat | { readonly reason: string } | undefined;
+
 /** A control as its latest render knows itself. */
 export interface RestoreControl {
   readonly pv: {
     readonly address: string;
     readonly connected: boolean;
     readonly value?: unknown;
+    readonly valueKind?: unknown;
     readonly enumChoices?: readonly string[];
   };
   readonly isEditing: boolean | undefined;
@@ -89,8 +98,8 @@ export interface RestoreControl {
   readonly nameOf?: (index: number) => string | undefined;
   /** Whether it stages its value instead of writing it, and holds one now. */
   readonly staging?: { readonly holds: () => boolean };
-  /** Its write of a whole value. */
-  readonly send: RestoreSend;
+  /** Its write: of a whole value, or of its two states (of its one `bit`, when it has one). */
+  readonly send: RestoreSend | { readonly switchTo: RestoreSwitch };
 }
 
 const NOT_DRAWN = 'The control is not shown on this screen';
@@ -110,7 +119,8 @@ const NO_NAME = 'The record does not hold one name for this state';
 /** Why a control with a fixed list sends no other value. */
 export const NOT_AN_ENTRY = 'The control has no entry for the recorded value';
 /** Why a control with two states sends no other value. */
-export const NOT_TWO_STATE = 'The control writes only 0 or 1';
+const NOT_TWO_STATE = 'The control writes only 0 or 1';
+const NOT_SENT = 'The control writes nothing for the recorded state';
 
 /** Why a control that moves in steps does not send a value inside its range. */
 const OFF_STEP = 'The control moves in steps, and none of them is the recorded value';
@@ -158,6 +168,20 @@ function nameRefusal(
   return name === display ? null : `State ${raw} is now "${name}", recorded as "${display}"`;
 }
 
+/** The write that puts a control with two states where the recorded value has it. */
+function switched(
+  switchTo: RestoreSwitch,
+  raw: number | string,
+  bit: number | undefined
+): WriteContent | { readonly reason: string } {
+  if (bit === undefined ? raw !== 0 && raw !== 1 : withBit(raw, bit, true) === null) {
+    return { reason: bit === undefined ? NOT_TWO_STATE : NO_WORD };
+  }
+  const what = switchTo(bit === undefined ? raw === 1 : bitIsSet(raw, bit));
+  if (what === undefined) return { reason: NOT_SENT };
+  return typeof what === 'object' && 'reason' in what ? what : writeContent(what);
+}
+
 function answer(
   registry: LiveRegistry,
   key: string,
@@ -177,10 +201,9 @@ function answer(
   const unnamed = nameRefusal(control, recorded, raw);
   if (unnamed !== null) return { reason: unnamed };
 
-  let content: ReturnType<RestoreSend>;
-  if (bit === undefined) content = control.send(raw, kind);
-  else if (withBit(raw, bit, true) === null) return { reason: NO_WORD };
-  else content = { bit: { index: bit, on: bitIsSet(raw, bit) } };
+  const { send } = control;
+  const content: ReturnType<RestoreSend> =
+    typeof send === 'function' ? send(raw, kind) : switched(send.switchTo, raw, bit);
   if ('reason' in content) return content;
 
   const write: WriteRequest = { pv: pv.address, ...content };
@@ -273,9 +296,11 @@ export function stepsLeadTo(
   return at === value;
 }
 
-/** The write of a control that sends 1 or 0. */
-export const sendsTwoStates: RestoreSend = (raw) =>
-  raw === 0 || raw === 1 ? { value: raw === 1 ? 1 : 0 } : { reason: NOT_TWO_STATE };
+/**
+ * Whether the controls under it report offers: false in a hover display, whose
+ * controls take no input.
+ */
+export const RestoreOffersContext = createContext(true);
 
 /**
  * Reports the restore offer of a control that writes a setpoint, while it is
@@ -285,11 +310,12 @@ export const sendsTwoStates: RestoreSend = (raw) =>
  */
 export function useRestoreOffer(control: RestoreControl | null): void {
   const node = useContext(LiveNodeContext);
+  const reports = useContext(RestoreOffersContext);
   const latest = useRef(control);
   useLayoutEffect(() => {
     latest.current = control;
   });
-  const writes = control !== null;
+  const writes = reports && control !== null;
   useLayoutEffect(() => {
     if (!node || !writes) return;
     const { registry, key } = node;

@@ -36,7 +36,7 @@ function box(props: Record<string, unknown>): HTMLElement {
 }
 
 describe('PVDropdown colour', () => {
-  it('without colours sets no colour on its box, as before', () => {
+  it('without colours sets no colour on its box', () => {
     for (const props of [{}, { customItems: ['A', 'B'] }]) {
       const el = box(props);
       expect(el.style.color).toBe('');
@@ -44,6 +44,17 @@ describe('PVDropdown colour', () => {
       expect(el.style.getPropertyValue('--cds-text-primary')).toBe('');
       cleanup();
     }
+  });
+
+  it("arrowLook 'qt': the arrow keeps the text colour when the menu cannot write", () => {
+    // Qt draws a combo box's arrow in the palette's button text colour
+    // whatever the channel state; Carbon greys a read-only or disabled
+    // field's chevron ($icon-disabled, dropdown/_dropdown.scss:499-500).
+    const el = box({ foregroundColor: '#000000', backgroundColor: '#ffffff', arrowLook: 'qt' });
+    expect(el.style.getPropertyValue('--cds-icon-disabled')).toBe('#000000');
+    cleanup();
+    const plain = box({ foregroundColor: '#000000', backgroundColor: '#ffffff' });
+    expect(plain.style.getPropertyValue('--cds-icon-disabled')).toBe('');
   });
 
   it('paints the field in backgroundColor and the text in foregroundColor', () => {

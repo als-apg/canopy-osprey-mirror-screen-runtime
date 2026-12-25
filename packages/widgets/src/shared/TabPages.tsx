@@ -2,74 +2,31 @@
 // time, chosen by a row (or column) of tab headers. A group renders as one
 // when its props name the pages (`tabs`, the page titles in child order);
 // which page shows is the state of each rendered instance, so two embeds of
-// one tabbed screen switch independently. The page shown is reported to the
-// screen's live registry, which may also ask for one (TabView below): the page
-// a reopened screen showed.
+// one tabbed screen switch independently. A container that something else can
+// switch (a page channel, a sender, a double-tab grid) keeps its page in the
+// screen instance's page-selection store (pageSelection.tsx), so the page
+// survives the container being unmounted on an inactive page. A host may ask for
+// the first page there (`PageSelectionStore.open`). The page shown is reported
+// to the screen's live registry.
 
-import {
-  Children,
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
-import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
-import { LiveNodeContext, useLiveTab } from '../record/liveRegistry.js';
-import type { LiveRegistry } from '../record/liveRegistry.js';
+import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
+import { useLiveTab } from '../record/liveRegistry.js';
+import { firstPage, pageSpecOf, rowBarOf } from './pageSelection.js';
+import { styleProp } from './styleProp.js';
+import { useStoredPage, DEFAULT_TAB_HEIGHT, SELECTED_BAR } from './tabPageParts.js';
+import type { TabPagesProps } from './tabPageParts.js';
+import { TwoBarPages } from './TwoBarPages.js';
 
-/** The page titles of a group's `tabs` prop: a non-empty list of strings, else undefined. */
-export function tabTitles(props: Readonly<Record<string, unknown>>): string[] | undefined {
-  const tabs = props.tabs;
-  return Array.isArray(tabs) && tabs.length > 0 && tabs.every((t) => typeof t === 'string')
-    ? (tabs as string[])
-    : undefined;
-}
+export {
+  DOUBLE_TAB_MARGIN,
+  DOUBLE_TAB_SPACING,
+  DOUBLE_TAB_INDEX_HEIGHT,
+  doubleTabIndexText,
+} from './TwoBarPages.js';
 
-/**
- * The pages a host asks for, by the container's widget key: optional on its
- * live registry, as `tabView`. A container takes its page once, when it mounts
- * or when a new one is asked for.
- */
-interface TabView {
-  peek(key: string): number | undefined;
-  take(key: string): number | undefined;
-  /** Calls `listener` whenever pages are asked for; returns the unsubscribe. */
-  subscribe(listener: () => void): () => void;
-}
-
-/**
- * Which of `count` pages shows, and the setter: first the page the host asks
- * for, else `first`; later, each page it asks for while mounted. An index with
- * no page is ignored.
- */
-function useActivePage(count: number, first: number) {
-  const node = useContext(LiveNodeContext);
-  const view = (node?.registry as (LiveRegistry & { tabView?: TabView }) | undefined)?.tabView;
-  const key = node?.key;
-  const [active, setActive] = useState(() => {
-    const asked = view && key !== undefined ? view.peek(key) : undefined;
-    return asked !== undefined && asked >= 0 && asked < count
-      ? asked
-      : Math.max(0, Math.min(first, count - 1));
-  });
-  useLayoutEffect(() => {
-    if (view === undefined || key === undefined) return;
-    const apply = () => {
-      const asked = view.take(key);
-      if (asked !== undefined && asked >= 0 && asked < count) setActive(asked);
-    };
-    apply();
-    return view.subscribe(apply);
-  }, [view, key, count]);
-  return [active, setActive] as const;
-}
-
-const DEFAULT_TAB_HEIGHT = 30;
 const DEFAULT_TAB_SPACING = 2;
 const HEADER_COLOR = '#d9d9d9';
-const SELECTED_BAR = 3;
 /** The edge of a tab button and of the body beside fixed-size buttons. */
 const BUTTON_EDGE = '#b5b5b5';
 /** The size of each of the two scroll arrows of a bar whose headers overflow it. */
@@ -98,26 +55,20 @@ function useOverflow(el: HTMLElement | null, vertical: boolean, titles: string[]
   return overflow;
 }
 
-export interface TabPagesProps {
-  titles: string[];
-  width: number;
-  height: number;
-  props: Readonly<Record<string, unknown>>;
-  children: ReactNode;
-}
+/** The headers that are drawn, in order. */
+const drawnHeaders = (all: readonly (HTMLButtonElement | null)[]): HTMLButtonElement[] =>
+  all.filter((h): h is HTMLButtonElement => h !== null);
 
-/** A non-empty string prop, else undefined. */
-function colorProp(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined;
-}
+/** Where a header starts along the strip that scrolls it (px). */
+const headerStart = (h: HTMLElement, strip: HTMLElement, vertical: boolean): number =>
+  vertical ? h.offsetTop - strip.offsetTop : h.offsetLeft - strip.offsetLeft;
 
 /**
  * The pages (`children`, one per title, in order) under their headers. The
  * headers take `tabHeight` (default 30) at the top, or at the left with
  * `tabDirection: 'vertical'`; the body takes the rest, in `backgroundColor`.
- * `activeTab` is the page shown first, unless the host asks for another. A
- * child list that does not match the titles one to one is drawn whole, as a
- * plain group draws it.
+ * `activeTab` is the page shown first, unless the host asks for another. A child list that does not match the
+ * titles one to one is drawn whole, as a plain group draws it.
  *
  * The pages are placed by their own geometry (a converter puts each at the
  * body); the header bar is drawn above them, so a page never covers it.
@@ -132,11 +83,26 @@ function colorProp(value: unknown): string | undefined {
  * a vertical column of them is `tabWidth` wide. A button with an empty title
  * keeps its place and is not drawn. A bar 0 px across (`tabHeight: 0`, or a
  * column of 0 px buttons: a Qt stacked widget) is not drawn at all.
+ *
+ * A `pageGrid` with `rowBar` draws two bars instead, a column bar and a row
+ * bar, as caQtDM's caDoubleTabWidget does (see `TwoBarPages`).
  */
-export function TabPages({ titles, width, height, props, children }: TabPagesProps) {
+export function TabPages(tabProps: TabPagesProps) {
+  const spec = pageSpecOf(tabProps.props);
+  return rowBarOf(tabProps.props) && spec?.columns !== undefined ? (
+    <TwoBarPages {...tabProps} spec={{ ...spec, columns: spec.columns }} />
+  ) : (
+    <MergedTabPages {...tabProps} />
+  );
+}
+
+/** The pages under one bar: the merged bar of a grid, or a plain tab bar. */
+function MergedTabPages({ titles, width, height, props, children, nodeId }: TabPagesProps) {
   const pages = Children.toArray(children);
-  const first = typeof props.activeTab === 'number' ? Math.trunc(props.activeTab) : 0;
-  const [active, setActive] = useActivePage(titles.length, first);
+  const [own, setOwn] = useState(() => firstPage(props, titles.length));
+  const stored = useStoredPage(nodeId);
+  const active = stored?.page ?? own;
+  const setActive = stored?.click ?? setOwn;
   // The page shown, for the screen's live registry: none while the children
   // are drawn whole.
   useLiveTab(pages.length === titles.length ? active : null);
@@ -152,10 +118,10 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
       : DEFAULT_TAB_SPACING
     : 2;
   const fontSize = typeof props.fontSize === 'number' ? props.fontSize : undefined;
-  const background = colorProp(props.backgroundColor);
-  const foreground = colorProp(props.foregroundColor);
-  const selectedColor = colorProp(props.selectedColor);
-  const deselectedColor = colorProp(props.deselectedColor);
+  const background = styleProp(props.backgroundColor);
+  const foreground = styleProp(props.foregroundColor);
+  const selectedColor = styleProp(props.selectedColor);
+  const deselectedColor = styleProp(props.deselectedColor);
   const body: CSSProperties = vertical
     ? { left: band, top: 0, width: Math.max(0, width - band), height }
     : { left: 0, top: band, width, height: Math.max(0, height - band) };
@@ -177,14 +143,15 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
   useLayoutEffect(() => {
     const tail = tailRef.current;
     if (strip === null || tail === null) return;
-    const all = headers.current.filter((h): h is HTMLButtonElement => h !== null);
+    const all = drawnHeaders(headers.current);
     const last = all[all.length - 1];
     if (last === undefined) return;
-    const startOf = (h: HTMLElement) =>
-      vertical ? h.offsetTop - strip.offsetTop : h.offsetLeft - strip.offsetLeft;
-    const end = startOf(last) + (vertical ? last.offsetHeight : last.offsetWidth);
+    const end =
+      headerStart(last, strip, vertical) + (vertical ? last.offsetHeight : last.offsetWidth);
     const view = vertical ? strip.clientHeight : strip.clientWidth;
-    const from = all.map(startOf).find((start) => start >= end - view - 0.5) ?? end - view;
+    const from =
+      all.map((h) => headerStart(h, strip, vertical)).find((start) => start >= end - view - 0.5) ??
+      end - view;
     tail.style.flexBasis = `${Math.max(0, Math.ceil(from + view - end))}px`;
   }, [strip, overflow, vertical, titles, width, height]);
 
@@ -194,9 +161,7 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
     const strip = stripRef.current;
     const header = headers.current[active];
     if (strip === null || !header) return;
-    const startOf = (h: HTMLElement) =>
-      vertical ? h.offsetTop - strip.offsetTop : h.offsetLeft - strip.offsetLeft;
-    const start = startOf(header);
+    const start = headerStart(header, strip, vertical);
     const length = vertical ? header.offsetHeight : header.offsetWidth;
     const view = vertical ? strip.clientHeight : strip.clientWidth;
     const at = vertical ? strip.scrollTop : strip.scrollLeft;
@@ -204,9 +169,8 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
     if (start < at) to = start;
     else if (start + length > at + view) {
       const least = start + length - view;
-      to = headers.current
-        .filter((h): h is HTMLButtonElement => h !== null)
-        .map(startOf)
+      to = drawnHeaders(headers.current)
+        .map((h) => headerStart(h, strip, vertical))
         .find((s) => s >= least - 0.5);
       to ??= least;
     }
@@ -225,9 +189,7 @@ export function TabPages({ titles, width, height, props, children }: TabPagesPro
       const strip = stripRef.current;
       if (strip === null) return;
       const at = vertical ? strip.scrollTop : strip.scrollLeft;
-      const starts = headers.current
-        .filter((h): h is HTMLButtonElement => h !== null)
-        .map((h) => (vertical ? h.offsetTop - strip.offsetTop : h.offsetLeft - strip.offsetLeft));
+      const starts = drawnHeaders(headers.current).map((h) => headerStart(h, strip, vertical));
       const target =
         direction > 0
           ? starts.find((start) => start > at + 0.5)

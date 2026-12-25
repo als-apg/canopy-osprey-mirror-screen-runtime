@@ -41,7 +41,7 @@ function draw(C: unknown, props: Record<string, unknown>, selector: string): HTM
 }
 
 describe('PVLed alarm border', () => {
-  it('without alarmSensitiveBorder it is drawn as before', () => {
+  it('without alarmSensitiveBorder it keeps its 1 px border', () => {
     const el = draw(W.CarbonPVLed, { pvName: 'X' }, '.carbon-pv-led');
     expect(el.style.borderWidth).toBe('1px');
   });
@@ -63,7 +63,7 @@ describe('PVLed alarm border', () => {
 });
 
 describe('PVDropdown alarm border', () => {
-  it('without alarmSensitiveBorder it is drawn as before', () => {
+  it('without alarmSensitiveBorder it has no border in alarm', () => {
     severity = AlarmSeverity.MAJOR;
     for (const props of [{ pvName: 'X' }, { pvName: 'X', customItems: ['A', 'B'] }]) {
       const el = draw(W.CarbonPVDropdown, props, 'div');
@@ -84,7 +84,7 @@ describe('PVDropdown alarm border', () => {
 });
 
 describe('PVButton alarm border', () => {
-  it('without alarmSensitiveBorder it is drawn as before', () => {
+  it('without alarmSensitiveBorder it has no border in alarm', () => {
     severity = AlarmSeverity.MAJOR;
     const el = draw(W.CarbonPVButton, { controlPV: 'X', readbackPV: 'X', label: 'B' }, 'button');
     expect(el.style.borderWidth).toBe('');
@@ -110,7 +110,7 @@ describe('PVButton without a control channel (a button that runs actions)', () =
 });
 
 describe('PVToggle alarm border', () => {
-  it('without alarmSensitiveBorder it is drawn as before', () => {
+  it('without alarmSensitiveBorder it has no border in alarm', () => {
     severity = AlarmSeverity.MAJOR;
     const el = draw(W.CarbonPVToggle, { pvName: 'X' }, 'div');
     expect(el.style.borderWidth).toBe('');

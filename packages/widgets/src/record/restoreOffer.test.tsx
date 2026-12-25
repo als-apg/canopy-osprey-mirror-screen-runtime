@@ -10,7 +10,7 @@
 
 import type { ComponentType, ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DISCONNECTED_PV } from '@slaclab/canopy-client';
 import type { PVData, PVListener, PVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
@@ -59,7 +59,14 @@ class FakeService implements PVService {
   private readonly data = new Map<string, PVData>();
   private readonly listeners = new Map<string, Set<PVListener>>();
   set(pv: string, data: Partial<PVData>): void {
-    const next = { ...DISCONNECTED_PV, connected: true, ...data } as PVData;
+    // A source states the kind of value a connected channel holds.
+    const valueKind =
+      data.enumChoices !== undefined
+        ? 'enum'
+        : typeof data.value === 'string'
+          ? 'string'
+          : 'scalar';
+    const next = { ...DISCONNECTED_PV, connected: true, valueKind, ...data } as PVData;
     this.data.set(pv, next);
     for (const l of this.listeners.get(pv) ?? []) l(next);
   }
@@ -215,14 +222,17 @@ describe('which nodes have an offer', () => {
     ['pv-radio-group', { pv: 'SP', variant: 'radio' }],
     ['pv-button', { pv: 'SP', buttonType: 'toggle' }],
   ];
+  // A slider, a spinner and a scrollbar write only numbers, never a state.
+  const NUMBERS = ['pv-slider', 'pv-spinbox', 'pv-scrollbar'];
   it.each(all)('%s %j offers the recorded value of its channel', (type, props) => {
-    enumerated(0, ['OFF', 'ON']);
+    if (NUMBERS.includes(type)) number(0);
+    else enumerated(0, ['OFF', 'ON']);
     show([node(type, props)]);
     // The registry names it a setpoint, and every setpoint has an offer.
     expect(registry.get('#w')?.channels).toEqual([
       expect.objectContaining({ name: 'SP', write: 'setpoint' }),
     ]);
-    expect(row(state(1, 'ON'))).toEqual({
+    expect(row(NUMBERS.includes(type) ? scalar(1) : state(1, 'ON'))).toEqual({
       write: { pv: 'SP', value: type === 'pv-enum-combobox' ? 'ON' : 1 },
       askPassword: null,
     });
@@ -365,9 +375,11 @@ describe('the values a control can send', () => {
     service.set('SP', { value: 'now', displayValue: 'now' });
     show([node('pv-text-input', { pv: 'SP' })]);
     expect(row(text('Run A')).write).toEqual({ pv: 'SP', value: 'Run A' });
-    for (const raw of ['12 abc', '12', 'Infinity', 'two\nlines']) {
-      expect(ask(text(raw))).toHaveProperty('reason');
+    // A text on a string channel is sent as it is typed, whatever it looks like.
+    for (const raw of ['12 abc', '12', 'Infinity', '']) {
+      expect(row(text(raw)).write).toEqual({ pv: 'SP', value: raw });
     }
+    expect(ask(text('two\nlines'))).toHaveProperty('reason');
   });
 
   it('a two-state control sends only 0 and 1', () => {
@@ -463,12 +475,37 @@ describe('an offer against the control operated by hand', () => {
     expect(sent.filter((v) => v >= minValue && v <= maxValue)).toEqual(can);
   });
 
-  it('a slider with an increment still moves by 1 when it lies flat', async () => {
-    number(2);
-    show([node('pv-slider', { pv: 'SP', minValue: 0, maxValue: 10, increment: 0.5 })]);
-    expect(reason(scalar(2.5))).toMatch(/steps/);
-    expect(await byHand(press('slider', 'ArrowRight'))).toEqual([3]);
-  });
+  it.each(['horizontal', 'vertical'])(
+    'a %s slider with an increment steps by it, and a drag sends any value of its range',
+    async (orientation) => {
+      number(2);
+      show([
+        node('pv-slider', { pv: 'SP', minValue: 0, maxValue: 10, increment: 0.5, orientation }),
+      ]);
+      expect(offered([-0.1, 0, 2.3, 2.5, 10, 10.1])).toEqual([0, 2.3, 2.5, 10]);
+      expect(reason(scalar(10.1))).toMatch(/above/);
+      const track = screen.getByRole('slider');
+      track.getBoundingClientRect = () =>
+        ({ left: 0, right: 100, width: 100, top: 0, bottom: 100, height: 100 }) as DOMRect;
+      // From the handle at 2 to 2.3: 20 px along the track, let go at 23.
+      const along = (px: number) =>
+        orientation === 'vertical'
+          ? { clientX: 50, clientY: 100 - px }
+          : { clientX: px, clientY: 50 };
+      expect(
+        await byHand([
+          () => void fireEvent.mouseDown(track, along(20)),
+          () => void fireEvent.mouseMove(window, along(23)),
+          () => void fireEvent.mouseUp(window, along(23)),
+        ])
+      ).toEqual([expect.closeTo(2.3, 9)]);
+      act(() => track.focus());
+      number(2);
+      expect(
+        await byHand(press('slider', orientation === 'vertical' ? 'ArrowUp' : 'ArrowRight'))
+      ).toHaveLength(1);
+    }
+  );
 
   const upright = (props: Record<string, unknown>) =>
     show([node('pv-slider', { pv: 'SP', orientation: 'vertical', ...props })]);
@@ -492,18 +529,11 @@ describe('an offer against the control operated by hand', () => {
     expect(ask(scalar(2.7))).toHaveProperty('reason');
   });
 
-  it('an upright slider counts fractional steps as the browser does', () => {
-    number(0);
-    upright({ minValue: 0.1, maxValue: 1, increment: 0.1 });
-    expect(offered(tenths(0.1, 1))).toEqual(tenths(0.1, 1));
-    expect(reason(scalar(0.25))).toMatch(/steps/);
-    expect(reason(scalar(0.1 + 0.2))).toMatch(/steps/);
-  });
-
-  it('an upright slider with a step longer than its range stops only on the ends', async () => {
+  it('an upright slider with a step longer than its range stops on the ends, and drags between', async () => {
     number(2.5);
     upright({ minValue: 2, maxValue: 3, increment: 5 });
-    expect(offered(tenths(2, 3))).toEqual([2, 3]);
+    expect(offered(tenths(2, 3))).toEqual(tenths(2, 3));
+    act(() => screen.getByRole('slider').focus());
     const keys = [...press('slider', 'ArrowUp'), ...press('slider', 'ArrowDown')];
     expect(await byHand([...keys, ...keys])).toEqual([2, 3]);
   });
@@ -614,7 +644,6 @@ describe('named states', () => {
     ['pv-radio-group', { variant: 'buttons' }],
     ['pv-toggle', {}],
     ['pv-text-input', {}],
-    ['pv-slider', {}],
   ];
   it.each(kinds)('%s %j refuses a state whose name changed, or is not recorded', (type, props) => {
     enumerated(0, ['OFF', 'ON']);
@@ -626,6 +655,12 @@ describe('named states', () => {
     expect(reason(state(1, 'ON'))).toMatch(/now "OFF", recorded as "ON"/);
     act(() => enumerated(0, ['ON']));
     expect(ask(state(1, 'ON'))).toHaveProperty('reason');
+  });
+
+  it.each(['pv-slider', 'pv-spinbox', 'pv-scrollbar'])('%s sends no state', (type) => {
+    enumerated(0, ['OFF', 'ON']);
+    show([node(type, { pv: 'SP' })]);
+    expect(reason(state(1, 'ON'))).toMatch(/does not hold a number/);
   });
 
   it('a drop-down sends a repeated name as its index', () => {
@@ -750,5 +785,156 @@ describe('a password', () => {
     gate = { ...gate, askPassword: undefined };
     show([node('pv-slider', { pv: 'SP', writePasswordHash: HASH })]);
     expect(ask(scalar(2))).toHaveProperty('reason');
+  });
+});
+
+describe('what a control writes today', () => {
+  it('a text entry keeps its own limits, and types in its base', () => {
+    number(1);
+    show([
+      node('pv-text-input', { pv: 'SP', minValue: 0, maxValue: 10 }),
+      node('pv-text-input', { pv: 'SP', entryBase: 'hex' }, 'hex'),
+      node('pv-text-input', { pv: 'SP', format: 'binary' }, 'bin'),
+    ]);
+    expect(row(scalar(10)).write).toEqual({ pv: 'SP', value: 10 });
+    expect(reason(scalar(11))).toMatch(/Out of range: 0 to 10/);
+    expect(row(scalar(-1), '#hex').write).toEqual({ pv: 'SP', value: -1 });
+    expect(row(scalar(255), '#hex').write).toEqual({ pv: 'SP', value: 255 });
+    // No text in this base is read as it.
+    expect(ask(scalar(1.5), '#hex')).toHaveProperty('reason');
+    expect(ask(scalar(2 ** 31), '#hex')).toHaveProperty('reason');
+    expect(row(scalar(101), '#bin').write).toEqual({ pv: 'SP', value: 101 });
+  });
+
+  it('a text entry sends no text that ends with the units it shows', () => {
+    service.set('SP', { value: 'a', displayValue: 'a', units: 'mA' });
+    show([node('pv-text-input', { pv: 'SP', showUnits: true })]);
+    expect(ask(text('5 mA'))).toHaveProperty('reason');
+    expect(row(text('5')).write).toEqual({ pv: 'SP', value: '5' });
+  });
+
+  it('a check box with two stated values sends those, in the form its channel takes', () => {
+    const show2 = () => show([node('pv-checkbox', { pv: 'SP', onValue: '5', offValue: '2' })]);
+    number(2);
+    show2();
+    expect(offered([0, 1, 2, 5])).toEqual([2, 5]);
+    cleanup();
+    service.set('SP', { value: '2', displayValue: '2' });
+    show2();
+    expect(row(text('5')).write).toEqual({ pv: 'SP', value: '5' });
+    expect(ask(text('1'))).toHaveProperty('reason');
+    cleanup();
+    enumerated(0, ['Closed', 'Open']);
+    show([node('pv-checkbox', { pv: 'SP', onValue: 'Open', offValue: '0' })]);
+    expect(row(state(1, 'Open')).write).toEqual({ pv: 'SP', value: 'Open' });
+    expect(row(state(0, 'Closed')).write).toEqual({ pv: 'SP', value: '0' });
+  });
+
+  it('a toggle button on one bit keeps its signed word', () => {
+    number(0);
+    show([node('pv-button', { pv: 'SP', buttonType: 'toggle', bit: 31, signedWord: true })]);
+    expect(row(scalar(-(2 ** 31), [31])).write).toEqual({
+      pv: 'SP',
+      bit: { index: 31, on: true, signed: true },
+    });
+  });
+
+  it('a toggle button whose press writes nothing offers nothing', () => {
+    number(0);
+    service.set('RB', { value: 1 });
+    show([
+      node('pv-button', { pv: 'SP', readbackPV: 'RB', buttonType: 'toggle', writesOnPress: false }),
+    ]);
+    expect(ask(scalar(1))).toHaveProperty('reason');
+  });
+
+  it('a button group offers only the states it draws', () => {
+    enumerated(0, ['A', 'B', 'C']);
+    show([
+      node('pv-radio-group', { pv: 'SP', firstState: 1, lastState: 1 }),
+      node('pv-radio-group', { pv: 'SP', variant: 'buttons', firstState: 1 }, 'b'),
+    ]);
+    expect(row(state(1, 'B')).write).toEqual({ pv: 'SP', value: 1 });
+    expect(ask(state(2, 'C'))).toHaveProperty('reason');
+    expect(row(state(2, 'C'), '#b').write).toEqual({ pv: 'SP', value: 2 });
+    expect(ask(state(0, 'A'), '#b')).toHaveProperty('reason');
+  });
+
+  it('a drop-down offers no state its mask channel leaves out', () => {
+    enumerated(0, ['A', 'B', 'C']);
+    service.set('MASK', { value: 0b011 });
+    show([node('pv-enum-combobox', { pv: 'SP', offeredStatesChannel: 'MASK' })]);
+    expect(row(state(1, 'B')).write).toEqual({ pv: 'SP', value: 'B' });
+    expect(ask(state(2, 'C'))).toHaveProperty('reason');
+  });
+
+  it('a page sender writes its channel, and stays silent where its write is stopped', () => {
+    enumerated(0, ['OFF', 'ON']);
+    const pages = { selectsPage: { target: 'T', offset: 0 } };
+    const senders = ['pv-enum-combobox', 'pv-radio-group'];
+    show(senders.map((type) => node(type, { pv: 'SP', ...pages }, type)));
+    for (const type of senders) expect(ask(state(1, 'ON'), `#${type}`)).toHaveProperty('row');
+    // A channel of no stated kind: a click there only switches the page.
+    act(() => service.set('SP', { value: 0, enumChoices: ['OFF', 'ON'], valueKind: undefined }));
+    for (const type of senders) expect(ask(state(1, 'ON'), `#${type}`)).toHaveProperty('reason');
+    cleanup();
+    enumerated(0, ['OFF', 'ON']);
+    writes = { disabled: true, reason: 'Writes are off' };
+    show(senders.map((type) => node(type, { pv: 'SP', ...pages }, type)));
+    for (const type of senders) expect(ask(state(1, 'ON'), `#${type}`)).toHaveProperty('reason');
+  });
+
+  it.each<[string, Partial<PVData>]>([
+    ['served not writable', { value: 1, writable: false } as Partial<PVData>],
+    ['of no stated kind', { value: 1, valueKind: undefined }],
+    ['that holds an array', { value: [1, 2] as unknown as number, valueKind: 'waveform' }],
+  ])('no control offers a value for a channel %s', (_what, data) => {
+    service.set('SP', data);
+    show([
+      node('pv-text-input', { pv: 'SP' }, 'a'),
+      node('pv-slider', { pv: 'SP' }, 'b'),
+      node('pv-toggle', { pv: 'SP' }, 'c'),
+      node('pv-enum-combobox', { pv: 'SP', customItems: ['1'] }, 'd'),
+      node('pv-radio-group', { pv: 'SP', customItems: ['0', '1'] }, 'e'),
+    ]);
+    for (const key of ['#a', '#b', '#c', '#d', '#e']) {
+      expect(ask(scalar(1), key)).toHaveProperty('reason');
+    }
+  });
+
+  it('a digit wheel, a table and a camera region have no offer', () => {
+    number(1);
+    service.set('W', { value: [1, 2] as unknown as number, valueKind: 'waveform' });
+    const roi = ['X', 'Y', 'WIDTH', 'HEIGHT'];
+    show([
+      node('pv-spinbox', { pv: 'SP', digitStepping: 'per-digit' }),
+      node('waveform-table', { pv: 'W', editable: true }, 't'),
+      node('live-image', { roiWriteChannels: roi, roiWriteType: 'xywh' }, 'i'),
+    ]);
+    expect(registry.get('#w')?.channels[0]?.write).toBe('setpoint');
+    for (const key of ['#w', '#t', '#i']) expect(registry.restoreOffer(key)).toBeUndefined();
+  });
+
+  it('a control in a hover display has none: it takes no input', async () => {
+    number(1);
+    show(
+      [node('text-label', { text: 'over me', hoverDisplay: { file: 'pop.json' } })],
+      [node('pv-text-input', { pv: 'SP' }, 'in')]
+    );
+    // jsdom lays nothing out: say where the label is, and move onto it.
+    const label = document.querySelector('[data-node-id="w"]')!;
+    vi.spyOn(label, 'getBoundingClientRect').mockReturnValue({
+      left: 10,
+      top: 10,
+      right: 130,
+      bottom: 40,
+    } as DOMRect);
+    fireEvent.mouseEnter(label);
+    fireEvent.mouseMove(label, { clientX: 20, clientY: 20 });
+    await waitFor(() =>
+      expect(document.querySelector('[data-canopy-hover-display] [data-node-id="in"]')).toBeTruthy()
+    );
+    expect(registry.get('/hover:w#in')?.channels[0]?.write).toBe('setpoint');
+    expect(registry.restoreOffer('/hover:w#in')).toBeUndefined();
   });
 });

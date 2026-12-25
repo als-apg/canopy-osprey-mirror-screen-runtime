@@ -47,6 +47,15 @@ export function alarmColor(severity: AlarmSeverity): string {
   return ALARM_COLORS[severity] ?? ALARM_COLORS[AlarmSeverity.NO_ALARM];
 }
 
+/**
+ * The colour a severity fills a face, a bar or a zone with: the palette's,
+ * else the token colour where the palette keeps the widget's own (a fill has
+ * no own colour to keep).
+ */
+export function alarmFillColor(severity: AlarmSeverity, palette: AlarmPalette): string {
+  return palette[severity] ?? alarmColor(severity);
+}
+
 export function alarmBorderColor(
   severity: AlarmSeverity,
   palette: AlarmPalette = CARBON_ALARM_PALETTE

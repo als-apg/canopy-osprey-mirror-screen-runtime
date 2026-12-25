@@ -1,7 +1,8 @@
 // A drop-down with no channel shows its first item, as a channel-less
 // QComboBox shows its current item (index 0 unless the .ui sets another, which
 // the Screen IR cannot state), not an empty prompt. A drop-down with a channel
-// shows the channel's value, or its prompt while it has none.
+// shows the channel's value, or nothing while it has none: a lost drop-down
+// must not look like an idle prompt.
 import type React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/react';
@@ -48,7 +49,9 @@ describe('a drop-down with no channel', () => {
     expect(shown({ customItems: ITEMS, currentIndex: 1 })).toContain('Mono');
   });
 
-  it('with a channel and no value yet, shows its prompt as before', () => {
-    expect(shown({ pvName: 'X:MODE', customItems: ITEMS })).toContain('Select...');
+  it('with a channel and no value yet, shows an empty field, not a prompt', () => {
+    const text = shown({ pvName: 'X:MODE', customItems: ITEMS });
+    expect(text).not.toContain('Select');
+    expect(text).not.toContain('Mono');
   });
 });

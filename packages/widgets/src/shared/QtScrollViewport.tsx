@@ -10,7 +10,7 @@
 
 import {
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -34,7 +34,7 @@ export type ScrollPolicy = 'scroll' | 'hidden' | 'auto';
 type Axis = 'vertical' | 'horizontal';
 
 interface Metrics {
-  /** The content's extent (at least the viewport's). */
+  /** The content's own extent. */
   content: { width: number; height: number };
   /** The viewport's own size. */
   client: { width: number; height: number };
@@ -51,10 +51,29 @@ const NONE: Metrics = {
 
 function measure(vp: HTMLElement): Metrics {
   return {
-    content: { width: vp.scrollWidth, height: vp.scrollHeight },
+    content: contentOf(vp),
     client: { width: vp.clientWidth, height: vp.clientHeight },
     top: vp.scrollTop,
     left: vp.scrollLeft,
+  };
+}
+
+/**
+ * The content's own extent: its scroll size where it overflows the viewport,
+ * else the far edges of its boxes. A viewport's scroll size is never less
+ * than its own size, so before a bar takes its room it would report content
+ * that fits beside the bar as filling the viewport, and draw the other bar.
+ */
+function contentOf(vp: HTMLElement): { width: number; height: number } {
+  let width = 0;
+  let height = 0;
+  for (const child of Array.from(vp.children) as HTMLElement[]) {
+    width = Math.max(width, child.offsetLeft + child.offsetWidth);
+    height = Math.max(height, child.offsetTop + child.offsetHeight);
+  }
+  return {
+    width: vp.scrollWidth > vp.clientWidth ? vp.scrollWidth : width,
+    height: vp.scrollHeight > vp.clientHeight ? vp.scrollHeight : height,
   };
 }
 
@@ -113,15 +132,23 @@ export function QtScrollViewport({
     setMetrics((prev) => (same(prev, next) ? prev : next));
   }, [vp]);
 
-  // The content's extent changes with the viewport's size and with the
-  // content's own; the observer also reports the first size.
-  useEffect(() => {
-    if (vp === null || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(update);
+  // The first measure is taken before the area is first painted, as Qt lays
+  // out its bars before showing the area: a ResizeObserver reports only in a
+  // later rendering frame, which a busy page may not reach for a while. The
+  // content's extent then changes with the viewport's size and its own.
+  useLayoutEffect(() => {
+    if (vp === null) return;
+    const take = () => {
+      const next = measure(vp);
+      setMetrics((prev) => (same(prev, next) ? prev : next));
+    };
+    take();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(take);
     observer.observe(vp);
     for (const child of Array.from(vp.children)) observer.observe(child);
     return () => observer.disconnect();
-  }, [vp, update]);
+  }, [vp]);
 
   const room = { width: Math.max(0, width - 2 * inset), height: Math.max(0, height - 2 * inset) };
   const { across, down } = barsShown({ x: scrollX, y: scrollY }, room, metrics.content);

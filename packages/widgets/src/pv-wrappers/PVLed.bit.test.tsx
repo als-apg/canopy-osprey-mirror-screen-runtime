@@ -41,7 +41,7 @@ function color(props: Record<string, unknown>): string {
 }
 
 describe('PVLed bit', () => {
-  it('without a bit, a non-zero word is on, as before', () => {
+  it('without a bit, a non-zero word is on', () => {
     word = 4;
     expect(color({})).toBe('rgb(0, 255, 0)');
     word = 0;

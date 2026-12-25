@@ -43,6 +43,14 @@ export function computeFitFontSize(args: {
   return Math.max(min, Math.min(current - 1, next));
 }
 
+/**
+ * What the fit holds the text to: `both` its box's width and height; `width`
+ * the width only, for a start size that already fills the box height (a
+ * caQtDM readout's, which the converter estimates as caQtDM's height step,
+ * fontscalingwidget.cpp:124-210, then refits only to the text it shows).
+ */
+export type FitAxis = 'both' | 'width';
+
 export interface UseFitTextResult<T extends HTMLElement> {
   ref: React.RefObject<T | null>;
   fontSize: number;
@@ -67,10 +75,25 @@ function fitBox(el: HTMLElement): { width: number; height: number } {
 }
 
 /**
+ * The width of the text in `el`: its scroll width, or the sum of its
+ * children's when larger. A child that may shrink below its text (a value cut
+ * to an ellipsis) clips its own overflow, so `el` reports none at any size;
+ * the child's scroll width is still its text's. Used with `measureCut`.
+ */
+function contentWidth(el: HTMLElement): number {
+  const children = Array.from(el.children) as HTMLElement[];
+  if (children.length === 0) return el.scrollWidth;
+  const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+  const sum = children.reduce((total, child) => total + child.scrollWidth, 0);
+  return Math.max(el.scrollWidth, sum + gap * (children.length - 1));
+}
+
+/**
  * Shrink-to-fit hook. Returns a ref to attach to the text element and the
  * computed font-size to apply. Starts from `maxFontSize` and steps the size
  * down (via `computeFitFontSize`) until the element's content fits inside its
- * parent's content box or hits the floor.
+ * parent's content box or hits the floor, then climbs back 1 px at a time to
+ * the largest size that fits.
  *
  * `deps` should include anything that changes the rendered text (label, value)
  * so the fit is recomputed. Box-size changes are picked up automatically via a
@@ -84,7 +107,9 @@ export function useFitText<T extends HTMLElement>(
   maxFontSize: number,
   deps: ReadonlyArray<unknown> = [],
   min: number = MIN_FONT_SIZE,
-  enabled: boolean = true
+  enabled: boolean = true,
+  axis: FitAxis = 'both',
+  measureCut: boolean = false
 ): UseFitTextResult<T> {
   const ref = useRef<T | null>(null);
   const [fontSize, setFontSize] = useState(maxFontSize);
@@ -96,22 +121,30 @@ export function useFitText<T extends HTMLElement>(
     // text) can recover a larger size. Bounded by the integer font range.
     let size = maxFontSize;
     const box = fitBox(el);
-    for (let i = 0; i < maxFontSize; i++) {
-      el.style.fontSize = `${size}px`;
-      const next = computeFitFontSize({
-        current: size,
-        scrollWidth: el.scrollWidth,
-        scrollHeight: el.scrollHeight,
+    const step = (current: number): number => {
+      el.style.fontSize = `${current}px`;
+      return computeFitFontSize({
+        current,
+        scrollWidth: measureCut ? contentWidth(el) : el.scrollWidth,
+        scrollHeight: axis === 'width' ? 0 : el.scrollHeight,
         clientWidth: box.width,
         clientHeight: box.height,
         min,
       });
+    };
+    for (let i = 0; i < maxFontSize; i++) {
+      const next = step(size);
       if (next === size) break;
       size = next;
     }
+    // The proportional step undershoots. caQtDM's scaled text keeps the
+    // largest size that fits (fontscalingwidget.cpp:178-179, 222): climb back
+    // up 1 px at a time while the text still fits.
+    while (size < maxFontSize && step(size + 1) === size + 1) size += 1;
+    el.style.fontSize = `${size}px`;
     // Only commit when it changed — keeps this off the set-state-in-effect path.
     setFontSize((prev) => (prev === size ? prev : size));
-  }, [maxFontSize, min]);
+  }, [maxFontSize, min, axis, measureCut]);
 
   useLayoutEffect(() => {
     const el = ref.current;

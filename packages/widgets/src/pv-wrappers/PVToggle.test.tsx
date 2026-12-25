@@ -118,7 +118,7 @@ describe('PVToggle label and colours', () => {
     expect(box.style.getPropertyValue('--cds-toggle-off')).toBe('#3c643c');
   });
 
-  it('without them is drawn as before', () => {
+  it('without them has no label and sets no colour', () => {
     const { container } = show({});
     expect(container.querySelector('.carbon-pv-toggle__label')).toBeNull();
     const box = container.firstElementChild as HTMLElement;

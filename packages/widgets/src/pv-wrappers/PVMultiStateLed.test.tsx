@@ -1,5 +1,5 @@
 // The multi-state LED: the colour and label of the state whose value is the
-// channel's whole value, else the fallback; an outline without a state; the
+// channel's whole value, else the fallback; a white lamp without a state; the
 // alarm border only when asked for.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -76,11 +76,41 @@ describe('PVMultiStateLed', () => {
     expect(show({}).textContent).toBe('Err');
   });
 
-  it('draws an outline without a state', () => {
+  it('draws a white lamp without a state, never a state colour or an empty slot', () => {
     pvState.connected = false;
-    const led = show({});
-    expect(led.getAttribute('data-pv-nostate')).toBe('true');
-    expect(led.textContent).toBe('');
+    for (const square of [false, true]) {
+      const led = show({ square, gradient: true, lineColor: '#000000' });
+      expect(led.getAttribute('data-pv-nostate')).toBe('true');
+      expect(led.textContent).toBe('');
+      expect(led.style.backgroundColor).toBe('rgb(255, 255, 255)');
+      expect(led.style.border).toBe('1px solid rgb(0, 0, 0)');
+      expect(led.style.borderRadius).toBe(square ? '0' : '50%');
+      // Unpositioned: the renderer's dashed cue on the box edge stays on top.
+      expect(led.style.position).toBe('');
+      cleanup();
+    }
+  });
+
+  it('draws a square lost lamp one pixel inside its box, so its rim does not hide the cue', () => {
+    // The renderer's dashed cue lies on the box's outer pixel; a rim on that
+    // same pixel fills the dashes' gaps and reads as a solid line.
+    pvState.connected = false;
+    const square = show({ square: true, lineColor: '#000000' });
+    expect(square.style.margin).toBe('1px');
+    expect(square.style.width).toBe('58px');
+    expect(square.style.height).toBe('18px');
+    expect(square.style.border).toBe('1px solid rgb(0, 0, 0)');
+    cleanup();
+    // A round lamp's rim meets the box edge only at four points: it fills its box.
+    const round = show({ square: false, lineColor: '#000000' });
+    expect(round.style.margin).toBe('');
+    expect(round.style.width).toBe('60px');
+    cleanup();
+    // With a state the lamp fills its box as before.
+    pvState.connected = true;
+    const lit = show({ square: true });
+    expect(lit.style.margin).toBe('');
+    expect(lit.style.width).toBe('60px');
   });
 
   it('draws the alarm border only when asked', () => {
