@@ -10,9 +10,7 @@ import {
   PageSelectionStore,
   Staging,
   createStagingStore,
-  pageSendOf,
   pageSpecOf,
-  selfSelected,
 } from '@slaclab/canopy-screen-widgets';
 import type {
   InstancePageChannel,
@@ -70,38 +68,32 @@ const NO_SUBSCRIPTION = () => {};
 // ── Page selection ──────────────────────────────────────────────────────────
 
 interface InstancePages {
-  /** The containers that go through the page-selection store, by node id. */
+  /** Every paged container, by node id. */
   specs: ReadonlyMap<string, PageSpec>;
   channels: InstancePageChannel[];
 }
 
 /**
- * The paged containers of one screen instance that go through the store: one
- * carrying a page channel or a page grid, or one a `selectsPage` of the same
- * instance targets. Every other container keeps its own page. Every node of
- * the document is read, mounted or not (a container on an inactive page is
- * switched all the same); props are macro-substituted with the instance's.
+ * The paged containers of one screen instance, and the page channels among
+ * them. Every node of the document is read, mounted or not (a container on an
+ * inactive page is switched all the same, and keeps its page); props are
+ * macro-substituted with the instance's.
  */
 function instancePages(screen: ScreenJSON, macros: MacroValues): InstancePages {
-  const targets = new Set<string>();
-  const found: { id: string; spec: PageSpec }[] = [];
+  const specs = new Map<string, PageSpec>();
+  const channels: InstancePageChannel[] = [];
   const walk = (node: WidgetNode, chain: readonly string[]): void => {
     if (chain.includes(node.id)) return; // aliased node, as the renderer guards
-    const props = substituteProps(node.props, macros);
-    const target = pageSendOf(props)?.target;
-    if (target !== undefined) targets.add(target);
-    const spec = pageSpecOf(props);
-    if (spec !== undefined) found.push({ id: node.id, spec });
+    const spec = pageSpecOf(substituteProps(node.props, macros));
+    if (spec !== undefined) {
+      specs.set(node.id, spec);
+      if (spec.channel !== undefined) {
+        channels.push({ nodeId: node.id, channel: spec.channel.channel });
+      }
+    }
     for (const child of node.children ?? []) walk(child, [...chain, node.id]);
   };
   walk(screen.root, []);
-  const specs = new Map<string, PageSpec>();
-  const channels: InstancePageChannel[] = [];
-  for (const { id, spec } of found) {
-    if (!selfSelected(spec) && !targets.has(id)) continue;
-    specs.set(id, spec);
-    if (spec.channel !== undefined) channels.push({ nodeId: id, channel: spec.channel.channel });
-  }
   return { specs, channels };
 }
 

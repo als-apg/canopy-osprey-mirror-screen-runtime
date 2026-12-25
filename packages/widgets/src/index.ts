@@ -257,7 +257,6 @@ export {
   pageChannelOf,
   pageSendOf,
   pageSpecOf,
-  selfSelected,
   useSelectPage,
 } from './shared/pageSelection.js';
 export type {

@@ -122,6 +122,38 @@ function doc(id: string) {
   };
 }
 
+/** A screen of two tab containers with the same pages: one on its headers alone, one on a channel too. */
+function tabbedDoc() {
+  const container = (id: string, x: number, extra: object) => ({
+    id,
+    type: 'tabs',
+    props: { tabs: [`${id} 0`, `${id} 1`, `${id} 2`], activeTab: 1, ...extra },
+    geometry: { x, y: 0, width: 140, height: 60 },
+    children: [0, 1, 2].map((i) => ({
+      id: `${id}-${i}`,
+      type: 'group',
+      props: {},
+      geometry: { x, y: 30, width: 140, height: 30 },
+      children: [],
+    })),
+  });
+  const reload = doc('tabbed').root.children.find((node) => node.id === 'reload')!;
+  const base = doc('tabbed');
+  return {
+    ...base,
+    root: {
+      ...base.root,
+      children: [
+        container('plain', 0, {}),
+        container('followed', 150, {
+          pageChannel: { channel: 'DEV:PAGE', trigger: 'rise' },
+        }),
+        reload,
+      ],
+    },
+  };
+}
+
 let fetchMock: ReturnType<typeof vi.fn>;
 let services: ViewerServices;
 let scopes: number;
@@ -132,9 +164,10 @@ beforeAll(() => {
 
 beforeEach(() => {
   const routes: Record<string, unknown> = {
-    '/manifest.json': { screens: [entry('pv'), entry('other')] },
+    '/manifest.json': { screens: [entry('pv'), entry('other'), entry('tabbed')] },
     '/screens/examples/pv.screen.json': doc('pv'),
     '/screens/examples/other.screen.json': doc('other'),
+    '/screens/examples/tabbed.screen.json': tabbedDoc(),
   };
   fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -289,6 +322,33 @@ describe('ScreenPage reload_display', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reload me' }));
     await screen.findByText('pv name hello again');
     expect(scopes).toBe(2);
+  });
+});
+
+describe('the pages of a tab container over a reload', () => {
+  const selected = () =>
+    screen
+      .getAllByRole('tab')
+      .filter((tab) => tab.getAttribute('aria-selected') === 'true')
+      .map((tab) => tab.textContent);
+
+  it.each(['operator', 'screen'])('start on activeTab after a reload by the %s', async (by) => {
+    let target: ScreenTarget | null = null;
+    render(
+      page({
+        id: 'tabbed',
+        onScreen: (t) => {
+          target = t;
+        },
+      })
+    );
+    fireEvent.click(await screen.findByRole('tab', { name: 'plain 2' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'followed 2' }));
+    expect(selected()).toEqual(['plain 2', 'followed 2']);
+    await waitFor(() => expect(target).not.toBeNull());
+    if (by === 'operator') act(() => (target as ScreenTarget | null)?.reload?.());
+    else fireEvent.click(screen.getByRole('button', { name: 'Reload me' }));
+    await waitFor(() => expect(selected()).toEqual(['plain 1', 'followed 1']));
   });
 });
 

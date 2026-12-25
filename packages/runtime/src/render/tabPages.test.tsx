@@ -863,25 +863,76 @@ describe('with no page scope', () => {
     clickTab('g', 1);
     expect(shown('g')).toBe(1);
   });
+});
 
-  it('a Phoebus nested tabs without these fields resets to activeTab when shown again', () => {
-    const inner = pages('in', 3, { activeTab: 1 });
-    const outer: WidgetNode = {
-      ...pages('out', 2, {}),
-      children: [
-        { ...page('out-p0', 'out page 0'), children: [inner] },
-        page('out-p1', 'out page 1'),
+describe('a container only its own headers switch', () => {
+  const nested = (sourceType: string) =>
+    doc(
+      's',
+      [
+        {
+          ...pages('out', 2, {}),
+          children: [
+            {
+              ...page('out-p0', 'out page 0'),
+              children: [pages('in', 3, { activeTab: 1 })],
+            },
+            page('out-p1', 'out page 1'),
+          ],
+        },
       ],
-    };
-    render(
-      <PVServiceProvider service={service}>
-        <ScreenRenderer screen={doc('s', [outer], 'bob-converter')} />
-      </PVServiceProvider>
+      sourceType
     );
+  const show = (top: ScreenJSON, extra: Partial<Parameters<typeof ScreenRenderer>[0]> = {}) => (
+    <PVServiceProvider service={service}>
+      <ScreenRenderer screen={top} {...extra} />
+    </PVServiceProvider>
+  );
+
+  it.each(['bob-converter', 'caqtdm-converter', 'hand-authored'])(
+    'keeps its page while it is hidden on another tab (%s)',
+    (sourceType) => {
+      render(show(nested(sourceType)));
+      expect(shown('in')).toBe(1);
+      clickTab('in', 2);
+      expect(shown('in')).toBe(2);
+      clickTab('out', 1);
+      expect(shown('in')).toBeNull();
+      clickTab('out', 0);
+      expect(shown('in')).toBe(2);
+    }
+  );
+
+  it('keeps its page inside an embedded screen that is hidden', async () => {
+    const child = doc('child', [pages('in', 3, { activeTab: 1 })]);
+    const embed: WidgetNode = {
+      id: 'emb',
+      type: 'embedded-display',
+      props: { file: 'child.screen.json' },
+      geometry: { x: 10, y: 50, width: 300, height: 170 },
+    };
+    const top = doc('top', [
+      {
+        ...pages('out', 2, {}),
+        children: [{ ...page('out-p0', 'out page 0'), children: [embed] }, page('out-p1', 'x')],
+      },
+    ]);
+    render(show(top, { resolveScreen: async () => structuredClone(child) }));
+    await waitFor(() => expect(shown('in')).toBe(1));
     clickTab('in', 2);
-    expect(shown('in')).toBe(2);
     clickTab('out', 1);
     clickTab('out', 0);
+    await waitFor(() => expect(shown('in')).toBe(2));
+  });
+
+  it('starts on activeTab again in a new document, and with other macros', () => {
+    const top = nested('hand-authored');
+    const view = render(show(top));
+    clickTab('in', 2);
+    view.rerender(show(top, { macros: { D: 'B' } }));
+    expect(shown('in')).toBe(1);
+    clickTab('in', 2);
+    view.rerender(show(structuredClone(top), { macros: { D: 'B' } }));
     expect(shown('in')).toBe(1);
   });
 });

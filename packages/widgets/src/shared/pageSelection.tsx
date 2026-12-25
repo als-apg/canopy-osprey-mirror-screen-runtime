@@ -1,6 +1,6 @@
-// Page selection: which page a tabbed container shows when something other
-// than its own headers can switch it — a page channel (`pageChannel`), a
-// sender (`selectsPage`) or the coordinates of a double-tab grid (`pageGrid`).
+// Page selection: which page a tabbed container shows. Its own headers switch
+// it, and so can a page channel (`pageChannel`), a sender (`selectsPage`) or
+// the coordinates of a double-tab grid (`pageGrid`).
 //
 // The selected page and the page channel's trigger state belong to one
 // rendered screen instance, not to the drawn container: `TabPages` mounts only
@@ -8,7 +8,7 @@
 // is unmounted while caQtDM keeps it alive. A `PageSelectionStore` is created
 // once by the top-level screen renderer and outlives every container; each
 // screen instance provides a `PageScope` (its instance key, the token of its
-// document and macros, and the containers that go through the store) and
+// document and macros, and its paged containers) and
 // mounts one `<PageChannels>` inside its own PV scope, so `formula://`,
 // `loc://` and macro channels resolve as every widget's do.
 //
@@ -135,11 +135,6 @@ export function pageSpecOf(props: Readonly<Record<string, unknown>>): PageSpec |
   const channel = pageChannelOf(props);
   if (channel !== undefined) spec.channel = channel;
   return spec;
-}
-
-/** Whether a container's own props send it through the store (a page channel or a grid). */
-export function selfSelected(spec: PageSpec): boolean {
-  return spec.channel !== undefined || spec.columns !== undefined;
 }
 
 /** Qt's `qRound`: to the nearest integer, halves away from zero. */
@@ -440,7 +435,7 @@ export interface PageScope {
   instanceKey: string;
   /** Changes when the instance's document or macros change; entries of an older token are dropped. */
   token: string;
-  /** The containers of the instance that go through the store, by node id. */
+  /** The paged containers of the instance, by node id. */
   specs: ReadonlyMap<string, PageSpec>;
 }
 

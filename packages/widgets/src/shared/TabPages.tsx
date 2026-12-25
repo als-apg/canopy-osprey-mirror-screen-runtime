@@ -2,12 +2,11 @@
 // time, chosen by a row (or column) of tab headers. A group renders as one
 // when its props name the pages (`tabs`, the page titles in child order);
 // which page shows is the state of each rendered instance, so two embeds of
-// one tabbed screen switch independently. A container that something else can
-// switch (a page channel, a sender, a double-tab grid) keeps its page in the
-// screen instance's page-selection store (pageSelection.tsx), so the page
-// survives the container being unmounted on an inactive page. A host may ask for
-// the first page there (`PageSelectionStore.open`). The page shown is reported
-// to the screen's live registry.
+// one tabbed screen switch independently. On a screen the page is kept in the
+// screen instance's page-selection store (pageSelection.tsx), so it survives
+// the container being unmounted on an inactive page. A host may ask for the
+// first page there (`PageSelectionStore.open`). The page shown is reported to
+// the screen's live registry.
 
 import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';

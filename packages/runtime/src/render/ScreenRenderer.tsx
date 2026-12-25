@@ -20,8 +20,8 @@
 // formulas with its own macros.
 //
 // Page selection: the top-level renderer owns one page-selection store, which
-// keeps the page of every container a page channel, a sender or a grid can
-// switch, per screen instance, whether or not the container is mounted. Each
+// keeps the page of every tab container, per screen instance, whether or not
+// the container is mounted. Each
 // instance provides its page scope and mounts its page channels inside its own
 // ScreenPVScope (`PageInstance`).
 //
