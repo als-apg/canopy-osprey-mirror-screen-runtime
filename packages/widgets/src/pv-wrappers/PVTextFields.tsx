@@ -21,11 +21,14 @@ import {
   useStaged,
 } from '../staging/staging.js';
 import {
+  EMPTY_STATE_MESSAGE,
+  NOT_A_STATE_MESSAGE,
   channelKind,
   entryBaseOf,
   parseBaseEntry,
   parseLimitedEntry,
   parseNumericEntry,
+  readStateText,
 } from './numericEntry.js';
 import type { ChannelKind, EntryBase, EntryLimits } from './numericEntry.js';
 import { textFace, textTurn, turnedTextBox, verticalFlex } from '../shared/textFace.js';
@@ -430,7 +433,7 @@ interface EntryRules {
  */
 function readEntry(
   draft: string,
-  { kind, base, numeric, units, limits }: EntryRules
+  { kind, base, numeric, units, limits, states }: EntryRules
 ): { value: number | string; text: string; number: boolean } | { message: string } | null {
   const text = withoutUnits(draft, units);
   if (base !== undefined && kind !== 'scalar') {
@@ -445,7 +448,15 @@ function readEntry(
   }
   // The typed text, never a number read from its start: `12:30:00` is not 12.
   if (kind === 'string') return { value: text, text, number: false };
-  // A channel that holds no number now, or whose value is a state.
+  if (kind === 'enum') {
+    // One of the channel's states, never a number read from the text's start:
+    // `10 Hz` is not state 10.
+    const state = readStateText(text, states);
+    return state === null
+      ? { message: text.trim() === '' ? EMPTY_STATE_MESSAGE : NOT_A_STATE_MESSAGE }
+      : { value: state, text, number: false };
+  }
+  // A scalar channel that holds no number now, or one of no stated kind.
   const value = parseFloat(text);
   return { value: isNaN(value) ? text : value, text, number: false };
 }
@@ -610,7 +621,7 @@ export function CarbonPVTextInput({
   // the write dialog, and the field says why.
   // With `entryBase` (octal or hex) the entry is caQtDM's caTextEntry in that
   // base: what it reads and writes follows the channel's kind, and only a
-  // scalar channel is numeric. A string channel is never numeric.
+  // scalar channel is numeric. A string or an enum channel is never numeric.
   const base = entryBaseOf(props);
   const kind = channelKind(pv);
   const numeric =
@@ -618,7 +629,8 @@ export function CarbonPVTextInput({
       ? pv.connected &&
         typeof pv.value === 'number' &&
         pv.enumChoices === undefined &&
-        kind !== 'string'
+        kind !== 'string' &&
+        kind !== 'enum'
       : kind === 'scalar';
   if (numeric) inputStyle.fontVariantNumeric = 'tabular-nums';
   // Every numeric channel is checked against the entry's limits, integer and

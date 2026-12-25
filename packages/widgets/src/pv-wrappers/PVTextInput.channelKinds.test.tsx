@@ -1,5 +1,6 @@
 // pv-text-input without `entryBase`: what Enter writes by the kind of channel.
-// A string channel takes the typed text.
+// A string channel takes the typed text; an enum channel one of its states, by
+// label or by number, and nothing else.
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
@@ -112,6 +113,66 @@ describe('a text entry on a string channel', () => {
   it('leaves the shown units out of what it writes', async () => {
     await enter({ ...STRING, units: 'mm' }, '12:30 mm', { showUnits: true });
     expect(written()).toEqual([['12:30']]);
+  });
+});
+
+describe('a text entry on an enum channel', () => {
+  const RATES: Channel = {
+    value: 0,
+    displayValue: '1 Hz',
+    enumChoices: ['1 Hz', '10 Hz', '120 Hz'],
+    valueKind: 'enum',
+  };
+
+  it.each([['10 Hz'], ['1 Hz'], ['120 Hz']])('writes the state label %j', async (text) => {
+    const { refusal } = await enter(RATES, text);
+    expect(written()).toEqual([[text]]);
+    expect(refusal).toBeNull();
+  });
+
+  it('reads a label with blanks around it', async () => {
+    await enter(RATES, '  10 Hz ');
+    expect(written()).toEqual([['10 Hz']]);
+  });
+
+  it('a label that reads as a number is the label, not the state of that number', async () => {
+    await enter({ ...RATES, displayValue: '2', enumChoices: ['2', '1', '0'] }, '1');
+    expect(written()).toEqual([['1']]);
+  });
+
+  it.each([
+    ['2', 2],
+    [' 1 ', 1],
+    ['0', 0],
+  ])('writes %j, the number of a state, as %d', async (text, value) => {
+    await enter(RATES, text);
+    expect(written()).toEqual([[value]]);
+  });
+
+  it.each([['10'], ['3'], ['-1'], ['1.5'], ['1e0'], ['0x1'], ['10 hz'], ['2 Hz'], ['OFF']])(
+    'writes nothing for %j and says why',
+    async (text) => {
+      const { el, refusal } = await enter(RATES, text);
+      expect(written()).toEqual([]);
+      expect(el.value).toBe(text);
+      expect(el.getAttribute('aria-invalid')).toBe('true');
+      expect(refusal).toBe('Not a state of this channel');
+    }
+  );
+
+  it.each([[''], ['   ']])(
+    'writes nothing for %j, a state without a label included',
+    async (text) => {
+      const { refusal } = await enter({ ...RATES, enumChoices: ['1 Hz', ''] }, text);
+      expect(written()).toEqual([]);
+      expect(refusal).toBe('Enter a state');
+    }
+  );
+
+  it('writes nothing while the channel states no states', async () => {
+    const { refusal } = await enter({ value: 0, valueKind: 'enum' }, '1');
+    expect(written()).toEqual([]);
+    expect(refusal).toBe('Not a state of this channel');
   });
 });
 
