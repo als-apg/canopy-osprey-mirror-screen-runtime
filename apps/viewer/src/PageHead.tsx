@@ -846,6 +846,10 @@ export function PageHead({
         )}
         {zoom && !zoomFolded && <ZoomChip zoom={zoom} />}
         {!pinFolded && pinButton}
+        {/* More's place until the screen opens: the controls before it stay put. */}
+        {controls && screen === null && !hasMore && (
+          <span className="page-head__more-slot" data-part="more-slot" aria-hidden="true" />
+        )}
         {hasMore && (
           <MenuButton
             label={MORE_LABEL}

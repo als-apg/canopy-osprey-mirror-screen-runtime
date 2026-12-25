@@ -8,7 +8,7 @@ import { ChartLineData, Download, Image, Link, Printer, Renew } from '@carbon/ic
 import { captureElementPng } from './capture.js';
 import { copyText } from './clipboard.js';
 import { fileStem, saveBlob, timestamp } from './files.js';
-import { applyPrintLayout, clearPrintLayout, printLayout, printMarked } from './print.js';
+import { printScreen } from './print.js';
 import type { ScreenAction, ScreenActionContext } from './types.js';
 
 /** Re-fetch the screen and remount it, which reconnects its PVs. */
@@ -61,18 +61,7 @@ export const printAction: ScreenAction = {
   icon: Printer,
   shortcut: 'p',
   isAvailable: (ctx) => ctx.screen.element !== null && typeof window.print === 'function',
-  run: (ctx) => {
-    // beforeprint applies the same layout; applying it here as well keeps
-    // the page right where that event does not fire before printing.
-    const size = ctx.screen.size;
-    if (size) applyPrintLayout(printLayout(size.width, size.height));
-    try {
-      // Mark this screen's own tile, so a split layout prints it.
-      printMarked(ctx.screen.element, () => window.print());
-    } finally {
-      if (size) clearPrintLayout();
-    }
-  },
+  run: (ctx) => printScreen(ctx.screen.element, ctx.screen.size),
 };
 
 /** Pick PVs of the screen and open them in the data browser (the host's chooser). */

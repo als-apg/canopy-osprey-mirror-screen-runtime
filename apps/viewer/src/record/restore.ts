@@ -57,6 +57,7 @@ export interface RestorePage {
   readonly status: CanopyScreenStatus;
   readonly category: string | undefined;
   readonly id: string | undefined;
+  /** The macros the screen is drawn with, as its record states them. */
   readonly macros: Readonly<Record<string, string>>;
   readonly registry: LiveRegistry;
   /** Null where the page writes to no machine. */
@@ -295,6 +296,7 @@ function sameRow(a: RestoreRow, b: RestoreRow): boolean {
     a.write.value === b.write.value &&
     a.write.bit?.index === b.write.bit?.index &&
     a.write.bit?.on === b.write.bit?.on &&
+    a.write.bit?.signed === b.write.bit?.signed &&
     a.write.chosen === b.write.chosen &&
     (a.askPassword === null) === (b.askPassword === null)
   );

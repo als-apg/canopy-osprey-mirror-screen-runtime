@@ -17,6 +17,7 @@
 import { useEffect } from 'react';
 import { OVERLAY_ITEM_CLASS } from '../workspace/dock/DockOverlay.js';
 import { fitScale } from '../zoom.js';
+import type { ScreenTarget } from './types.js';
 
 const MM = 96 / 25.4; // CSS px per millimetre
 const MARGIN_MM = 10;
@@ -74,13 +75,28 @@ export const PRINTING_ATTR = 'data-printing';
  * would not commit before the page is laid out. A screen outside the dock
  * (the /s/ page) has no tile, and the print runs unmarked.
  */
-export function printMarked(element: HTMLElement | null, print: () => void): void {
+function printMarked(element: HTMLElement | null, print: () => void): void {
   const tile = element?.closest<HTMLElement>(TILE_SELECTOR) ?? null;
   tile?.setAttribute(PRINTING_ATTR, 'true');
   try {
     print();
   } finally {
     tile?.removeAttribute(PRINTING_ATTR);
+  }
+}
+
+/**
+ * Print one screen alone, fitted to the page when its size is known. In a
+ * split layout its own tile is the one printed.
+ */
+export function printScreen(element: HTMLElement | null, size: ScreenTarget['size']): void {
+  // beforeprint applies the same layout; applying it here as well keeps
+  // the page right where that event does not fire before printing.
+  if (size) applyPrintLayout(printLayout(size.width, size.height));
+  try {
+    printMarked(element, () => window.print());
+  } finally {
+    if (size) clearPrintLayout();
   }
 }
 

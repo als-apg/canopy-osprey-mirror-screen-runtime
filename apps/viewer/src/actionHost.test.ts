@@ -320,6 +320,13 @@ describe('createActionHost callbacks', () => {
     expect(deps.showError).toHaveBeenCalledWith('No screen for x.screen.json');
   });
 
+  it('passes maximize through only when given', () => {
+    const maximize = vi.fn();
+    expect(createActionHost(makeDeps()).maximize).toBeUndefined();
+    createActionHost(makeDeps({ maximize })).maximize?.(false);
+    expect(maximize).toHaveBeenCalledWith(false);
+  });
+
   it('refuses a javascript: URL through showError without opening it', () => {
     const deps = makeDeps();
     const host = createActionHost(deps);
@@ -374,6 +381,18 @@ describe('useViewerActionHost', () => {
       { wrapper }
     );
   }
+
+  it("a tile's host maximizes through its tabs; one without maximize has none", () => {
+    const { result } = renderViewerHost();
+    const maximize = vi.fn();
+    const tabs: WorkspaceTabs = { open: vi.fn(), close: vi.fn(), maximize };
+    result.current.viewer.hostFor(tabs).maximize?.(false);
+    expect(maximize).toHaveBeenCalledOnce();
+    expect(result.current.viewer.hostFor({ open: vi.fn(), close: vi.fn() }).maximize).toBe(
+      undefined
+    );
+    expect(result.current.viewer.host.maximize).toBeUndefined();
+  });
 
   it('navigates in place through the router', () => {
     const { result } = renderViewerHost();

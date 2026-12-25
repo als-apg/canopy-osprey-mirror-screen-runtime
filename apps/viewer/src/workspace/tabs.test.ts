@@ -12,6 +12,7 @@ import {
   TRACE_KEY,
   hasStoredTabs,
   loadTabs,
+  pageKey,
   parseTabKey,
   findClosed,
   mintClosedId,
@@ -95,6 +96,17 @@ function tabsEntry(...records: [string, number, boolean?][]): ClosedAction {
     panels: {},
   };
 }
+
+describe('pageKey', () => {
+  it('is the page a screen tab shows: category/id, without its macros', () => {
+    expect(pageKey('bts/overview')).toBe('bts/overview');
+    expect(pageKey('bts/overview?DEVICE=GM84')).toBe('bts/overview');
+    expect(pageKey(tabKey('drafts', 'sr/orbit', '?B=2&A=1'))).toBe('drafts/sr/orbit');
+    expect(pageKey(tabKey('bts', 'overview', '?A=1'))).toBe(
+      pageKey(tabKey('bts', 'overview', '?A=2'))
+    );
+  });
+});
 
 describe('tabKey', () => {
   it('is category/id without a query', () => {

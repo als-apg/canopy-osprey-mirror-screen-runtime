@@ -91,6 +91,9 @@ function set(pv: string, value: number | string, more: Partial<PVData> = {}): vo
   const next = {
     ...DISCONNECTED_PV,
     connected: true,
+    // As a live source states it.
+    valueKind:
+      more.enumChoices !== undefined ? 'enum' : typeof value === 'string' ? 'string' : 'scalar',
     value,
     displayValue: String(value),
     ...more,
@@ -629,6 +632,102 @@ describe('passwords', () => {
     await says('The target changed');
     expect(rows()).toEqual([]);
     expect(sent).toEqual([]);
+  });
+});
+
+describe('the macros the screen is drawn with', () => {
+  // A chooser that waits for the reload, a button that reloads, a setpoint on the macro.
+  const CHOICES = ['1', '2'];
+  const screenOf = () => [
+    node('pv-slider', { pv: 'S$(P):SP' }, 'sp'),
+    node(
+      'macro-chooser',
+      {
+        macroName: 'P',
+        entry: 'list',
+        choices: CHOICES,
+        reloadOnChange: true,
+        addsMissingMacro: false,
+      },
+      'chooser'
+    ),
+    node('regular-button', { label: 'Again', actions: [{ type: 'reload_display' }] }, 'again'),
+  ];
+  const openAt = async (macros: object, channel: string) => {
+    docs.top = doc('top', screenOf());
+    set('S1:SP', 1);
+    set('S2:SP', 1);
+    reply = values({ [channel]: scalar(5) }, { macros });
+    open(`P=1&_canopyRestore=${SOURCE}`);
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+  };
+  const choose = async (choice: string) => {
+    const select = document.querySelector<HTMLSelectElement>('[data-node-id="chooser"] select')!;
+    fireEvent.change(select, { target: { value: String(CHOICES.indexOf(choice)) } });
+    await flush();
+  };
+
+  it('restores a record of the same ones', async () => {
+    await openAt({ P: '1' }, 'S1:SP');
+    await drawn();
+    fireEvent.click(button()!);
+    await flush();
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['S1:SP', 5]]);
+  });
+
+  it('refuses a record of the ones it had before it reloaded itself with others', async () => {
+    await openAt({ P: '1' }, 'S1:SP');
+    await drawn();
+    await choose('2');
+    await says('other macros');
+    expect(button()).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it('restores on the screen drawn anew after a reload with the same ones', async () => {
+    await openAt({ P: '1' }, 'S1:SP');
+    await drawn();
+    fireEvent.click(screen.getByRole('button', { name: 'Again' }));
+    await flush();
+    await drawn();
+    fireEvent.click(button()!);
+    await flush();
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['S1:SP', 5]]);
+  });
+
+  it.each([
+    ['with the same macros', () => fireEvent.click(screen.getByText('Again'))],
+    ['with others', () => choose('2')],
+  ])('writes nothing once the screen reloads itself %s under the dialog', async (_what, reload) => {
+    await openAt({ P: '1' }, 'S1:SP');
+    await drawn();
+    fireEvent.click(button()!);
+    await flush();
+    expect(rows()).toEqual(['Write S1:SP']);
+    await reload();
+    await flush();
+    if (screen.queryByTestId('canopy-write-confirm') !== null) await confirm();
+    expect(sent).toEqual([]);
+  });
+
+  it('stops part-way when the screen reloads itself between two writes', async () => {
+    docs.top = doc('top', [...screenOf(), node('pv-slider', { pv: 'B' }, 'b')]);
+    set('S1:SP', 1);
+    set('B', 1);
+    reply = values({ 'S1:SP': scalar(5), B: scalar(6) }, { macros: { P: '1' } });
+    onSubmit = (pv, value) => {
+      set(pv, value as number);
+      fireEvent.click(screen.getByText('Again'));
+      return 'confirmed';
+    };
+    open(`P=1&_canopyRestore=${SOURCE}`);
+    await drawn();
+    fireEvent.click(button()!);
+    await flush();
+    await confirm();
+    expect(sent.map(([pv]) => pv)).toEqual(['S1:SP']);
   });
 });
 

@@ -222,7 +222,7 @@ import type { BrowserDrag } from './dock/useDockBridge.js';
 import { NavTree } from './NavTree.js';
 import type { NavActivation, NavDropEdge, NavNode } from './NavTree.js';
 import type { SavedView } from './savedViews.js';
-import { instanceShowsMember, screenMemberTabKey, tabKey } from './tabs.js';
+import { instanceShowsMember, pageKey, screenMemberTabKey, tabKey } from './tabs.js';
 import type { OpenMode, TabsState } from './tabs.js';
 import { MAX_TOOL_INSTANCES, toolKey, toolLabel, toolOf } from './tools.js';
 import { matchEntry, searchable } from './match.js';
@@ -464,10 +464,11 @@ function navigationPathTo(
 ): string[] {
   let first: string[] | null = null;
   let shown = false;
+  const page = pageKey(key);
   const walk = (list: readonly ResolvedEntry[], above: string[], visible: boolean): void => {
     for (const entry of list) {
       if (shown) return;
-      if (entry.screen && tabKey(entry.screen.category, entry.screen.id) === key) {
+      if (entry.screen && tabKey(entry.screen.category, entry.screen.id) === page) {
         if (visible) shown = true;
         else first ??= above;
       }
@@ -1181,13 +1182,13 @@ export function ScreenTree({
     navigationNodes,
     draftNodes,
     meta: screenMeta,
-    byTabKey: screenByTabKey,
+    byPage: screenByPage,
     keysId: screenKeysId,
     fileKeysId,
   } = useMemo(() => {
     const meta = new Map<string, NodeMeta>();
-    /** The rows that show a screen, by the tab key it opens under, in build order. */
-    const byTabKey = new Map<string, string[]>();
+    /** The rows that show a screen, by its page (pageKey of the tab it opens), in build order. */
+    const byPage = new Map<string, string[]>();
     const keys = new Set<MemberKey>();
     /** The folder tree's own keys: rendered only while its rows are in the tree. */
     const fileKeys = new Set<MemberKey>();
@@ -1206,7 +1207,10 @@ export function ScreenTree({
         meta.set(id, { group, member });
         (place ? keys : fileKeys).add(key);
         const opens = screenMemberTabKey(member);
-        if (opens !== null) byTabKey.set(opens, [...(byTabKey.get(opens) ?? []), id]);
+        if (opens !== null) {
+          const page = pageKey(opens);
+          byPage.set(page, [...(byPage.get(page) ?? []), id]);
+        }
       }
       const pinned = pinnedKeys.has(key);
       const pinItem = (): MenuItemSpec[] =>
@@ -1409,7 +1413,7 @@ export function ScreenTree({
       navigationNodes,
       draftNodes,
       meta,
-      byTabKey,
+      byPage,
       keysId: [...keys].sort().join('\n'),
       fileKeysId: [...fileKeys].sort().join('\n'),
     };
@@ -1953,8 +1957,11 @@ export function ScreenTree({
 
   // --- aria-selected ---
 
+  // A screen row is a candidate by its page, never by the full tab key: a
+  // page opened with macros is still the page the list names.
   const candidates = new Set<string>();
   const activeTool = toolOf(activeKey);
+  const activePage = activeKey === null ? null : pageKey(activeKey);
   let viewSelected: string | null = null;
   if (activeKey !== null) {
     for (const [id, { member }] of meta) {
@@ -1965,13 +1972,14 @@ export function ScreenTree({
         if (toolRow || (tabs && instanceShowsMember(tabs, activeKey, memberKey(member)))) {
           candidates.add(id);
         }
-      } else if ('screen' in member && screenMemberTabKey(member) === activeKey) {
-        candidates.add(id);
+      } else if ('screen' in member) {
+        const opens = screenMemberTabKey(member);
+        if (opens !== null && pageKey(opens) === activePage) candidates.add(id);
       }
     }
     // The navigation and All screens rows are looked up, not walked: there are thousands.
     if (activeTool === undefined) {
-      for (const id of screenByTabKey.get(activeKey) ?? []) candidates.add(id);
+      for (const id of screenByPage.get(activePage!) ?? []) candidates.add(id);
     }
     if (activeTool !== undefined && activeViewId !== null) {
       const viewId = VIEW_PREFIX + activeViewId;

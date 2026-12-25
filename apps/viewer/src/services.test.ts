@@ -201,6 +201,23 @@ describe('createServices (mock)', () => {
     expect(services.formulas).not.toBeNull();
     services.pv.disconnect();
   });
+
+  it('evaluates formulas over machine channels in the page, from the mock values', () => {
+    // A rule on a machine channel has no Formula Engine to answer it here:
+    // the page answers it, so a control the rule enables is not inert for good.
+    const services = createServices({ ...MOCK, themes: {} }, new URL('http://h/'));
+    const spec = {
+      kind: 'scalar',
+      expression: '0 if ({0} == {0}) else (-1)',
+      bindings: { '0': 'DEV:AO' },
+    } as const;
+    const results: unknown[] = [];
+    services.formulas!.subscribe(spec, { onResult: (v) => results.push(v) });
+    services.screenScope().formulas!.subscribe(spec, { onResult: (v) => results.push(v) });
+    expect(results).toEqual([0, 0]);
+    expect(captured.formulaEngine).toHaveLength(0);
+    services.pv.disconnect();
+  });
 });
 
 describe('screenScope', () => {

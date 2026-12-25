@@ -35,7 +35,7 @@ function showsScreen(state: WorkspaceState): boolean {
 
 /**
  * The answer for `state`, the window's current state, given `read`, the page's
- * record function (Contract 3's screenRecord, asked for `full` only).
+ * record function (screenRecord, asked for `full` only).
  */
 export function recordAnswer(
   state: WorkspaceState,

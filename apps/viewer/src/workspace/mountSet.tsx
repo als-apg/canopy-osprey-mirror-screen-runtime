@@ -259,6 +259,7 @@ export const MountedScreen = memo(function MountedScreen({
       chrome={false}
       zoomable
       active={focused}
+      showing={showing}
       category={parsed.category}
       id={parsed.id}
       macros={parsed.macros}

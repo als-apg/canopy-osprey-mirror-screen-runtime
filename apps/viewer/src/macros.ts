@@ -33,6 +33,11 @@ export interface MacroRefusal {
   detail: string;
 }
 
+/** The headline a page shows for `refusal`: one macro at fault, or the query as a whole. */
+export function refusalTitle(refusal: MacroRefusal): string {
+  return refusal.name === null ? 'Macros not accepted' : 'Macro value not accepted';
+}
+
 export type MacroIntake =
   | { ok: true; macros: Record<string, string> }
   | { ok: false; refusal: MacroRefusal };

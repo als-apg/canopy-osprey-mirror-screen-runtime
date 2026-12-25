@@ -59,6 +59,12 @@
   cursor: pointer;
 }
 
+/* As wide as the More button it stands in for. */
+.page-head__more-slot {
+  flex: none;
+  inline-size: var(--canopy-control-h-sm);
+}
+
 .page-head__icon:hover:not(:disabled) {
   background: var(--canopy-hover-tint);
   color: var(--canopy-text-primary);

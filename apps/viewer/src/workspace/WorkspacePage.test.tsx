@@ -646,8 +646,9 @@ describe('WorkspacePage tabs', () => {
     // The page waits for a fresh manifest first; a loaded full run is slow.
     await screen.findByTestId('tab-missing', undefined, { timeout: 5_000 });
     expect(screen.queryByTestId('screen-probe')).toBeNull();
-    // The error panel is what the page shows for its screen.
-    expect(window.__canopy?.screenStatus).toBe('failed');
+    // The error panel is what the page shows for its screen; an effect after the
+    // panel's own render says so.
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('failed'));
     expect(fetchMock).toHaveBeenCalledWith(`${BASE}/manifest.json`, { cache: 'no-cache' });
     fireEvent.click(screen.getByRole('button', { name: 'Close tab' }));
     expect(screen.getByTestId('workspace-empty')).toBeTruthy();

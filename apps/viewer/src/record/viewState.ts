@@ -13,14 +13,11 @@
 // from its URL. A value that cannot be read is ignored: the screen opens as it
 // does without it.
 //
-// The pages wait in the TabView of the screen's live registry under their
-// containers' widget keys. A container takes its own when it mounts, so one in
-// an embedded screen still loading gets it later, and at once when it is
-// mounted already. A taken page is gone: a container that mounts again starts
-// as the screen says. A key no container has is never taken, and a container
-// ignores an index it has no page for (TabPages.tsx).
-
-import { LiveRegistry } from '@slaclab/canopy-screen-widgets';
+// The page hands the tab pages to the renderer once per hand-off, by their
+// containers' widget keys (`openPages`); the screen's page store keeps them
+// until their container is there, so one in an embedded screen still loading
+// gets its page later. A key no container has is never used, and an index with
+// no page is ignored (pageSelection.tsx in the widgets package).
 
 /** The reserved query parameter with the record's `view`. */
 export const VIEW_PARAM = '_canopyView';
@@ -73,44 +70,4 @@ export function withoutHandoff(search: string): string {
     })
     .join('&');
   return kept === '' ? '' : `?${kept}`;
-}
-
-/** The pages a hand-off asks for that no tab container has taken yet. */
-export class TabView {
-  private pages = new Map<string, number>();
-  private readonly listeners = new Set<() => void>();
-
-  /** Asks for `pages`, in place of whatever was asked for before. */
-  open(pages: ReadonlyMap<string, number>): void {
-    this.pages = new Map(pages);
-    for (const listener of [...this.listeners]) listener();
-  }
-
-  /** The page asked for in container `key`. */
-  peek(key: string): number | undefined {
-    return this.pages.get(key);
-  }
-
-  /** The same, and it is asked for no longer. */
-  take(key: string): number | undefined {
-    const page = this.pages.get(key);
-    this.pages.delete(key);
-    return page;
-  }
-
-  /** Calls `listener` after every `open`; returns the unsubscribe. */
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
-  }
-}
-
-/**
- * The live registry of a screen the viewer opens: also where its tab
- * containers find the page to show (TabPages.tsx reads `tabView`).
- */
-export class ScreenRegistry extends LiveRegistry {
-  readonly tabView = new TabView();
 }

@@ -154,6 +154,28 @@ describe('trackChannels', () => {
     expect(channels.pv.submit).toBeUndefined();
     expect(channels.pv.heartbeat).toBeUndefined();
   });
+
+  it('forwards subscribe options to the base on subscribe and getSnapshot', () => {
+    const { service, deliver } = silentService();
+    const subscribe = vi.spyOn(service, 'subscribe');
+    const getSnapshot = vi.spyOn(service, 'getSnapshot');
+    const numbers = { charArrays: 'numbers' } as const;
+    const channels = trackChannels(service);
+
+    // Not yet answered: the waiting path.
+    channels.pv.subscribe('A', () => {}, numbers);
+    expect(getSnapshot).toHaveBeenLastCalledWith('A', numbers);
+    expect(subscribe).toHaveBeenLastCalledWith('A', expect.any(Function), numbers);
+
+    // Answered: the pass-through path.
+    deliver('A');
+    channels.pv.subscribe('A', () => {}, numbers);
+    expect(subscribe).toHaveBeenLastCalledWith('A', expect.any(Function), numbers);
+
+    // getSnapshot is the base's own and keeps its options.
+    channels.pv.getSnapshot('A', numbers);
+    expect(getSnapshot).toHaveBeenLastCalledWith('A', numbers);
+  });
 });
 
 describe('trackChannels baseline', () => {
@@ -221,6 +243,37 @@ describe('trackChannels baseline', () => {
     const channels = trackChannels(quiet);
     channels.pv.subscribe('A', () => {});
     expect(channels.baseline('A')).toEqual({ value: 9 });
+  });
+
+  it('keeps each form of a channel apart, and reads a channel held only as numbers as numbers', () => {
+    const NUMBERS = { charArrays: 'numbers' } as const;
+    const text: PVData = { ...VALUE, value: 'ab', valueKind: 'string' };
+    const bytes: PVData = { ...VALUE, value: [97, 98], valueKind: 'waveform' };
+    const heard: PVListener[] = [];
+    const service: PVService = {
+      ...silentService().service,
+      getSnapshot: (_name, options) => (options?.charArrays === 'numbers' ? bytes : text),
+      subscribe: (_name, listener) => {
+        heard.push(listener);
+        return () => {};
+      },
+    };
+    const channels = trackChannels(service);
+    const table = channels.pv.subscribe('A', () => {}, NUMBERS);
+    expect(channels.snapshot('A')).toBe(bytes);
+    expect(channels.baseline('A')).toEqual({ shape: [2], valueKind: 'waveform' });
+
+    // A label on the same channel: the default form is the one read.
+    const label = channels.pv.subscribe('A', () => {});
+    expect(channels.snapshot('A')).toBe(text);
+    expect(channels.baseline('A')).toEqual({ value: 'ab', valueKind: 'string' });
+
+    // The label gone (twice given up, once counted), the numbers form again.
+    label();
+    label();
+    expect(channels.snapshot('A')).toBe(bytes);
+    table();
+    expect(channels.snapshot('A')).toBe(text);
   });
 
   it('holds the shape only for waveform and image channels', () => {

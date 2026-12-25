@@ -295,3 +295,23 @@ html[data-canopy-host] .canopy-tile-bar__close svg {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* The way back from a screen's maximize_display: shown only on the maximized tile. */
+.canopy-tile-bar__restore {
+  flex: none;
+  align-self: center;
+  margin: 0 0.25rem;
+  padding: 0 0.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--canopy-border-subtle);
+  border-radius: var(--canopy-radius-sm);
+  background: transparent;
+  color: var(--canopy-text-primary);
+  font: inherit;
+  font-size: var(--canopy-text-sm);
+  cursor: pointer;
+}
+
+.canopy-tile-bar__restore:hover {
+  background: var(--canopy-hover-tint);
+}

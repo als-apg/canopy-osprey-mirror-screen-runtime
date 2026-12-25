@@ -110,6 +110,7 @@ import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import { ZOOM_PARAM, zoomFromParam } from '../pages/ScreenPage.js';
 import { PageHeadContext } from '../headControls.js';
 import type { PageHeadSource, ScreenHistory } from '../headControls.js';
+import { refusalTitle } from '../macros.js';
 import { SCREEN_ACTIONS, availableActions, copyLinkAction } from '../screenActions/actions.js';
 import { copyText } from '../screenActions/clipboard.js';
 import { PIN_LABEL, PIN_TITLE, UNPIN_LABEL, UNPIN_TITLE } from '../PageHead.js';
@@ -212,6 +213,7 @@ import { isViewDrag, useDockBridge } from './dock/useDockBridge.js';
 import type { BrowserDrag } from './dock/useDockBridge.js';
 import { planDockLoad, useDockPersistence } from './dock/useDockPersistence.js';
 import { focusTilePanel, tabPlacement } from './dock/useTileFocus.js';
+import { useMaximizedTile } from './dock/useTileRect.js';
 import { OPEN_BESIDE } from './dock/TabMenu.js';
 import type { TabMenuItem } from './dock/TabMenu.js';
 import {
@@ -838,6 +840,9 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // screen serves a Y on another; it is not kept across a reload.
   const addToPlotRef = useRef<(pv: string) => void>(() => {});
   const plotYRef = useRef<(pv: string) => void>(() => {});
+  // The page's notice line, for a screen action the URL intake refuses; set
+  // once the notice state exists below.
+  const noticeRef = useRef<(notice: string) => void>(() => {});
   const correlationX = useRef<string | null>(null);
   const correlation = useMemo<CorrelationHost>(
     () => ({
@@ -849,12 +854,22 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     }),
     []
   );
+  // The dock, for a screen's maximize_display; set once the dock exists below.
+  const dockApiRef = useRef<DockviewApi | null>(null);
   const tabsFor = useCallback(
     (tile: string | null): WorkspaceTabs => ({
       plotPVs: (pvs: readonly string[]) => plotPVsRef.current(pvs),
       addToPlot: (pv: string) => addToPlotRef.current(pv),
       correlation,
       open: (url: string, mode: OpenMode) => {
+        // A display whose macros the URL intake refuses opens nothing and
+        // says why, as the standalone screen page does.
+        const refusal = urlMacroRefusal(url);
+        if (refusal !== null) {
+          console.warn(`Workspace: macros not accepted (${refusal.detail}); ignoring ${url}.`);
+          noticeRef.current(`${refusalTitle(refusal)}: ${refusal.detail}`);
+          return;
+        }
         const key = keyForUrl(url);
         // A screen action never opens a tool: that would bypass the opening
         // rules and the instance cap.
@@ -876,6 +891,14 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         } else {
           closeTabs([tile], (closed) => ({ type: 'close', key: tile, closed }));
         }
+      },
+      // A screen's maximize_display maximizes its own tile (dockview's group
+      // maximize); without a dock, or for a tab not in a tile, nothing happens.
+      maximize: () => {
+        const api = dockApiRef.current;
+        const key = tile ?? activeRef.current;
+        const panel = key === null ? undefined : api?.getPanel(key);
+        if (api && panel) api.maximizeGroup(panel);
       },
       currentPathname: () => {
         const key = tile ?? activeRef.current;
@@ -1109,6 +1132,9 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
 
   const [viewError, setViewError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(mountNotice);
+  useLayoutEffect(() => {
+    noticeRef.current = setNotice;
+  }, []);
 
   // The query an instance shows: its own, else its tool's config default.
   const instanceQuery = (key: string): string =>
@@ -1340,6 +1366,13 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       api.dispose();
     };
   }, [chrome, tileHeaders]);
+  useLayoutEffect(() => {
+    dockApiRef.current = dockApi;
+  }, [dockApi]);
+  // The tile a screen maximized (dockview's group id), or null: its bar
+  // offers the way back, as Esc does. Never part of the persisted layout
+  // (useDockPersistence writes the holder's state, which has no maximize).
+  const maximizedTile = useMaximizedTile(dockApi);
   // A new panel's title, read through a ref so the bridge's options never churn.
   const titleSource = useRef((key: string) => key);
   useLayoutEffect(() => {
@@ -2044,6 +2077,11 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
           tile={entry.tile}
           header={header ?? undefined}
           menu={entry.tile === menuTile ? windowEnd : undefined}
+          onRestore={
+            maximizedTile !== null && entry.tile === maximizedTile
+              ? () => dockApi?.exitMaximizedGroup()
+              : undefined
+          }
         />
       );
     }

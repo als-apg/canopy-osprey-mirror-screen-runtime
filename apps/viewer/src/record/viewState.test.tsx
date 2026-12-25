@@ -90,6 +90,8 @@ const DOCS: Record<string, object> = {
   other: doc('other', label('o', 'the other screen')),
 };
 
+const CHILD = DOCS.child!;
+
 const require = createRequire(import.meta.url);
 const STUB_HUB = pathToFileURL(require.resolve('../../e2e/workspaceHub.mjs')).href;
 interface Hub {
@@ -355,12 +357,53 @@ describe('a screen page of its own', () => {
     await shows('One');
   });
 
-  it('starts a container that mounts again as the screen says', async () => {
+  it('leaves a container that mounts again on the page it had', async () => {
     single(viewQuery({ [OUTER]: 1, [INNER]: 1 }));
     await screen.findByText('inner b');
     fireEvent.click(pageTab('One'));
     fireEvent.click(pageTab('Two'));
+    expect(await screen.findByText('inner b')).toBeTruthy();
+    // The hand-off's page was for the opening: the operator's own stays now.
+    fireEvent.click(pageTab('A'));
+    fireEvent.click(pageTab('One'));
+    fireEvent.click(pageTab('Two'));
     expect(await screen.findByText('inner a')).toBeTruthy();
+  });
+
+  it('uses the pages once: a reload by the screen itself starts on the first ones', async () => {
+    DOCS.child = doc(
+      'child',
+      tabs(
+        'inner',
+        ['A', 'B'],
+        [
+          label('a', 'inner a'),
+          {
+            id: 'again',
+            type: 'regular-button',
+            props: { label: 'Reload me', actions: [{ type: 'reload_display' }] },
+            geometry: { x: 0, y: 60, width: 100, height: 30 },
+          },
+        ]
+      )
+    );
+    try {
+      single(viewQuery({ [OUTER]: 1, [INNER]: 1 }));
+      const reads = () =>
+        vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/top.screen')).length;
+      const again = await screen.findByRole('button', { name: 'Reload me' });
+      const before = reads();
+      fireEvent.click(again);
+      // The document is read again too: the pages start with the one that comes.
+      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(await screen.findByText(/^first of/)).toBeTruthy();
+      await shows('One');
+      fireEvent.click(pageTab('Two'));
+      expect(await screen.findByText('inner a')).toBeTruthy();
+    } finally {
+      DOCS.child = CHILD;
+    }
   });
 });
 
