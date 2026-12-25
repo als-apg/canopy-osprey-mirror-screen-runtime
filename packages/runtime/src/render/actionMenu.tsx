@@ -64,5 +64,31 @@ export function actionName(action: RuntimeAction, macros: MacroValues): string {
       return `Write the staged values of ${substituteMacros(action.scope, macros)}`;
     case 'clear_staged':
       return `Drop the staged values of ${substituteMacros(action.scope, macros)}`;
+    case 'reload_display':
+      return 'Reload';
+    case 'print_display':
+      return 'Print';
+    case 'maximize_display':
+      return action.fullScreen === true ? 'Full screen' : 'Maximize';
   }
+}
+
+/**
+ * Qt's menu indicator on a push button with a menu (`QPushButton::setMenu`,
+ * carowcolmenu.cpp:123-130, 329-333): a small down arrow in the bottom right
+ * corner, the style sheet's default `menu-indicator` placement.
+ */
+export function MenuIndicator({ color }: { color: string }) {
+  return (
+    <svg
+      aria-hidden
+      data-menu-indicator=""
+      width={7}
+      height={4}
+      viewBox="0 0 7 4"
+      style={{ position: 'absolute', right: 4, bottom: 4, pointerEvents: 'none' }}
+    >
+      <path d="M0 0h7L3.5 4z" fill={color} />
+    </svg>
+  );
 }
