@@ -274,6 +274,9 @@ export function createServices(
       // elements of an array is sent only into a `waveform` with no server
       // error. A channel not connected states neither.
       valueKind: (pv, options) => connected(pv, options)?.valueKind ?? null,
+      // The states an enum channel lists, from the same snapshot: a write on
+      // one bit is sent only as the number of one of them.
+      states: (pv) => connected(pv)?.enumChoices ?? null,
       error: (pv, options) => connected(pv, options)?.error ?? null,
       writes: () => ({ writes: backend.getSnapshot().writes, seen: writesSeen }),
       onWrites: (listener) => backend.subscribe(listener),

@@ -103,8 +103,9 @@
 //                 at the click) is sent as the word the channel holds when it
 //                 is sent (`currentValue`) with that bit set or cleared; the
 //                 dialog shows that word live (`sends`). While the channel
-//                 holds no 32-bit word, or on an enum channel the word is the
-//                 number of no state, the write is refused there
+//                 holds no 32-bit word, or on an enum channel (its kind and
+//                 states read at the same moment) the word is the number of
+//                 no state, the write is refused there
 //                 (`bitRefusal`) and the run stops; a listed press is not sent
 //                 where the release after it would be refused so.
 //   element writes a write on elements of an array (`element`, `elements`: the
@@ -117,6 +118,12 @@
 //                 a server error on it (`error`, an array cut short), or the
 //                 value is not an array of numbers holding every index asked
 //                 for.
+//   made for      a write of a value is made for the channel as it was at the
+//                 click (`madeFor`, else as the run starts): just before it is
+//                 sent the channel's kind and states are read again, and it is
+//                 refused, and the run stops, when the kind is another or the
+//                 value no longer names the state it named (`writeOutdated`).
+//                 A backend that states no kinds is not compared.
 //   not writable  a write to a channel the backend serves `writable: false`
 //                 (Hare's meta) is refused: the run sends nothing when a
 //                 listed write's channel is not writable as it starts, and a
@@ -171,10 +178,13 @@
 
 import { WRITE_OUTCOME_COALESCED_TOAST, clientOutcome } from '@slaclab/canopy-client';
 import {
+  BIT_VALUE_UNKNOWN,
   bitRefusal,
+  madeForOf,
   NOT_CONNECTED_REASON,
   NOT_WRITABLE_REASON,
   valueToSend,
+  writeOutdated,
 } from '@slaclab/canopy-screen-widgets';
 import type {
   HareHeartbeatState,
@@ -186,6 +196,7 @@ import type {
 } from '@slaclab/canopy-client';
 import { checkPassword } from '@slaclab/canopy-screen-widgets';
 import type {
+  MadeFor,
   PasswordRequest,
   WriteDialogText,
   WriteGateService,
@@ -314,9 +325,16 @@ export interface WriteBackend {
   /**
    * The kind of the channel's value as the source states it (`waveform` for
    * an array), or null where it states none. A backend without it states no
-   * kind, and a write on elements is not sent. `options` as `currentValue`.
+   * kind: a write on elements or on one bit is not sent, and no other write is
+   * judged by the kind. `options` as `currentValue`.
    */
   valueKind?(pv: string, options?: SubscribeOptions): string | null;
+  /**
+   * The states an enum channel lists now, or null where it lists none. A
+   * backend that states kinds states these too: without them no write on one
+   * bit of an enum channel is sent.
+   */
+  states?(pv: string): readonly string[] | null;
   /**
    * The server error on the channel's value (an array cut at the server's
    * element limit), or null where there is none. A write on elements of a
@@ -1076,6 +1094,54 @@ export function createWriteGate(
     return null;
   }
 
+  /** The kind and the states of `pv` now, null where the backend states none. */
+  function channelNow(pv: string): {
+    valueKind: string | null;
+    states: readonly string[] | null;
+  } {
+    return {
+      valueKind: read(backend.valueKind, pv, null),
+      states: read(backend.states, pv, null),
+    };
+  }
+
+  /** `channelNow` as a write is made for it; undefined where no kind is stated. */
+  function madeForNow(pv: string): MadeFor | undefined {
+    const { valueKind, states } = channelNow(pv);
+    return madeForOf({ valueKind, enumChoices: states ?? undefined });
+  }
+
+  /**
+   * The refusal of `w` because its channel is another than the one it was made
+   * for (`madeFor`, else `atStart`), or null. The release let through to a lost
+   * channel (`refusedChannel`) is not compared: a lost channel states no kind.
+   */
+  function refusedOutdated(
+    w: WriteRequest,
+    atStart: ReadonlyMap<string, MadeFor | undefined>
+  ): WriteOutcome | null {
+    const then = w.madeFor ?? atStart.get(w.pv);
+    if (w.value === undefined || then === undefined || backend.valueKind === undefined) return null;
+    if (!read(backend.connected, w.pv, true)) return null;
+    const reason = writeOutdated(w.value, then, madeForNow(w.pv), w.release === true);
+    return reason === null ? null : refusedHere(reason);
+  }
+
+  /**
+   * Why a write on the bits `targets` of `pv`, one after the other from the
+   * word `old`, is not sent, or null: also where the channel states no kind that
+   * has bits.
+   */
+  function refusedBits(
+    pv: string,
+    old: unknown,
+    targets: readonly NonNullable<WriteRequest['bit']>[]
+  ): string | null {
+    const channel = channelNow(pv);
+    if (channel.valueKind !== 'scalar' && channel.valueKind !== 'enum') return BIT_VALUE_UNKNOWN;
+    return bitRefusal(old, targets, channel);
+  }
+
   /**
    * What `w` sends if it is sent now, and the value the channel holds as it is
    * computed (undefined while it has none). `value` is null for a bit write
@@ -1084,7 +1150,10 @@ export function createWriteGate(
   function prepared(w: WriteRequest): { old: unknown; value: SentValue | null } {
     if (w.element === undefined && w.elements === undefined) {
       const old = read(backend.currentValue, w.pv, undefined);
-      return { old, value: valueToSend(w, old) };
+      return {
+        old,
+        value: valueToSend(w, old, w.bit === undefined ? undefined : channelNow(w.pv)),
+      };
     }
     // An element write reads the readback beside the value, at the same moment,
     // in the numbers form: a CHAR array is changed as its bytes, never
@@ -1109,7 +1178,8 @@ export function createWriteGate(
     confirmed: boolean,
     strict: boolean,
     check: WriteRunOptions['check'],
-    via: string | null
+    via: string | null,
+    atStart: ReadonlyMap<string, MadeFor | undefined>
   ): Promise<{ outcomes: WriteOutcome[]; n: number }> {
     const outcomes: WriteOutcome[] = [];
     let n = listed.length;
@@ -1133,7 +1203,8 @@ export function createWriteGate(
       }
       const gone =
         refusedChannel(w, pressed, outcomes.length > 0) ??
-        (index === undefined ? null : unsendable(check, w, index));
+        (index === undefined ? null : unsendable(check, w, index)) ??
+        refusedOutdated(w, atStart);
       if (gone !== null) {
         outcomes.push(gone);
         prev = gone;
@@ -1147,7 +1218,7 @@ export function createWriteGate(
       // A press on one bit goes with the release listed after it, or not at all.
       const paired = next?.release === true && next.pv === w.pv ? next.bit : undefined;
       const noBit =
-        w.bit === undefined ? null : bitRefusal(old, paired ? [w.bit, paired] : [w.bit]);
+        w.bit === undefined ? null : refusedBits(w.pv, old, paired ? [w.bit, paired] : [w.bit]);
       if (value === null || noBit !== null) {
         const unknown = refusedHere(noBit ?? ELEMENT_ARRAY_UNKNOWN);
         outcomes.push(unknown);
@@ -1237,6 +1308,9 @@ export function createWriteGate(
     let held = dialog || multi;
     if (held) hold(1);
     const letGo = keepChannels(listed);
+    const atStart = new Map(
+      listed.filter(({ value }) => value !== undefined).map(({ pv }) => [pv, madeForNow(pv)])
+    );
     try {
       let binding: string | null;
       if (dialog) {
@@ -1294,7 +1368,8 @@ export function createWriteGate(
           dialog,
           options?.stopUnlessConfirmed === true,
           options?.check,
-          options?.via ?? null
+          options?.via ?? null,
+          atStart
         );
         const summary = summarize(
           outcomes,

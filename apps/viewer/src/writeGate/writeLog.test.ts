@@ -43,6 +43,7 @@ function fakeBackend(init: { confirm?: boolean } = {}) {
     confirmWrites: () => st.confirm,
     machineLabel: () => 'VA',
     currentValue: (pv) => st.values[pv],
+    valueKind: () => 'scalar',
   };
   return { backend, st, sent };
 }

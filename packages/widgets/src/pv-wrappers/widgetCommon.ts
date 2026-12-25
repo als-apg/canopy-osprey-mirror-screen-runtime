@@ -166,7 +166,12 @@ export function useNumberRefusal(pv: {
  * sender, which still switches its page).
  */
 export function useBitRefusal(
-  pv: { readonly address: string; readonly connected?: boolean; readonly valueKind?: unknown },
+  pv: {
+    readonly address: string;
+    readonly connected?: boolean;
+    readonly valueKind?: unknown;
+    readonly enumChoices?: readonly string[];
+  },
   props: Readonly<Record<string, unknown>>,
   current: unknown,
   targets: readonly BitTarget[] | null,
@@ -181,7 +186,10 @@ export function useBitRefusal(
           ? null
           : channelKind(pv) === 'string'
             ? BIT_NOT_ON_TEXT
-            : bitRefusal(current, targets);
+            : bitRefusal(current, targets, {
+                valueKind: channelKind(pv),
+                states: pv.enumChoices,
+              });
   const lost = reason === BIT_VALUE_UNKNOWN && pv.connected !== true;
   useSelfDisabled(tells && reason !== null && !lost, reason);
   return reason;

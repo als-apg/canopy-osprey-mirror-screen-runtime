@@ -4,8 +4,7 @@
 //
 // A control writes one bit on a scalar channel, and on an enum channel only
 // where the new number is that of one of its states ({@link bitRefusal}).
-import type { BitTarget } from '../writeGate/types.js';
-import type { ChannelKind } from './numericEntry.js';
+import type { BitTarget, Readback } from '../writeGate/types.js';
 
 /**
  * Why a control on one bit writes nothing: it has no current word to change one
@@ -113,43 +112,41 @@ export function withBit(current: unknown, bit: number, on: boolean, signed = fal
   return signed ? bits | 0 : written(w, bits);
 }
 
-/**
- * The write of bit `index` (set or cleared, `on`) on a channel of `kind`. On an
- * enum channel it carries how many states the channel lists; `signed` has no
- * meaning there.
- */
-export function bitTarget(
-  index: number,
-  on: boolean,
-  kind: ChannelKind | null,
-  states: readonly string[] | undefined,
-  signed = false
-): BitTarget {
-  if (kind === 'enum') return { index, on, states: states?.length ?? 0 };
+/** The write of bit `index`, set or cleared (`on`); `signed` as in {@link withBit}. */
+export function bitTarget(index: number, on: boolean, signed = false): BitTarget {
   return signed ? { index, on, signed: true } : { index, on };
 }
 
 /**
  * What `target` sends when the channel holds `current`: that word with the bit
  * changed, or null (nothing is sent) when `current` is no 32-bit word, or on an
- * enum channel when the result is the number of none of its states.
+ * enum channel (`channel`, as it is now) when the result is the number of none
+ * of its states.
  */
-export function bitValue(current: unknown, target: BitTarget): number | null {
+export function bitValue(
+  current: unknown,
+  target: BitTarget,
+  channel?: Pick<Readback, 'valueKind' | 'states'>
+): number | null {
   const value = withBit(current, target.index, target.on, target.signed === true);
-  if (value === null || target.states === undefined) return value;
-  return value >= 0 && value < target.states ? value : null;
+  if (value === null || channel?.valueKind !== 'enum') return value;
+  return value >= 0 && value < (channel.states?.length ?? 0) ? value : null;
 }
 
 /**
- * Why `targets`, written one after the other from the word `current`, are not
- * written, or null when each of them can be. A press and its release are
+ * Why `targets`, written one after the other from the word `current` of
+ * `channel`, are not written, or null when each of them can be. A press and its release are
  * refused together: neither is sent when either would be no state.
  */
-export function bitRefusal(current: unknown, targets: readonly BitTarget[]): string | null {
+export function bitRefusal(
+  current: unknown,
+  targets: readonly BitTarget[],
+  channel?: Pick<Readback, 'valueKind' | 'states'>
+): string | null {
   let value: unknown = current;
   if (word(value) === null) return BIT_VALUE_UNKNOWN;
   for (const target of targets) {
-    value = bitValue(value, target);
+    value = bitValue(value, target, channel);
     if (value === null) return BIT_NOT_A_STATE;
   }
   return null;

@@ -24,7 +24,7 @@ import { WorkspacePage } from '../workspace/WorkspacePage.js';
 import type { WriteBackend } from '../writeGate/gate.js';
 import { ZoomProvider } from '../ZoomContext.js';
 import type { ScreenTarget } from '../screenActions/types.js';
-import { BIT_PAUSE_S } from './restore.js';
+import { BIT_PAUSE_S, restoreSetpoints } from './restore.js';
 
 const BASE = 'http://host/lib';
 const SOURCE = '1-entry-7';
@@ -199,6 +199,8 @@ beforeEach(() => {
     confirmWrites: () => true,
     machineLabel: () => 'VA',
     currentValue: (name) => data.get(name)?.value,
+    valueKind: (name) => (data.get(name)?.connected ? data.get(name)?.valueKind : null) ?? null,
+    states: (name) => data.get(name)?.enumChoices ?? null,
   };
   const locals = new LocalPVService();
   locals.connect();
@@ -531,11 +533,10 @@ describe('bits', () => {
 describe('a bit of an enum channel', () => {
   const BIT = node('pv-toggle', { pv: 'W', bit: 1 }, 'b1');
   const RECORDED = { kind: 'enum', raw: 2, display: 'C', bits: [1] };
-
   it('is written where the channel then holds one of its states', async () => {
     set('W', 0, { enumChoices: ['A', 'B', 'C'] });
     await press([BIT], { W: RECORDED });
-    expect(rows()).toEqual(['Write W bit 1']);
+    expect(rows()).toEqual(['Write W']);
     await confirm();
     expect(sent.map(([pv, value]) => [pv, value])).toEqual([['W', 2]]);
   });
@@ -543,13 +544,257 @@ describe('a bit of an enum channel', () => {
   it.each([
     ['its value', () => set('W', 1, { enumChoices: ['A', 'B', 'C'] })],
     ['its states', () => set('W', 0, { enumChoices: ['A', 'B'] })],
-    ['the number of its states', () => set('W', 0, { enumChoices: ['A', 'B', 'C', 'D'] })],
+    ['the recorded state', () => set('W', 0, { enumChoices: ['A', 'B', 'X'] })],
   ])('is not written once %s changed under the dialog', async (_what, change) => {
     set('W', 0, { enumChoices: ['A', 'B', 'C'] });
     await press([BIT], { W: RECORDED });
     act(change);
     await confirm();
     expect(sent).toEqual([]);
+  });
+});
+
+describe('several bits of one channel', () => {
+  const STATES = ['A', 'B', 'C'];
+  const bit = (index: number, more: object = {}) =>
+    node('pv-toggle', { pv: 'W', bit: index, ...more }, `b${index}`);
+  const BITS = [bit(0), bit(1)];
+  const recorded = (raw: number, bits = [0, 1]) => ({
+    kind: 'enum',
+    raw,
+    display: STATES[raw],
+    bits,
+  });
+  const values = () => sent.map(([, value]) => value);
+  const secondBit = () => act(() => new Promise((r) => setTimeout(r, BIT_PAUSE_S * 1000 + 100)));
+  const TOGETHER = 'The state is restored only with all its bits';
+  beforeEach(() => {
+    onSubmit = (pv, value) => {
+      const enumChoices = data.get(pv)!.enumChoices;
+      set(pv, value as number, enumChoices === undefined ? {} : { enumChoices });
+      return 'confirmed';
+    };
+  });
+
+  it.each([
+    [0, 1],
+    [0, 2],
+    [1, 0],
+    [1, 2],
+    [2, 0],
+    [2, 1],
+  ])('on an enum channel are one write, from state %i to %i', async (now, to) => {
+    set('W', now, { enumChoices: STATES });
+    await press(BITS, { W: recorded(to) });
+    expect(rows()).toEqual(['Write W']);
+    expect(screen.getByTestId('canopy-write-dialog').textContent).toContain(
+      'One write for bits 0 and 1.'
+    );
+    await confirm();
+    await secondBit();
+    expect(values()).toEqual([to]);
+  });
+
+  it('on an enum channel leave it where it was when the write is not confirmed', async () => {
+    set('W', 1, { enumChoices: STATES });
+    set('A', 1);
+    onSubmit = () => 'refused';
+    await press([...BITS, node('pv-slider', { pv: 'A' }, 'a')], { W: recorded(2), A: scalar(5) });
+    await confirm();
+    await secondBit();
+    expect(values()).toEqual([2]);
+    expect(data.get('W')!.value).toBe(1);
+  });
+
+  it('on an enum channel keep what each control says', async () => {
+    const warns = { confirmText: 'The gate closes.', confirmKind: 'consequence' };
+    set('W', 1, { enumChoices: STATES });
+    await press([bit(0), bit(1, warns)], { W: recorded(2) });
+    const said = screen.getByTestId('canopy-write-dialog').textContent;
+    expect(said).toContain('One write for bits 0 and 1. The gate closes.');
+    expect(document.querySelector('.cds--btn--danger')).not.toBeNull();
+  });
+
+  it('on an enum channel are written past a number that is no state', async () => {
+    // One after the other, bit 1 first, the way would lead over 3.
+    set('W', 1, { enumChoices: STATES });
+    await press([bit(1), bit(0)], { W: recorded(2, [1, 0]) });
+    await confirm();
+    expect(values()).toEqual([2]);
+  });
+
+  it.each([
+    ['the state is gone', () => set('W', 1, { enumChoices: ['A', 'B'] })],
+    ['it holds a number now', () => set('W', 1)],
+    ['another bit is set', () => set('W', 4, { enumChoices: [...STATES, 'D', 'E'] })],
+    ['it holds no value', () => set('W', 'x', { enumChoices: STATES })],
+  ])('on an enum channel write nothing when at the send %s', async (_what, change) => {
+    set('W', 1, { enumChoices: [...STATES, 'D', 'E'] });
+    await press(BITS, { W: recorded(2) });
+    expect(rows()).toEqual(['Write W']);
+    act(change);
+    await confirm();
+    await secondBit();
+    expect(sent).toEqual([]);
+  });
+
+  it('ask each password; the second one not given leaves the whole state out', async () => {
+    set('W', 1, { enumChoices: STATES });
+    const locked = { writePasswordHash: HASH };
+    await press([bit(0, locked), bit(1, locked)], { W: recorded(2) });
+    const give = async () => {
+      fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: '1234' } });
+      fireEvent.click(screen.getByTestId('canopy-password-submit'));
+      await flush();
+    };
+    await give();
+    fireEvent.click(screen.getByTestId('canopy-password-cancel'));
+    await flush();
+    expect(rows()).toEqual([]);
+    expect(unwritten().map(([name]) => name)).toEqual(['W bit 0', 'W bit 1']);
+    fireEvent.click(screen.getByTestId('canopy-write-decline'));
+    await flush();
+    fireEvent.click(button()!);
+    await flush();
+    await give();
+    await give();
+    expect(rows()).toEqual(['Write W']);
+    await confirm();
+    expect(values()).toEqual([2]);
+  });
+
+  it('are not written when they end on another state than the recorded one', async () => {
+    // Only bit 1 was recorded: from B it leads to D, not to the recorded C.
+    set('W', 1, { enumChoices: [...STATES, 'D'] });
+    await press(BITS, { W: recorded(2, [1]) });
+    expect(rows()).toEqual([]);
+    expect(unwritten()).toEqual([
+      ['W bit 1', expect.stringContaining('do not turn the present state')],
+    ]);
+  });
+
+  it('are none of them written when one cannot be, with a reason for each', async () => {
+    set('W', 1, { enumChoices: STATES });
+    await press([bit(0), bit(1, { enabled: false })], { W: recorded(2) });
+    expect(rows()).toEqual([]);
+    expect(unwritten()).toEqual([
+      ['W bit 0', expect.stringContaining(`${TOGETHER}, and W bit 1 is not`)],
+      ['W bit 1', expect.any(String)],
+    ]);
+    expect(sent).toEqual([]);
+  });
+
+  it('are none of them written when the password of one is not given', async () => {
+    set('W', 1, { enumChoices: STATES });
+    set('A', 1);
+    await press(
+      [bit(0), bit(1, { writePasswordHash: HASH }), node('pv-slider', { pv: 'A' }, 'a')],
+      {
+        W: recorded(2),
+        A: scalar(5),
+      }
+    );
+    fireEvent.click(screen.getByTestId('canopy-password-cancel'));
+    await flush();
+    expect(rows()).toEqual(['Write A']);
+    expect(unwritten()).toEqual([
+      ['W bit 0', expect.stringContaining(TOGETHER)],
+      ['W bit 1', expect.stringContaining('password was not given')],
+    ]);
+  });
+
+  it('have one checkbox, and leave the other rows', async () => {
+    set('W', 1, { enumChoices: STATES });
+    set('A', 1);
+    await press([...BITS, node('pv-slider', { pv: 'A' }, 'a')], { W: recorded(2), A: scalar(5) });
+    const boxes = () => screen.getAllByTestId<HTMLInputElement>('canopy-write-select');
+    fireEvent.click(boxes()[0]!);
+    expect(boxes().map((box) => box.checked)).toEqual([false, true]);
+    await confirm();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['A', 5]]);
+  });
+
+  it('of numbers each keep to the last readback and end on the recorded bits', async () => {
+    set('W', 0b1001);
+    await press(BITS, { W: { ...recorded(2), kind: 'scalar', display: '2' } });
+    expect(rows()).toEqual(['Write W bit 0', 'Write W bit 1']);
+    await confirm();
+    // Another bit changes between the two.
+    act(() => set('W', 0b1100));
+    await secondBit();
+    expect(values()).toEqual([0b1000, 0b1110]);
+  });
+});
+
+describe('what the channel is at the send', () => {
+  const S = (count: number) => ({ enumChoices: ['A', 'B', 'C'].slice(0, count) });
+  const draw = async (children: TestNode[]) => {
+    docs.top = doc('top', children);
+    open('');
+    await waitFor(() => expect(window.__canopy?.screenStatus).toBe('drawn'));
+  };
+  const give = async () => {
+    fireEvent.change(screen.getByTestId('canopy-password-input'), { target: { value: '1234' } });
+    fireEvent.click(screen.getByTestId('canopy-password-submit'));
+    await flush();
+  };
+  describe.each([
+    ['pv-toggle', { bit: 1 }, '[role="switch"]'],
+    ['pv-checkbox', { bit: 1 }, 'input'],
+    ['pv-button', { bit: 1, buttonType: 'toggle' }, 'button'],
+  ])('a click on one bit (%s)', (type, props, role) => {
+    it.each([
+      ['dialog', 'fewer states', S(3)],
+      ['dialog', 'named states for a number', {}],
+      ['password', 'fewer states', S(3)],
+      ['password', 'named states for a number', {}],
+    ])('writes nothing where the %s is open and it has %s', async (how, _what, before) => {
+      services.writes!.confirmWrites = () => how === 'dialog';
+      set('W', 0, before);
+      const password = how === 'password' ? { writePasswordHash: HASH } : {};
+      await draw([node(type, { pv: 'W', ...props, ...password }, 'b')]);
+      fireEvent.click(document.querySelector(`[data-node-id="b"] ${role}`)!);
+      await flush();
+      act(() => set('W', 0, S(2)));
+      if (how === 'dialog') await confirm();
+      else await give();
+      await flush();
+      expect(sent).toEqual([]);
+      expect(screen.getByTestId('canopy-write-toast').textContent).toContain('no state');
+    });
+  });
+
+  it('a value entered for a state that is gone is not written by the Apply', async () => {
+    services.writes!.confirmWrites = () => false;
+    set('W', 0, S(3));
+    await draw([
+      node('pv-text-input', { pv: 'W', stage: 'g', writePasswordHash: HASH }, 'entry'),
+      node(
+        'regular-button',
+        { label: 'Apply', actions: [{ type: 'apply_staged', scope: 'g' }] },
+        'go'
+      ),
+    ]);
+    const enter = async (value: string) => {
+      const field = document.querySelector<HTMLInputElement>('[data-node-id="entry"] input')!;
+      fireEvent.focus(field);
+      fireEvent.change(field, { target: { value } });
+      fireEvent.keyDown(field, { key: 'Enter' });
+      await flush();
+      // Each entry asks; what is staged is written by the Apply alone.
+      await give();
+    };
+    await enter('B');
+    await enter('C');
+    expect(sent).toEqual([]);
+    act(() => set('W', 0, S(2)));
+    fireEvent.click(screen.getByText('Apply'));
+    await flush();
+    expect(sent).toEqual([]);
+    act(() => set('W', 0, S(3)));
+    fireEvent.click(screen.getByText('Apply'));
+    await flush();
+    expect(sent.map(([pv, value]) => [pv, value])).toEqual([['W', 'C']]);
   });
 });
 
@@ -674,6 +919,170 @@ describe('a reload while the gate asks', () => {
       expect(screen.queryByTestId('canopy-write-dialog')).toBeNull();
       expect(sent).toEqual([]);
     });
+  });
+});
+
+describe('the second question to a control', () => {
+  type Row = { write: object; askPassword: (() => Promise<boolean>) | null };
+  const FIRST: Row = { write: { pv: 'A', value: 5 }, askPassword: null };
+
+  /** What the run's check answers when the control answers `first`, then `second`. */
+  async function check(first: Row, second: Row, bits: number[] | null = null) {
+    let answers = 0;
+    let reason: string | null | undefined;
+    const channels = [{ name: 'A', write: 'setpoint', ...(bits === null ? {} : { bit: bits[0] }) }];
+    const page = {
+      status: 'drawn',
+      category: 'lib',
+      id: 'top',
+      macros: {},
+      drawing: '0/0',
+      registry: {
+        entries: () => [{ key: 'a', channels }],
+        restoreOffer: () => () => ({ row: answers++ === 0 ? first : second }),
+      },
+      gate: {
+        writeLog: () => [],
+        run: async (
+          writes: never[],
+          options: { check: (w: never, at: number) => string | null }
+        ) => {
+          reason = options.check(writes[0]!, 0);
+          return 'declined';
+        },
+      },
+      writes: { heartbeat: () => ({ seen: true, binding: 'va@1' }), linkUp: () => true },
+    };
+    const asked = {
+      source: SOURCE,
+      target: { label: 'VA', binding: 'va@1' },
+      screen: { category: 'lib', id: 'top' },
+      macros: {},
+      values: new Map([['A', { kind: 'scalar', raw: 5, display: '5', bits }]]),
+      truncated: false,
+    };
+    expect(await restoreSetpoints(asked as never, () => page as never)).toBeNull();
+    return reason;
+  }
+
+  it('goes on with the same answer', async () => {
+    expect(await check(FIRST, { ...FIRST, write: { ...FIRST.write } })).toBeNull();
+  });
+
+  const granted = async () => true;
+  const onBit = (bit: object): Row => ({ write: { pv: 'A', bit }, askPassword: null });
+  it.each<[string, Row, Row, number[] | null]>([
+    ['value', FIRST, { ...FIRST, write: { pv: 'A', value: 6 } }, null],
+    ['item', FIRST, { ...FIRST, write: { pv: 'A', value: 5, chosen: 'B' } }, null],
+    ['need of a password', FIRST, { ...FIRST, askPassword: granted }, null],
+    ['state of the bit', onBit({ index: 0, on: true }), onBit({ index: 0, on: false }), [0]],
+    ['sign', onBit({ index: 0, on: true }), onBit({ index: 0, on: true, signed: true }), [0]],
+  ])('stops at another %s', async (_what, first, second, bits) => {
+    expect(await check(first, second, bits)).toBe('The control would send another value now');
+  });
+});
+
+describe('the bits of an enum channel at the send', () => {
+  it('are not written when one of their controls offers nothing any more', async () => {
+    let gone = false;
+    let reason: string | null = null;
+    const registry = {
+      entries: () =>
+        [0, 1].map((bit) => ({
+          key: `b${bit}`,
+          channels: [{ name: 'W', write: 'setpoint', bit }],
+        })),
+      restoreOffer: (key: string) => () =>
+        gone && key === 'b1'
+          ? { reason: 'It is disabled' }
+          : {
+              row: {
+                write: { pv: 'W', bit: { index: key === 'b1' ? 1 : 0, on: key === 'b1' } },
+                askPassword: null,
+              },
+            },
+    };
+    const gate = {
+      writeLog: () => [],
+      run: async (writes: never[], options: { check: (w: never, at: number) => string | null }) => {
+        expect(options.check(writes[0]!, 0)).toBeNull();
+        gone = true;
+        reason = options.check(writes[0]!, 0);
+        return 'declined';
+      },
+    };
+    const page = {
+      status: 'drawn',
+      category: 'lib',
+      id: 'top',
+      macros: {},
+      drawing: '0/0',
+      registry,
+      gate,
+      writes: {
+        heartbeat: () => ({ seen: true, binding: 'va@1' }),
+        linkUp: () => true,
+        currentValue: () => 1,
+        valueKind: () => 'enum',
+      },
+    };
+    const recorded = {
+      source: SOURCE,
+      target: { label: 'VA', binding: 'va@1' },
+      screen: { category: 'lib', id: 'top' },
+      macros: {},
+      values: new Map([['W', { kind: 'enum', raw: 2, display: 'C', bits: [0, 1] }]]),
+      truncated: false,
+    };
+    expect(await restoreSetpoints(recorded as never, () => page as never)).toBeNull();
+    expect(reason).toBe('It is disabled');
+  });
+});
+
+describe('a screen drawn anew while its passwords are asked for', () => {
+  it('asks for no other password and opens no dialog', async () => {
+    const asked: string[] = [];
+    let drawing = '0/0';
+    const run = vi.fn();
+    const gate = { writeLog: () => [], run };
+    const row = (pv: string) => ({
+      write: { pv, value: 5 },
+      askPassword: async () => {
+        asked.push(pv);
+        drawing = '0/1';
+        return true;
+      },
+    });
+    const page = () => ({
+      status: 'drawn',
+      category: 'lib',
+      id: 'top',
+      macros: {},
+      drawing,
+      registry,
+      gate,
+      writes: { heartbeat: () => ({ seen: true, binding: 'va@1' }), linkUp: () => true },
+    });
+    const registry = {
+      entries: () =>
+        ['A', 'B'].map((key) => ({ key, channels: [{ name: key, write: 'setpoint' }] })),
+      restoreOffer: (key: string) => () => ({ row: row(key) }),
+    };
+    const five = { kind: 'scalar', raw: 5, display: '5', bits: null };
+    const recorded = {
+      source: SOURCE,
+      target: { label: 'VA', binding: 'va@1' },
+      screen: { category: 'lib', id: 'top' },
+      macros: {},
+      values: new Map([
+        ['A', five],
+        ['B', five],
+      ]),
+      truncated: false,
+    };
+    expect(await restoreSetpoints(recorded as never, page as never)).toBe('The screen changed');
+    expect(asked).toEqual(['A']);
+    expect(run).not.toHaveBeenCalled();
   });
 });
 

@@ -202,6 +202,22 @@ describe('useGatedWrites — run atomicity', () => {
     expect(result.current.resetKey).toBe(1);
   });
 
+  it('says what each channel was at the click where a password is asked for', async () => {
+    const log: Event[] = [];
+    const gate = fakeGate(log, 'confirmed', { password: [true] });
+    const hs = [{ ...handle(log, 'CAM:X'), valueKind: 'scalar' }, handle(log, 'CAM:Y')];
+    const { result } = render(gate, hs, { password: HASH });
+    await act(async () => {
+      await result.current.write([1, 2]);
+    });
+    expect(log.find((event) => event.kind === 'run')).toMatchObject({
+      writes: [
+        { pv: 'CAM:X', value: 1, madeFor: { kind: 'scalar' } },
+        { pv: 'CAM:Y', value: 2 },
+      ],
+    });
+  });
+
   it('one disconnected channel makes the act inert: nothing written', async () => {
     const log: Event[] = [];
     const gate = fakeGate(log, 'confirmed');

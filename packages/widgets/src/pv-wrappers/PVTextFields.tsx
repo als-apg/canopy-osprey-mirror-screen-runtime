@@ -11,6 +11,7 @@ import { useRenderProfile } from '../renderMode.js';
 import type { RenderProfile } from '../renderMode.js';
 import type { WidgetProps } from '../types.js';
 import { MIN_FONT_SIZE, useFitText } from '../shared/useFitText.js';
+import { madeForOf } from '../writeGate/madeFor.js';
 import { isLocalChannel, useGatedWrite } from '../writeGate/useGatedWrite.js';
 import {
   exactNumberText,
@@ -689,7 +690,13 @@ export function CarbonPVTextInput({
     (value: number | string, entered: string | undefined, stagedEntered: string) => {
       if (stages) {
         if (scope !== null && staging !== null) {
-          const staged = { pv: pv.address, value, entered: stagedEntered };
+          const madeFor = madeForOf(pv);
+          const staged = {
+            pv: pv.address,
+            value,
+            entered: stagedEntered,
+            ...(madeFor === undefined ? {} : { madeFor }),
+          };
           if (gated.askPassword === null) staging.set(scope, staged);
           else
             void gated.askPassword().then((given) => {
@@ -700,7 +707,7 @@ export function CarbonPVTextInput({
       else void gated.write(value, { entered });
       setDraft(null);
     },
-    [stages, scope, staging, gated, pv.address]
+    [stages, scope, staging, gated, pv]
   );
 
   const commit = () => {

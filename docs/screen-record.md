@@ -342,8 +342,14 @@ ones.
 
 - A channel is written only through a control that is on the screen now and
   could send that value by hand. A channel recorded by bits is written bit by
-  bit, and its other bits keep their present state. On an enum channel a bit
-  is written only when the value is then one of the channel's states.
+  bit, and its other bits keep their present state.
+- On an enum channel every number is another state, so its bits are restored
+  with one write of the recorded state. They are one row of the dialog, with one
+  checkbox, which names the bits and keeps what their controls say. The row is
+  listed only when a control offers each recorded bit, and these bits turn the
+  present state into the recorded one; this is checked again just before the
+  write. The channel ends on the recorded state or stays where it was. The
+  password of each control is asked for, and one not given leaves out the row.
 - A channel is listed as **not restorable**, with the reason, when no control
   offers the value: the control is disabled, hidden or on another tab page,
   the channel is not connected or has a staged value, the value is outside the
@@ -363,7 +369,7 @@ ones.
 The confirmation dialog then lists every write with a checkbox. The confirmed
 writes are sent one after another, and the run stops at the first one that is
 not confirmed, or as soon as the page's target or what a control offers has
-changed. Two bits of one channel are sent a second apart, and the second is
+changed. Two bits of one number channel are sent a second apart, and the second is
 sent only while the channel shows the first. A reload of the screen, by the
 operator or by itself, closes the password prompt and the dialog of a restore:
 nothing more is written.

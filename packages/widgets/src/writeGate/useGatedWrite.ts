@@ -72,12 +72,15 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useWriteGate, useWritesState } from './WriteGate.js';
 import { useSelfDisabled } from './inert.js';
 import { bitRefusal, bitWord } from '../pv-wrappers/bits.js';
+import { madeForOf, writeOutdated } from './madeFor.js';
+import type { MadeFor } from './madeFor.js';
 import { WRITES_LIVE, allConfirmed, valueToSend } from './types.js';
 import { passwordGranted, passwordUnavailable, writePasswordOf } from './writePassword.js';
 import type { WritePassword } from './writePassword.js';
 import type {
   BitTarget,
   ElementTarget,
+  Readback,
   SentValue,
   WriteContent,
   WriteDialogText,
@@ -94,6 +97,9 @@ export interface WritableHandle {
   /** Whether the channel is connected, and its value: the word a bit write through the handle changes. */
   readonly connected?: boolean;
   readonly value?: unknown;
+  /** The kind of value the channel holds and the states it lists, as its source states them. */
+  readonly valueKind?: unknown;
+  readonly enumChoices?: readonly string[];
   /**
    * Whether the source serves the channel as writable (Hare's meta); `false`
    * refuses every write. `null` or absent: the source does not say.
@@ -384,6 +390,14 @@ export function runOptions(
   return Object.keys(options).length > 0 ? options : undefined;
 }
 
+/** The kind and states a write on one bit through the handle is judged by. */
+function readbackOf(h: WritableHandle): Readback {
+  return {
+    valueKind: typeof h.valueKind === 'string' ? h.valueKind : null,
+    states: h.enumChoices ?? null,
+  };
+}
+
 /**
  * What a write through the handle sends now: `valueToSend` over the channel's
  * value as the handle holds it (a local channel never written reads 0), or
@@ -394,7 +408,8 @@ function handleValue(h: WritableHandle, what: WriteContent): number | string | b
   if (arrayContent(what)) return null;
   const sent: SentValue | null = valueToSend(
     what,
-    bitWord(h.address, h.connected === true, h.value)
+    bitWord(h.address, h.connected === true, h.value),
+    readbackOf(h)
   );
   return Array.isArray(sent) ? null : sent;
 }
@@ -406,7 +421,7 @@ function handleValue(h: WritableHandle, what: WriteContent): number | string | b
 function pairRefused(h: WritableHandle, press: WriteContent, release: WriteContent): boolean {
   if (press.bit === undefined || release.bit === undefined) return false;
   const current = bitWord(h.address, h.connected === true, h.value);
-  return bitRefusal(current, [press.bit, release.bit]) !== null;
+  return bitRefusal(current, [press.bit, release.bit], readbackOf(h)) !== null;
 }
 
 /**
@@ -449,6 +464,18 @@ export function prompts(
   password: WritePassword | undefined
 ): boolean {
   return password !== undefined && passwordUnavailable(gate, password) === null;
+}
+
+/**
+ * What a write asked for at `handle` was made for, where a password prompt lies
+ * between the click and the run; without one the gate reads it itself.
+ */
+export function madeAtClick(
+  handle: WritableHandle,
+  password: WritePassword | undefined
+): { madeFor?: MadeFor } {
+  const madeFor = password === undefined ? undefined : madeForOf(handle);
+  return madeFor === undefined ? {} : { madeFor };
 }
 
 export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOptions): GatedWrite {
@@ -569,6 +596,28 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
     }
   }, []);
 
+  /** `h`'s channel as the latest commit has it, for a write that waited. */
+  const handleNow = useCallback((h: WritableHandle): WritableHandle => {
+    const { handle } = latest.current;
+    return handle.address === h.address ? handle : h;
+  }, []);
+
+  /**
+   * Whether `what`, a write through the handle, was made for another channel
+   * than `h` is now (`writeOutdated`): says so and settles it.
+   */
+  const outdated = useCallback(
+    (h: WritableHandle, what: WriteContent, madeFor: MadeFor | undefined): boolean => {
+      if (what.value === undefined || madeFor === undefined) return false;
+      const reason = writeOutdated(what.value, madeFor, madeForOf(h));
+      if (reason === null) return false;
+      refuseWith(latest.current.gate, reason);
+      settle(NOTHING_SENT);
+      return true;
+    },
+    [settle]
+  );
+
   const writeNow = useCallback(
     async (value: WriteWhat, options?: WriteOptions): Promise<GatedWriteResult> => {
       if (refusedOutright()) return NOTHING_SENT;
@@ -577,23 +626,26 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       if (refusedNotWritable()) return 'skipped';
       const what = writeContent(value);
       if (refusedArray(h.address, [what])) return NOTHING_SENT;
+      const made = madeAtClick(h, password);
       // Only a node with a password waits here: the others write in the event.
       if (password !== undefined && !(await granted())) return 'declined';
       const g = gateFor(gate, h.address);
       if (g === null) {
-        const now = handleValue(h, what);
+        const at = handleNow(h);
+        if (outdated(at, what, made.madeFor)) return NOTHING_SENT;
+        const now = handleValue(at, what);
         if (now === null) return 'skipped';
         h.put(now);
         return 'passthrough';
       }
-      const request: WriteRequest = { pv: h.address, ...what };
+      const request: WriteRequest = { pv: h.address, ...what, ...made };
       if (options?.entered !== undefined) request.entered = options.entered;
       if (options?.chosen !== undefined) request.chosen = options.chosen;
       const result = await runGate(g, [request], runOptions(asks, dialog));
       settle(result);
       return result;
     },
-    [settle, granted, refusedOutright, refusedNotWritable, refusedArray]
+    [settle, granted, refusedOutright, refusedNotWritable, refusedArray, handleNow, outdated]
   );
 
   const pressNow = useCallback(
@@ -611,22 +663,24 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       const pressWhat = writeContent(pressValue);
       const releaseWhat = writeContent(releaseValue);
       if (refusedArray(pv, [pressWhat, releaseWhat])) return NOTHING_SENT;
+      const made = madeAtClick(h, password);
       if (password !== undefined && !(await granted())) return 'declined';
       const g = gateFor(gate, pv);
-      const pressWrite: WriteRequest = { pv, ...pressWhat };
-      const releaseWrite: WriteRequest = { pv, ...releaseWhat, release: true };
+      const pressWrite: WriteRequest = { pv, ...pressWhat, ...made };
+      const releaseWrite: WriteRequest = { pv, ...releaseWhat, ...made, release: true };
 
-      if (g === null && pairRefused(h, pressWrite, releaseWrite)) return 'skipped';
+      if (g === null) {
+        const at = handleNow(h);
+        if (outdated(at, pressWhat, made.madeFor)) return NOTHING_SENT;
+        if (pairRefused(at, pressWrite, releaseWrite)) return 'skipped';
+      }
       // Asked for a password, the pointer is up by now: through the handle
       // the press and its release go at once, each computed when it is sent.
       if (g === null && password !== undefined) {
-        const now = handleValue(h, pressWrite);
+        const now = handleValue(handleNow(h), pressWrite);
         if (now === null) return 'skipped';
         h.put(now);
-        const after = handleValue(
-          latest.current.handle.address === pv ? latest.current.handle : h,
-          releaseWrite
-        );
+        const after = handleValue(handleNow(h), releaseWrite);
         if (after !== null) h.put(after);
         return 'passthrough';
       }
@@ -664,8 +718,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
         document.removeEventListener('lostpointercapture', onPointerEnd);
         // Through the handle, from the channel's value at release (its latest commit).
         if (tail === null) {
-          const latestHandle = latest.current.handle;
-          const at = latestHandle.address === pv ? latestHandle : h;
+          const at = handleNow(h);
           const now = handleValue(at, releaseWrite);
           // A channel served `writable: false` since the press takes no release.
           if (now !== null && !servedNotWritable(at)) h.put(now);
@@ -681,7 +734,7 @@ export function useGatedWrite(handle: WritableHandle, options?: GatedWriteOption
       settle(result);
       return result;
     },
-    [settle, granted, refusedOutright, refusedNotWritable, refusedArray]
+    [settle, granted, refusedOutright, refusedNotWritable, refusedArray, handleNow, outdated]
   );
 
   const write = useCallback<GatedWrite['write']>(

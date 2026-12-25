@@ -6,6 +6,7 @@
 
 import type { WriteOutcome } from '@slaclab/canopy-client';
 import { bitValue } from '../pv-wrappers/bits.js';
+import type { MadeFor } from './madeFor.js';
 import type { WritePasswordHash } from './writePassword.js';
 
 export type { WriteOutcome, WriteOutcomeKind } from '@slaclab/canopy-client';
@@ -34,10 +35,12 @@ export interface ElementTarget {
   readonly value: number;
 }
 
-/** What the gate knows of a channel's readback beside its value, for an element write. */
+/** What the gate knows of a channel's readback beside its value, for a write computed from it. */
 export interface Readback {
   /** The value's kind as the source reports it; an element is written only into a `waveform`. */
   readonly valueKind?: string | null;
+  /** The states an enum channel lists: a write on one bit sends the number of one of them only. */
+  readonly states?: readonly string[] | null;
   /** A server error on the value (an array cut at `max_array_elements`): nothing is written. */
   readonly error?: string | null;
 }
@@ -57,11 +60,6 @@ export interface BitTarget {
    * was computed from (a pv-button's `signedWord`): bit 31 set is negative.
    */
   readonly signed?: boolean;
-  /**
-   * On an enum channel, how many states it lists: a word that is the number of
-   * none of them (0 to `states` − 1) is not sent.
-   */
-  readonly states?: number;
 }
 
 /**
@@ -96,6 +94,14 @@ export type WriteRequest = WriteContent & {
    */
   chosen?: string;
   /**
+   * What the channel was when the operator asked for the write, where that was
+   * before the run (a password was asked for, a value was staged): a gate that
+   * knows the channel sends nothing once it is another one (`writeOutdated`).
+   * Without it the gate compares with the channel as the run starts. It is
+   * never sent.
+   */
+  madeFor?: MadeFor;
+  /**
    * A momentary button's release. It is sent iff the write before it resolved
    * `confirmed`, `mismatch`, `unconfirmed` or `unknown` — unlike every other
    * write, an `unknown` press does not stop it, so a held output is not left
@@ -127,7 +133,7 @@ export type WriteRequest = WriteContent & {
  *
  * Null — nothing is sent — for a bit write while `current` is no 32-bit word
  * (no value yet, disconnected, text, out of range) or the result is no state of
- * an enum channel (the bit's `states`), and for an element write
+ * an enum channel (`readback`), and for an element write
  * when `readback` is not given or its `valueKind` is not `waveform`, it
  * carries a server error, `current` is not an array or holds an element that
  * is not a number (a string waveform), an index is not an element of it, or a
@@ -139,7 +145,7 @@ export function valueToSend(
   readback?: Readback
 ): SentValue | null {
   if (write.bit !== undefined) {
-    return bitValue(current, write.bit);
+    return bitValue(current, write.bit, readback);
   }
   if (write.element !== undefined) return withElements(current, [write.element], readback);
   if (write.elements !== undefined) return withElements(current, write.elements, readback);

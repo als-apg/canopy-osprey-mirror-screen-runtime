@@ -17,6 +17,8 @@
 //     as the record does (`display`); without a recorded name it is refused.
 //   - A channel recorded by bits is offered only by the controls on those
 //     bits, one bit each; one recorded whole only by whole-value controls.
+//     On an enum channel one bit alone may lead to no state, or to another
+//     than the recorded one: a reader writes its bits together or not at all.
 //   - An entry that stages its value (`stage`) never writes, so it offers
 //     nothing.
 //   - A control inside a hover display takes no input, so it reports no offer
@@ -30,7 +32,7 @@
 // for the restore alone: the control's own next write asks again.
 
 import { createContext, useContext, useLayoutEffect, useRef } from 'react';
-import { bitIsSet, bitRefusal, withBit } from '../pv-wrappers/bits.js';
+import { BIT_NOT_A_STATE, bitIsSet, bitRefusal, withBit } from '../pv-wrappers/bits.js';
 import { takesNoValue } from '../pv-wrappers/numericEntry.js';
 import type { Inert } from '../writeGate/inert.js';
 import type { WriteContent, WriteGateService, WriteRequest } from '../writeGate/types.js';
@@ -153,8 +155,11 @@ function refusal(registry: LiveRegistry, key: string, control: RestoreControl): 
   if (!pv.connected) return NOT_CONNECTED;
   if (registry.hasStaged(pv.address)) return STAGED;
   if (control.staging !== undefined) return STAGES_ONLY;
-  // The reason may be empty: `inert` decides.
-  if (inert.inert) return inert.reason || DISABLED;
+  // The reason may be empty: `inert` decides. A control on one bit that is inert
+  // only because its next gesture leads to no state still offers: its write may
+  // lead to one after the channel's other bits (the reader judges them together).
+  const byState = control.bit !== undefined && inert.reason === BIT_NOT_A_STATE;
+  if (inert.inert && !byState) return inert.reason || DISABLED;
   // A page sender is not inert there: it still switches its page.
   if (takesNoValue(pv)) return NO_SINGLE_VALUE;
   return null;
@@ -188,7 +193,8 @@ function switched(
   if (what === undefined) return { reason: NOT_SENT };
   if (typeof what === 'object' && 'reason' in what) return what;
   const content = writeContent(what);
-  // The gate's own rule: on an enum channel the word must be one of its states.
+  // Nothing is sent from a value that is no word. Whether the new number is a
+  // state of an enum channel is the reader's to judge, over all the bits.
   const refused = content.bit === undefined ? null : bitRefusal(current, [content.bit]);
   return refused === null ? content : { reason: refused };
 }

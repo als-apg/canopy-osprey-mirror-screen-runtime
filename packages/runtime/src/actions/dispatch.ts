@@ -455,11 +455,12 @@ async function applyStaged(scope: string, ctx: ActionContext): Promise<boolean> 
     }
     const result = await gate
       .run(
-        writes.map(([s]) =>
-          s!.entered === undefined
-            ? { pv: s!.pv, value: s!.value }
-            : { pv: s!.pv, value: s!.value, entered: s!.entered }
-        ),
+        writes.map(([s]) => ({
+          pv: s!.pv,
+          value: s!.value,
+          ...(s!.entered === undefined ? {} : { entered: s!.entered }),
+          ...(s!.madeFor === undefined ? {} : { madeFor: s!.madeFor }),
+        })),
         {
           ...applyOptions(ctx),
           check: (_write, index) => (held(writes[index] ?? []) ? null : NO_LONGER_ON_SCREEN),

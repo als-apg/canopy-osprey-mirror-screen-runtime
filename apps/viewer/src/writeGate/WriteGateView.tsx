@@ -270,7 +270,10 @@ function Written({
         >
           {wordNote(
             sends,
-            bitRefusal(data?.connected ? data.value : undefined, [write.bit]) === BIT_NOT_A_STATE
+            bitRefusal(data?.connected ? data.value : undefined, [write.bit], {
+              valueKind: data?.valueKind,
+              states: data?.enumChoices,
+            }) === BIT_NOT_A_STATE
           )}
         </span>
       )}

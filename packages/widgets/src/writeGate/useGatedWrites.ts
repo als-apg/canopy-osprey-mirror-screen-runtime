@@ -38,6 +38,7 @@ import {
   runGate,
   runOptions,
   servedNotWritable,
+  madeAtClick,
   prompts,
 } from './useGatedWrite.js';
 import type { GatedWriteOptions, GatedWriteResult, WritableHandle } from './useGatedWrite.js';
@@ -187,6 +188,7 @@ export function useGatedWrites(
         settle(NOTHING_SENT);
         return 'skipped';
       }
+      const made = latest.current.handles.map((h) => madeAtClick(h, password));
       // One prompt for the whole act.
       if (password !== undefined && !(await granted())) return 'declined';
       const hs = ready();
@@ -200,7 +202,7 @@ export function useGatedWrites(
       const locals: number[] = [];
       for (const [i, h] of hs.entries()) {
         if (gateFor(g0, h.address) === null) locals.push(i);
-        else requests.push({ pv: h.address, value: values[i] });
+        else requests.push({ pv: h.address, value: values[i], ...made[i] });
       }
 
       let result: GatedWriteResult = 'passthrough';

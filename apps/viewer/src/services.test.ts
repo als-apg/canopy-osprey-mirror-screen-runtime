@@ -20,8 +20,11 @@ interface FormulaEngineOptions {
   terminalCloseCodes?: number[];
 }
 
+type PVData = import('@slaclab/canopy-client').PVData;
+
 const captured = vi.hoisted(() => ({
   hare: [] as HareOptions[],
+  made: [] as { getSnapshot(pv: string): PVData | undefined }[],
   formulaEngine: [] as FormulaEngineOptions[],
 }));
 
@@ -31,6 +34,7 @@ vi.mock('@slaclab/canopy-client', async (importOriginal) => {
     constructor(options: HareOptions) {
       super();
       captured.hare.push(options);
+      captured.made.push(this);
     }
   }
   class FakeFormulaEngine {
@@ -152,6 +156,16 @@ describe('createServices (hare)', () => {
     });
     onStatusChange!('disconnected');
     expect(store.getSnapshot().link).toBe('down');
+  });
+
+  it('tells the write gate the kind and the states of a channel, while it is connected', () => {
+    const { writes, pv } = createServices({ ...HARE, themes: {} }, new URL('http://h/'));
+    let data: object = { connected: true, value: 1, valueKind: 'enum', enumChoices: ['A', 'B'] };
+    vi.spyOn(captured.made.at(-1)!, 'getSnapshot').mockImplementation(() => data as PVData);
+    expect([writes!.valueKind!('X'), writes!.states!('X')]).toEqual(['enum', ['A', 'B']]);
+    data = { ...data, connected: false };
+    expect([writes!.valueKind!('X'), writes!.states!('X')]).toEqual([null, null]);
+    pv.disconnect();
   });
 
   it('merge-assigns the badge onto window.__canopy.backend, beside pvStatus', () => {

@@ -100,6 +100,8 @@ const backend: WriteBackend = {
   targetNotice: () => targetNotice,
   controlLimits: (pv) => limits[pv] ?? null,
   currentValue: (pv) => (pvState[pv]?.connected ? pvState[pv].value : undefined),
+  valueKind: (pv) => kindOf(pv) ?? null,
+  states: (pv) => pvState[pv]?.enumChoices ?? null,
   writes: () => ({ writes: said, seen: said !== null }),
 };
 
@@ -933,6 +935,7 @@ describe('a control on one bit behind the dialog', () => {
             value: pvState[pv].value,
             displayValue: String(pvState[pv].value),
             valueKind: kindOf(pv),
+            enumChoices: pvState[pv].enumChoices,
           };
     const svc = {
       subscribe(pv: string, listener: (d: unknown) => void) {
@@ -960,7 +963,7 @@ describe('a control on one bit behind the dialog', () => {
     );
     return (pv: string, value: number | string, connected = true) =>
       act(() => {
-        pvState[pv] = { connected, value };
+        pvState[pv] = { ...pvState[pv], connected, value };
         for (const l of listeners.get(pv) ?? []) l(data(pv));
       });
   }

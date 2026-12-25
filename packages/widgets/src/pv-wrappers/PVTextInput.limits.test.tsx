@@ -332,7 +332,9 @@ describe('a staging text entry with limits', () => {
   it('stages an entry inside the limits', async () => {
     renderEntry({ pvName: 'SIM:FLOAT', stage: 'view', limitsFromPV: true });
     await enter('9.5');
-    expect(store.list('view')).toEqual([{ pv: 'SIM:FLOAT', value: 9.5, entered: '9.5' }]);
+    expect(store.list('view')).toEqual([
+      { pv: 'SIM:FLOAT', value: 9.5, entered: '9.5', madeFor: { kind: 'scalar' } },
+    ]);
     expect(runs).toEqual([]);
   });
 });

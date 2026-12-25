@@ -61,6 +61,10 @@ function fakeBackend(init: { confirm?: boolean; seen?: boolean; binding?: string
     answers: [] as WriteOutcome[],
     /** Each channel's value now; absent while it has none. */
     values: {} as Record<string, unknown>,
+    /** The states a channel lists, which makes it an enum channel. */
+    states: {} as Record<string, readonly string[]>,
+    /** A channel's kind where it is neither that nor a number. */
+    kinds: {} as Record<string, string | null>,
   };
   const sent: Sent[] = [];
   const listeners = new Set<(s: HareHeartbeatState) => void>();
@@ -81,6 +85,11 @@ function fakeBackend(init: { confirm?: boolean; seen?: boolean; binding?: string
     confirmWrites: () => st.confirm,
     machineLabel: () => st.label,
     currentValue: (pv) => st.values[pv],
+    valueKind: (pv) => {
+      const kind = st.kinds[pv];
+      return kind !== undefined ? kind : st.states[pv] === undefined ? 'scalar' : 'enum';
+    },
+    states: (pv) => st.states[pv] ?? null,
     writes: () => ({ writes: st.writes, seen: st.seen }),
     onWrites(l) {
       writeListeners.add(l);
@@ -692,11 +701,7 @@ describe('gate.run — a write on one bit', () => {
     }
   });
 
-  /** A write of `index` on an enum channel that lists `states` states. */
-  const state = (index: number, on: boolean, states: number, release?: boolean): WriteRequest =>
-    release
-      ? { pv: 'E', bit: { index, on, states }, release }
-      : { pv: 'E', bit: { index, on, states } };
+  const named = (count: number) => ['A', 'B', 'C', 'D'].slice(0, count);
 
   it('on an enum channel sends only the number of a state, read when it is sent', async () => {
     for (const [now, states, sent, details] of [
@@ -710,9 +715,11 @@ describe('gate.run — a write on one bit', () => {
       f.st.answers = [outcome('confirmed')];
       f.st.values.E = 0;
       const gate = createWriteGate(f.backend, ORIGIN);
-      const p = gate.run([state(0, true, states)]);
+      f.st.states.E = named(4);
+      const p = gate.run([bit('E', 0, true)]);
       await tick();
       f.st.values.E = now;
+      f.st.states.E = named(states);
       gate.confirm(gate.getSnapshot().dialog!.id);
       const result = (await p) as WriteOutcome[];
       expect(f.sent.map((s) => s.value)).toEqual(sent);
@@ -725,7 +732,8 @@ describe('gate.run — a write on one bit', () => {
     f.st.answers = [outcome('confirmed'), outcome('confirmed')];
     f.st.values.E = 0;
     const gate = createWriteGate(f.backend, ORIGIN);
-    const p = gate.run([state(1, false, 3), state(1, true, 3, true)]);
+    f.st.states.E = named(3);
+    const p = gate.run([bit('E', 1, false), bit('E', 1, true, true)]);
     await tick();
     f.st.values.E = 1; // clearing bit 1 is state 1, setting it again 3
     gate.confirm(gate.getSnapshot().dialog!.id);
@@ -739,14 +747,15 @@ describe('gate.run — a write on one bit', () => {
     f.st.values.E = 1;
     const gate = createWriteGate(f.backend, ORIGIN);
     let release: (w: readonly WriteRequest[]) => void = () => {};
-    const p = gate.run([state(0, false, 3)], {
+    f.st.states.E = named(3);
+    const p = gate.run([bit('E', 0, false)], {
       tail: new Promise((r) => {
         release = r;
       }),
     });
     await tick();
     f.st.values.E = 2; // setting bit 0 again gives 3
-    release([state(0, true, 3, true)]);
+    release([bit('E', 0, true, true)]);
     const result = (await p) as WriteOutcome[];
     expect(f.sent.map((s) => s.value)).toEqual([0]);
     expect(result.map((o) => o.outcome)).toEqual(['confirmed', 'refused']);
@@ -811,6 +820,114 @@ describe('gate.run — a write on one bit', () => {
     const g = fakeBackend({ confirm: false });
     await createWriteGate(g.backend, ORIGIN).run([bit('P', 0, true), bit('P', 0, false, true)]);
     expect(g.sent).toEqual([]);
+  });
+});
+
+describe('gate.run — the channel as it is at the send', () => {
+  /** Run `writes` behind the dialog, `change` what the channel is, and confirm. */
+  async function changed(
+    writes: readonly WriteRequest[],
+    before: (f: ReturnType<typeof fakeBackend>) => void,
+    change: (f: ReturnType<typeof fakeBackend>) => void
+  ) {
+    const f = fakeBackend();
+    f.st.answers = writes.map(() => outcome('confirmed'));
+    f.st.values.X = 0;
+    before(f);
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const p = gate.run(writes);
+    await tick();
+    change(f);
+    gate.confirm(gate.getSnapshot().dialog!.id);
+    const result = (await p) as WriteOutcome[];
+    return { sent: f.sent.map((s) => s.value), result, toasts: gate.getSnapshot().toasts };
+  }
+  type Change = (f: ReturnType<typeof fakeBackend>) => void;
+  const states =
+    (...names: string[]): Change =>
+    (f) =>
+      void (f.st.states.X = names);
+  const kind =
+    (name: string | null): Change =>
+    (f) =>
+      void (f.st.kinds[`X`] = name);
+  const number: Change = () => {};
+  const BIT1: WriteRequest = { pv: 'X', bit: { index: 1, on: true } };
+
+  it.each<[string, WriteRequest, Change, Change]>([
+    ['one bit: fewer states', BIT1, states('A', 'B', 'C'), states('A', 'B')],
+    ['one bit: a number, now of two states', BIT1, number, states('A', 'B')],
+    ['one bit: now an array', BIT1, number, kind('waveform')],
+    ['one bit: no kind stated now', BIT1, number, kind(null)],
+    ['a state by name', w('X', 'C'), states('A', 'B', 'C'), states('A', 'B')],
+    ['a state by its number', w('X', 2), states('A', 'B', 'C'), states('A', 'B')],
+    ['a number, now of named states', w('X', 1), number, states('A', 'B')],
+    ['a number, now an array', w('X', 1), number, kind('waveform')],
+    ['a number, no kind stated now', w('X', 1), number, kind(null)],
+  ])('sends nothing and says so: %s', async (_what, write, before, change) => {
+    const { sent, result, toasts } = await changed([write], before, change);
+    expect(sent).toEqual([]);
+    expect(result.map((o) => o.outcome)).toEqual(['refused']);
+    expect(toasts.map((t) => t.text)).toEqual([result[0]!.detail]);
+  });
+
+  it('sends what the channel still takes, and what it was never judged by', async () => {
+    const C = ['A', 'B', 'C'];
+    expect((await changed([BIT1], states(...C), states(...C, 'D'))).sent).toEqual([2]);
+    expect((await changed([w('X', 'C')], states(...C), states('C', 'A'))).sent).toEqual(['C']);
+    expect((await changed([w('X', 'Z')], states(...C), states('A'))).sent).toEqual(['Z']);
+    const f = fakeBackend({ confirm: false });
+    delete f.backend.valueKind;
+    f.st.answers = [outcome('confirmed')];
+    await createWriteGate(f.backend, ORIGIN).run([w('X', 5)]);
+    expect(f.sent.map((s) => s.value)).toEqual([5]);
+  });
+
+  it('compares with the click where the write says what it was made for', async () => {
+    const f = fakeBackend({ confirm: false });
+    f.st.states.X = ['A', 'B'];
+    const gate = createWriteGate(f.backend, ORIGIN);
+    const madeFor = { kind: 'enum', states: ['A', 'B', 'C'] };
+    const result = (await gate.run([{ pv: 'X', value: 'C', madeFor }])) as WriteOutcome[];
+    expect(f.sent).toEqual([]);
+    expect(result.map((o) => o.outcome)).toEqual(['refused']);
+  });
+
+  it('a release still goes out to a renamed state, and to a lost channel', async () => {
+    for (const change of [states('Shut', 'Open'), kind(null)]) {
+      const f = fakeBackend({ confirm: false });
+      const lost = change(f) as unknown;
+      expect(lost).toBeUndefined();
+      f.st.kinds = {};
+      f.st.states.X = ['Closed', 'Open'];
+      f.st.answers = [outcome('confirmed'), outcome('confirmed')];
+      let connected = true;
+      f.backend.connected = () => connected;
+      let release: (w: readonly WriteRequest[]) => void = () => {};
+      const p = createWriteGate(f.backend, ORIGIN).run([w('X', 1)], {
+        tail: new Promise((r) => (release = r)),
+      });
+      await tick();
+      change(f);
+      connected = f.st.kinds.X === undefined;
+      release([w('X', 0, true)]);
+      await p;
+      expect(f.sent.map((s) => s.value)).toEqual([1, 0]);
+    }
+  });
+
+  it('judges a press on one bit with its own release only', async () => {
+    // Setting bit 1 gives state 2; clearing bit 1 of Y, or setting bit 0, is no pair of it.
+    const bit = (pv: string, index: number, on: boolean, release?: boolean): WriteRequest =>
+      release ? { pv, bit: { index, on }, release } : { pv, bit: { index, on } };
+    for (const next of [bit('Y', 0, true, true), bit('X', 0, true)]) {
+      const f = fakeBackend({ confirm: false });
+      f.st.states.X = ['A', 'B', 'C'];
+      f.st.values = { X: 0, Y: 0 };
+      f.st.answers = [outcome('confirmed'), outcome('confirmed')];
+      await createWriteGate(f.backend, ORIGIN).run([bit('X', 1, true), next]);
+      expect(f.sent[0]).toMatchObject({ pv: 'X', value: 2 });
+    }
   });
 });
 

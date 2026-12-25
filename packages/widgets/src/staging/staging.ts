@@ -21,6 +21,7 @@
 // Apply or Clear there does nothing. Staging stays possible meanwhile.
 
 import { createContext, useCallback, useContext, useEffect, useSyncExternalStore } from 'react';
+import type { MadeFor } from '../writeGate/madeFor.js';
 import type { WriteValue } from '../writeGate/types.js';
 
 /** One staged value: the channel, the parsed value, and the text as typed. */
@@ -29,6 +30,8 @@ export interface StagedValue {
   readonly value: WriteValue;
   /** The entry's text, for a value typed into a numeric entry. */
   readonly entered?: string;
+  /** What the channel was when the value was entered (`WriteRequest.madeFor`). */
+  readonly madeFor?: MadeFor;
 }
 
 export interface StagingStore {

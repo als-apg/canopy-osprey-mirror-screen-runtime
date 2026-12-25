@@ -43,6 +43,7 @@ function setup(init: { confirm?: boolean; lost?: string[]; answers?: WriteOutcom
     machineLabel: () => 'VA',
     connected: (pv) => !lost.has(pv),
     currentValue: (pv) => (lost.has(pv) ? undefined : 0),
+    valueKind: (pv) => (lost.has(pv) ? null : 'scalar'),
     writable: (pv) => !notWritable.has(pv),
     keep: (pv) => {
       kept.push(pv);

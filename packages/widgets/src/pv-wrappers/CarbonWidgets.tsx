@@ -557,13 +557,8 @@ function toggleColorStyle(props: WidgetProps): Record<string, string> {
 }
 
 /** What a switch writes to go on or off: its one `bit` (`bitTarget`), else 1 or 0. */
-function switchWrite(
-  bit: number | undefined,
-  on: boolean,
-  kind: ChannelKind | null,
-  states: readonly string[] | undefined
-): WriteWhat {
-  return bit === undefined ? (on ? 1 : 0) : bitTarget(bit, on, kind, states);
+function switchWrite(bit: number | undefined, on: boolean): WriteWhat {
+  return bit === undefined ? (on ? 1 : 0) : bitTarget(bit, on);
 }
 
 /**
@@ -589,9 +584,7 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
   const options = writerOptions('PVToggle', props);
   const gated = useGatedWrite(pv, options);
   const kindRefusal = useSwitchRefusal(pv, true, bit !== undefined);
-  const kind = channelKind(pv);
-  const states = pv.enumChoices;
-  const target = bit === undefined ? null : bitTarget(bit, !isOn, kind, states);
+  const target = bit === undefined ? null : bitTarget(bit, !isOn);
   const bitRefused = useBitRefusal(pv, props, current, target === null ? null : [target]);
   const inert = useInert(
     disabledReason(props) ??
@@ -608,15 +601,15 @@ export function CarbonPVToggle({ id, layout, props, isEditing }: WidgetRendererP
     inert,
     options,
     bit,
-    send: { switchTo: (on) => switchWrite(bit, on, kind, states) },
+    send: { switchTo: (on) => switchWrite(bit, on) },
   });
 
   const handleToggle = useCallback(
     (checked: boolean) => {
       if (isEditing || inert.inert) return;
-      void gated.write(switchWrite(bit, checked, kind, states));
+      void gated.write(switchWrite(bit, checked));
     },
-    [isEditing, inert.inert, gated, bit, kind, states]
+    [isEditing, inert.inert, gated, bit]
   );
 
   return (
@@ -918,7 +911,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   // The three states refuse such a channel below.
   const kindRefusal = useSwitchRefusal(pv, tri === null, bit !== undefined);
   const states = pv.enumChoices;
-  const target = bit === undefined ? null : bitTarget(bit, !isChecked, kind, states);
+  const target = bit === undefined ? null : bitTarget(bit, !isChecked);
   const bitRefused = useBitRefusal(pv, props, current, target === null ? null : [target]);
   const valueRefused =
     tri !== null &&
@@ -942,7 +935,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     bit,
     send:
       tri === null
-        ? { switchTo: (on) => switchWrite(bit, on, kind, states) }
+        ? { switchTo: (on) => switchWrite(bit, on) }
         : sendsToggleValue(tri, kind, pv.enumChoices),
   });
 
@@ -967,7 +960,7 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
         void gated.write(value);
         return;
       }
-      void gated.write(switchWrite(bit, checked, kind, states));
+      void gated.write(switchWrite(bit, checked));
     },
     [
       isEditing,

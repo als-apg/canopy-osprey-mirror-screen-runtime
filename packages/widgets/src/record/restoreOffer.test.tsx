@@ -899,28 +899,31 @@ describe('a control on one bit of an enum channel', () => {
     show([node(type, { pv: 'SP', bit, ...props })]);
 
   it.each(CONTROLS)(
-    '%s (%s) %j offers a state, as its click writes it',
+    '%s (%s) %j offers its bit, as its click writes it',
     async (type, role, props) => {
       enumerated(0, STATES);
       control(type, 1, props);
       const { write } = row(onBit(2, 1));
-      expect(write).toEqual({ pv: 'SP', bit: { index: 1, on: true, states: 3 } });
+      expect(write).toMatchObject({ pv: 'SP', bit: { index: 1, on: true } });
       const sent = await asksFor(() => void fireEvent.click(screen.getByRole(role)));
       expect(sent).toEqual([expect.objectContaining(write)]);
     }
   );
 
-  it.each(CONTROLS)('%s (%s) %j offers no number that is no state', (type, _role, props) => {
-    // From 1 this bit leads to 3: the control is inert.
+  it('offers no bit of a value that is no word, a control that switches a page either', () => {
+    service.set('SP', { value: 2 ** 33 });
+    show([node('pv-toggle', { pv: 'SP', bit: 1, selectsPage: { target: 'T', offset: 0 } })]);
+    expect(ask(scalar(2, [1]))).toHaveProperty('reason', expect.stringContaining('one bit of it'));
+  });
+
+  it.each(CONTROLS)('%s (%s) %j offers a bit that needs the others first', (type, _role, props) => {
+    // From 1 this bit alone leads to 3, no state: the control is inert.
     enumerated(1, STATES);
     control(type, 1, props);
-    expect(reason(onBit(2, 1))).toMatch(/no state/);
+    expect(row(onBit(2, 1)).write).toMatchObject({ pv: 'SP', bit: { index: 1, on: true } });
     cleanup();
-    // From 3 a click leads to 2, but the recorded bit would leave the 3.
-    enumerated(3, STATES);
-    control(type, 0, props);
-    expect(ask(onBit(2, 0))).toHaveProperty('row');
-    expect(reason(onBit(1, 0))).toMatch(/no state/);
+    control(type, 1, { ...props, enabled: false });
+    expect(ask(onBit(2, 1))).toHaveProperty('reason');
   });
 });
 

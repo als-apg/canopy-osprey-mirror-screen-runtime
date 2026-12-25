@@ -609,7 +609,9 @@ describe('widget actions', () => {
       expect(runs).toEqual([]);
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
       await waitFor(() => expect(runs).toHaveLength(1));
-      expect(runs[0].writes).toEqual([{ pv: 'sim://sine', value: 2.5, entered: '2.5' }]);
+      expect(runs[0].writes).toEqual([
+        { pv: 'sim://sine', value: 2.5, entered: '2.5', madeFor: { kind: 'scalar' } },
+      ]);
       expect(runs[0].options).toEqual({
         nameStopped: true,
         stopUnlessConfirmed: true,
@@ -683,8 +685,8 @@ describe('widget actions', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
       await waitFor(() => expect(runs).toHaveLength(1));
       expect(runs[0]).toEqual([
-        { pv: 'sim://sine', value: 2.5, entered: '2.5' },
-        { pv: 'sim://ramp', value: 4, entered: '4' },
+        { pv: 'sim://sine', value: 2.5, entered: '2.5', madeFor: { kind: 'scalar' } },
+        { pv: 'sim://ramp', value: 4, entered: '4', madeFor: { kind: 'scalar' } },
       ]);
       await waitFor(() =>
         expect(document.querySelectorAll('[data-staged="true"]')).toHaveLength(0)

@@ -322,7 +322,9 @@ describe('a scope belongs to a screen instance and the instances it embeds', () 
     const cards = await rows();
     click(node('c-apply', cards[0]));
     await waitFor(() => expect(runs).toHaveLength(1));
-    expect(runs[0]).toEqual([{ pv: 'sim://sine', value: 1, entered: '1' }]);
+    expect(runs[0]).toEqual([
+      { pv: 'sim://sine', value: 1, entered: '1', madeFor: { kind: 'scalar' } },
+    ]);
     await waitFor(() => expect(count('apply')).toBe('2'));
     expect(count('c-apply', cards[1])).toBe('1');
     expect(count('c-apply', cards[0])).toBe('0');
@@ -379,7 +381,9 @@ describe('while a run writes the scope', () => {
     });
     await waitFor(() => expect(node('apply').getAttribute('aria-disabled')).toBeNull());
     expect(count('apply')).toBe('1');
-    expect(runs[0]).toEqual([{ pv: 'sim://sine', value: 1, entered: '1' }]);
+    expect(runs[0]).toEqual([
+      { pv: 'sim://sine', value: 1, entered: '1', madeFor: { kind: 'scalar' } },
+    ]);
     click(node('apply'));
     await waitFor(() => expect(runs).toHaveLength(2));
     expect(runs[1].map((w) => w.pv)).toEqual(['sim://ramp']);

@@ -283,9 +283,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
     const value = pressMessage(v, bit !== undefined && kind === 'enum' ? 'scalar' : kind, states);
     if (value === null) return undefined;
     if (bit === undefined) return value;
-    return typeof value === 'number'
-      ? bitTarget(bit, value !== 0, statedKind, states, signedWord)
-      : undefined;
+    return typeof value === 'number' ? bitTarget(bit, value !== 0, signedWord) : undefined;
   };
   const pressValue = message(props.pressValue);
   const releaseValue = message(props.releaseValue);
@@ -293,8 +291,7 @@ export function CarbonPVButton({ layout, props, isEditing }: WidgetRendererProps
   // which writes the release value.
   const writesOnPress = props.writesOnPress !== false;
   // The write that sets or clears the one bit; none for the whole value.
-  const bitTo = (on: boolean) =>
-    bit === undefined ? undefined : bitTarget(bit, on, statedKind, states, signedWord);
+  const bitTo = (on: boolean) => (bit === undefined ? undefined : bitTarget(bit, on, signedWord));
   // What a press writes: its value; a stated value that reads nothing writes
   // nothing; unstated, 1 (on one bit: the bit set), and nothing on a string channel.
   const pressStated = props.pressValue !== undefined && props.pressValue !== null;
