@@ -19,6 +19,9 @@
 //     pointer has moved since the press: a press without a drag writes
 //     nothing, and no run carries the press point with an earlier drag's
 //     corner (caQtDM does, on its timer; ND-13).
+//   - No size: an `upper-left-lower-right` drag with no width or no height is
+//     no region and writes nothing, on a tick or on release. caQtDM writes
+//     0, 0, 0, 0. After such an end the last region the drag wrote stands.
 //   - Marker: the written ROI stays drawn as the green write marker until the
 //     next drag replaces it.
 
@@ -55,13 +58,16 @@ export interface RoiPoint {
 /** The four values of a ROI write, in channel order. */
 export type RoiValues = readonly [number, number, number, number];
 
-/** The values a drag from `p1` to `p2` writes for `type`. */
-export function roiValues(type: RoiWriteType, p1: RoiPoint, p2: RoiPoint): RoiValues {
+/**
+ * The values a drag from `p1` to `p2` writes for `type`; null, nothing written,
+ * for an `upper-left-lower-right` region with no width or no height.
+ */
+export function roiValues(type: RoiWriteType, p1: RoiPoint, p2: RoiPoint): RoiValues | null {
   switch (type) {
     case 'corners':
       return [p1.x, p1.y, p2.x, p2.y];
     case 'upper-left-lower-right': {
-      if (p1.x === p2.x || p1.y === p2.y) return [0, 0, 0, 0];
+      if (p1.x === p2.x || p1.y === p2.y) return null;
       return [
         Math.min(p1.x, p2.x),
         Math.min(p1.y, p2.y),
@@ -139,6 +145,8 @@ export class RoiDrag {
   private type: RoiWriteType | null = null;
   private moved = false;
   private lastSent: RoiValues | null = null;
+  /** The last region of this drag that was written during it, once its run is answered. */
+  private written: Promise<RoiValues | null> = Promise.resolve(null);
   private timer: ReturnType<typeof setInterval> | null = null;
 
   private readonly host: RoiDragHost;
@@ -164,6 +172,7 @@ export class RoiDrag {
     this.type = type;
     this.moved = false;
     this.lastSent = null;
+    this.written = Promise.resolve(null);
     this.timer = setInterval(() => this.tick(), this.period);
   }
 
@@ -174,15 +183,24 @@ export class RoiDrag {
     if (this.moved) this.host.showMarker(this.values(), this.type);
   }
 
-  /** The pointer went up: the final rectangle, once, when the pointer moved. */
+  /**
+   * The pointer went up: the final rectangle, once, when the pointer moved. A
+   * drag that ends with no region writes none: the last one it wrote stands.
+   */
   release(): void {
     const type = this.type;
     const moved = this.moved;
     const values = this.values();
     this.stop();
-    if (!moved || values === null || type === null) return;
+    if (!moved || type === null) return;
     if (this.host.writeType() !== type) {
       this.host.showMarker(null, null);
+      return;
+    }
+    if (values === null) {
+      void this.written.then((last) => {
+        if (!this.active) this.host.showMarker(last, last === null ? null : type);
+      });
       return;
     }
     void this.host.write(values).then((result) => {
@@ -216,6 +234,8 @@ export class RoiDrag {
     const values = this.values();
     if (values === null || same(this.lastSent, values)) return;
     this.lastSent = values;
-    void this.host.write(values, { quiet: true });
+    const run = this.host.write(values, { quiet: true });
+    const before = this.written;
+    this.written = run.then((result) => (wroteAll(result) ? values : before));
   }
 }

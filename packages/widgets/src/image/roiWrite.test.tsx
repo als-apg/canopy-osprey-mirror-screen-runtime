@@ -95,15 +95,13 @@ describe('the values a drag writes, per type and drag direction', () => {
     expect(roiValues('corners', P(-1.25, 2), P(120.5, -3))).toEqual([-1.25, 2, 120.5, -3]);
   });
 
-  it('zero-delta: corners repeat P1, upper-left-lower-right is 0,0,0,0, center-size has no size', () => {
+  it('without a width or a height, upper-left-lower-right is no region; the others are', () => {
+    for (const p2 of [P1, P(2, 9), P(9, 3)])
+      expect(roiValues('upper-left-lower-right', P1, p2)).toBeNull();
     expect(roiValues('corners', P1, P1)).toEqual([2, 3, 2, 3]);
-    expect(roiValues('upper-left-lower-right', P1, P1)).toEqual([0, 0, 0, 0]);
+    expect(roiValues('corners', P1, P(9, 3))).toEqual([2, 3, 9, 3]);
     expect(roiValues('center-size', P1, P1)).toEqual([2, 3, 0, 0]);
-  });
-
-  it('upper-left-lower-right is 0,0,0,0 when only the width or only the height is zero', () => {
-    expect(roiValues('upper-left-lower-right', P1, P(2, 9))).toEqual([0, 0, 0, 0]);
-    expect(roiValues('upper-left-lower-right', P1, P(9, 3))).toEqual([0, 0, 0, 0]);
+    expect(roiValues('center-size', P1, P(9, 3))).toEqual([5.5, 3, 7, 0]);
   });
 });
 
@@ -279,6 +277,56 @@ describe('drag timing', () => {
     // The timer stopped with the release.
     tick(5);
     expect(f.sent).toHaveLength(3);
+  });
+
+  describe.each([false, true])('upper-left-lower-right, asking %s', (asks) => {
+    const settled = () => vi.advanceTimersByTimeAsync(0);
+    const drag = () => {
+      const f = fakeHost({ asks, type: 'upper-left-lower-right' });
+      f.state.result = [CONFIRMED, CONFIRMED, CONFIRMED, CONFIRMED];
+      return { f, d: new RoiDrag(f.host) };
+    };
+
+    it.each([
+      ['no height', P(9, 1)],
+      ['no width', P(1, 9)],
+    ])('a drag with %s writes nothing and leaves no marker', async (_, to) => {
+      const { f, d } = drag();
+      d.press(P(1, 1));
+      d.move(to);
+      tick(3);
+      d.release();
+      await settled();
+      expect(f.sent).toEqual([]);
+      expect(f.markers.at(-1)).toBeNull();
+    });
+
+    it('a drag that starts straight writes from when it has a size', () => {
+      const { f, d } = drag();
+      d.press(P(1, 1));
+      d.move(P(9, 1));
+      tick();
+      expect(f.sent).toEqual([]);
+      d.move(P(9, 5));
+      tick();
+      expect(f.sent).toEqual(asks ? [] : [{ values: [1, 1, 9, 5], quiet: true }]);
+      d.release();
+      expect(f.sent.at(-1)).toEqual({ values: [1, 1, 9, 5], quiet: false });
+    });
+
+    it('a drag that ends with no size leaves the last region written, and its marker', async () => {
+      const { f, d } = drag();
+      d.press(P(1, 1));
+      d.move(P(9, 5));
+      tick();
+      d.move(P(9, 1));
+      tick();
+      d.release();
+      await settled();
+      const wrote: Sent[] = asks ? [] : [{ values: [1, 1, 9, 5], quiet: true }];
+      expect(f.sent).toEqual(wrote);
+      expect(f.markers.at(-1)).toEqual(asks ? null : [1, 1, 9, 5]);
+    });
   });
 
   it('asking (willAsk), one run on release only', () => {
