@@ -2,7 +2,9 @@
 // the texts of the rows.
 import { describe, expect, it } from 'vitest';
 import type { PVData } from '@slaclab/canopy-client';
+import { summarize } from './gate.js';
 import {
+  ELEMENT_NOT_KNOWN,
   NOT_CONNECTED,
   NO_CHANGE,
   NO_VALUE,
@@ -10,6 +12,8 @@ import {
   dialogTitle,
   dialogVerb,
   differenceText,
+  elementText,
+  elementWords,
   enteredNote,
   planArgumentText,
   planTitle,
@@ -157,5 +161,148 @@ describe('the rows', () => {
   it('the limits are the range and the unit', () => {
     expect(limitsText({ low: -10, high: 10 }, 'mrad')).toBe('-10 … 10 mrad');
     expect(limitsText({ low: 0, high: 5 }, '')).toBe('0 … 5');
+  });
+});
+
+describe('a write on elements of an array', () => {
+  const array = (n: number) => Array.from({ length: n }, (_, i) => i * 10);
+  const elements = (...indices: number[]) => ({
+    pv: 'DEV:WAVE',
+    elements: indices.map((index) => ({ index, value: index * 10 + 1 })),
+  });
+
+  it('one changed element: "[index] current → new" and "of N elements"', () => {
+    const w = { pv: 'DEV:WAVE', element: { index: 3, value: 2.5 } };
+    const words = elementWords(w, live({ value: array(8) }));
+    expect(words).toEqual({ changes: ['[3] 30 → 2.5'], more: 0, of: 'of 8 elements' });
+    expect(elementText(words)).toBe('[3] 30 → 2.5 of 8 elements');
+  });
+
+  it('five changed elements are all listed', () => {
+    const words = elementWords(elements(0, 1, 2, 3, 4), live({ value: array(10) }));
+    expect(words.changes).toEqual([
+      '[0] 0 → 1',
+      '[1] 10 → 11',
+      '[2] 20 → 21',
+      '[3] 30 → 31',
+      '[4] 40 → 41',
+    ]);
+    expect(words.more).toBe(0);
+    expect(elementText(words)).toBe(
+      '[0] 0 → 1, [1] 10 → 11, [2] 20 → 21, [3] 30 → 31, [4] 40 → 41 of 10 elements'
+    );
+  });
+
+  it('seven changed elements: five, then "and 2 more"', () => {
+    const words = elementWords(elements(6, 0, 1, 2, 3, 4, 5), live({ value: array(100) }));
+    expect(words.changes).toEqual([
+      '[0] 0 → 1',
+      '[1] 10 → 11',
+      '[2] 20 → 21',
+      '[3] 30 → 31',
+      '[4] 40 → 41',
+    ]);
+    expect(words.more).toBe(2);
+    expect(elementText(words)).toBe(
+      '[0] 0 → 1, [1] 10 → 11, [2] 20 → 21, [3] 30 → 31, [4] 40 → 41 and 2 more of 100 elements'
+    );
+  });
+
+  it('an element set to what it holds is no change and is not listed', () => {
+    const w = {
+      pv: 'DEV:WAVE',
+      elements: [
+        { index: 1, value: 10 },
+        { index: 2, value: 5 },
+      ],
+    };
+    expect(elementText(elementWords(w, live({ value: array(3) })))).toBe(
+      '[2] 20 → 5 of 3 elements'
+    );
+    const same = { pv: 'DEV:WAVE', element: { index: 1, value: 10 } };
+    expect(elementText(elementWords(same, live({ value: array(3) })))).toBe(
+      `${NO_CHANGE} of 3 elements`
+    );
+  });
+
+  it('an index asked twice is listed once, with the value set last', () => {
+    const w = {
+      pv: 'DEV:WAVE',
+      elements: [
+        { index: 2, value: 7 },
+        { index: 2, value: 8 },
+      ],
+    };
+    expect(elementWords(w, live({ value: array(3) })).changes).toEqual(['[2] 20 → 8']);
+  });
+
+  it('an unknown current says so plainly: never "undefined", never the whole array', () => {
+    const w = { pv: 'DEV:WAVE', element: { index: 3, value: 2 } };
+    expect(elementText(elementWords(w, undefined))).toBe(`[3] ${NOT_CONNECTED} → 2`);
+    expect(elementText(elementWords(w, live({ connected: false, value: [] })))).toBe(
+      `[3] ${NOT_CONNECTED} → 2`
+    );
+    expect(elementText(elementWords(w, live({ value: '' })))).toBe(`[3] ${NO_VALUE} → 2`);
+    // A text value, or an array too short for the index: the element is not known.
+    expect(elementText(elementWords(w, live({ value: 'abc', displayValue: 'abc' })))).toBe(
+      `[3] ${ELEMENT_NOT_KNOWN} → 2`
+    );
+    expect(elementText(elementWords(w, live({ value: [1, 2] })))).toBe(
+      `[3] ${ELEMENT_NOT_KNOWN} → 2 of 2 elements`
+    );
+    for (const data of [undefined, live({ value: 'abc' }), live({ value: [1, 2] })]) {
+      const text = elementText(elementWords(w, data));
+      expect(text).not.toContain('undefined');
+      expect(text).not.toContain('1,2');
+    }
+  });
+
+  it('the written text (title and toast) names the elements, never "undefined"', () => {
+    const one = { pv: 'DEV:WAVE', element: { index: 3, value: 2 } };
+    expect(writtenText(one, 'mA')).toBe('[3] → 2');
+    expect(writtenText(elements(0, 1, 2, 3, 4, 5, 6), '')).toBe(
+      '[0] → 1, [1] → 11, [2] → 21, [3] → 31, [4] → 41 and 2 more'
+    );
+  });
+
+  it('the title asks to set the elements; the button is unchanged', () => {
+    const one = [{ pv: 'DEV:WAVE', element: { index: 3, value: 2 } }];
+    expect(dialogTitle(one, null, noUnit)).toBe('Set [3] of DEV:WAVE to 2?');
+    expect(dialogTitle(one, { label: 'Table', action: 'set' }, noUnit)).toBe(
+      'Set [3] of Table to 2?'
+    );
+    expect(dialogTitle([elements(0, 1, 2, 3, 4, 5, 6)], null, noUnit)).toBe(
+      'Set 7 elements of DEV:WAVE?'
+    );
+    expect(dialogVerb(one, null)).toBe('Write');
+  });
+
+  it('"now" of an array channel is its length, never the whole array', () => {
+    expect(nowText(live({ value: array(4), displayValue: '0 10 20 30' }))).toEqual({
+      text: '4 elements',
+      known: true,
+    });
+  });
+});
+
+describe('the toast of a named run stopped at a write on elements', () => {
+  const stopped = {
+    outcome: 'refused' as const,
+    row: 'connector-refused' as const,
+    code: null,
+    status: null,
+    detail: 'refused',
+    coalesced: false,
+  };
+
+  it('heads the detail with the channel and the same element words', () => {
+    const w = { pv: 'DEV:WAVE', elements: [{ index: 4, value: 9 }] };
+    expect(summarize([stopped], 1, [w])?.text).toBe('DEV:WAVE [4] → 9: not sent; refused');
+  });
+
+  it('a value write keeps its channel heading only', () => {
+    expect(summarize([stopped], 1, [{ pv: 'DEV:A', value: 1 }])?.text).toBe(
+      'DEV:A: not sent; refused'
+    );
   });
 });

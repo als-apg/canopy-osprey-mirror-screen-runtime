@@ -11,7 +11,9 @@
 // or a run that stopped skips the rest of the action list. Every write that
 // does not go through the gate (a local channel, or any write with no gate)
 // goes through one call, `dispatchLocalWrite`: it is the only put in this
-// module.
+// module. With no gate a machine write is judged there as the gate judges one
+// (`directRefusal`); one that is refused stops the list, and nothing of its
+// stretch is sent when one of its writes is refused at the start.
 //
 // `apply_staged` writes the values staged in its scope, in the node's screen
 // instance and the instances embedded below it, as one gate run of its own, in
@@ -72,6 +74,7 @@ import type {
   StagingStore,
   WriteDialogText,
   WriteGateService,
+  WritableHandle,
   WriteOutcome,
   WritePassword,
   WriteRequest,
@@ -79,6 +82,7 @@ import type {
   WriteRunResult,
 } from '@slaclab/canopy-screen-widgets';
 import {
+  directRefusal,
   exactNumberText,
   opensFile,
   passwordGranted,
@@ -120,6 +124,12 @@ export interface ActionContext {
   readonly pvService: {
     put(pvName: string, value: string | number): MaybePromise<unknown>;
   };
+  /**
+   * What the page knows of a machine channel now (its connection, kind, states
+   * and write access), or undefined for one it does not follow. With no `gate`
+   * a write is judged by it as the gate judges one; absent, it is not judged.
+   */
+  channelNow?(pv: string): Omit<WritableHandle, 'address' | 'put'> | undefined;
   /**
    * Map a display file to a viewer URL, or `null`/`undefined` when no screen
    * exists for it. The caller resolves relative paths against the declaring
@@ -198,6 +208,30 @@ export interface ActionContext {
    * whatever its target.
    */
   readonly beside?: boolean;
+  /**
+   * Start the hosting screen afresh (`reload_display`): its document is read
+   * again and it remounts with `macros` over the macros it was given, as its
+   * in-memory macro set. Absent where the host cannot reload a screen.
+   */
+  reload?(macros?: MacroValues): void;
+  /** Print the hosting screen (`print_display`). Absent where it cannot. */
+  print?(): void;
+  /**
+   * Show the hosting screen's tile maximized, or the screen full screen
+   * (`maximize_display`). Absent where it cannot.
+   */
+  maximize?(fullScreen: boolean): void;
+  /**
+   * The macro values replaced on the hosting top screen since it started
+   * (a macro chooser's), read by `reload_display` and `open_display`.
+   */
+  replacedMacros?(): MacroValues;
+  /**
+   * The names of the hosting screen's macros it computes itself (declared
+   * with `hostValue` or `derivedFrom`): `open_display` hands them on only
+   * when its own `macros` name them.
+   */
+  readonly computedMacros?: readonly string[];
 }
 
 function withQuery(url: string, macros: Readonly<Record<string, string>>): string {
@@ -244,20 +278,41 @@ function checkUrl(url: string, ctx: ActionContext): boolean {
  * not given (the converter declares those with an empty default), and the
  * opened screen then keeps its own default or shows the macro, as caQtDM
  * does, instead of an empty string.
+ *
+ * A macro the screen computes (`extra.computed`: declared with `hostValue` or
+ * `derivedFrom`) is the screen's own, like the built-ins, and is handed on
+ * only when the action's list names it. The values replaced on the screen
+ * (`extra.replaced`) are read by the list's own entries: a reference in the
+ * list sees the replaced value, every other macro is handed on as given.
  */
 export function openDisplayTarget(
   action: { file: string; macros?: Readonly<Record<string, string>> },
   macros: MacroValues,
-  sourceType?: string
+  sourceType?: string,
+  extra: { computed?: readonly string[]; replaced?: MacroValues } = {}
 ): { file: string; macros: Record<string, string> } {
+  const list = action.macros;
+  const named = (name: string) => list !== undefined && Object.hasOwn(list, name);
+  const computed = new Set(extra.computed ?? []);
   const effective: Record<string, string> = {};
   for (const [name, value] of Object.entries(macros)) {
     if (name !== DISPLAY_ID_MACRO && name !== DISPLAY_NAME_MACRO) effective[name] = value;
   }
-  const handed: Record<string, string> = { ...childMacros(effective, action.macros) };
+  const resolved: Record<string, string> = { ...childMacros(effective, list) };
+  const replaced = extra.replaced ?? {};
+  if (list !== undefined && Object.keys(replaced).length > 0) {
+    const seen = childMacros({ ...effective, ...replaced }, list);
+    for (const name of Object.keys(list)) {
+      if (typeof list[name] === 'string') resolved[name] = seen[name]!;
+    }
+  }
+  const handed: Record<string, string> = {};
+  for (const [name, value] of Object.entries(resolved)) {
+    if (!computed.has(name) || named(name)) handed[name] = value;
+  }
   if (sourceType !== undefined && UNSET_WHEN_EMPTY.has(sourceType)) {
     for (const [name, value] of Object.entries(handed)) {
-      if (value === '' && action.macros?.[name] !== '') delete handed[name];
+      if (value === '' && list?.[name] !== '') delete handed[name];
     }
   }
   return { file: substituteMacros(action.file, { ...macros, ...handed }), macros: handed };
@@ -270,7 +325,11 @@ async function openDisplay(
   action: Extract<Action, { type: 'open_display' }>,
   ctx: ActionContext
 ): Promise<void> {
-  const { file, macros } = openDisplayTarget(action, ctx.macros, ctx.sourceType);
+  const replaced = ctx.replacedMacros?.();
+  const { file, macros } = openDisplayTarget(action, ctx.macros, ctx.sourceType, {
+    ...(ctx.computedMacros !== undefined ? { computed: ctx.computedMacros } : {}),
+    ...(replaced !== undefined ? { replaced } : {}),
+  });
   const base = await ctx.resolveManifest(file);
   if (base === null || base === undefined) {
     ctx.showError(`No screen for ${file}`);
@@ -304,16 +363,34 @@ export function unavailableReason(action: RuntimeAction, macros: MacroValues): s
   }
 }
 
+/** A write that does not go through the gate, and what its channel was when it was asked for. */
+type LocalWrite = Pick<StagedValue, 'pv' | 'madeFor'> & { readonly value: string | number };
+
+/** Whether the first of `writes` its channel does not take now (`directRefusal`) is refused: says why. */
+function refusedNow(ctx: ActionContext, writes: readonly LocalWrite[], partWay = false): boolean {
+  if (ctx.channelNow === undefined) return false;
+  for (const { pv, value, madeFor } of writes) {
+    const reason = directRefusal({ ...ctx.channelNow(pv), address: pv }, value, madeFor, partWay);
+    if (reason === null) continue;
+    refuse(ctx, reason);
+    return true;
+  }
+  return false;
+}
+
 /**
  * A write that does not go through the gate: a local channel (loc://,
  * formula://) on the instance router, or any write when no gate is provided.
+ * False when its channel does not take it: nothing was sent.
  */
 async function dispatchLocalWrite(
   ctx: ActionContext,
-  pvName: string,
-  value: string | number
-): Promise<void> {
-  await ctx.pvService.put(pvName, value);
+  write: LocalWrite,
+  partWay = false
+): Promise<boolean> {
+  if (refusedNow(ctx, [write], partWay)) return false;
+  await ctx.pvService.put(write.pv, write.value);
+  return true;
 }
 
 const CONTINUES = new Set(['confirmed', 'mismatch', 'unconfirmed']);
@@ -390,25 +467,29 @@ async function applyStaged(scope: string, ctx: ActionContext): Promise<boolean> 
   const end = staging.begin(scope);
   try {
     if (gate === null) {
+      const direct: LocalWrite[] = [];
       for (const group of writes) {
+        const { pv, value, madeFor } = group[0]!;
+        // A staged value is typed text, never an array: no array write without the gate.
+        if (typeof value === 'object') return false;
+        direct.push({ pv, value: typeof value === 'boolean' ? Number(value) : value, madeFor });
+      }
+      if (refusedNow(ctx, direct)) return false;
+      for (const [i, group] of writes.entries()) {
         if (!held(group)) return false;
-        const s = group[0]!;
-        await dispatchLocalWrite(
-          ctx,
-          s.pv,
-          typeof s.value === 'boolean' ? Number(s.value) : s.value
-        );
+        if (!(await dispatchLocalWrite(ctx, direct[i]!, i > 0))) return false;
         for (const each of group) staging.clear(scope, each.pv, each);
       }
       return true;
     }
     const result = await gate
       .run(
-        writes.map(([s]) =>
-          s!.entered === undefined
-            ? { pv: s!.pv, value: s!.value }
-            : { pv: s!.pv, value: s!.value, entered: s!.entered }
-        ),
+        writes.map(([s]) => ({
+          pv: s!.pv,
+          value: s!.value,
+          ...(s!.entered === undefined ? {} : { entered: s!.entered }),
+          ...(s!.madeFor === undefined ? {} : { madeFor: s!.madeFor }),
+        })),
         {
           ...applyOptions(ctx),
           check: (_write, index) => (held(writes[index] ?? []) ? null : NO_LONGER_ON_SCREEN),
@@ -514,8 +595,10 @@ async function restoreValues(action: ValueSetAction, ctx: ActionContext): Promis
       return false;
     }
   }
-  for (const w of writes) {
-    if (!machine.includes(w)) await dispatchLocalWrite(ctx, w.pv, w.value);
+  const direct = writes.filter((w) => !machine.includes(w));
+  if (refusedNow(ctx, direct)) return false;
+  for (const [i, w] of direct.entries()) {
+    if (!(await dispatchLocalWrite(ctx, w, i > 0))) return false;
   }
   return true;
 }
@@ -551,6 +634,22 @@ function splitsRuns(action: RuntimeAction): boolean {
   );
 }
 
+/** `gate` for what a list does after it reloaded its screen: each run says so. */
+function afterReload(gate: WriteGateService | null): WriteGateService | null {
+  if (gate === null) return null;
+  const { queuePlan } = gate;
+  return {
+    ...gate,
+    run: (writes, options) => gate.run(writes, { ...options, afterReload: true }),
+    ...(queuePlan === undefined
+      ? {}
+      : {
+          queuePlan: (request, options) =>
+            queuePlan.call(gate, request, { ...options, afterReload: true }),
+        }),
+  };
+}
+
 /** The seconds of a `wait` action; 0 for any other. */
 function secondsOf(action: RuntimeAction): number {
   return action.type === 'wait' ? action.seconds : 0;
@@ -567,8 +666,9 @@ function secondsOf(action: RuntimeAction): number {
  */
 export async function dispatchActions(
   actions: readonly RuntimeAction[],
-  ctx: ActionContext
+  given: ActionContext
 ): Promise<void> {
+  let ctx = given;
   const refused = (text: string) => void refuse(ctx, text);
   if (!(await passwordGranted(ctx.gate ?? null, ctx.password, ctx.dialog, refused))) return;
   if (ctx.beside === true) {
@@ -576,7 +676,7 @@ export async function dispatchActions(
       if (action.type === 'open_display') await openDisplay(action, ctx);
     return;
   }
-  const gate = ctx.gate ?? null;
+  let gate = ctx.gate ?? null;
   // The stretch each action belongs to: a new one starts after an apply_staged.
   let stretch = 0;
   const stretchOf = actions.map((a) => (splitsRuns(a) ? stretch++ : stretch));
@@ -584,7 +684,7 @@ export async function dispatchActions(
   // waits that lie between two of them: each is the run's, carried by the
   // write after it (waits add up, to the millisecond).
   const runOf = (index: number) => {
-    const writes: WriteRequest[] = [];
+    const writes: (WriteRequest & LocalWrite)[] = [];
     const inRun = new Set<number>();
     let pending: number[] = [];
     for (const [i, a] of actions.entries()) {
@@ -610,12 +710,20 @@ export async function dispatchActions(
     switch (action.type) {
       case 'write_pv': {
         const pv = substituteMacros(action.pvName, ctx.macros);
-        if (gate === null || isGateBypass(pv)) {
-          await dispatchLocalWrite(ctx, pv, action.value);
+        const write = { pv, value: action.value };
+        if (isGateBypass(pv)) {
+          await dispatchLocalWrite(ctx, write);
           break;
         }
-        if (ran.has(stretchOf[index]!)) break; // already sent with its stretch's run
+        const first = !ran.has(stretchOf[index]!);
         ran.add(stretchOf[index]!);
+        if (gate === null) {
+          // As a gate run: nothing of the stretch is sent when one of its writes cannot be.
+          if (first && refusedNow(ctx, runOf(index).writes)) return;
+          if (!(await dispatchLocalWrite(ctx, write, !first))) return;
+          break;
+        }
+        if (!first) break; // already sent with its stretch's run
         const { writes: machine, inRun } = runOf(index);
         for (const i of inRun) waited.add(i);
         const options = clickOptions(ctx);
@@ -652,6 +760,21 @@ export async function dispatchActions(
         break;
       case 'close_display':
         ctx.close();
+        break;
+      case 'reload_display':
+        if (ctx.reload) {
+          ctx.reload(ctx.replacedMacros?.());
+          gate = afterReload(gate);
+          ctx = { ...ctx, gate };
+        } else ctx.showError('Reloading this screen is not available here');
+        break;
+      case 'print_display':
+        if (ctx.print) ctx.print();
+        else ctx.showError('Printing this screen is not available here');
+        break;
+      case 'maximize_display':
+        if (ctx.maximize) ctx.maximize(action.fullScreen === true);
+        else ctx.showError('Maximizing this screen is not available here');
         break;
       case 'open_webpage': {
         const url = substituteMacros(action.url, ctx.macros);

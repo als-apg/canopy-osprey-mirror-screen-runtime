@@ -7,36 +7,59 @@
   $css--font-face: false
 );
 
-// Only the faces Carbon itself declares (light, regular and semibold, upright
-// and italic) — the same set the CDN CSS offered, without the unused weights.
-$-carbon-weights: (
-  bold: false,
-  boldItalic: false,
-  extralight: false,
-  extralightItalic: false,
-  italic: true,
-  light: true,
-  lightItalic: true,
-  medium: false,
-  mediumItalic: false,
-  regular: true,
-  semibold: true,
-  semiboldItalic: true,
-  text: false,
-  textItalic: false,
-  thin: false,
-  thinItalic: false,
-);
+// IBM Plex, the faces Carbon itself declares (light, regular and semibold,
+// upright and italic) and the files and unicode ranges of the @ibm/plex-*
+// packages. The packages' own mixins are not used: their src lists start with
+// local(), and Firefox cancels the download of such a face when it rebuilds its
+// platform font list, once, a few seconds after the browser starts; the face
+// then stays loading for good, so document.fonts never reports it ready. The
+// faces below name their files only. fontFaces.test.ts holds them to the
+// packages' faces minus local().
+@use 'sass:map';
+@use '@ibm/plex-sans/scss/unicodes' as plex-sans-ranges;
+@use '@ibm/plex-mono/scss/unicodes' as plex-mono-ranges;
 
-@use '@ibm/plex-sans/scss' as plex-sans with (
-  $font-weights: $-carbon-weights
-);
-@use '@ibm/plex-mono/scss' as plex-mono with (
-  $font-weights: $-carbon-weights
-);
+$-plex-faces:
+  (Italic, 400, italic), (Light, 300, normal), (LightItalic, 300, italic), (Regular, 400, normal),
+  (SemiBold, 600, normal), (SemiBoldItalic, 600, italic);
 
-@include plex-sans.all($font-prefix: '@ibm/plex-sans');
-@include plex-mono.all($font-prefix: '@ibm/plex-mono');
+@mixin -plex($family, $file-family, $prefix, $ranges, $range-names) {
+  @each $name, $weight, $style in $-plex-faces {
+    @font-face {
+      font-family: $family;
+      font-style: $style;
+      font-weight: $weight;
+      src:
+        url('#{$prefix}/fonts/complete/woff2/#{$file-family}-#{$name}.woff2') format('woff2'),
+        url('#{$prefix}/fonts/complete/woff/#{$file-family}-#{$name}.woff') format('woff');
+    }
+    @each $range in $range-names {
+      @font-face {
+        font-family: $family;
+        font-style: $style;
+        font-weight: $weight;
+        src: url('#{$prefix}/fonts/split/woff2/#{$file-family}-#{$name}-#{$range}.woff2')
+          format('woff2');
+        unicode-range: map.get($ranges, $range);
+      }
+    }
+  }
+}
+
+@include -plex(
+  'IBM Plex Sans',
+  IBMPlexSans,
+  '@ibm/plex-sans',
+  plex-sans-ranges.$ranges,
+  ('Cyrillic', 'Pi', 'Latin3', 'Latin2', 'Latin1', 'Greek')
+);
+@include -plex(
+  'IBM Plex Mono',
+  IBMPlexMono,
+  '@ibm/plex-mono',
+  plex-mono-ranges.$ranges,
+  ('Cyrillic', 'Pi', 'Latin3', 'Latin2', 'Latin1')
+);
 
 // Liberation Sans, the face converted Phoebus and EDM screens draw in (the
 // render profile's screenFont), served with the viewer like Plex. The files

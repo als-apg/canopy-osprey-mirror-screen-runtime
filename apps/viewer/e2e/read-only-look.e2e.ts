@@ -10,6 +10,7 @@
 
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { cueLayer } from './cue';
 
 test.use({ viewport: { width: 1000, height: 900 } });
 
@@ -152,7 +153,7 @@ for (const { id } of CASES) {
     // Not by fading, and not by the no-state cue.
     await expect(ro).toHaveCSS('opacity', '1');
     await expect(ro).not.toHaveAttribute('data-pv-nostate', 'true');
-    expect(await ro.evaluate((el) => getComputedStyle(el).outlineStyle)).not.toBe('dashed');
+    await expect(cueLayer(ro)).toHaveCount(0);
     // A cue along the whole box, on every side, as a frame is.
     const sides = await edgeChange(page, await live.screenshot(), await ro.screenshot());
     for (const side of sides)

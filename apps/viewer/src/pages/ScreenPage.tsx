@@ -85,12 +85,15 @@ import {
 } from '@slaclab/canopy-screen-ir';
 import type { ScreenJSON } from '@slaclab/canopy-screen-ir';
 import {
+  ActionHostContext,
   FormulaSubscriberContext,
   ScreenRenderer,
   collectScreenPVs,
   newDisplayId,
   parseRenderMode,
 } from '@slaclab/canopy-screen-runtime';
+import type { ActionHost } from '@slaclab/canopy-screen-runtime';
+import { LiveRegistry } from '@slaclab/canopy-screen-widgets';
 import type { Manifest, ManifestScreen } from '../api.js';
 import {
   fetchScreenDocument,
@@ -106,6 +109,7 @@ import { InvalidScreenNotice } from '../InvalidScreenNotice.js';
 import { LOADING_TEXT_DELAY_MS, LoadingStatus } from '../LoadingBar.js';
 import {
   macrosFromSearch,
+  refusalTitle,
   RENDER_QUERY_PARAM,
   type MacroIntake,
   type MacroRefusal,
@@ -115,18 +119,22 @@ import { countNotes, isNote, useNotesShown } from '../notes.js';
 import { PageHead } from '../PageHead.js';
 import { EMPTY_PAGE, heldPage, holdPage, readPage } from '../pageTabs.js';
 import { learnPage } from '../screenPlaces.js';
-import { usePrintFit } from '../screenActions/print.js';
+import { printScreen, usePrintFit } from '../screenActions/print.js';
 import type { ScreenTarget } from '../screenActions/types.js';
 import { useServices } from '../services.js';
 import { fetchManifestShared, loadScreenDocument } from '../screenDocuments.js';
-import { createScreenStatusReporter, publishScreenStatus, trackChannels } from '../screenStatus.js';
+import {
+  channelUseOf,
+  createScreenStatusReporter,
+  publishScreenStatus,
+  trackChannels,
+} from '../screenStatus.js';
 import type { CanopyScreenStatus } from '../screenStatus.js';
 import { useRecordProvider } from '../record/publish.js';
 import { RestoreBar } from '../record/RestoreBar.js';
 import {
   handoffFromSearch,
   RESTORE_PARAM,
-  ScreenRegistry,
   VIEW_PARAM,
   withoutHandoff,
 } from '../record/viewState.js';
@@ -146,6 +154,24 @@ import { urlForKey } from '../workspace/workspaceUrl.js';
 import { useZoom } from '../ZoomContext.js';
 import { fitScale, fitWidthScale, stepZoom } from '../zoom.js';
 import { useZoomGesture } from '../zoomGesture.js';
+
+/** The macros a screen reloaded itself with, for the screen, tab and given macros of `key`. */
+interface HeldMacros {
+  key: string;
+  macros: Record<string, string>;
+}
+
+/** The names of the macros `screen` computes itself (`hostValue`, `derivedFrom`). */
+function computedMacroNames(screen: ScreenJSON | undefined): readonly string[] {
+  return (screen?.macros ?? [])
+    .filter((m) => m.hostValue !== undefined || m.derivedFrom !== undefined)
+    .map((m) => m.name);
+}
+
+/** Ask for `element` full screen; a browser that refuses leaves it as it is. */
+function requestFullScreen(element: HTMLElement | null): void {
+  void element?.requestFullscreen?.().catch(() => {});
+}
 
 /** .viewer-canvas padding (index.css, 1rem) — the fit area excludes it on each side. */
 const CANVAS_PADDING = 16;
@@ -168,26 +194,40 @@ function scaledPx(length: number, scale: number): number {
 /**
  * The client (inner, scrollbar-excluded) size of `element`, kept current by a
  * ResizeObserver. Measured in a layout effect so the first fitted scale is in
- * place before the screen paints. 0 x 0 when unmeasurable (jsdom).
+ * place before the screen paints, and again after every commit of the page:
+ * a commit that changes the room around the pane (a notice drawn above it)
+ * resizes it before paint, while the observer reports only in a later
+ * rendering frame. 0 x 0 when unmeasurable (jsdom).
  */
-function useClientSize(element: HTMLElement | null): { width: number; height: number } {
+export function useClientSize(element: HTMLElement | null): ClientSize {
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
     if (element === null) return;
-    const measure = () => {
-      const width = element.clientWidth;
-      const height = element.clientHeight;
-      setSize((prev) =>
-        prev.width === width && prev.height === height ? prev : { width, height }
-      );
-    };
+    const measure = () => setSize((prev) => clientSizeOf(element, prev));
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(element);
     return () => ro.disconnect();
   }, [element]);
+  // Every commit: the observer has not reported a change made by this commit.
+  useLayoutEffect(() => {
+    if (element === null) return;
+    const remeasure = () => setSize((prev) => clientSizeOf(element, prev));
+    remeasure();
+  });
   return size;
+}
+
+interface ClientSize {
+  width: number;
+  height: number;
+}
+
+/** The client size of `element`: `prev` itself while it is unchanged. */
+function clientSizeOf(element: HTMLElement, prev: ClientSize): ClientSize {
+  const { clientWidth: width, clientHeight: height } = element;
+  return prev.width === width && prev.height === height ? prev : { width, height };
 }
 
 /** What the head's title tooltip adds: `category/id`, plus `?MACRO=value` when macros are set. */
@@ -294,7 +334,7 @@ function judged(entry: ManifestScreen, screen: ScreenJSON): LoadState {
 function refusedState(refusal: MacroRefusal): LoadState {
   return {
     status: 'error',
-    title: refusal.name === null ? 'Macros not accepted' : 'Macro value not accepted',
+    title: refusalTitle(refusal),
     detail: refusal.detail,
   };
 }
@@ -468,6 +508,7 @@ export function ScreenPage({
   active = true,
   onReady,
   underHead,
+  showing = true,
 }: {
   screensBaseUrl: string;
   /** A page of its own (/s/): its head has its own controls and the target badge. */
@@ -508,6 +549,11 @@ export function ScreenPage({
   active?: boolean;
   /** The screen-ready signal: rendered, with every embed resolved or failed (see the header). */
   onReady?: () => void;
+  /**
+   * False while a workspace keeps this screen's tab mounted but not shown:
+   * the macros a screen reloaded itself with are dropped then.
+   */
+  showing?: boolean;
 }) {
   const params = useParams();
   const category = categoryProp ?? params.category;
@@ -518,7 +564,6 @@ export function ScreenPage({
   // Each reload re-fetches the document and remounts the renderer (keyed by
   // the count), so every widget resubscribes its PVs.
   const [reloads, setReloads] = useState(0);
-  const reload = useCallback(() => setReloads((n) => n + 1), []);
   // Every ?NAME=value query parameter is a macro value, except the viewer's
   // reserved parameters, and only within the hub's rule (see macros.ts): a URL
   // that breaks it shows the refusal and loads nothing.
@@ -528,30 +573,50 @@ export function ScreenPage({
   );
   const macros = intake.ok ? intake.macros : NO_MACROS;
   const refused = useMemo(() => (intake.ok ? null : refusedState(intake.refusal)), [intake]);
+  // The screen's own reload (its `reload_display`, a macro chooser's): a
+  // count of its own, so the operator's reload above keeps its local
+  // channels, and the macros it reloaded with — the ones it was given plus
+  // the replaced ones — held in memory for this screen, in this tab, with
+  // these given macros. The URL and the tab keep what the caller passed; the
+  // held macros go when the screen, the tab or the given macros change, or
+  // the tab stops showing.
+  const [screenReloads, setScreenReloads] = useState(0);
+  const heldKey = useMemo(
+    () => JSON.stringify([tabKey ?? null, category ?? null, id ?? null, macros]),
+    [tabKey, category, id, macros]
+  );
+  const [held, setHeld] = useState<HeldMacros | null>(null);
+  const holding = held !== null && held.key === heldKey && showing;
+  if (held !== null && !holding) setHeld(null);
+  const screenMacros = holding ? held.macros : macros;
   const { state, generation, wanted, answered } = useScreenDocument(
     screensBaseUrl,
     category,
     id,
-    reloads,
+    reloads + screenReloads,
     refused
   );
 
   // loc:// locals are screen-scoped (EDM window-local lifetime): every screen
   // gets its own scope, cleared when the rendered screen changes or the page
   // unmounts, so one screen's tab state can't leak into the next, nor into a
-  // workspace tab kept mounted beside it.
+  // workspace tab kept mounted beside it. The screen's own reload starts it
+  // with fresh ones too; the operator's reload keeps them.
   const scope = useMemo(
     () => services.screenScope(),
     // category/id: a new screen in the same page gets a fresh scope.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [services, category, id]
+    [services, category, id, screenReloads]
   );
   useEffect(() => {
     return () => scope.locals.clear();
   }, [scope]);
   // The scope's PV service as the widgets get it: the channels that have not
   // answered yet are counted, for the screen status below.
-  const channels = useMemo(() => trackChannels(scope.pv), [scope]);
+  const channels = useMemo(
+    () => trackChannels(scope.pv, undefined, channelUseOf(services)),
+    [scope, services]
+  );
   // This screen's status, kept whether or not the screen is active, for its
   // record and its restore; the active screen's is the page's
   // (screenStatus.ts).
@@ -586,6 +651,23 @@ export function ScreenPage({
     [entry, id]
   );
   const writeGate = useScreenWriteGate(services.writes, writeOrigin, `${category}/${id}`);
+  // A reload, the operator's or the screen's own, removes the controls that
+  // asked, and so may a draft's: what the gate asks then is closed and its
+  // write dropped.
+  const drawing = `${reloads}/${screenReloads}`;
+  const drawn = state.status === 'ready' ? state.screen : null;
+  const reload = useCallback(() => {
+    writeGate?.dropOpen();
+    setReloads((n) => n + 1);
+  }, [writeGate]);
+  useLayoutEffect(() => () => writeGate?.dropOpen(true), [writeGate, drawing, drawn]);
+  // The record lists the writes sent since the screen was opened or last
+  // reloaded itself: from this place in its gate's order of sending on. A new
+  // screen has a new gate, and all of its writes are listed.
+  const [reloadedAt, setReloadedAt] = useState<{ gate: typeof writeGate; sent: number } | null>(
+    null
+  );
+  const firstWrite = reloadedAt !== null && reloadedAt.gate === writeGate ? reloadedAt.sent : 0;
   // The page's write gates: its own with the chrome, else the workspace's.
   const ownGates = useMemo(() => (chrome ? createGateRegistry() : null), [chrome]);
   const pageGates = useMachineGates();
@@ -599,7 +681,7 @@ export function ScreenPage({
   // What the mounted nodes of this screen (and of its embeds) show now: one
   // registry per open screen, like the scope.
   const liveRegistry = useMemo(
-    () => new ScreenRegistry(),
+    () => new LiveRegistry(),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scope]
   );
@@ -614,10 +696,16 @@ export function ScreenPage({
     [viewParam, restoreParam]
   );
   const handoff = tabKey === undefined ? urlHandoff : (handoffProp ?? null);
-  useLayoutEffect(() => {
-    if (handoff?.tabs) liveRegistry.tabView.open(handoff.tabs);
-  }, [handoff, liveRegistry]);
-  useRecordProvider(active, () => {
+  // Its tab pages are for the drawing it opened: a reload, the operator's or
+  // the screen's own, starts on the screen's first pages.
+  const [opened, setOpened] = useState({ handoff, drawing });
+  if (opened.handoff !== handoff) setOpened({ handoff, drawing });
+  const openPages =
+    opened.handoff === handoff && opened.drawing === drawing
+      ? (handoff?.tabs ?? undefined)
+      : undefined;
+  const address = { category: category ?? '', id: id ?? '', macros };
+  useRecordProvider(active, address, () => {
     if (state.status === 'error' || crashed.current) return null;
     const drawn = state.status === 'ready' ? screenStatus.get() : 'loading';
     if (drawn === 'failed') return null;
@@ -630,14 +718,14 @@ export function ScreenPage({
         category: category ?? '',
         id: id ?? '',
         rev: state.status === 'ready' ? (state.entry.rev ?? null) : null,
-        macros,
+        macros: screenMacros,
         document: state.status === 'ready' ? state.screen : null,
       },
       nodes: liveRegistry.entries(),
-      channel: (name) => channels.pv.getSnapshot(name),
+      channel: (name) => channels.snapshot(name),
       baseline: (name) => channels.baseline(name),
       openedAt: channels.openedAt,
-      writes: writeGate?.writeLog() ?? [],
+      writes: writeGate?.writeLog().filter(({ order }) => order >= firstWrite) ?? [],
     };
   });
 
@@ -814,13 +902,13 @@ export function ScreenPage({
       ready
         ? () =>
             collectScreenPVs(ready.screen, {
-              macros,
+              macros: screenMacros,
               resolveScreen,
               displayId,
               ...(notesShown ? {} : { hideNode: isNote }),
             })
         : undefined,
-    [ready, macros, resolveScreen, displayId, notesShown]
+    [ready, screenMacros, resolveScreen, displayId, notesShown]
   );
   // Notes on the data (notes.ts): how many the open screen has, its embeds
   // included, counted once its document is here; drawn only while shown.
@@ -828,7 +916,7 @@ export function ScreenPage({
   useEffect(() => {
     if (!ready) return;
     let live = true;
-    countNotes(ready.screen, { macros, resolveScreen, displayId }).then(
+    countNotes(ready.screen, { macros: screenMacros, resolveScreen, displayId }).then(
       (count) => {
         if (live) setNotes({ of: ready, count });
       },
@@ -837,7 +925,7 @@ export function ScreenPage({
     return () => {
       live = false;
     };
-  }, [ready, macros, resolveScreen, displayId]);
+  }, [ready, screenMacros, resolveScreen, displayId]);
   const noteCount = notes !== null && notes.of === ready ? notes.count : 0;
   const target = useMemo<ScreenTarget | null>(
     () =>
@@ -863,6 +951,41 @@ export function ScreenPage({
 
   // Only the shown screen fits the print (hidden workspace tabs stay mounted).
   usePrintFit(active ? ready?.screen.metadata.size : undefined);
+
+  // The window commands of the screen's widgets act on this screen: the
+  // host the page sits in, with reload, print and maximize bound here.
+  const outerHost = useContext(ActionHostContext);
+  const live = useRef({ heldKey, screenMacros, target, element, writeGate });
+  useLayoutEffect(() => {
+    live.current = { heldKey, screenMacros, target, element, writeGate };
+  });
+  const reloadScreen = useCallback((replaced?: Readonly<Record<string, string>>) => {
+    const now = live.current;
+    // What the action list asks after this is its own and stays open.
+    now.writeGate?.dropOpen();
+    setHeld({ key: now.heldKey, macros: { ...now.screenMacros, ...replaced } });
+    setReloadedAt({ gate: now.writeGate, sent: now.writeGate?.sentCount() ?? 0 });
+    setScreenReloads((n) => n + 1);
+  }, []);
+  const printThis = useCallback(() => {
+    const now = live.current.target;
+    if (now === null || now.element === null) return;
+    printScreen(now.element, now.size);
+  }, []);
+  const computedMacros = useMemo(() => computedMacroNames(ready?.screen), [ready]);
+  const screenHost = useMemo<ActionHost>(
+    () => ({
+      ...outerHost,
+      reload: reloadScreen,
+      print: printThis,
+      maximize: (fullScreen: boolean) => {
+        if (!fullScreen && outerHost.maximize) outerHost.maximize(false);
+        else requestFullScreen(live.current.element);
+      },
+      computedMacros,
+    }),
+    [outerHost, reloadScreen, printThis, computedMacros]
+  );
 
   // The link that reopens the screen: its workspace tab's URL, or the /s/
   // page's own.
@@ -894,9 +1017,9 @@ export function ScreenPage({
   const renderer =
     state.status === 'ready' ? (
       <ScreenRenderer
-        key={reloads}
+        key={drawing}
         screen={state.screen}
-        macros={macros}
+        macros={screenMacros}
         displayId={displayId}
         resolveScreen={trackedResolve}
         resolveAsset={resolveAsset}
@@ -904,6 +1027,7 @@ export function ScreenPage({
         renderMode={renderMode}
         hideNode={notesShown ? undefined : isNote}
         liveRegistry={liveRegistry}
+        openPages={openPages}
       />
     ) : null;
 
@@ -944,8 +1068,9 @@ export function ScreenPage({
           page={{
             category,
             id,
-            macros,
+            macros: screenMacros,
             registry: liveRegistry,
+            drawing,
             gate: writeGate,
             writes: services.writes,
           }}
@@ -968,46 +1093,48 @@ export function ScreenPage({
       >
         {state.status === 'error' && <ErrorPanel title={state.title} detail={state.detail} />}
         {state.status === 'ready' && (
-          <ScreenErrorBoundary screenId={state.screen.id} onError={onCrash}>
-            <PVServiceProvider service={channels.pv}>
-              <ScreenWriteGateProvider gate={writeGate}>
-                <FormulaSubscriberContext.Provider value={scope.formulas}>
-                  <div className="viewer-canvas">
-                    {zoomed && screenSize ? (
-                      // The outer box takes the scaled size, so layout and
-                      // scrollbars see the zoomed extent; the inner box keeps
-                      // the authored size and scales from its top-left corner.
-                      // Hit-testing follows the transform, so widgets stay
-                      // clickable at any zoom.
-                      <div
-                        ref={setZoomBox}
-                        className="viewer-zoom"
-                        style={{
-                          width: scaledPx(screenSize.width, scale),
-                          height: scaledPx(screenSize.height, scale),
-                        }}
-                      >
+          <ActionHostContext.Provider value={screenHost}>
+            <ScreenErrorBoundary screenId={state.screen.id} onError={onCrash}>
+              <PVServiceProvider service={channels.pv}>
+                <ScreenWriteGateProvider gate={writeGate}>
+                  <FormulaSubscriberContext.Provider value={scope.formulas}>
+                    <div className="viewer-canvas">
+                      {zoomed && screenSize ? (
+                        // The outer box takes the scaled size, so layout and
+                        // scrollbars see the zoomed extent; the inner box keeps
+                        // the authored size and scales from its top-left corner.
+                        // Hit-testing follows the transform, so widgets stay
+                        // clickable at any zoom.
                         <div
-                          className="viewer-zoom__scaled"
+                          ref={setZoomBox}
+                          className="viewer-zoom"
                           style={{
-                            width: screenSize.width,
-                            height: screenSize.height,
-                            transform: `scale(${scale})`,
+                            width: scaledPx(screenSize.width, scale),
+                            height: scaledPx(screenSize.height, scale),
                           }}
                         >
+                          <div
+                            className="viewer-zoom__scaled"
+                            style={{
+                              width: screenSize.width,
+                              height: screenSize.height,
+                              transform: `scale(${scale})`,
+                            }}
+                          >
+                            {renderer}
+                          </div>
+                        </div>
+                      ) : (
+                        <div ref={setScreenBox} className="viewer-screen">
                           {renderer}
                         </div>
-                      </div>
-                    ) : (
-                      <div ref={setScreenBox} className="viewer-screen">
-                        {renderer}
-                      </div>
-                    )}
-                  </div>
-                </FormulaSubscriberContext.Provider>
-              </ScreenWriteGateProvider>
-            </PVServiceProvider>
-          </ScreenErrorBoundary>
+                      )}
+                    </div>
+                  </FormulaSubscriberContext.Provider>
+                </ScreenWriteGateProvider>
+              </PVServiceProvider>
+            </ScreenErrorBoundary>
+          </ActionHostContext.Provider>
         )}
       </main>
     </div>

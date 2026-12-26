@@ -16,6 +16,12 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: (address && pvState[address]?.connected) || false,
     value: address ? pvState[address]?.value : undefined,
+    valueKind:
+      typeof (address ? pvState[address]?.value : undefined) === 'string'
+        ? 'string'
+        : typeof (address ? pvState[address]?.value : undefined) === 'number'
+          ? 'scalar'
+          : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
     precision: 0,
@@ -90,7 +96,9 @@ describe('a staging text entry', () => {
   it('Enter stages the parsed value and writes nothing', async () => {
     renderEntry({ pvName: 'SIM:SP', stage: 'view' });
     await enter('2.50');
-    expect(store.list('view')).toEqual([{ pv: 'SIM:SP', value: 2.5, entered: '2.50' }]);
+    expect(store.list('view')).toEqual([
+      { pv: 'SIM:SP', value: 2.5, entered: '2.50', madeFor: { kind: 'scalar' } },
+    ]);
     expect(runs).toEqual([]);
     expect(puts).toEqual([]);
   });
@@ -137,7 +145,9 @@ describe('a staging text entry', () => {
   it('stages the text of a text channel', async () => {
     renderEntry({ pvName: 'SIM:TXT', stage: 'view' });
     await enter('hello');
-    expect(store.list('view')).toEqual([{ pv: 'SIM:TXT', value: 'hello', entered: 'hello' }]);
+    expect(store.list('view')).toEqual([
+      { pv: 'SIM:TXT', value: 'hello', entered: 'hello', madeFor: { kind: 'string' } },
+    ]);
   });
 
   it('leaving the field with typed text stages nothing: Enter alone stages', async () => {
@@ -153,8 +163,10 @@ describe('a staging text entry', () => {
   it('shows what a text channel will be sent when the text starts with a number', async () => {
     renderEntry({ pvName: 'SIM:TXT', stage: 'view' });
     await enter('12abc');
-    expect(store.list('view')).toEqual([{ pv: 'SIM:TXT', value: 12, entered: '12abc' }]);
-    expect(input().value).toBe('12');
+    expect(store.list('view')).toEqual([
+      { pv: 'SIM:TXT', value: '12abc', entered: '12abc', madeFor: { kind: 'string' } },
+    ]);
+    expect(input().value).toBe('12abc');
   });
 
   it('drops its staged value when it unmounts', async () => {
@@ -199,7 +211,7 @@ describe('a staging text entry', () => {
   });
 });
 
-describe('an entry that does not stage writes as before', () => {
+describe('an entry that does not stage writes at once', () => {
   for (const [name, props, staging] of [
     ['no stage prop', { pvName: 'SIM:SP' }, undefined],
   ] as const) {
@@ -296,7 +308,9 @@ describe('while a run writes the scope', () => {
     fireEvent.change(input(), { target: { value: '9' } });
     fireEvent.keyDown(input(), { key: 'Enter' });
     await flush();
-    expect(store.list('view')).toEqual([{ pv: 'SIM:SP', value: 2.5, entered: '2.50' }]);
+    expect(store.list('view')).toEqual([
+      { pv: 'SIM:SP', value: 2.5, entered: '2.50', madeFor: { kind: 'scalar' } },
+    ]);
     expect(input().value).toBe('2.50');
     act(() => end());
     expect(box().getAttribute('aria-busy')).toBeNull();

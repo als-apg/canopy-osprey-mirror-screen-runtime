@@ -23,8 +23,10 @@ let pvState: Record<string, { connected: boolean; value: number | string }> = {}
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: (address && pvState[address]?.connected) || false,
+    // A channel no case gives a state is connected.
+    connected: address ? (pvState[address]?.connected ?? true) : false,
     value: address ? pvState[address]?.value : undefined,
+    valueKind: address && typeof pvState[address]?.value === 'string' ? 'string' : 'scalar',
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
     precision: 0,
@@ -158,21 +160,22 @@ describe('text input', () => {
     pvState['SIM:SP'] = { connected: true, value: 1 };
     const { container } = renderGated(W.CarbonPVTextInput, { pvName: 'SIM:SP' });
     const input = container.querySelector('input') as HTMLInputElement;
-    const message = () => container.querySelector('.cds--form-requirement')?.textContent ?? null;
-    const invalid = () => container.querySelector('[data-invalid="true"]') !== null;
+    const message = () => container.querySelector('[data-canopy-refusal]')?.textContent ?? null;
+    const invalid = () => input.getAttribute('aria-invalid') === 'true';
 
     fireEvent.change(input, { target: { value: '' } });
-    expect(message()).toBe('Enter a number');
-    expect(invalid()).toBe(true);
+    expect(message()).toBeNull();
     fireEvent.keyDown(input, { key: 'Enter' });
     await flush();
+    expect(message()).toBe('Enter a number');
+    expect(invalid()).toBe(true);
     expect(runs).toHaveLength(0);
     expect(input.value).toBe(''); // the draft stays, with its reason
 
     fireEvent.change(input, { target: { value: 'abc' } });
-    expect(message()).toBe('Not a number');
     fireEvent.keyDown(input, { key: 'Enter' });
     await flush();
+    expect(message()).toBe('Not a number');
     expect(runs).toHaveLength(0);
 
     fireEvent.change(input, { target: { value: '1e3' } });
@@ -193,7 +196,7 @@ describe('text input', () => {
     await flush();
     expect(runs).toHaveLength(0);
     expect(input.value).toBe('1');
-    expect(container.querySelector('.cds--form-requirement')).toBeNull();
+    expect(container.querySelector('[data-canopy-refusal]')).toBeNull();
   });
 
   it('writes an arrow-key draft on Enter only, never on leaving the field', async () => {

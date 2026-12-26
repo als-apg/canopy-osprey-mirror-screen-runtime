@@ -20,8 +20,11 @@ interface FormulaEngineOptions {
   terminalCloseCodes?: number[];
 }
 
+type PVData = import('@slaclab/canopy-client').PVData;
+
 const captured = vi.hoisted(() => ({
   hare: [] as HareOptions[],
+  made: [] as { getSnapshot(pv: string): PVData | undefined }[],
   formulaEngine: [] as FormulaEngineOptions[],
 }));
 
@@ -31,6 +34,7 @@ vi.mock('@slaclab/canopy-client', async (importOriginal) => {
     constructor(options: HareOptions) {
       super();
       captured.hare.push(options);
+      captured.made.push(this);
     }
   }
   class FakeFormulaEngine {
@@ -154,6 +158,16 @@ describe('createServices (hare)', () => {
     expect(store.getSnapshot().link).toBe('down');
   });
 
+  it('tells the write gate the kind and the states of a channel, while it is connected', () => {
+    const { writes, pv } = createServices({ ...HARE, themes: {} }, new URL('http://h/'));
+    let data: object = { connected: true, value: 1, valueKind: 'enum', enumChoices: ['A', 'B'] };
+    vi.spyOn(captured.made.at(-1)!, 'getSnapshot').mockImplementation(() => data as PVData);
+    expect([writes!.valueKind!('X'), writes!.states!('X')]).toEqual(['enum', ['A', 'B']]);
+    data = { ...data, connected: false };
+    expect([writes!.valueKind!('X'), writes!.states!('X')]).toEqual([null, null]);
+    pv.disconnect();
+  });
+
   it('merge-assigns the badge onto window.__canopy.backend, beside pvStatus', () => {
     createServices({ ...HARE, themes: {}, backend: SIM, binding: 'va@3' }, new URL('http://h/'));
     expect(window.__canopy?.backend).toEqual({
@@ -199,6 +213,23 @@ describe('createServices (mock)', () => {
     expect(captured.hare).toHaveLength(0);
     expect(captured.formulaEngine).toHaveLength(0);
     expect(services.formulas).not.toBeNull();
+    services.pv.disconnect();
+  });
+
+  it('evaluates formulas over machine channels in the page, from the mock values', () => {
+    // A rule on a machine channel has no Formula Engine to answer it here:
+    // the page answers it, so a control the rule enables is not inert for good.
+    const services = createServices({ ...MOCK, themes: {} }, new URL('http://h/'));
+    const spec = {
+      kind: 'scalar',
+      expression: '0 if ({0} == {0}) else (-1)',
+      bindings: { '0': 'DEV:AO' },
+    } as const;
+    const results: unknown[] = [];
+    services.formulas!.subscribe(spec, { onResult: (v) => results.push(v) });
+    services.screenScope().formulas!.subscribe(spec, { onResult: (v) => results.push(v) });
+    expect(results).toEqual([0, 0]);
+    expect(captured.formulaEngine).toHaveLength(0);
     services.pv.disconnect();
   });
 });

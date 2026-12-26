@@ -43,7 +43,7 @@ class FixedService implements PVService {
   }
   private data(pv: string): PVData | undefined {
     return pv in this.values
-      ? { ...DISCONNECTED_PV, connected: true, value: this.values[pv]! }
+      ? { ...DISCONNECTED_PV, connected: true, value: this.values[pv]!, valueKind: 'scalar' }
       : undefined;
   }
   subscribe(pv: string, listener: PVListener): () => void {

@@ -1,0 +1,60 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "bpmsingle",
+  "metadata": {
+    "title": "bpmsingle",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "bpmsingle.ui"
+    },
+    "size": {
+      "width": 20,
+      "height": 80
+    },
+    "colorMode": "light"
+  },
+  "macros": [
+    {
+      "name": "PV",
+      "default": "${PV}"
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 20,
+      "height": 80
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 20,
+      "height": 80
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "pv-tank",
+        "props": {
+          "pv": "${PV}",
+          "limitsFromPV": true,
+          "fillColor": "#000000",
+          "emptyColor": "#b3b3b3",
+          "scaleVisible": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#e0e0e0",
+          "format": "decimal",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 0,
+          "y": 0,
+          "width": 20,
+          "height": 80
+        }
+      }
+    ]
+  }
+}

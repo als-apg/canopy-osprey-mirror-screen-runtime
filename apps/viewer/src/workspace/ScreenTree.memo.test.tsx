@@ -123,7 +123,7 @@ describe('ScreenTree row memo', () => {
     expect(intent).toHaveBeenCalledWith(tabKey('lib', 'ring/a'));
   });
 
-  it('reports the same rendered keys as before the memo: every openable row, once', () => {
+  it('reports the rendered keys of every openable row, once', () => {
     const onRenderedKeys = vi.fn();
     const view = render(
       <ScreenTree screens={SCREENS} onOpen={() => {}} onRenderedKeys={onRenderedKeys} />

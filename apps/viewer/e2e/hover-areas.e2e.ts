@@ -50,8 +50,10 @@ function roleRgb(scheme: FlatScheme, role: string): string {
   return `rgb(${n(1)}, ${n(3)}, ${n(5)})`;
 }
 
+/** The area's resting outline: a layer drawn over the node. */
+const RESTING = `${AREA} > [data-outline-resting]`;
 const outlineColor = (page: Page) =>
-  page.locator(AREA).evaluate((el) => getComputedStyle(el).outlineColor);
+  page.locator(RESTING).evaluate((el) => getComputedStyle(el).outlineColor);
 
 test.describe('clickable areas', () => {
   test('hover highlights the area and shows its label; a click opens the target', async ({
@@ -102,7 +104,7 @@ test.describe('clickable areas', () => {
       await expect(page.locator(AREA)).toBeVisible();
       const expected = roleRgb(await servedScheme(page), role);
       await expect.poll(() => outlineColor(page)).toBe(expected);
-      expect(await page.locator(AREA).evaluate((el) => getComputedStyle(el).outlineWidth)).toBe(
+      expect(await page.locator(RESTING).evaluate((el) => getComputedStyle(el).outlineWidth)).toBe(
         '3px'
       );
     });

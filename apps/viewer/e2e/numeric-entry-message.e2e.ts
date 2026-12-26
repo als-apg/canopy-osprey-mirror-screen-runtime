@@ -1,8 +1,9 @@
-// A numeric pv-text-input refuses a draft that is not a number and shows the
-// reason under the field, outside the widget's fixed box. On a flat, dense
-// screen the message paints over the widget below it, is never wider than its
-// field (so never wider than the screen), and sits on the scheme's display
-// background, in light and dark.
+// A numeric pv-text-input refuses a draft that is not a number at Enter and
+// says why. The screen draws the reason as it draws a hover label: in its
+// label layer above the screen, wrapped, whole inside what shows of the
+// screen, in free space near the field where there is some, and in the
+// label's neutral colours (the scheme's Background and Text, the values of
+// the mode shown, not the fallbacks), in light and dark. The reason goes when the text changes or the field is left.
 //
 // server.mjs does not serve `__fixture/`: the snapshot is fulfilled with
 // page.route, as fixture-mode.e2e.ts does.
@@ -25,8 +26,11 @@ const SNAPSHOT = JSON.parse(
     'utf8'
   )
 ) as unknown;
-const ROLE = 'Display_Background';
-/** The declared bound is `max-width: 100%`; allow sub-pixel rounding only. */
+const BACKGROUND = 'Background';
+const TEXT = 'Text';
+/** The widest a label is drawn, authored px (labelPlacement.ts LABEL_MAX_WIDTH). */
+const LABEL_MAX_WIDTH = 320;
+/** Allow sub-pixel rounding only. */
 const TOLERANCE = 0.5;
 
 /** The scheme the viewer renders with: config.colorScheme, else the default. */
@@ -40,16 +44,10 @@ async function servedScheme(page: Page): Promise<FlatScheme> {
   return parsed;
 }
 
-/** '#da1e28' -> 'rgb(218, 30, 40)', the computed-style form. */
+/** `#rrggbb` as the computed `rgb(r, g, b)`. */
 function rgb(hex: string): string {
   const n = (i: number) => parseInt(hex.slice(i, i + 2), 16);
   return `rgb(${n(1)}, ${n(3)}, ${n(5)})`;
-}
-
-function roleHex(scheme: FlatScheme, mode: 'light' | 'dark'): string {
-  const i = scheme.roles.indexOf(ROLE);
-  expect(i, `role ${ROLE} in the scheme`).toBeGreaterThanOrEqual(0);
-  return (mode === 'light' ? scheme.light : scheme.dark)[i]!;
 }
 
 async function box(locator: Locator) {
@@ -58,7 +56,7 @@ async function box(locator: Locator) {
   return b!;
 }
 
-/** Open the dense screen in `mode`, type a non-number into `field`, return its message. */
+/** Open the dense screen in `mode`, enter a non-number into `field`, return its message. */
 async function refusedEntry(page: Page, mode: 'light' | 'dark', field: string): Promise<Locator> {
   await page.route(`**${PREFIX}__fixture/${KEY}.json`, (route) =>
     route.fulfill({ json: SNAPSHOT })
@@ -68,63 +66,87 @@ async function refusedEntry(page: Page, mode: 'light' | 'dark', field: string): 
   );
   const root = page.locator('.viewer-canvas [data-testid="screen-root"]');
   await expect(root).toHaveAttribute('data-theme', mode);
-  // Focus stays in the field, so the draft and its message are kept.
-  await page.locator(`[data-node-id="${field}"] input`).fill('abc');
-  const message = page.locator(`[data-node-id="${field}"] .cds--form-requirement`);
+  const input = page.locator(`[data-node-id="${field}"] input`);
+  await input.fill('abc');
+  // Nothing is refused while the text is typed.
+  await expect(page.locator('[data-canopy-field-message]')).toHaveCount(0);
+  await input.press('Enter');
+  const message = page.locator('[data-canopy-field-message]');
   await expect(message).toHaveText('Not a number');
   await expect(message).toBeVisible();
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(input).toHaveAccessibleDescription('Not a number');
   return message;
 }
 
 for (const mode of ['light', 'dark'] as const) {
   test.describe(`numeric entry message (${mode})`, () => {
-    test('the message paints over the widget below', async ({ page }) => {
+    test('the message is drawn in the label layer, beside the field, never over it', async ({
+      page,
+    }) => {
       const message = await refusedEntry(page, mode, 'ne-field');
+      // The label layer: fixed over the page, above every node of the screen.
+      await expect(message.locator('xpath=..')).toHaveAttribute('data-canopy-hover-labels', '');
       const m = await box(message);
-      const below = await box(page.locator('[data-node-id="ne-below"]'));
-      const cx = m.x + m.width / 2;
-      const cy = m.y + m.height / 2;
-      // Premise: the message's centre lies over the widget below.
-      expect(cx).toBeGreaterThan(below.x);
-      expect(cx).toBeLessThan(below.x + below.width);
-      expect(cy).toBeGreaterThan(below.y);
-      expect(cy).toBeLessThan(below.y + below.height);
-
-      const onTop = await message.evaluate(
-        (el, [x, y]) => {
-          const hit = document.elementFromPoint(x!, y!);
-          return hit !== null && (hit === el || el.contains(hit));
-        },
-        [cx, cy]
-      );
-      expect(onTop).toBe(true);
+      const field = await box(page.locator('[data-node-id="ne-field"]'));
+      const apart =
+        m.x >= field.x + field.width - TOLERANCE ||
+        m.x + m.width <= field.x + TOLERANCE ||
+        m.y >= field.y + field.height - TOLERANCE ||
+        m.y + m.height <= field.y + TOLERANCE;
+      expect(apart, JSON.stringify({ message: m, field })).toBe(true);
     });
 
-    test('the message is no wider than its field', async ({ page }) => {
+    test('the message wraps and stays inside the screen at its edge', async ({ page }) => {
       const message = await refusedEntry(page, mode, 'ne-edge');
       const m = await box(message);
-      const field = await box(page.locator('[data-node-id="ne-edge"]'));
       const screen = await box(page.locator('.viewer-canvas [data-testid="screen-root"]'));
-      const boxes = JSON.stringify({ message: m, field, screen });
-
-      expect(m.x, boxes).toBeGreaterThanOrEqual(field.x - TOLERANCE);
-      expect(m.x + m.width, boxes).toBeLessThanOrEqual(field.x + field.width + TOLERANCE);
+      const boxes = JSON.stringify({ message: m, screen });
+      // Its own width, before the screen's zoom: never wider than a label.
+      const width = await message.evaluate((el) => (el as HTMLElement).offsetWidth);
+      expect(width, boxes).toBeLessThanOrEqual(LABEL_MAX_WIDTH);
       expect(m.x, boxes).toBeGreaterThanOrEqual(screen.x - TOLERANCE);
       expect(m.x + m.width, boxes).toBeLessThanOrEqual(screen.x + screen.width + TOLERANCE);
+      expect(m.y, boxes).toBeGreaterThanOrEqual(screen.y - TOLERANCE);
+      expect(m.y + m.height, boxes).toBeLessThanOrEqual(screen.y + screen.height + TOLERANCE);
     });
 
-    test('the message sits on the display background', async ({ page }) => {
+    test("the message has the label's neutral colours, not the field's fill", async ({ page }) => {
       const scheme = await servedScheme(page);
-      // Premise: the two modes paint different display backgrounds.
-      expect(roleHex(scheme, 'light')).not.toBe(roleHex(scheme, 'dark'));
-
       const message = await refusedEntry(page, mode, 'ne-field');
-      const expected = rgb(roleHex(scheme, mode));
-      await expect(message).toHaveCSS('background-color', expected);
-      await expect(page.locator('[data-node-id="ne-root"]')).toHaveCSS(
-        'background-color',
-        expected
-      );
+      // The colour roles of a hover label chip (hover.tsx): Background and Text.
+      const role = (name: string) => `--cr-${scheme.roles.indexOf(name)}`;
+      const style = await message.evaluate((el) => ({
+        background: (el as HTMLElement).style.background,
+        color: (el as HTMLElement).style.color,
+      }));
+      expect(style.background).toContain(role(BACKGROUND));
+      expect(style.color).toContain(role(TEXT));
+      // Drawn outside the screen, it still takes the scheme's values of the mode.
+      const values = mode === 'light' ? scheme.light : scheme.dark;
+      const computed = await message.evaluate((el) => ({
+        background: getComputedStyle(el).backgroundColor,
+        color: getComputedStyle(el).color,
+      }));
+      expect(computed.background).toBe(rgb(values[scheme.roles.indexOf(BACKGROUND)] as string));
+      expect(computed.color).toBe(rgb(values[scheme.roles.indexOf(TEXT)] as string));
+      // Not the field's fill (which an alarm or the screen may set).
+      const fill = await page
+        .locator('[data-node-id="ne-field"] input')
+        .evaluate((el) => (el as HTMLElement).style.backgroundColor);
+      expect(style.background).not.toBe(fill);
+    });
+
+    test('the message goes when the text changes, and when the field is left', async ({ page }) => {
+      const message = await refusedEntry(page, mode, 'ne-field');
+      const input = page.locator('[data-node-id="ne-field"] input');
+      await input.press('Backspace');
+      await expect(message).toHaveCount(0);
+      await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+      await input.press('Enter');
+      await expect(message).toHaveText('Not a number');
+      await input.press('Tab');
+      await expect(message).toHaveCount(0);
     });
   });
 }

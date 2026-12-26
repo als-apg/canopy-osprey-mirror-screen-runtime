@@ -3,7 +3,15 @@
 // on its edge (the field's border turns subtle, its fill goes); a node's
 // stated fill stays, the screen's colour, so the edge is marked on every
 // side. It is neither the faded look of a disabled button nor the dashed
-// no-state cue, and it covers no value.
+// no-state cue. It lies over the control's edge and lays nothing out: the
+// widget keeps its whole box, so a control looks the same framed or not but
+// for the band. A lost control carries the no-state cue alone, never the
+// frame too (ScreenRenderer).
+//
+// Two framed controls side by side share one band: a control drops the side
+// of its frame that a framed neighbour's frame already draws along the whole
+// edge (its left side against a neighbour's right, its top against a
+// neighbour's bottom), so the line is not doubled.
 //
 // Its colour reaches 3:1 against what is drawn behind it (WCAG 2's contrast
 // for a graphical object): the colour the value is drawn in where that does,
@@ -15,9 +23,12 @@
 // against the live scheme and mode, and the fill under the frame is often
 // the widget's own (a spin box's field), not the node's.
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { subscribe as subscribeMode } from '../theme/modeStore.js';
+import { meets } from './edges.js';
+import type { Edges } from './edges.js';
+import { ScreenModeContext } from './screenMode.js';
 
 /** The contrast a frame reaches against what is behind it. */
 export const FRAME_CONTRAST = 3;
@@ -154,6 +165,9 @@ function under(layer: Layer, x: number, y: number, along: 'x' | 'y', line: numbe
 /**
  * The layers that may lie behind the frame of `node`: those drawn before the
  * node and its own elements, in paint order, with a fill and over its box.
+ * An element's borders are layers of their own, drawn over its fill: the
+ * frame lies over the control's edge, often its own border (a caQtDM
+ * button's dark bevel), and a frame in the border's colour would not show.
  */
 function layersBehind(node: HTMLElement, frame: Element, box: DOMRect): Layer[] {
   // The node's box holds every point, as its ancestors' do.
@@ -164,14 +178,36 @@ function layersBehind(node: HTMLElement, frame: Element, box: DOMRect): Layer[] 
   const out: Layer[] = [];
   for (const e of [...drawnBefore(node), node, ...own]) {
     const s = getComputedStyle(e);
-    const fill = parseRgb(s.backgroundColor);
-    if (!fill || fill[3] === 0) continue;
     const ancestor = chain.has(e);
     if (!ancestor && (s.visibility === 'hidden' || s.opacity === '0')) continue;
     const r = e.getBoundingClientRect();
     if (!ancestor && (r.right <= box.left || r.left >= box.right)) continue;
     if (!ancestor && (r.bottom <= box.top || r.top >= box.bottom)) continue;
-    out.push({ box: r, fill, ancestor });
+    const fill = parseRgb(s.backgroundColor);
+    if (fill && fill[3] > 0) out.push({ box: r, fill, ancestor });
+    // Ancestors' borders lie outside the node's box or along it as its own do.
+    out.push(...borderLayers(s, r));
+  }
+  return out;
+}
+
+/** The sides of an element's border that are drawn, each as a layer over its own strip. */
+function borderLayers(s: CSSStyleDeclaration, r: DOMRect): Layer[] {
+  const out: Layer[] = [];
+  for (const side of ['top', 'right', 'bottom', 'left'] as const) {
+    const w = parseFloat(s.getPropertyValue(`border-${side}-width`));
+    const style = s.getPropertyValue(`border-${side}-style`);
+    const fill = parseRgb(s.getPropertyValue(`border-${side}-color`));
+    if (!(w > 0) || style === 'none' || style === 'hidden' || !fill || fill[3] === 0) continue;
+    const box =
+      side === 'top'
+        ? new DOMRect(r.left, r.top, r.width, w)
+        : side === 'bottom'
+          ? new DOMRect(r.left, r.bottom - w, r.width, w)
+          : side === 'left'
+            ? new DOMRect(r.left, r.top, w, r.height)
+            : new DOMRect(r.right - w, r.top, w, r.height);
+    out.push({ box, fill, ancestor: false });
   }
   return out;
 }
@@ -187,7 +223,7 @@ function fillsUnder(node: HTMLElement, frame: HTMLElement): RGB[] {
   // The screen may be scaled: one of its pixels in client pixels.
   const k = node.offsetWidth > 0 ? box.width / node.offsetWidth : 1;
   // The middle of the inner pixel of the 2 px band, the one between the frame
-  // and the value (the outer one lies on the widget's own edge, if it has one).
+  // and the value (the outer one lies on the box's edge).
   const d = 1.5 * k;
   const line = 4 * k;
   const points: [number, number, 'x' | 'y'][] = [];
@@ -226,14 +262,53 @@ function touchesBackdrop(target: Node, node: HTMLElement, frame: Element): boole
   return r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom;
 }
 
-/** The style of the frame, drawn in `color`. */
-export function readOnlyCue(color: string): CSSProperties {
+/**
+ * The width of the frame's band, in px: how far into the node's box it
+ * reaches. A caQtDM button fits its label inside it (ScreenRenderer).
+ */
+export const READ_ONLY_BAND = 2;
+
+/** The sides of a frame that a neighbour's frame draws already. */
+interface DroppedSides {
+  readonly left: boolean;
+  readonly top: boolean;
+}
+
+const NONE_DROPPED: DroppedSides = { left: false, top: false };
+
+/** The style of the frame, drawn in `color` on the box's edge, without the `dropped` sides. */
+export function readOnlyCue(color: string, dropped: DroppedSides = NONE_DROPPED): CSSProperties {
+  // Each side on its own (no `border` shorthand), so a side dropped or
+  // brought back on a later render changes that side alone.
+  const line = `${READ_ONLY_BAND}px dotted ${color}`;
   return {
     position: 'absolute',
     inset: 0,
-    border: `2px dotted ${color}`,
+    borderTop: dropped.top ? 'none' : line,
+    borderRight: line,
+    borderBottom: line,
+    borderLeft: dropped.left ? 'none' : line,
     boxSizing: 'border-box',
     pointerEvents: 'none',
+  };
+}
+
+/**
+ * The sides of the frame on `box` that a framed neighbour (`others`, their
+ * boxes) draws already: the left side when a neighbour's right edge meets it
+ * along all of it (half a pixel of slack at its ends), the top when a
+ * neighbour's bottom edge does.
+ */
+export function droppedSides(box: Edges, others: readonly Edges[]): DroppedSides {
+  const covers = (from: number, to: number, start: number, end: number) =>
+    from <= start + 0.5 && to >= end - 0.5;
+  return {
+    left: others.some(
+      (o) => meets(o.right, box.left) && covers(o.top, o.bottom, box.top, box.bottom)
+    ),
+    top: others.some(
+      (o) => meets(o.bottom, box.top) && covers(o.left, o.right, box.left, box.right)
+    ),
   };
 }
 
@@ -244,7 +319,7 @@ export function readOnlyCue(color: string): CSSProperties {
  * the node, after anything behind the frame changes (the widget redraws
  * itself, a rule recolours a container's fill, the theme the page's) and a
  * fill has faded in, when the node's box changes (a hidden page shown), and
- * after a change of mode.
+ * after a change of mode on a screen that follows the viewer's.
  */
 export function ReadOnlyFrame({
   valueColor,
@@ -255,13 +330,23 @@ export function ReadOnlyFrame({
 }): React.ReactElement {
   const ref = useRef<HTMLSpanElement>(null);
   const [color, setColor] = useState(valueColor);
+  const [dropped, setDropped] = useState<DroppedSides>(NONE_DROPPED);
   // The latest measure, for the observers set up once below.
   const measure = useRef<() => void>(() => {});
+  // A screen in a stated mode draws in it whatever the viewer's: a flip
+  // changes nothing behind its frames.
+  const statedMode = useContext(ScreenModeContext);
   useLayoutEffect(() => {
     measure.current = () => {
       const frame = ref.current;
       const node = frame?.parentElement;
       if (!frame || !node) return;
+      // A frame shares a side with a neighbour's frame on the same line.
+      const others = Array.from(document.querySelectorAll<HTMLElement>('[data-canopy-read-only]'))
+        .filter((f) => f !== frame && f.parentElement)
+        .map((f) => f.parentElement!.getBoundingClientRect());
+      const next = droppedSides(node.getBoundingClientRect(), others);
+      setDropped((was) => (was.left === next.left && was.top === next.top ? was : next));
       const behind = fillsUnder(node, frame);
       if (behind.length === 0) return;
       // Each candidate resolved by the page, through the frame's `color`, which
@@ -286,7 +371,7 @@ export function ReadOnlyFrame({
       cancelAnimationFrame(frameId);
       frameId = requestAnimationFrame(() => measure.current());
     };
-    const unsubscribe = subscribeMode(later);
+    const unsubscribe = statedMode === null ? subscribeMode(later) : () => {};
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
     if (node) observer?.observe(node);
     // A widget redraws itself, not through the node (its value comes, its
@@ -298,7 +383,12 @@ export function ReadOnlyFrame({
         : new MutationObserver((records) => {
             const frame = ref.current;
             if (!node || !frame) return;
-            if (records.some((r) => touchesBackdrop(r.target, node, frame))) later();
+            if (
+              records.some(
+                (r) => touchesBackdrop(r.target, node, frame) || addsFrame(r.addedNodes, frame)
+              )
+            )
+              later();
           });
     redrawn?.observe(document.documentElement, {
       subtree: true,
@@ -317,6 +407,24 @@ export function ReadOnlyFrame({
       node?.removeEventListener('transitionend', later);
       node?.removeEventListener('transitioncancel', later);
     };
-  }, []);
-  return <span ref={ref} data-canopy-read-only="" aria-hidden="true" style={readOnlyCue(color)} />;
+  }, [statedMode]);
+  return (
+    <span
+      ref={ref}
+      data-canopy-read-only=""
+      aria-hidden="true"
+      style={readOnlyCue(color, dropped)}
+    />
+  );
+}
+
+/** Whether `added` brings another read-only frame, a neighbour that may share an edge. */
+function addsFrame(added: NodeList, frame: Element): boolean {
+  return Array.from(added).some(
+    (n) =>
+      n instanceof Element &&
+      n !== frame &&
+      (n.hasAttribute('data-canopy-read-only') ||
+        n.querySelector('[data-canopy-read-only]') !== null)
+  );
 }

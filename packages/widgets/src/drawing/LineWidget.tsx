@@ -2,11 +2,8 @@
 // render-only runtime widget.
 import { useMemo } from 'react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
-
-interface Point {
-  x: number;
-  y: number;
-}
+import { readContentRotation, turnPoints } from './contentRotation.js';
+import type { Point } from './contentRotation.js';
 
 export function LineWidget({ id, layout, props, isSelected }: WidgetRendererProps) {
   const lineColor = (props.lineColor as string) ?? '#6f6f6f';
@@ -22,14 +19,20 @@ export function LineWidget({ id, layout, props, isSelected }: WidgetRendererProp
   // bounds). A stated list of fewer than two points draws nothing (an empty
   // polyline); without a list the line runs from top-left to bottom-right,
   // as the builder places a new one.
+  // `contentRotation` turns the line inside its box, scaled down to fit and
+  // centred (caQtDM's caGraphics); the line width and arrows keep their size.
   const rawPoints = props.points as Point[] | undefined;
+  const turn = readContentRotation(props);
   const points: Point[] = useMemo(() => {
-    if (Array.isArray(rawPoints)) return rawPoints;
-    return [
-      { x: 0, y: 0 },
-      { x: layout.width, y: layout.height },
-    ];
-  }, [rawPoints, layout.width, layout.height]);
+    const stated: Point[] = Array.isArray(rawPoints)
+      ? rawPoints
+      : [
+          { x: 0, y: 0 },
+          { x: layout.width, y: layout.height },
+        ];
+    if (turn === 0) return stated;
+    return turnPoints(stated, turn, layout.width, layout.height, lineWidth);
+  }, [rawPoints, layout.width, layout.height, turn, lineWidth]);
 
   // Build SVG path
   const pathD = useMemo(() => {
@@ -60,7 +63,7 @@ export function LineWidget({ id, layout, props, isSelected }: WidgetRendererProp
       width={layout.width}
       height={layout.height}
       viewBox={`0 0 ${layout.width} ${layout.height}`}
-      style={{ overflow: 'visible' }}
+      style={{ overflow: turn === 0 ? 'visible' : 'hidden' }}
     >
       <defs>
         {/* Start arrow marker */}

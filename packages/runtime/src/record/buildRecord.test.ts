@@ -10,36 +10,18 @@ import { PVServiceProvider } from '@slaclab/canopy-react';
 import { LiveRegistry, registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 import type { LiveChannel, LiveNodeEntry } from '@slaclab/canopy-screen-widgets';
 import type { ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
+import { FormulaSubscriberContext } from '../formula.js';
+import type { FormulaSubscriber } from '../formula.js';
 import { ScreenRenderer } from '../render/ScreenRenderer.js';
 import { buildRecord } from './buildRecord.js';
 import type { BuildRecordInput, RecordBaseline, RecordChannelData } from './buildRecord.js';
 import type { ScreenRecord, ScreenRecordChannel } from './types.js';
-
-import schema from './screen-record.schema.json' with { type: 'json' };
-
-interface Ajv2020 {
-  compile(schema: object): ((data: unknown) => boolean) & { errors?: unknown[] | null };
-}
-
-// ajv is loaded through @slaclab/canopy-screen-ir, as schema.test.ts does.
-async function loadAjv(): Promise<new (options: object) => Ajv2020> {
-  const nodeModule = 'node:module';
-  const { createRequire } = (await import(/* @vite-ignore */ nodeModule)) as {
-    createRequire(from: string): { (id: string): unknown; resolve(id: string): string };
-  };
-  const irSchema = createRequire(import.meta.url).resolve('@slaclab/canopy-screen-ir/schema.json');
-  const ajv = createRequire(irSchema)('ajv/dist/2020') as {
-    default: new (options: object) => Ajv2020;
-  };
-  return ajv.default;
-}
-
-const Ajv = await loadAjv();
-const validate = new Ajv({ allErrors: true, strict: true }).compile(schema);
+import { pointerOn } from '../../test/pointer.js';
+import { validateRecord } from '../../test/recordSchema.js';
 
 function expectValid(record: ScreenRecord): void {
-  const ok = validate(JSON.parse(JSON.stringify(record)));
-  expect(validate.errors ?? []).toEqual([]);
+  const ok = validateRecord(JSON.parse(JSON.stringify(record)));
+  expect(validateRecord.errors ?? []).toEqual([]);
   expect(ok).toBe(true);
 }
 
@@ -273,6 +255,69 @@ describe('buildRecord', () => {
     expect(record.capturedAt).toBe('2026-12-21T10:05:00.000Z');
   });
 
+  it('keeps the empty text of a widget that marks nothing for the value', () => {
+    const record = buildRecord(
+      input({
+        nodes: [node('#a', [ch('SR:MODE', 'setpoint')], { display: { 'SR:MODE': '' } })],
+        channel: () =>
+          data(2, {
+            valueKind: 'enum',
+            enumChoices: ['Zero', 'One', 'Two'],
+            displayValue: 'Two',
+          }),
+        baseline: () => ({ value: 2 }),
+      })
+    );
+    expectValid(record);
+    const c = only(record, '#a', 'SR:MODE');
+    expect([c.raw, c.display]).toEqual([2, '']);
+  });
+
+  it('records a write of an array by its length and changed elements', () => {
+    const head = {
+      time: '2026-12-21T10:01:00.000Z',
+      channel: 'SR:WAVE',
+      outcome: 'confirmed',
+      via: null,
+    } as const;
+    const array = {
+      length: 500,
+      changed: [
+        { index: 3, old: NaN, new: 2 },
+        { index: 4, old: null, new: 7 },
+      ],
+      more: 2,
+    };
+    const record = buildRecord(input({ writes: [{ ...head, array }] }));
+    expectValid(record);
+    expect(record.writes).toEqual([
+      {
+        at: '2026-12-21T10:01:00.000Z',
+        channel: 'SR:WAVE',
+        array: { ...array, changed: [{ index: 3, old: 'NaN', new: 2 }, array.changed[1]] },
+        outcome: 'confirmed',
+      },
+    ]);
+  });
+
+  it('records no value before of a single value written over an array', () => {
+    const record = buildRecord(
+      input({
+        writes: [
+          {
+            time: '2026-12-21T10:01:00.000Z',
+            channel: 'SR:WAVE',
+            old: [1, 2, 3],
+            value: 5,
+            outcome: 'confirmed',
+          },
+        ],
+      })
+    );
+    expectValid(record);
+    expect(record.writes[0]).toMatchObject({ old: null, new: 5 });
+  });
+
   it('keeps a converted value apart from its display', () => {
     const record = buildRecord(
       input({
@@ -475,15 +520,19 @@ describe('buildRecord over a rendered screen', () => {
   function show(
     doc: ScreenJSON,
     registry: LiveRegistry,
-    resolveScreen?: (f: string) => Promise<ScreenJSON>
+    resolveScreen?: (f: string) => Promise<ScreenJSON>,
+    formulas: FormulaSubscriber | null = null
   ) {
     render(
       createElement(PVServiceProvider, {
         service,
-        children: createElement(ScreenRenderer, {
-          screen: doc,
-          liveRegistry: registry,
-          resolveScreen,
+        children: createElement(FormulaSubscriberContext.Provider, {
+          value: formulas,
+          children: createElement(ScreenRenderer, {
+            screen: doc,
+            liveRegistry: registry,
+            resolveScreen,
+          }),
         }),
       })
     );
@@ -558,5 +607,77 @@ describe('buildRecord over a rendered screen', () => {
     expect(embedded.map((x) => x.nodeId)).toEqual(['leaf-root', 'x', 'y']);
     expect(embedded[0]!.parent).toBe('#emb');
     expect(first.widgets.find((x) => x.key === '#emb')!.screenRef).toBe('leaf.screen.json');
+  });
+
+  it('gives valid keys to every way a screen is drawn inside another', async () => {
+    // A rule alone names the file of `ruled`; `over` opens a hover display.
+    const inner = () => [
+      w('over', 'text-label', undefined, {
+        text: 'over',
+        hoverDisplay: { file: 'popup.screen.json' },
+      }),
+      {
+        ...w('ruled', 'embedded-display', undefined, { file: '' }),
+        rules: [
+          {
+            id: 'r',
+            name: 'file',
+            targetProperty: 'file',
+            default: '',
+            pvs: [{ name: 'SIM:RULE', trigger: true }],
+            conditions: [{ expression: '{0} == 1', value: 'leaf.screen.json' }],
+          },
+        ],
+      } as WidgetNode,
+    ];
+    const screens: Record<string, ScreenJSON> = {
+      'leaf.screen.json': leafDoc('leaf', [w('x', 'text-label', undefined, { text: 'x' })]),
+      'middle.screen.json': leafDoc('middle', inner()),
+      'popup.screen.json': leafDoc('popup', [
+        w('named', 'embedded-display', undefined, { file: 'leaf.screen.json' }),
+        inner()[1]!,
+      ]),
+    };
+    const host = leafDoc('host', [
+      ...inner(),
+      w('named', 'embedded-display', undefined, { file: 'middle.screen.json' }),
+    ]);
+    const firstArm: FormulaSubscriber = {
+      subscribe: (_spec, options) => {
+        options.onResult(0);
+        return () => {};
+      },
+    };
+    const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+    const registry = new LiveRegistry();
+    show(host, registry, async (file) => screens[file]!, firstArm);
+    await settle();
+    await settle();
+
+    const instances = new Set<string>();
+    const wrappers = document.querySelectorAll('[data-node-id="over"]');
+    expect(wrappers).toHaveLength(2);
+    for (const over of wrappers) {
+      pointerOn(over);
+      await settle();
+      await settle();
+      const record = built(registry, host);
+      expectValid(record);
+      for (const { key } of record.widgets) instances.add(key.slice(0, key.indexOf('#')));
+    }
+    expect([...instances].sort()).toEqual(
+      [
+        '',
+        '/-:ruled',
+        '/0:named',
+        '/0:named/-:ruled',
+        '/hover:over',
+        '/hover:over/-:ruled',
+        '/hover:over/0:named',
+        '/0:named/hover:over',
+        '/0:named/hover:over/-:ruled',
+        '/0:named/hover:over/0:named',
+      ].sort()
+    );
   });
 });

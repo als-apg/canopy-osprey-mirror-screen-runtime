@@ -21,7 +21,8 @@
 // screen on the /s/ route. Every mounted screen keeps its own status; only
 // the active one publishes it.
 
-import type { PVData, PVService, ValueKind } from '@slaclab/canopy-client';
+import type { PVData, PVService, SubscribeOptions, ValueKind } from '@slaclab/canopy-client';
+import { isChannelHold } from '@slaclab/canopy-screen-runtime';
 
 /** Whether the active screen is on screen: see the header. */
 export type CanopyScreenStatus = 'loading' | 'drawn' | 'failed';
@@ -49,10 +50,17 @@ export interface ChannelTracker {
   /** When the screen was opened (the tracker was made), ISO 8601 UTC. */
   readonly openedAt: string;
   /**
-   * The channel's baseline, or undefined while it has delivered no value while
-   * connected. Once taken it never changes for the life of this tracker, which
-   * is the life of the screen's write gate: a reload subscribes again through
-   * the same tracker and keeps it, another screen gets a new tracker.
+   * The channel's data now, in the form the screen reads it: as numbers when
+   * only widgets that ask for a CHAR array's bytes (a table, a camera, a plot)
+   * hold it, else in the default form. Undefined while it has not answered.
+   */
+  snapshot(pvName: string): PVData | undefined;
+  /**
+   * The channel's baseline in the form of `snapshot`, or undefined while it
+   * has delivered no value while connected. Once taken it never changes for the
+   * life of this tracker: the operator's reload subscribes again through the
+   * same tracker and keeps it, while a reload of the screen's own and another
+   * screen each get a new tracker.
    */
   baseline(pvName: string): ChannelBaseline | undefined;
   /** The subscribed channels that have neither a value nor a disconnect yet. */
@@ -61,10 +69,57 @@ export interface ChannelTracker {
   subscribe(listener: () => void): () => void;
 }
 
+/**
+ * How often each channel is subscribed on a page, over all its screens: by what
+ * a screen shows (`shown`), and only to know whether it is connected (`held`).
+ */
+export interface ChannelUse {
+  readonly shown: Map<string, number>;
+  readonly held: Map<string, number>;
+}
+
+const pageUse = new WeakMap<object, ChannelUse>();
+
+/** The one ChannelUse of the page that `page` (its services) stands for. */
+export function channelUseOf(page: object): ChannelUse {
+  let use = pageUse.get(page);
+  if (use === undefined) {
+    use = { shown: new Map(), held: new Map() };
+    pageUse.set(page, use);
+  }
+  return use;
+}
+
+/** Counts one more use of `pvName`; the returned function takes it back, once. */
+function counted(uses: Map<string, number>, pvName: string): () => void {
+  uses.set(pvName, (uses.get(pvName) ?? 0) + 1);
+  let counts = true;
+  return () => {
+    if (!counts) return;
+    counts = false;
+    const left = (uses.get(pvName) ?? 0) - 1;
+    if (left > 0) uses.set(pvName, left);
+    else uses.delete(pvName);
+  };
+}
+
 /** The length of each dimension of an array value; [] for anything else. */
 function shapeOf(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   return value.length > 0 ? [value.length, ...shapeOf(value[0])] : [0];
+}
+
+const NUMBERS: SubscribeOptions = { charArrays: 'numbers' };
+
+/** One form of the channels' data: the live subscriptions and the baselines by channel. */
+interface ChannelForm {
+  readonly options: SubscribeOptions | undefined;
+  readonly held: Map<string, number>;
+  readonly baselines: Map<string, ChannelBaseline>;
+}
+
+function channelForm(options?: SubscribeOptions): ChannelForm {
+  return { options, held: new Map(), baselines: new Map() };
 }
 
 function baselineOf(data: PVData): ChannelBaseline {
@@ -83,14 +138,37 @@ function baselineOf(data: PVData): ChannelBaseline {
  * The tracker also keeps each channel's baseline, the first value it delivers
  * while connected from now on, on both paths below: a channel another screen
  * already holds gives its current snapshot when that is connected.
+ *
+ * A subscription that only keeps a channel's connection known (the channels a
+ * node's actions write, `isChannelHold`) is none of the screen's: it is not
+ * waited for, it takes no baseline, and a channel nothing else on the page
+ * (`use`) subscribes has no snapshot here, as if it were not subscribed.
  */
-export function trackChannels(base: PVService, now: () => Date = () => new Date()): ChannelTracker {
+export function trackChannels(
+  base: PVService,
+  now: () => Date = () => new Date(),
+  use: ChannelUse = { shown: new Map(), held: new Map() }
+): ChannelTracker {
   const openedAt = now().toISOString();
-  const baselines = new Map<string, ChannelBaseline>();
-  const keep = (pvName: string, data: PVData | undefined) => {
+  const plain = channelForm();
+  const numbers = channelForm(NUMBERS);
+  const formOf = (options: SubscribeOptions | undefined) =>
+    options?.charArrays === 'numbers' ? numbers : plain;
+  /** The form the screen reads the channel in: see `ChannelTracker.snapshot`. */
+  const readForm = (pvName: string) =>
+    numbers.held.has(pvName) && !plain.held.has(pvName) ? numbers : plain;
+  const keep = ({ baselines }: ChannelForm, pvName: string, data: PVData | undefined) => {
     if (data?.connected === true && !baselines.has(pvName)) {
       baselines.set(pvName, baselineOf(data));
     }
+  };
+  /** `unsubscribe`, which also gives up the hold on `form` (once). */
+  const releasing = (form: ChannelForm, pvName: string, unsubscribe: () => void) => {
+    const giveUp = [counted(form.held, pvName), counted(use.shown, pvName)];
+    return () => {
+      unsubscribe();
+      for (const end of giveUp) end();
+    };
   };
   const answered = new Set<string>();
   /** Live subscriptions per channel that has not answered. */
@@ -105,22 +183,33 @@ export function trackChannels(base: PVService, now: () => Date = () => new Date(
     if (waiting.delete(pvName)) emit();
   };
 
-  const subscribe: PVService['subscribe'] = (pvName, listener) => {
-    const snapshot = base.getSnapshot(pvName);
-    if (answered.has(pvName) || snapshot !== undefined) {
-      answered.add(pvName);
-      keep(pvName, snapshot);
-      return base.subscribe(pvName, (data) => {
-        keep(pvName, data);
-        listener(data);
-      });
+  // `options` (`charArrays: 'numbers'` for a table, a camera or a plot) reach
+  // the base service on every call: dropping them would hand a CHAR array's
+  // text form to a widget that asked for its bytes. Each form is held, and has
+  // its baseline, on its own.
+  const subscribe: PVService['subscribe'] = (pvName, listener, options) => {
+    if (isChannelHold(listener)) {
+      const end = counted(use.held, pvName);
+      const stop = base.subscribe(pvName, listener, options);
+      return () => {
+        stop();
+        end();
+      };
     }
-    waiting.set(pvName, (waiting.get(pvName) ?? 0) + 1);
-    const unsubscribe = base.subscribe(pvName, (data) => {
-      keep(pvName, data);
+    const form = formOf(options);
+    const heard: typeof listener = (data) => {
+      keep(form, pvName, data);
       answer(pvName);
       listener(data);
-    });
+    };
+    const snapshot = base.getSnapshot(pvName, options);
+    if (answered.has(pvName) || snapshot !== undefined) {
+      answered.add(pvName);
+      keep(form, pvName, snapshot);
+      return releasing(form, pvName, base.subscribe(pvName, heard, options));
+    }
+    waiting.set(pvName, (waiting.get(pvName) ?? 0) + 1);
+    const unsubscribe = releasing(form, pvName, base.subscribe(pvName, heard, options));
     let subscribed = true;
     return () => {
       unsubscribe();
@@ -143,7 +232,11 @@ export function trackChannels(base: PVService, now: () => Date = () => new Date(
   return {
     pv,
     openedAt,
-    baseline: (pvName) => baselines.get(pvName),
+    snapshot: (pvName) =>
+      use.held.has(pvName) && !use.shown.has(pvName)
+        ? undefined
+        : base.getSnapshot(pvName, readForm(pvName).options),
+    baseline: (pvName) => readForm(pvName).baselines.get(pvName),
     pending: () => waiting.size,
     subscribe(listener) {
       listeners.add(listener);

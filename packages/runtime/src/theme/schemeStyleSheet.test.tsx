@@ -15,6 +15,8 @@ import type { FlatScheme, ScreenJSON } from '@slaclab/canopy-screen-ir';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 import { ScreenRenderer } from '../render/ScreenRenderer.js';
 import { schemeCss, useSchemeStyleSheet } from './schemeStyleSheet.js';
+import { getMode, setMode } from './modeStore.js';
+import { pointerOn } from '../../test/pointer.js';
 
 const other: FlatScheme = {
   roles: ['Transparent', 'OK', 'MINOR', 'MAJOR', 'INVALID', 'DISCONNECTED'],
@@ -133,16 +135,18 @@ describe('schemeStyleSheet', () => {
     expect(sheets()).toHaveLength(0);
   });
 
-  it('uses only quoted .canopy-screen[data-scheme][data-theme] selectors, never :root', () => {
+  it('uses only quoted [data-scheme][data-theme] selectors, never :root', () => {
     render(<Holder flat={canopyDefaultFlat} />);
     const style = sheets()[0];
     expect(style.textContent).not.toContain(':root');
     const rules = [...(style.sheet?.cssRules ?? [])] as CSSStyleRule[];
-    expect(rules).toHaveLength(2);
+    expect(rules).toHaveLength(4);
     const hash = canopyDefaultFlat.meta.flatHash;
     expect(rules.map((r) => r.selectorText.replace(/'/g, '"'))).toEqual([
       `.canopy-screen[data-scheme="${hash}"][data-theme="light"]`,
+      `[data-canopy-scheme-scope][data-scheme="${hash}"][data-theme="light"]`,
       `.canopy-screen[data-scheme="${hash}"][data-theme="dark"]`,
+      `[data-canopy-scheme-scope][data-scheme="${hash}"][data-theme="dark"]`,
     ]);
     // Exactly one compound selector each: no ancestor or descendant part.
     for (const r of rules) expect(r.selectorText).not.toMatch(/\s|,|>/);
@@ -173,6 +177,41 @@ describe('schemeStyleSheet', () => {
     expect(sheetValue(defaultRoot, `--cr-${ok}`)).toBe(canopyDefaultFlat.light[ok]);
     expect(sheetValue(otherRoot, '--cr-1')).toBe('#00ff00');
     expect(sheetValue(otherRoot, '--pydm-alarm-none')).toBe('var(--cr-1)');
+  });
+
+  it('gives a hover label, drawn outside the screen, the screen scheme of the mode', () => {
+    const before = getMode();
+    const labelled: ScreenJSON = {
+      ...doc,
+      root: {
+        id: 'r',
+        type: 'absolute-canvas',
+        props: {},
+        geometry: { x: 0, y: 0, width: 10, height: 10 },
+        children: [
+          {
+            id: 'go',
+            type: 'rectangle',
+            props: { hoverLabel: 'Open', actions: [{ type: 'open_screen', ref: 'x' }] },
+            geometry: { x: 0, y: 0, width: 10, height: 10 },
+          },
+        ] as ScreenJSON['root'][],
+      },
+    };
+    try {
+      setMode('light');
+      const { container } = render(wrap(<ScreenRenderer screen={labelled} colorScheme={other} />));
+      pointerOn(container.querySelector<HTMLElement>('[data-node-id="go"]')!);
+      const chip = document.querySelector('[data-canopy-hover-label]')!;
+      expect(chip.closest('.canopy-screen')).toBeNull();
+      expect(sheetValue(chip, '--cr-1')).toBe('#00ff00');
+      act(() => setMode('dark'));
+      expect(sheetValue(document.querySelector('[data-canopy-hover-label]')!, '--cr-1')).toBe(
+        '#008800'
+      );
+    } finally {
+      act(() => setMode(before));
+    }
   });
 
   it('aliases the five --pydm-alarm-* vars to their roles in both modes', () => {

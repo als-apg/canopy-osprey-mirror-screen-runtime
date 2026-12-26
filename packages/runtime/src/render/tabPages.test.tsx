@@ -4,12 +4,33 @@
 // titles renders every child, as a group, as before.
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { MockPVService } from '@slaclab/canopy-client';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  DISCONNECTED_PV,
+  LocalPVService,
+  MockPVService,
+  RoutedPVService,
+} from '@slaclab/canopy-client';
+import type { PVData, PVListener, PVService } from '@slaclab/canopy-client';
 import { PVServiceProvider } from '@slaclab/canopy-react';
-import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
+import {
+  PageSelectionContext,
+  PageSelectionStore,
+  pageSpecOf,
+  registerBuiltinWidgets,
+  useSelectPage,
+  widgetRegistry,
+} from '@slaclab/canopy-screen-widgets';
+import type { PageAxis, PageScope } from '@slaclab/canopy-screen-widgets';
 import type { ReactNode } from 'react';
-import type { PropertyValue, ScreenJSON, WidgetNode } from '@slaclab/canopy-screen-ir';
+import type {
+  FormulaDeclaration,
+  PropertyValue,
+  ScreenJSON,
+  WidgetNode,
+} from '@slaclab/canopy-screen-ir';
+import { FormulaSubscriberContext } from '../formula.js';
+import { createLocalAwareFormulaSubscriber } from '../rules/localFormula.js';
 import { ScreenRenderer } from './ScreenRenderer.js';
 
 let service: MockPVService;
@@ -70,7 +91,7 @@ function doc(id: string, children: WidgetNode[], sourceType = 'hand-authored'): 
 }
 
 describe('tab pages', () => {
-  it('a tabs node without page titles renders every child, as before', () => {
+  it('a tabs node without page titles renders every child and no tab', () => {
     render(
       <PVServiceProvider service={service}>
         <ScreenRenderer screen={doc('s', [tabsNode({})])} />
@@ -399,5 +420,644 @@ describe('a stack of pages with no headers (tabHeight 0)', () => {
     );
     const body = container.querySelector('[data-tab-pages] > [aria-hidden]') as HTMLElement;
     expect(body.style.border).toBe('1px solid rgb(255, 255, 255)');
+  });
+});
+
+// ── Page selection (pageChannel, pageGrid, the per-instance store) ──────────
+
+/** A PV service whose deliveries the test makes: a placeholder on subscribe, then `push`. */
+class ScriptedPV implements PVService {
+  readonly listeners = new Map<string, Set<PVListener>>();
+  readonly isConnected = true;
+  subscribe(name: string, listener: PVListener): () => void {
+    const set = this.listeners.get(name) ?? new Set<PVListener>();
+    set.add(listener);
+    this.listeners.set(name, set);
+    listener({ ...DISCONNECTED_PV });
+    return () => set.delete(listener);
+  }
+  push(name: string, value: number, connected = true): void {
+    act(() => {
+      for (const listener of [...(this.listeners.get(name) ?? [])]) {
+        listener({ ...DISCONNECTED_PV, value, connected, displayValue: String(value) });
+      }
+    });
+  }
+  put(): void {}
+  getSnapshot(): PVData | undefined {
+    return undefined;
+  }
+  connect(): void {}
+  disconnect(): void {}
+}
+
+function pages(id: string, count: number, props: Record<string, PropertyValue>): WidgetNode {
+  return {
+    id,
+    type: 'tabs',
+    props: { tabs: Array.from({ length: count }, (_, i) => `${id} ${i}`), ...props },
+    geometry: { x: 10, y: 20, width: 300, height: 200 },
+    children: Array.from({ length: count }, (_, i) => page(`${id}-p${i}`, `${id} page ${i}`)),
+  };
+}
+
+/** The page of container `id` that shows (by its page label), or null when none does. */
+function shown(id: string, within: HTMLElement = document.body): number | null {
+  const found = Array.from(within.querySelectorAll('span'))
+    .map((el) => el.textContent ?? '')
+    .map((text) => new RegExp(`^${id} page (\\d+)$`).exec(text))
+    .filter((m): m is RegExpExecArray => m !== null);
+  return found.length === 1 ? Number(found[0]![1]) : found.length === 0 ? null : -1;
+}
+
+function clickTab(id: string, index: number) {
+  fireEvent.click(screen.getByRole('tab', { name: `${id} ${index}`, hidden: true }));
+}
+
+const channel = (
+  name: string,
+  trigger: string,
+  extra: Record<string, PropertyValue> = {}
+): Record<string, PropertyValue> => ({ pageChannel: { channel: name, trigger, ...extra } });
+
+describe('a page channel', () => {
+  let pv: ScriptedPV;
+  beforeEach(() => {
+    pv = new ScriptedPV();
+  });
+  const show = (nodes: WidgetNode[], extra: Partial<Parameters<typeof ScreenRenderer>[0]> = {}) =>
+    render(
+      <PVServiceProvider service={pv}>
+        <ScreenRenderer screen={doc('s', nodes)} {...extra} />
+      </PVServiceProvider>
+    );
+
+  it('change and first select page 0 at open with no stated initialValue', () => {
+    show([
+      pages('c', 3, { activeTab: 2, ...channel('X:C', 'change') }),
+      pages('f', 3, { activeTab: 2, ...channel('X:F', 'first') }),
+    ]);
+    expect(shown('c')).toBe(0);
+    expect(shown('f')).toBe(0);
+  });
+
+  it('change selects page trunc(value) when it differs from the last value', () => {
+    show([pages('c', 3, channel('X:C', 'change'))]);
+    pv.push('X:C', 2.7);
+    expect(shown('c')).toBe(2);
+    pv.push('X:C', -0.5); // trunc toward zero: page 0
+    expect(shown('c')).toBe(0);
+  });
+
+  it('ignores a value with no such page (out of range)', () => {
+    show([pages('c', 2, { activeTab: 1, ...channel('X:C', 'change', { initialValue: 0 }) })]);
+    expect(shown('c')).toBe(0);
+    pv.push('X:C', 5);
+    expect(shown('c')).toBe(0);
+    pv.push('X:C', -1);
+    expect(shown('c')).toBe(0);
+    pv.push('X:C', 1);
+    expect(shown('c')).toBe(1);
+  });
+
+  it('first never selects again after the open', () => {
+    show([pages('f', 3, channel('X:F', 'first', { initialValue: 1 }))]);
+    expect(shown('f')).toBe(1);
+    pv.push('X:F', 2);
+    pv.push('X:F', 0);
+    expect(shown('f')).toBe(1);
+  });
+
+  it('rise from initialValue 0 selects on a 0 to 1 edge', () => {
+    show([pages('r', 3, { activeTab: 2, ...channel('X:R', 'rise') })]);
+    expect(shown('r')).toBe(2);
+    pv.push('X:R', 1);
+    expect(shown('r')).toBe(1);
+  });
+
+  // rise and fall: the previous value at open is the initialValue (caQtDM's
+  // setInitialValue writes thisValue, cacalc.h:115-116; the open's
+  // setValue(getInitialValue()), caqtdm_lib.cpp:1624-1626, then tests the
+  // edge against that same value, cacalc.cpp:110-121), so nothing is selected
+  // at open: the container opens on activeTab.
+  it('a rise with initialValue 1 selects nothing at open, nor on a first sample of 1', () => {
+    show([pages('r', 3, { activeTab: 2, ...channel('X:R', 'rise', { initialValue: 1 }) })]);
+    expect(shown('r')).toBe(2);
+    pv.push('X:R', 1);
+    expect(shown('r')).toBe(2);
+    pv.push('X:R', 0);
+    pv.push('X:R', 1);
+    expect(shown('r')).toBe(1);
+  });
+
+  it('a rise with an explicit initialValue 0: a first sample of 1 is the edge, page 1', () => {
+    show([pages('r', 3, { activeTab: 2, ...channel('X:R', 'rise', { initialValue: 0 }) })]);
+    expect(shown('r')).toBe(2);
+    pv.push('X:R', 1);
+    expect(shown('r')).toBe(1);
+  });
+
+  it('the initialValue is rounded half away from zero: 0.5 counts as 1', () => {
+    show([pages('r', 3, { activeTab: 2, ...channel('X:R', 'rise', { initialValue: 0.5 }) })]);
+    pv.push('X:R', 1);
+    expect(shown('r')).toBe(2);
+    show([pages('f', 3, { activeTab: 2, ...channel('X:F', 'fall', { initialValue: 0.5 }) })]);
+    pv.push('X:F', 0);
+    expect(shown('f')).toBe(0);
+  });
+
+  it('a fall never selects at open; with initialValue 1 a first value of 0 switches', () => {
+    show([pages('f', 3, { activeTab: 2, ...channel('X:F', 'fall', { initialValue: 1 }) })]);
+    expect(shown('f')).toBe(2);
+    pv.push('X:F', 0);
+    expect(shown('f')).toBe(0);
+  });
+
+  it('the placeholder before the first delivery selects nothing', () => {
+    // ScriptedPV delivers a disconnected placeholder (value 0) on subscribe.
+    show([pages('c', 3, channel('X:C', 'change', { initialValue: 2 }))]);
+    expect(pv.listeners.get('X:C')?.size).toBe(1);
+    expect(shown('c')).toBe(2);
+  });
+
+  it('change: an operator click, then a value with the same page, does not switch', () => {
+    show([pages('c', 3, channel('X:C', 'change'))]);
+    pv.push('X:C', 1);
+    expect(shown('c')).toBe(1);
+    clickTab('c', 0);
+    expect(shown('c')).toBe(0);
+    pv.push('X:C', 1.5);
+    expect(shown('c')).toBe(0);
+  });
+
+  it('change 1, 99 (no page), 1 selects page 1 again', () => {
+    show([pages('c', 3, channel('X:C', 'change'))]);
+    pv.push('X:C', 1);
+    clickTab('c', 0);
+    pv.push('X:C', 99);
+    expect(shown('c')).toBe(0);
+    pv.push('X:C', 1);
+    expect(shown('c')).toBe(1);
+  });
+
+  it('change at lastInt 3, then a disconnect, does not switch', () => {
+    show([pages('c', 4, channel('X:C', 'change'))]);
+    pv.push('X:C', 3);
+    clickTab('c', 1);
+    pv.push('X:C', 0, false);
+    expect(shown('c')).toBe(1);
+  });
+
+  it('fall from 1, then a disconnect, does not switch', () => {
+    show([pages('f', 3, { activeTab: 2, ...channel('X:F', 'fall') })]);
+    pv.push('X:F', 1);
+    pv.push('X:F', 0, false);
+    expect(shown('f')).toBe(2);
+  });
+
+  it('a reconnect to the last connected value is no rise', () => {
+    show([pages('r', 3, channel('X:R', 'rise'))]);
+    pv.push('X:R', 1);
+    expect(shown('r')).toBe(1);
+    clickTab('r', 0);
+    pv.push('X:R', 0, false);
+    pv.push('X:R', 1);
+    expect(shown('r')).toBe(0);
+  });
+
+  it('selects a row or a column of a page grid by its axis', () => {
+    show([
+      pages('g', 4, {
+        pageGrid: { columns: 2 },
+        ...channel('X:ROW', 'change', { axis: 'row' }),
+      }),
+      pages('h', 4, {
+        pageGrid: { columns: 2 },
+        ...channel('X:COL', 'change', { axis: 'column' }),
+      }),
+    ]);
+    pv.push('X:ROW', 1);
+    expect(shown('g')).toBe(2);
+    pv.push('X:COL', 1);
+    expect(shown('h')).toBe(1);
+  });
+
+  it('a merged-bar click on page 3 of a 2x2 grid, then a row-0 selection, shows page 1', () => {
+    show([
+      pages('g', 4, {
+        pageGrid: { columns: 2 },
+        ...channel('X:ROW', 'change', { axis: 'row', initialValue: 1 }),
+      }),
+    ]);
+    clickTab('g', 3);
+    expect(shown('g')).toBe(3);
+    pv.push('X:ROW', 0);
+    expect(shown('g')).toBe(1);
+  });
+
+  it('a selection made while the container is unmounted on an inactive page is kept', () => {
+    const inner = pages('in', 3, { tabHeight: 0, ...channel('X:IN', 'change') });
+    const outer: WidgetNode = {
+      ...pages('out', 2, {}),
+      children: [
+        page('out-p0', 'out page 0'),
+        { ...page('out-p1', 'out page 1'), children: [inner] },
+      ],
+    };
+    show([outer]);
+    expect(shown('in')).toBeNull();
+    pv.push('X:IN', 2);
+    clickTab('out', 1);
+    expect(shown('in')).toBe(2);
+  });
+
+  it('first does not fire again when its container is mounted again', () => {
+    const inner = pages('in', 3, channel('X:IN', 'first', { initialValue: 1 }));
+    const outer: WidgetNode = {
+      ...pages('out', 2, {}),
+      children: [
+        { ...page('out-p0', 'out page 0'), children: [inner] },
+        page('out-p1', 'out page 1'),
+      ],
+    };
+    show([outer]);
+    expect(shown('in')).toBe(1);
+    clickTab('in', 0);
+    clickTab('out', 1);
+    clickTab('out', 0);
+    expect(shown('in')).toBe(0);
+  });
+
+  it('first inside an embed on an inactive tab fires once, not again on remount', async () => {
+    // A fresh copy of the child on every load, as a resolver without a cache gives.
+    const child = () =>
+      doc('child', [pages('in', 3, channel('X:IN', 'first', { initialValue: 2 }))]);
+    const resolveScreen = vi.fn(async () => child());
+    const holder: WidgetNode = {
+      id: 'emb',
+      type: 'embedded-display',
+      props: { file: 'child.screen.json' },
+      geometry: { x: 10, y: 50, width: 300, height: 170 },
+    };
+    const outer: WidgetNode = {
+      ...pages('out', 2, {}),
+      children: [page('out-p0', 'out page 0'), holder],
+    };
+    show([outer], { resolveScreen });
+    clickTab('out', 1);
+    await waitFor(() => expect(shown('in')).toBe(2));
+    clickTab('in', 0);
+    clickTab('out', 0);
+    clickTab('out', 1);
+    await waitFor(() => expect(screen.queryByRole('tab', { name: 'in 0' })).not.toBeNull());
+    expect(shown('in')).toBe(0);
+    expect(resolveScreen).toHaveBeenCalledTimes(2);
+  });
+
+  it('two embeds of one screen select independently', async () => {
+    const child = doc('child', [pages('in', 3, channel('${P}:PAGE', 'change'))]);
+    const holder = (id: string, p: string, y: number): WidgetNode => ({
+      id,
+      type: 'embedded-display',
+      props: { file: 'child.screen.json', macros: { P: p } },
+      geometry: { x: 0, y, width: 400, height: 300 },
+    });
+    render(
+      <PVServiceProvider service={pv}>
+        <ScreenRenderer
+          screen={doc('top', [holder('e1', 'A', 0), holder('e2', 'B', 300)])}
+          resolveScreen={async () => child}
+        />
+      </PVServiceProvider>
+    );
+    const embeds = await screen.findAllByTestId('embedded-screen');
+    await waitFor(() => expect(pv.listeners.get('B:PAGE')?.size).toBe(1));
+    pv.push('A:PAGE', 2);
+    expect(shown('in', embeds[0]!)).toBe(2);
+    expect(shown('in', embeds[1]!)).toBe(0);
+    pv.push('B:PAGE', 1);
+    expect(shown('in', embeds[0]!)).toBe(2);
+    expect(shown('in', embeds[1]!)).toBe(1);
+  });
+
+  it('a top-level macro change resets the instance pages', () => {
+    const top = doc('s', [pages('c', 3, channel('${D}:PAGE', 'change'))]);
+    const view = render(
+      <PVServiceProvider service={pv}>
+        <ScreenRenderer screen={top} macros={{ D: 'A' }} />
+      </PVServiceProvider>
+    );
+    pv.push('A:PAGE', 2);
+    expect(shown('c')).toBe(2);
+    view.rerender(
+      <PVServiceProvider service={pv}>
+        <ScreenRenderer screen={top} macros={{ D: 'B' }} />
+      </PVServiceProvider>
+    );
+    expect(shown('c')).toBe(0);
+    view.rerender(
+      <PVServiceProvider service={pv}>
+        <ScreenRenderer screen={top} macros={{ D: 'A' }} />
+      </PVServiceProvider>
+    );
+    expect(shown('c')).toBe(0);
+  });
+
+  it('draws no disconnected cue for the page channel, which the node still names', () => {
+    const { container } = show([pages('c', 2, channel('X:C', 'change'))]);
+    const node = container.querySelector('[data-node-id="c"]') as HTMLElement | null;
+    const wrapper = node ?? (container.querySelector('[data-pv="X:C"]') as HTMLElement);
+    expect(wrapper.getAttribute('data-pv')).toBe('X:C');
+    expect(wrapper.hasAttribute('data-pv-state')).toBe(false);
+  });
+});
+
+describe('a page grid selected through the store', () => {
+  const store = () => new PageSelectionStore();
+
+  /** A grid of `count` pages in `columns` columns, in a scope as a screen instance gives it. */
+  function grid(count: number, columns: number) {
+    const s = store();
+    const props = {
+      tabs: Array.from({ length: count }, (_, i) => `g ${i}`),
+      pageGrid: { columns },
+    };
+    const spec = pageSpecOf(props)!;
+    const scope: PageScope = {
+      store: s,
+      instanceKey: '',
+      token: 't',
+      specs: new Map([['g', spec]]),
+    };
+    let select: ReturnType<typeof useSelectPage> = () => {};
+    function Sender() {
+      select = useSelectPage();
+      return null;
+    }
+    const Group = widgetRegistry.get('Group')!.component;
+    render(
+      <PageSelectionContext.Provider value={scope}>
+        <Sender />
+        <Group
+          id="g"
+          type="Group"
+          layout={{ x: 0, y: 0, width: 300, height: 200 } as never}
+          props={props as never}
+          isSelected={false}
+          isEditing={false}
+        >
+          {Array.from({ length: count }, (_, i) => (
+            <span key={i}>{`g page ${i}`}</span>
+          ))}
+        </Group>
+      </PageSelectionContext.Provider>
+    );
+    return (index: number, axis: PageAxis) => act(() => select({ target: 'g', index, axis }));
+  }
+
+  it('a row into an empty cell keeps the page shown; a column that completes a page shows it', () => {
+    const select = grid(3, 2);
+    clickTab('g', 1); // (0, 1)
+    select(1, 'row'); // (1, 1): no page 3
+    expect(shown('g')).toBe(1);
+    select(0, 'column'); // (1, 0): page 2
+    expect(shown('g')).toBe(2);
+  });
+
+  it('a whole-page selection with no such page is ignored', () => {
+    const select = grid(4, 2);
+    select(7, 'page');
+    expect(shown('g')).toBe(0);
+    select(3, 'page');
+    expect(shown('g')).toBe(3);
+  });
+});
+
+describe('with no page scope', () => {
+  it('a tabs Group keeps its own page, and a sender selects nothing', () => {
+    let select: ReturnType<typeof useSelectPage> | undefined;
+    function Sender() {
+      select = useSelectPage();
+      return null;
+    }
+    const Group = widgetRegistry.get('Group')!.component;
+    render(
+      <>
+        <Sender />
+        <Group
+          id="g"
+          type="Group"
+          layout={{ x: 0, y: 0, width: 300, height: 200 } as never}
+          props={{ tabs: ['g 0', 'g 1'], pageGrid: { columns: 2 } } as never}
+          isSelected={false}
+          isEditing={false}
+        >
+          <span>g page 0</span>
+          <span>g page 1</span>
+        </Group>
+      </>
+    );
+    expect(shown('g')).toBe(0);
+    act(() => select!({ target: 'g', index: 1 }));
+    expect(shown('g')).toBe(0);
+    clickTab('g', 1);
+    expect(shown('g')).toBe(1);
+  });
+});
+
+describe('a container only its own headers switch', () => {
+  const nested = (sourceType: string) =>
+    doc(
+      's',
+      [
+        {
+          ...pages('out', 2, {}),
+          children: [
+            {
+              ...page('out-p0', 'out page 0'),
+              children: [pages('in', 3, { activeTab: 1 })],
+            },
+            page('out-p1', 'out page 1'),
+          ],
+        },
+      ],
+      sourceType
+    );
+  const show = (top: ScreenJSON, extra: Partial<Parameters<typeof ScreenRenderer>[0]> = {}) => (
+    <PVServiceProvider service={service}>
+      <ScreenRenderer screen={top} {...extra} />
+    </PVServiceProvider>
+  );
+
+  it.each(['bob-converter', 'caqtdm-converter', 'hand-authored'])(
+    'keeps its page while it is hidden on another tab (%s)',
+    (sourceType) => {
+      render(show(nested(sourceType)));
+      expect(shown('in')).toBe(1);
+      clickTab('in', 2);
+      expect(shown('in')).toBe(2);
+      clickTab('out', 1);
+      expect(shown('in')).toBeNull();
+      clickTab('out', 0);
+      expect(shown('in')).toBe(2);
+    }
+  );
+
+  it('keeps its page inside an embedded screen that is hidden', async () => {
+    const child = doc('child', [pages('in', 3, { activeTab: 1 })]);
+    const embed: WidgetNode = {
+      id: 'emb',
+      type: 'embedded-display',
+      props: { file: 'child.screen.json' },
+      geometry: { x: 10, y: 50, width: 300, height: 170 },
+    };
+    const top = doc('top', [
+      {
+        ...pages('out', 2, {}),
+        children: [{ ...page('out-p0', 'out page 0'), children: [embed] }, page('out-p1', 'x')],
+      },
+    ]);
+    render(show(top, { resolveScreen: async () => structuredClone(child) }));
+    await waitFor(() => expect(shown('in')).toBe(1));
+    clickTab('in', 2);
+    clickTab('out', 1);
+    clickTab('out', 0);
+    await waitFor(() => expect(shown('in')).toBe(2));
+  });
+
+  it('starts on activeTab again in a new document, and with other macros', () => {
+    const top = nested('hand-authored');
+    const view = render(show(top));
+    clickTab('in', 2);
+    view.rerender(show(top, { macros: { D: 'B' } }));
+    expect(shown('in')).toBe(1);
+    clickTab('in', 2);
+    view.rerender(show(structuredClone(top), { macros: { D: 'B' } }));
+    expect(shown('in')).toBe(1);
+  });
+});
+
+describe('a page channel through the screen services', () => {
+  /** loc:// channels in a LocalPVService, formulas over them evaluated locally. */
+  function services() {
+    const locals = new LocalPVService();
+    locals.connect();
+    const routed = new RoutedPVService({ 'loc://': locals }, new ScriptedPV());
+    const subscriber = createLocalAwareFormulaSubscriber(locals, null);
+    return { locals, routed, subscriber };
+  }
+  const FORMULA = {
+    name: 'pg',
+    kind: 'scalar',
+    expression: 'A + 0',
+    bindings: { A: 'loc://op?type=int&init=0' },
+  } as FormulaDeclaration;
+  const withFormula = (screenDoc: ScreenJSON): ScreenJSON => ({
+    ...screenDoc,
+    formulas: [FORMULA],
+  });
+
+  it('a formula:// page channel declared in screen.formulas switches when its loc:// operand changes', () => {
+    const { locals, routed, subscriber } = services();
+    render(
+      <PVServiceProvider service={routed}>
+        <FormulaSubscriberContext.Provider value={subscriber}>
+          <ScreenRenderer
+            screen={withFormula(doc('s', [pages('c', 3, channel('formula://pg', 'change'))]))}
+          />
+        </FormulaSubscriberContext.Provider>
+      </PVServiceProvider>
+    );
+    expect(shown('c')).toBe(0);
+    act(() => locals.put('loc://op', 2));
+    expect(shown('c')).toBe(2);
+  });
+
+  it('a formula:// page channel inside an embed switches when its loc:// operand changes', async () => {
+    const { locals, routed, subscriber } = services();
+    const child = withFormula(doc('child', [pages('c', 3, channel('formula://pg', 'change'))]));
+    render(
+      <PVServiceProvider service={routed}>
+        <FormulaSubscriberContext.Provider value={subscriber}>
+          <ScreenRenderer
+            screen={doc('top', [
+              {
+                id: 'emb',
+                type: 'embedded-display',
+                props: { file: 'child.screen.json' },
+                geometry: { x: 0, y: 0, width: 400, height: 300 },
+              },
+            ])}
+            resolveScreen={async () => child}
+          />
+        </FormulaSubscriberContext.Provider>
+      </PVServiceProvider>
+    );
+    await waitFor(() => expect(shown('c')).toBe(0));
+    act(() => locals.put('loc://op', 1));
+    expect(shown('c')).toBe(1);
+  });
+
+  it('a stack with no bar, nested on an inactive tab, switches by a loc:// page channel', () => {
+    const { locals, routed } = services();
+    const stack = pages('st', 3, {
+      tabs: ['', '', ''],
+      tabHeight: 0,
+      ...channel('loc://pg', 'change'),
+    });
+    const outer: WidgetNode = {
+      ...pages('out', 2, {}),
+      children: [
+        page('out-p0', 'out page 0'),
+        { ...page('out-p1', 'out page 1'), children: [stack] },
+      ],
+    };
+    render(
+      <PVServiceProvider service={routed}>
+        <ScreenRenderer screen={doc('s', [outer], 'caqtdm-converter')} />
+      </PVServiceProvider>
+    );
+    act(() => locals.put('loc://pg', 2));
+    clickTab('out', 1);
+    expect(shown('st')).toBe(2);
+    act(() => locals.put('loc://pg', 1));
+    expect(shown('st')).toBe(1);
+  });
+
+  it('an embed retargeted away and back starts its pages afresh', async () => {
+    const pv = new ScriptedPV();
+    const childA = doc('a', [pages('in', 3, channel('X:IN', 'change'))]);
+    const childB = doc('b', [label('b-l', 'Screen B', 0)]);
+    const top = (file: string) =>
+      doc('top', [
+        {
+          id: 'emb',
+          type: 'embedded-display',
+          props: { file },
+          geometry: { x: 0, y: 0, width: 400, height: 300 },
+        },
+      ]);
+    const resolveScreen = async (ref: string) => (ref.startsWith('b') ? childB : childA);
+    const view = render(
+      <PVServiceProvider service={pv}>
+        <ScreenRenderer screen={top('a.screen.json')} resolveScreen={resolveScreen} />
+      </PVServiceProvider>
+    );
+    const again = (file: string) =>
+      view.rerender(
+        <PVServiceProvider service={pv}>
+          <ScreenRenderer screen={top(file)} resolveScreen={resolveScreen} />
+        </PVServiceProvider>
+      );
+    await waitFor(() => expect(shown('in')).toBe(0));
+    pv.push('X:IN', 2);
+    expect(shown('in')).toBe(2);
+    // A new top document naming the same file keeps the embed's pages.
+    again('a.screen.json');
+    await waitFor(() => expect(shown('in')).toBe(2));
+    again('b.screen.json');
+    await screen.findByText('Screen B');
+    again('a.screen.json');
+    await waitFor(() => expect(shown('in')).toBe(0));
   });
 });

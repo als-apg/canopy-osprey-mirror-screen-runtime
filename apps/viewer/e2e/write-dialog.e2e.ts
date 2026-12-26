@@ -108,17 +108,21 @@ const DIALOG_SCREEN = {
 
 /**
  * Hare mode (the deployment asks before every write), the dialog screen, a
- * counted write route. `notice`: what the target's heartbeat says of how it is
- * served.
+ * counted write route.
  */
-async function open(page: Page, notice: 'fallback' | null = null) {
-  return (await openWith(page, notice)).writes;
+async function open(page: Page) {
+  return (await openWith(page)).writes;
 }
 
-/** As `open`, with the PV socket, to change a channel while the page is open. */
+/**
+ * As `open`, with the PV socket, to change a channel while the page is open.
+ * `notice`: what the target's heartbeat says of how it is served.
+ */
 async function openWith(page: Page, notice: 'fallback' | null = null) {
   const socket = await installHareMock(page, {
     channels: CHANNELS,
+    // Every channel here takes writes: the mock serves `writable: false` by default.
+    writableByDefault: true,
     onOpen: () => heartbeat({ backend: 'sim', label: 'Simulator', binding: 'sim@1', notice }),
   });
   await page.route(`**/${SCREEN}.screen.json`, async (route) => {
@@ -311,27 +315,44 @@ test('a toggle on one bit: the word it sends follows the channel; the bit is sen
   expect(writes.writes[0]).toMatchObject({ pv: WORD, body: { value: 7 } });
 });
 
-test('a channel that is not connected: "now" says so', async ({ page }) => {
-  const writes = await open(page);
-  await button(page, 'wd-valve').click();
-  await expect(dialog(page)).toBeVisible();
+test('a channel that is not connected opens no dialog; lost under one, "now" says so and nothing is sent', async ({
+  page,
+}) => {
+  const { writes, socket } = await openWith(page);
+  const valve = button(page, 'wd-valve');
+  await expect(valve).toHaveAttribute('aria-disabled', 'true');
+  const box = (await valve.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
+  await socket.update(VALVE, { connected: true, value: 0, precision: 0 });
+  await expect(valve).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(dialog(page), 'the press on the lost channel asked nothing').toHaveCount(0);
+  await valve.click();
+  await expect(dialog(page)).toBeVisible();
   await expect(title(page)).toHaveText('Open valve?');
   await expect(go(page)).toHaveText('Open valve');
-  expect(await rows(page)).toEqual([
-    ['channel', VALVE],
-    ['now', 'not connected'],
-    ['writes', '1'],
-  ]);
+
+  await socket.update(VALVE, { connected: false });
+  await expect
+    .poll(() => rows(page))
+    .toEqual([
+      ['channel', VALVE],
+      ['now', 'not connected'],
+      ['writes', '1'],
+    ]);
   await expect(page.getByTestId('canopy-write-current')).toHaveAttribute('data-known', 'false');
   await shoot(page, '4-not-connected');
 
-  await cancel(page).click();
+  await go(page).click();
+  await expect(page.getByTestId('canopy-write-toast')).toHaveText(
+    `${VALVE}: The channel is not connected; nothing written`
+  );
   expect(writes.count, 'PV write requests').toBe(0);
 });
 
 test('a target served from the fallback says so on the first line', async ({ page }) => {
-  const writes = await open(page, 'fallback');
+  const { writes, socket } = await openWith(page, 'fallback');
+  await socket.update(VALVE, { connected: true, value: 0 });
   await button(page, 'wd-valve').click();
   await expect(dialog(page)).toBeVisible();
   await expect(dialog(page).locator('.canopy-write-target')).toHaveText(

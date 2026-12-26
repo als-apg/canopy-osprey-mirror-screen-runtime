@@ -28,6 +28,11 @@ import { actionWriteTargets, writeKind } from './writeKind.js';
 import type { WriteKind } from './writeKind.js';
 import type { RestoreOffer, RestoreReport } from './restoreOffer.js';
 
+/** The widget key of node `nodeId` in screen instance `instanceKey` (`''` for the top screen). */
+export function widgetKey(instanceKey: string, nodeId: string): string {
+  return `${instanceKey}#${nodeId}`;
+}
+
 /** The active arm of one rule: its index in the rule's conditions, `null` when none applies. */
 export interface LiveRuleArm {
   /** The property the rule drives. */
@@ -37,7 +42,7 @@ export interface LiveRuleArm {
 
 /** One channel of a node, as the node names it. */
 export interface LiveChannel {
-  /** The node prop that names the channel (`actions` for a `write_pv` action's). */
+  /** The node prop that names the channel (`actions` for a channel an action writes). */
   readonly prop: string;
   readonly name: string;
   readonly write: WriteKind;
@@ -264,8 +269,12 @@ export function useLiveNode(node: LiveNodeHandle | null, facts: LiveNodeFacts): 
 
 /**
  * The widget's report of the text it shows for channel `channel`, formatted
- * from the channel's value; `undefined` while it shows none (not connected).
- * Never typed or staged text. A no-op outside a node a registry listens to,
+ * from the channel's value. An empty text says the widget shows nothing for
+ * the value it holds (a choice none of whose items stands for it, a state
+ * captioned with nothing); `undefined`
+ * reports nothing (not connected, or a widget that shows the value without
+ * text), and the record then takes the channel's own text. Never typed or
+ * staged text. A no-op outside a node a registry listens to,
  * or without a channel.
  */
 export function useLiveDisplay(channel: unknown, text: string | undefined): void {
@@ -279,6 +288,24 @@ export function useLiveDisplay(channel: unknown, text: string | undefined): void
     if (!node || name === null) return;
     return () => node.registry.setDisplay(node.key, name, undefined);
   }, [node, name]);
+}
+
+/**
+ * As {@link useLiveDisplay}, for a widget that shows one text for each of
+ * several channels it does not subscribe to by name (a table composed of
+ * member channels): the text of each, by channel name.
+ */
+export function useLiveDisplays(texts: Readonly<Record<string, string>>): void {
+  const node = useContext(LiveNodeContext);
+  const textsKey = JSON.stringify(texts);
+  useLayoutEffect(() => {
+    if (!node) return;
+    const entries = Object.entries(JSON.parse(textsKey) as Record<string, string>);
+    for (const [name, text] of entries) node.registry.setDisplay(node.key, name, text);
+    return () => {
+      for (const [name] of entries) node.registry.setDisplay(node.key, name, undefined);
+    };
+  }, [node, textsKey]);
 }
 
 /** The widget's report that it hides itself (draws nothing) while `hidden`. */
@@ -305,8 +332,8 @@ export function useLiveTab(page: number | null): void {
  * A node's channels with how its widget writes each: `sources` are the
  * channels the node's props name (prop and name, in prop order), `type` and
  * `widgetProps` the widget the node maps to (absent for a node with no
- * widget), `nodeProps` the node's props, whose `write_pv` actions add the
- * channels they write as commands. A channel is matched to the widget's
+ * widget), `nodeProps` the node's props, whose actions add the channels they
+ * write as commands. A channel is matched to the widget's
  * written channel by name. The bit is given only on a written channel.
  */
 export function liveChannels(
@@ -317,9 +344,13 @@ export function liveChannels(
   const written = new Map<string, Exclude<WriteKind, null>>();
   if (widget !== undefined) {
     for (const [prop, value] of Object.entries(widget.props)) {
-      if (typeof value !== 'string' || value.trim() === '') continue;
       const kind = writeKind(widget.type, widget.props, prop);
-      if (kind !== null && !written.has(value.trim())) written.set(value.trim(), kind);
+      if (kind === null) continue;
+      // A prop names one channel, or a list of them (a camera region's four).
+      for (const item of Array.isArray(value) ? (value as unknown[]) : [value]) {
+        const name = typeof item === 'string' ? item.trim() : '';
+        if (name !== '' && !written.has(name)) written.set(name, kind);
+      }
     }
   }
   const bit = widget !== undefined ? widgetBit(widget.props) : undefined;

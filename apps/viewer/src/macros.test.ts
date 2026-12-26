@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
-import { macrosFromSearch } from './macros.js';
+import { macrosFromSearch, refusalTitle } from './macros.js';
 
 /** The macros of an accepted query; fails the test on a refusal. */
 function accepted(query: string): Record<string, string> {
@@ -128,5 +128,15 @@ describe('macrosFromSearch agrees with the hub on the shared macro cases', () =>
   it.each(cases)('$name', ({ macros, refused }) => {
     const intake = macrosFromSearch(new URLSearchParams(macros));
     expect(intake.ok).toBe(!refused);
+  });
+});
+
+describe('refusalTitle', () => {
+  it('names a refused value when one macro is at fault', () => {
+    expect(refusalTitle({ name: 'NAME', detail: 'x' })).toBe('Macro value not accepted');
+  });
+
+  it('names the macros as a whole when no one macro is', () => {
+    expect(refusalTitle({ name: null, detail: 'x' })).toBe('Macros not accepted');
   });
 });

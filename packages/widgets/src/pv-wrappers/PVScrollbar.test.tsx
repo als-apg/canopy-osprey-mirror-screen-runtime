@@ -19,6 +19,7 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: !!address && pvState.connected !== false,
     value: pvState.value,
+    valueKind: 'scalar',
     lowerLimit: pvState.lowerLimit,
     upperLimit: pvState.upperLimit,
     severity: 0,

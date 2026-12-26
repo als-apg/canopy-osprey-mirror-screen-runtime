@@ -662,6 +662,18 @@ describe('with controls', () => {
     return vi.waitFor(() => expect(TARGET.reload).toHaveBeenCalled());
   });
 
+  it('keeps the place of More while the screen loads, and no button in it', () => {
+    const slot = () => document.querySelector('.page-head__row [data-part="more-slot"]');
+    withControls({}, { screen: null });
+    expect(screen.queryByRole('button', { name: MORE_LABEL })).toBeNull();
+    expect(slot()).not.toBeNull();
+    expect(slot()!.getAttribute('aria-hidden')).toBe('true');
+    cleanup();
+    withControls({});
+    expect(button(MORE_LABEL)).toBeTruthy();
+    expect(slot()).toBeNull();
+  });
+
   it('pins and unpins the screen', () => {
     const toggle = vi.fn();
     withControls({ pin: { pinned: false, toggle } });
@@ -732,5 +744,6 @@ describe('without controls', () => {
     expect(screen.queryByRole('group', { name: 'History' })).toBeNull();
     expect(screen.queryByRole('button', { name: PIN_LABEL })).toBeNull();
     expect(screen.queryByRole('button', { name: MORE_LABEL })).toBeNull();
+    expect(document.querySelector('[data-part="more-slot"]')).toBeNull();
   });
 });

@@ -15,6 +15,7 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: true,
     value: live.value,
+    valueKind: 'scalar',
     displayValue: live.value.toFixed(2),
     units: '',
     precision: 2,

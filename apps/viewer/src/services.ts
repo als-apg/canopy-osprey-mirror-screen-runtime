@@ -3,7 +3,12 @@
 
 import { createPlanQueue } from './planQueue.js';
 import { createContext, useContext, useSyncExternalStore } from 'react';
-import type { HareConnectionStatus, HareHeartbeatState, PVService } from '@slaclab/canopy-client';
+import type {
+  HareConnectionStatus,
+  HareHeartbeatState,
+  PVService,
+  SubscribeOptions,
+} from '@slaclab/canopy-client';
 import {
   FormulaEngineService,
   HarePVService,
@@ -236,6 +241,11 @@ export function createServices(
         for (const listener of [...heartbeatListeners]) listener(state);
       },
     });
+    /** The channel's snapshot in the form `options` name, while it is connected. */
+    const connected = (pv: string, options?: SubscribeOptions) => {
+      const data = hare.getSnapshot(pv, options);
+      return data?.connected ? data : undefined;
+    };
     const writes: WriteBackend = {
       heartbeat: () => hare.heartbeat(),
       linkUp: () => hare.status === 'connected',
@@ -250,12 +260,24 @@ export function createServices(
       // configured; it does not say what kind of target it is.
       targetNotice: () => backend.getSnapshot().notice,
       controlLimits: (pv) => statedLimits(hare.getMeta(pv)),
+      // The served `writable` (Hare's meta): false refuses every write.
+      writable: (pv) => hare.getMeta(pv)?.writable ?? null,
+      // A channel with no snapshot has not answered: not connected.
+      connected: (pv) => connected(pv) !== undefined,
+      keep: (pv) => hare.subscribe(pv, () => {}),
       // The value the page holds for the channel, as its widgets and the
-      // dialog's "now" row read it.
-      currentValue: (pv) => {
-        const data = hare.getSnapshot(pv);
-        return data?.connected ? data.value : undefined;
-      },
+      // dialog's "now" row read it. `options` is the form: a write on
+      // elements asks for the numbers form, so a CHAR array reads as
+      // its bytes.
+      currentValue: (pv, options) => connected(pv, options)?.value,
+      // Read beside the value, from the same snapshot form: a write on
+      // elements of an array is sent only into a `waveform` with no server
+      // error. A channel not connected states neither.
+      valueKind: (pv, options) => connected(pv, options)?.valueKind ?? null,
+      // The states an enum channel lists, from the same snapshot: a write on
+      // one bit is sent only as the number of one of them.
+      states: (pv) => connected(pv)?.enumChoices ?? null,
+      error: (pv, options) => connected(pv, options)?.error ?? null,
       writes: () => ({ writes: backend.getSnapshot().writes, seen: writesSeen }),
       onWrites: (listener) => backend.subscribe(listener),
       // The plan queue exists only where the config names its route.
@@ -295,12 +317,14 @@ export function createServices(
   const mock = new MockPVService();
   const pv = new RoutedPVService({ 'loc://': locals }, mock);
   pv.connect();
+  // No Formula Engine: every formula, a rule's over machine channels
+  // included, evaluates in the page over the mock values, as in fixture mode.
   return {
     pv,
-    formulas: createLocalAwareFormulaSubscriber(locals, null),
+    formulas: createFixtureFormulaSubscriber(locals, mock),
     locals,
     valueSource: 'mock',
-    screenScope: scopeOver(mock, (l) => createLocalAwareFormulaSubscriber(l, null)),
+    screenScope: scopeOver(mock, (l) => createFixtureFormulaSubscriber(l, mock)),
   };
 }
 

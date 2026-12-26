@@ -1,0 +1,123 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "phoebus-enabled-rule",
+  "metadata": {
+    "title": "Phoebus Enabled Rule",
+    "source": {
+      "type": "hand-authored"
+    },
+    "size": {
+      "width": 360,
+      "height": 160
+    }
+  },
+  "macros": [],
+  "root": {
+    "id": "root",
+    "type": "absolute-canvas",
+    "props": {
+      "backgroundColor": "#f0f0f0",
+      "height": 160,
+      "width": 360
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 360,
+      "height": 160
+    },
+    "children": [
+      {
+        "id": "title",
+        "type": "text-label",
+        "props": {
+          "text": "Pump PHB:PUMP",
+          "fontSize": 16,
+          "foregroundColor": "#000000"
+        },
+        "geometry": {
+          "x": 20,
+          "y": 16,
+          "width": 300,
+          "height": 24
+        }
+      },
+      {
+        "id": "start",
+        "type": "regular-button",
+        "props": {
+          "label": "Start",
+          "actions": [
+            {
+              "type": "write_pv",
+              "pvName": "PHB:PUMP:START",
+              "value": 1
+            }
+          ],
+          "hoverLabel": "Starts the pump",
+          "hoverLabelAlways": true
+        },
+        "geometry": {
+          "x": 20,
+          "y": 60,
+          "width": 120,
+          "height": 36
+        },
+        "rules": [
+          {
+            "id": "r-001",
+            "name": "ready",
+            "targetProperty": "enabled",
+            "pvs": [
+              {
+                "name": "PHB:PUMP:READY",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "{0} == 1",
+                "value": true
+              }
+            ],
+            "default": false
+          }
+        ]
+      },
+      {
+        "id": "speed",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "PHB:PUMP:SPEED"
+        },
+        "geometry": {
+          "x": 160,
+          "y": 60,
+          "width": 160,
+          "height": 36
+        },
+        "rules": [
+          {
+            "id": "r-002",
+            "name": "ready",
+            "targetProperty": "enabled",
+            "pvs": [
+              {
+                "name": "PHB:PUMP:READY",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "{0} == 1",
+                "value": true
+              }
+            ],
+            "default": false
+          }
+        ]
+      }
+    ]
+  }
+}

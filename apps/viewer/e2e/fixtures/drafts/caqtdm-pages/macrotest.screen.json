@@ -1,0 +1,1319 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "macrotest",
+  "metadata": {
+    "title": "macrotest",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "macrotest.ui"
+    },
+    "size": {
+      "width": 892,
+      "height": 722
+    },
+    "colorMode": "light"
+  },
+  "macros": [
+    {
+      "name": "TEST",
+      "default": "${TEST}"
+    },
+    {
+      "name": "TEST1__RE1",
+      "default": "$(TEST1)",
+      "derivedFrom": {
+        "macro": "TEST1",
+        "pattern": "=[\\s\\S]*",
+        "replacement": ""
+      }
+    },
+    {
+      "name": "TEST4__RE1",
+      "default": "$(TEST4)",
+      "derivedFrom": {
+        "macro": "TEST4",
+        "pattern": "=[\\s\\S]*",
+        "replacement": ""
+      }
+    },
+    {
+      "name": "TEST5__RE1",
+      "default": "$(TEST)",
+      "derivedFrom": {
+        "macro": "TEST5",
+        "pattern": "\\S+",
+        "replacement": "${TEST1}"
+      }
+    },
+    {
+      "name": "TEST5__RE2",
+      "default": "RegExConst",
+      "derivedFrom": {
+        "macro": "TEST5",
+        "pattern": "\\S+",
+        "replacement": "${TEST1}"
+      }
+    },
+    {
+      "name": "TEST5__RE3",
+      "default": "chain constant test",
+      "derivedFrom": {
+        "macro": "TEST5",
+        "pattern": "\\S+",
+        "replacement": "${TEST1}"
+      }
+    },
+    {
+      "name": "TEST__RE1",
+      "default": "$(TEST{\"regex\":\"[1-2]+\",\"value\":\"HUI1HUIHUI\"})",
+      "derivedFrom": {
+        "macro": "TEST",
+        "pattern": "[1-2]+",
+        "replacement": "HUI1HUIHUI"
+      }
+    },
+    {
+      "name": "TEST__RE2",
+      "default": "$(TEST{\"regex\":\"([1,2]+)([3])\",\"value\":\"A\\\\2\"})",
+      "derivedFrom": {
+        "macro": "TEST",
+        "pattern": "([1,2]+)([3])",
+        "replacement": "A\\2"
+      }
+    },
+    {
+      "name": "TEST__RE3",
+      "default": "$(TEST{\"regex\":\"([1,2]+)([3])\",\"value\":\"A\\\\1\"})",
+      "derivedFrom": {
+        "macro": "TEST",
+        "pattern": "([1,2]+)([3])",
+        "replacement": "A\\1"
+      }
+    },
+    {
+      "name": "TEST__RE4",
+      "default": "$(TEST{\"regex\":\"([1,2]+)([3])\",\"value\":\"A\"})",
+      "derivedFrom": {
+        "macro": "TEST",
+        "pattern": "([1,2]+)([3])",
+        "replacement": "A"
+      }
+    },
+    {
+      "name": "TEST__RE5",
+      "default": "$(TEST{\"regex\":\"\\\\S+\",\"value\":\"HUI2HUIHUI\"})",
+      "derivedFrom": {
+        "macro": "TEST",
+        "pattern": "\\S+",
+        "replacement": "HUI2HUIHUI"
+      }
+    },
+    {
+      "name": "TEST__RE6",
+      "default": "$(TEST{\"regex\":\"\\\\S+\",\"value\":\"$(TEST1)\"})",
+      "derivedFrom": {
+        "macro": "TEST",
+        "pattern": "\\S+",
+        "replacement": "${TEST1}"
+      }
+    },
+    {
+      "name": "TEST1",
+      "default": "${TEST1}"
+    },
+    {
+      "name": "TEST4",
+      "default": "${TEST4}"
+    },
+    {
+      "name": "TEST5",
+      "default": "${TEST5}"
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 892,
+      "height": 722
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 892,
+      "height": 722
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "qwidget-container",
+        "props": {},
+        "geometry": {
+          "x": 23,
+          "y": 74,
+          "width": 857,
+          "height": 631
+        },
+        "children": [
+          {
+            "id": "w-003",
+            "type": "text-label",
+            "props": {
+              "text": "xyz$$876_A1245______",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 168,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_15 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-004",
+            "type": "text-label",
+            "props": {
+              "text": "12345abcd12345abcd12345abcd",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 126,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_14 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-005",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST5__RE1}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 425,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_30 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-006",
+            "type": "text-label",
+            "props": {
+              "text": "12345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 425,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_32 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-007",
+            "type": "text-label",
+            "props": {
+              "text": "$(TESTLEER=1$(TEST=2$(TEST3=3$(TEST4)3)2)1)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 531,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TEST4) is kept as written: it shows as $(TEST4) unless the caller passes TEST4 (as in caQtDM)",
+              "calabel_43 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-008",
+            "type": "text-label",
+            "props": {
+              "text": "->12345<-",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 574,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_50 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-009",
+            "type": "text-label",
+            "props": {
+              "text": "-><-",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 638,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_54 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-010",
+            "type": "text-label",
+            "props": {
+              "text": "______${TEST__RE1}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 147,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_8 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-011",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST5__RE2}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 403,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_29 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-012",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 104,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TEST) is kept as written: it shows as $(TEST) unless the caller passes TEST (as in caQtDM)",
+              "calabel_10 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-013",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST5=This} ${TEST5=is} ${TEST5=a} ${TEST5=macro} ${TEST5=test}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 360,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_25 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-014",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST__RE2}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 318,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_22 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-015",
+            "type": "text-label",
+            "props": {
+              "text": "A345",
+              "align": "right",
+              "fontSize": 20
+            },
+            "geometry": {
+              "x": 455,
+              "y": 318,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "label_4 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-016",
+            "type": "text-label",
+            "props": {
+              "text": "12345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 104,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_13 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-017",
+            "type": "text-label",
+            "props": {
+              "text": "->${TESTLEER=Error}<-",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 638,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_53 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-018",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST)-$(TESTLEER)$(TEST)=0",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 617,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TEST) is kept as written: it shows as $(TEST) unless the caller passes TEST (as in caQtDM)",
+              "text macro $(TESTLEER) is kept as written: it shows as $(TESTLEER) unless the caller passes TESTLEER (as in caQtDM)",
+              "calabel_48 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-019",
+            "type": "text-label",
+            "props": {
+              "text": "chain constant test",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 467,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_36 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-020",
+            "type": "text-label",
+            "props": {
+              "text": "xyz$$876_${TEST__RE3}______",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 168,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_9 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-021",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST__RE4}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 275,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_7 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-022",
+            "type": "text-label",
+            "props": {
+              "text": "HUI2HUIHUI 12345 abcd12345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 232,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_20 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-023",
+            "type": "text-label",
+            "props": {
+              "text": "not resolved Macro !!!!!!",
+              "align": "right",
+              "fontSize": 20
+            },
+            "geometry": {
+              "x": 455,
+              "y": 254,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "label is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-024",
+            "type": "text-label",
+            "props": {
+              "text": "->${TESTLEER=not OK}$(TEST=${TEST3=Boing})${TEST4=}<-",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 574,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_45 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-025",
+            "type": "text-label",
+            "props": {
+              "text": "RegExConst",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 403,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_31 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-026",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST2),not Resolved Macro=OK",
+              "align": "right",
+              "fontSize": 13
+            },
+            "geometry": {
+              "x": 455,
+              "y": 659,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "label_6 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-027",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST__RE5} ${TEST} $(TEST1)$(TEST)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 232,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "caQtDM regex macro $(TEST{...}) names no replacement value; it is the plain macro TEST",
+              "text macro $(TEST1) is kept as written: it shows as $(TEST1) unless the caller passes TEST1 (as in caQtDM)",
+              "text macro $(TEST) is kept as written: it shows as $(TEST) unless the caller passes TEST (as in caQtDM)",
+              "calabel_19 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-028",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST)$(TEST1)$(TEST)$(TEST1)$(TEST)$(TEST1)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 126,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TEST) is kept as written: it shows as $(TEST) unless the caller passes TEST (as in caQtDM)",
+              "text macro $(TEST1) is kept as written: it shows as $(TEST1) unless the caller passes TEST1 (as in caQtDM)",
+              "calabel_11 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-029",
+            "type": "text-label",
+            "props": {
+              "text": "This is a macro test",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 360,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_26 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-030",
+            "type": "text-label",
+            "props": {
+              "text": "abcd",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 489,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_39 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-031",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST}$(TEST1)$(TEST)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 211,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "caQtDM regex macro $(TEST{...}) names no replacement value; it is the plain macro TEST",
+              "text macro $(TEST1) is kept as written: it shows as $(TEST1) unless the caller passes TEST1 (as in caQtDM)",
+              "text macro $(TEST) is kept as written: it shows as $(TEST) unless the caller passes TEST (as in caQtDM)",
+              "calabel_12 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-032",
+            "type": "text-label",
+            "props": {
+              "text": "$(TESTLEER)-$(TEST)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 595,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TESTLEER) is kept as written: it shows as $(TESTLEER) unless the caller passes TESTLEER (as in caQtDM)",
+              "text macro $(TEST) is kept as written: it shows as $(TEST) unless the caller passes TEST (as in caQtDM)",
+              "calabel_46 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-033",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST__RE6} ${TEST} $(TEST1)$(TEST)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 339,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "caQtDM regex macro $(TEST{...}) names no replacement value; it is the plain macro TEST",
+              "text macro $(TEST1) is kept as written: it shows as $(TEST1) unless the caller passes TEST1 (as in caQtDM)",
+              "text macro $(TEST) is kept as written: it shows as $(TEST) unless the caller passes TEST (as in caQtDM)",
+              "calabel_23 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-034",
+            "type": "text-label",
+            "props": {
+              "text": "A1245",
+              "align": "right",
+              "fontSize": 20
+            },
+            "geometry": {
+              "x": 455,
+              "y": 296,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "label_3 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-035",
+            "type": "text-label",
+            "props": {
+              "text": "->12345<-",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 510,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_42 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-036",
+            "type": "text-label",
+            "props": {
+              "text": "-12345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 595,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_47 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-037",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST5=$(TEST4=${TEST3=chain constant test}))",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 467,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_35 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-038",
+            "type": "text-label",
+            "props": {
+              "text": "chain constant test",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 446,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_34 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-039",
+            "type": "text-label",
+            "props": {
+              "text": "12345abcd12345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 211,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_18 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-040",
+            "type": "text-label",
+            "props": {
+              "text": "A45",
+              "align": "right",
+              "fontSize": 20
+            },
+            "geometry": {
+              "x": 455,
+              "y": 275,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "label_2 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-041",
+            "type": "text-label",
+            "props": {
+              "text": "$(TESTLEER)<-LEER",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 553,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TESTLEER) is kept as written: it shows as $(TESTLEER) unless the caller passes TESTLEER (as in caQtDM)",
+              "calabel_44 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-042",
+            "type": "text-label",
+            "props": {
+              "text": "abcd 12345 abcd12345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 339,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_24 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-043",
+            "type": "text-label",
+            "props": {
+              "text": "12345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 382,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_28 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-044",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST2),not Resolved Macro=OK",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 659,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TEST2) is kept as written: it shows as $(TEST2) unless the caller passes TEST2 (as in caQtDM)",
+              "calabel_55 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-045",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST5__RE3}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 446,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_33 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-046",
+            "type": "text-label",
+            "props": {
+              "text": " ${TEST=Error!!}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 382,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_27 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-047",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST5=$(TEST4=$(TEST3=${TEST1__RE1})))",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 489,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_37 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-048",
+            "type": "text-label",
+            "props": {
+              "text": "<-LEER",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 553,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_51 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-049",
+            "type": "text-label",
+            "props": {
+              "text": "123451234512345123451234512345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 190,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_17 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-050",
+            "type": "text-label",
+            "props": {
+              "text": "______HUI2HUIHUI345",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 147,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_16 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-051",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST)$(TEST)$(TEST)$(TEST)$(TEST)$(TEST)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 190,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TEST) is kept as written: it shows as $(TEST) unless the caller passes TEST (as in caQtDM)",
+              "calabel_2 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-052",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST5=->$(TEST=$(TEST3=${TEST4__RE1}))<-)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 510,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_40 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-053",
+            "type": "text-label",
+            "props": {
+              "text": "12345-12345=0",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 617,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_49 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-054",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST__RE3}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 296,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_21 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-055",
+            "type": "text-label",
+            "props": {
+              "text": "",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 455,
+              "y": 531,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_52 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-056",
+            "type": "text-label",
+            "props": {
+              "text": "$(TEST2)",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 254,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "text macro $(TEST2) is kept as written: it shows as $(TEST2) unless the caller passes TEST2 (as in caQtDM)",
+              "calabel is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-057",
+            "type": "text-label",
+            "props": {
+              "text": "${TEST2=1};${TEST2=2};${TEST2=3};${TEST2=4};${TEST2=5};${TEST2=6}",
+              "align": "center",
+              "foregroundColor": "#000000",
+              "fontSize": 10
+            },
+            "geometry": {
+              "x": 32,
+              "y": 681,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "calabel_56 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          },
+          {
+            "id": "w-058",
+            "type": "text-label",
+            "props": {
+              "text": "1;2;3;4;5;6",
+              "align": "right",
+              "fontSize": 13
+            },
+            "geometry": {
+              "x": 455,
+              "y": 681,
+              "width": 416,
+              "height": 15
+            },
+            "warnings": [
+              "label_7 is placed by a Qt layout; its geometry is approximated from the layout's rect (equal split, size hints and stretch not modelled)"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "w-059",
+        "type": "frame",
+        "props": {
+          "shape": "box",
+          "shadow": "sunken",
+          "lineWidth": 1,
+          "lineColor": "#949494"
+        },
+        "geometry": {
+          "x": 12,
+          "y": 8,
+          "width": 892,
+          "height": 59
+        },
+        "children": [
+          {
+            "id": "w-060",
+            "type": "text-label",
+            "props": {
+              "text": "complex macro test",
+              "align": "center",
+              "fontSize": 31
+            },
+            "geometry": {
+              "x": 18,
+              "y": 14,
+              "width": 879,
+              "height": 47
+            },
+            "warnings": [
+              "label_5 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+            ]
+          }
+        ],
+        "warnings": [
+          "caframe overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      },
+      {
+        "id": "w-061",
+        "type": "text-label",
+        "props": {
+          "text": "chain constant test",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 12
+        },
+        "geometry": {
+          "x": 760,
+          "y": 600,
+          "width": 424,
+          "height": 17
+        },
+        "warnings": [
+          "calabel_38 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      },
+      {
+        "id": "w-062",
+        "type": "text-label",
+        "props": {
+          "text": "abcd",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 10
+        },
+        "geometry": {
+          "x": 710,
+          "y": 550,
+          "width": 424,
+          "height": 15
+        },
+        "warnings": [
+          "calabel_41 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      }
+    ]
+  }
+}

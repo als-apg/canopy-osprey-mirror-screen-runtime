@@ -24,8 +24,10 @@
 //
 // An action pressed in a screen's own head needs that screen's record, which
 // is not the active one's when another tile has the focus: screenRecordOf
-// finds it among the mounted screens by category, id and macros, which no two
-// open screens of a page share.
+// finds it among the mounted screens by category, id and the macros it was
+// given, which no two open screens of a page share. The macros in the record
+// are the ones the screen is drawn with, which differ once it reloaded itself
+// with a replaced one.
 
 import { useLayoutEffect, useRef } from 'react';
 import { buildRecord, cutRecord } from '@slaclab/canopy-screen-runtime';
@@ -59,8 +61,20 @@ export type RecordSource = () => Omit<BuildRecordInput, 'origin' | 'now'> | null
 
 let provider: RecordSource | null = null;
 
-/** The sources of every mounted screen, active or not. */
-const mounted = new Set<RecordSource>();
+/** Which open screen it is: its category, id and the macros it was given. */
+interface ScreenAddress {
+  readonly category: string;
+  readonly id: string;
+  readonly macros: Readonly<Record<string, string>>;
+}
+
+interface MountedScreen {
+  readonly address: ScreenAddress;
+  readonly source: RecordSource;
+}
+
+/** Every mounted screen, active or not. */
+const mounted = new Set<() => MountedScreen>();
 
 /**
  * Makes `source` the page's record provider, until the returned function is
@@ -82,7 +96,7 @@ function limit(value: number | undefined, name: string): number | undefined {
   return value;
 }
 
-/** The active screen's record as Contract 3 states it, or `null`: see the header. */
+/** The active screen's record, or `null`: see the header. */
 export function screenRecord(
   options: ScreenRecordOptions = {},
   now: () => Date = () => new Date()
@@ -115,23 +129,20 @@ function sameMacros(
  * failed to load.
  */
 export function screenRecordOf(
-  screen: {
-    readonly category: string;
-    readonly id: string;
-    readonly macros: Readonly<Record<string, string>>;
-  },
+  screen: ScreenAddress,
   now: () => Date = () => new Date()
 ): string | null {
-  for (const source of mounted) {
-    const input = source();
+  for (const read of mounted) {
+    const { address, source } = read();
     if (
-      input === null ||
-      input.screen.category !== screen.category ||
-      input.screen.id !== screen.id ||
-      !sameMacros(input.screen.macros, screen.macros)
+      address.category !== screen.category ||
+      address.id !== screen.id ||
+      !sameMacros(address.macros, screen.macros)
     ) {
       continue;
     }
+    const input = source();
+    if (input === null) continue;
     const record = buildRecord({ ...input, origin: 'window', now: now() });
     return JSON.stringify(cutRecord(record, RECORD_MAX_BYTES));
   }
@@ -146,16 +157,20 @@ export function publishScreenRecord(): void {
 
 /**
  * Registers `source` as the page's record provider while `active`, and for
- * screenRecordOf while mounted. The latest `source` is read at each call, so
- * it may be a new function every render.
+ * screenRecordOf under `address` while mounted. The latest `address` and
+ * `source` are read at each call, so they may be new every render.
  */
-export function useRecordProvider(active: boolean, source: RecordSource): void {
-  const latest = useRef(source);
+export function useRecordProvider(
+  active: boolean,
+  address: ScreenAddress,
+  source: RecordSource
+): void {
+  const latest = useRef<MountedScreen>({ address, source });
   useLayoutEffect(() => {
-    latest.current = source;
+    latest.current = { address, source };
   });
   useLayoutEffect(() => {
-    const own: RecordSource = () => latest.current();
+    const own = () => latest.current;
     mounted.add(own);
     return () => {
       mounted.delete(own);
@@ -164,6 +179,6 @@ export function useRecordProvider(active: boolean, source: RecordSource): void {
   useLayoutEffect(() => {
     if (!active) return;
     publishScreenRecord();
-    return provideRecord(() => latest.current());
+    return provideRecord(() => latest.current.source());
   }, [active]);
 }

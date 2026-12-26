@@ -55,6 +55,11 @@ export interface ActionHostDeps {
   pvInfo?(pv: string): PVInfo | null;
   /** Where saved value sets are kept; absent where the host keeps none. */
   valueSets?: ValueSetStore;
+  /**
+   * Maximize the host's tile (`maximize_display`); absent where screens are
+   * not tiled, and the screen page then asks for full screen instead.
+   */
+  maximize?(fullScreen: boolean): void;
 }
 
 /** The two routes a screen renders under. */
@@ -183,6 +188,7 @@ export function createActionHost(deps: ActionHostDeps): ActionHost {
     ...(deps.pvDetails ? { pvDetails: deps.pvDetails } : {}),
     ...(deps.pvInfo ? { pvInfo: deps.pvInfo } : {}),
     ...(deps.valueSets ? { valueSets: deps.valueSets } : {}),
+    ...(deps.maximize ? { maximize: deps.maximize } : {}),
   };
 }
 
@@ -233,6 +239,8 @@ export interface WorkspaceTabs {
   addToPlot?(pv: string): void;
   /** The correlation plot's X pick and its plot. */
   correlation?: CorrelationHost;
+  /** Maximize the tile showing the host's tab, over the other tiles. */
+  maximize?(): void;
 }
 
 /** What a PV's right-click menu reaches beyond the screen, fixed per page. */
@@ -330,6 +338,7 @@ function routerActionHost(
         }
       : {}),
     ...(pvInfo ? { pvInfo } : {}),
+    ...(tabs()?.maximize ? { maximize: () => tabs()?.maximize?.() } : {}),
     ...(features.valueSetsPath
       ? { valueSets: createValueSetStore(features.valueSetsPath, document.baseURI) }
       : {}),

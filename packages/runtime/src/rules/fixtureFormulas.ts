@@ -1,4 +1,5 @@
 // Fixture-mode FormulaSubscriber: every FormulaSpec evaluates in the page.
+// The viewer's standalone mock mode uses it too, over its mock PV service.
 //
 // In fixture mode there is no Formula Engine. Rule ladders, formula-arm rules and
 // `formula://` widget channels (ScreenPVService subscribes through the

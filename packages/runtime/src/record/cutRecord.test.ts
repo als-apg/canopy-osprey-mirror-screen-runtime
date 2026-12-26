@@ -4,6 +4,7 @@
 // cut record still validates against screen-record.schema.json.
 
 import { describe, expect, it } from 'vitest';
+import { arrayWrite } from './arrayWrite.js';
 import { cutRecord, recordBytes } from './cutRecord.js';
 import type {
   ScreenRecord,
@@ -11,32 +12,11 @@ import type {
   ScreenRecordWidget,
   ScreenRecordWrite,
 } from './types.js';
-
-import schema from './screen-record.schema.json' with { type: 'json' };
-
-interface Ajv2020 {
-  compile(schema: object): ((data: unknown) => boolean) & { errors?: unknown[] | null };
-}
-
-// ajv is loaded through @slaclab/canopy-screen-ir, as in schema.test.ts.
-async function loadAjv(): Promise<new (options: object) => Ajv2020> {
-  const nodeModule = 'node:module';
-  const { createRequire } = (await import(/* @vite-ignore */ nodeModule)) as {
-    createRequire(from: string): { (id: string): unknown; resolve(id: string): string };
-  };
-  const irSchema = createRequire(import.meta.url).resolve('@slaclab/canopy-screen-ir/schema.json');
-  const ajv = createRequire(irSchema)('ajv/dist/2020') as {
-    default: new (options: object) => Ajv2020;
-  };
-  return ajv.default;
-}
-
-const Ajv = await loadAjv();
-const validate = new Ajv({ allErrors: true, strict: true }).compile(schema);
+import { validateRecord } from '../../test/recordSchema.js';
 
 function expectValid(record: ScreenRecord): void {
-  const ok = validate(record);
-  expect(validate.errors ?? []).toEqual([]);
+  const ok = validateRecord(record);
+  expect(validateRecord.errors ?? []).toEqual([]);
   expect(ok).toBe(true);
 }
 
@@ -411,5 +391,47 @@ describe('cutRecord', () => {
     expect(out.truncated).toBeNull();
     expect(out.widgets).toHaveLength(2000);
     expect(recordBytes(out)).toBeLessThanOrEqual(1 << 20);
+  });
+});
+
+describe('writes of an array', () => {
+  const edits = (count: number, length: number, cells: number): ScreenRecordWrite[] =>
+    range(count, (i) => {
+      const before = range(length, (k) => Math.sin(k / 7) * 3.3);
+      const named = range(cells, (k) => (i + k) % length);
+      const after = before.map((value, k) => (named.includes(k) ? 9.5 : value));
+      return {
+        at: '2026-12-21T16:01:00.000Z',
+        channel: 'SR:WAVE',
+        array: arrayWrite(before, after, named),
+        outcome: 'confirmed',
+      };
+    });
+  const small = (i: number): ScreenRecordWidget => {
+    const widget = i < 5 ? setpoint(i) : readback(i);
+    const [only] = widget.channels;
+    return { ...widget, channels: [{ ...only!, severity: undefined, limits: undefined }] };
+  };
+
+  it('leave every widget in the inline record: one element of 500 edited', () => {
+    const r = JSON.parse(
+      JSON.stringify(record({ widgets: range(60, small), writes: edits(1, 500, 1) }))
+    ) as ScreenRecord;
+    const out = cutRecord(r, 16384);
+    expect(out.widgets).toHaveLength(60);
+    expect(out.writes).toEqual(r.writes);
+    expect(out.writes[0]!.array!.changed).toHaveLength(1);
+    expectValid(out);
+  });
+
+  it('leave every widget and write in the full record: 30 edits of 1000 elements', () => {
+    const r = record({ widgets: range(60, readback), writes: edits(30, 1000, 1) });
+    expect(cutRecord(r, 1048576)).toBe(r);
+  });
+
+  it('are bounded whatever they change: a pasted array of 4096', () => {
+    const [edit] = edits(1, 4096, 4096);
+    expect(edit!.array).toMatchObject({ length: 4096, more: 4080 });
+    expect(JSON.stringify(edit).length).toBeLessThan(1200);
   });
 });

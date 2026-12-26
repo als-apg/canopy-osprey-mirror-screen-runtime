@@ -18,6 +18,10 @@
 //     in the registry's order, that offers a write for it. A channel recorded
 //     whole is asked only of controls that write it whole, one recorded by
 //     bits only of controls on those bits.
+//   - On an enum channel every number is another state, so its bits make one
+//     row and one write, of the recorded state: only when all of them are
+//     offered and turn the state the channel holds into the recorded one. The
+//     channel ends on that state or stays where it was.
 //   - Everything else the reply names is listed as not restorable, with the
 //     reason. So is a row whose password was not given.
 //   - The writes go through the screen's write gate, behind its dialog. Just
@@ -27,7 +31,7 @@
 //     channel are sent with a pause between them, and the run stops while the
 //     channel does not hold the bit sent before: the next word would undo it.
 
-import { valueToSend } from '@slaclab/canopy-screen-widgets';
+import { KIND_CHANGED, valueToSend } from '@slaclab/canopy-screen-widgets';
 import type { LiveRegistry, WriteContent, WriteRequest } from '@slaclab/canopy-screen-widgets';
 import type { CanopyScreenStatus } from '../screenStatus.js';
 import type { ScreenWriteGate, WriteBackend } from '../writeGate/gate.js';
@@ -43,8 +47,8 @@ export interface RestoreReply {
   readonly target: { readonly label: string | null; readonly binding: string | null };
   readonly screen: { readonly category: string; readonly id: string };
   readonly macros: Readonly<Record<string, string>>;
-  /** By channel; null for a value that cannot be read. */
-  readonly values: ReadonlyMap<string, RecordedSetpoint | null>;
+  /** By channel; `array` for an array, which has no value here, null for a value that cannot be read. */
+  readonly values: ReadonlyMap<string, RecordedSetpoint | 'array' | null>;
   /** The record was cut to its size limit, so setpoints may be missing from it. */
   readonly truncated: boolean;
 }
@@ -57,8 +61,11 @@ export interface RestorePage {
   readonly status: CanopyScreenStatus;
   readonly category: string | undefined;
   readonly id: string | undefined;
+  /** The macros the screen is drawn with, as its record states them. */
   readonly macros: Readonly<Record<string, string>>;
   readonly registry: LiveRegistry;
+  /** Which drawing of the screen it is: another one after each reload. */
+  readonly drawing: string;
   /** Null where the page writes to no machine. */
   readonly gate: ScreenWriteGate | null;
   readonly writes: WriteBackend | undefined;
@@ -84,10 +91,11 @@ function parseTarget(raw: unknown): RestoreReply['target'] | null {
   return isTextOrNull(label) && isTextOrNull(binding) ? { label, binding } : null;
 }
 
-/** One recorded setpoint, or null when any part of it cannot be read. */
-function parseSetpoint(raw: unknown): RecordedSetpoint | null {
+/** One recorded setpoint: `array` for an array the host names without a value, null when any part cannot be read. */
+function parseSetpoint(raw: unknown): RecordedSetpoint | 'array' | null {
   if (!isRecord(raw)) return null;
   const { kind, raw: value, display = null, bits } = raw;
+  if ((kind === 'waveform' || kind === 'image') && value === undefined) return 'array';
   if (kind !== 'scalar' && kind !== 'enum' && kind !== 'string') return null;
   if (typeof value !== 'number' && typeof value !== 'string') return null;
   if (!isTextOrNull(display)) return null;
@@ -215,11 +223,17 @@ function unready(reply: RestoreReply, page: RestorePage): string | null {
 
 // ---- the rows --------------------------------------------------------------
 
-/** A row to write, and how to ask its control for it again. */
-interface PlannedRow {
+/** A control's write, and how to ask the control for it again. */
+interface Offered {
   readonly name: string;
   readonly row: RestoreRow;
   readonly again: () => RestoreAnswer;
+}
+
+/** A row to write: one control's write, or the bits of one enum channel in one write. */
+interface PlannedRow {
+  readonly write: WriteRequest;
+  readonly controls: readonly Offered[];
 }
 
 interface Unwritten {
@@ -238,7 +252,7 @@ function offerFor(
   channel: string,
   bit: number | null,
   recorded: RecordedSetpoint
-): Omit<PlannedRow, 'name'> | { readonly reason: string } {
+): Omit<Offered, 'name'> | { readonly reason: string } {
   let refused: string | null = null;
   for (const { key, channels } of registry.entries()) {
     const writesIt = channels.some(
@@ -269,23 +283,105 @@ function offerFor(
 /** What the controls mounted now offer for the reply, and what they do not. */
 function planRows(
   registry: LiveRegistry,
+  writes: WriteBackend | undefined,
   values: RestoreReply['values']
 ): { rows: PlannedRow[]; unwritten: Unwritten[] } {
   const rows: PlannedRow[] = [];
   const unwritten: Unwritten[] = [];
   for (const [channel, recorded] of values) {
-    if (recorded === null) {
-      unwritten.push({ channel, reason: 'The recorded value cannot be read' });
+    if (recorded === null || recorded === 'array') {
+      const reason =
+        recorded === null ? 'The recorded value cannot be read' : 'An array is not restored';
+      unwritten.push({ channel, reason });
       continue;
     }
-    for (const bit of recorded.bits ?? [null]) {
-      const name = bit === null ? channel : `${channel} bit ${bit}`;
-      const offered = offerFor(registry, channel, bit, recorded);
-      if ('reason' in offered) unwritten.push({ channel: name, reason: offered.reason });
-      else rows.push({ name, ...offered });
+    const offers = (recorded.bits ?? [null]).map((bit) => ({
+      name: bit === null ? channel : `${channel} bit ${bit}`,
+      ...offerFor(registry, channel, bit, recorded),
+    }));
+    if (recorded.bits !== null && isEnum(writes, channel, recorded)) {
+      const planned = planBits(writes, recorded, offers);
+      rows.push(...planned.rows);
+      unwritten.push(...planned.unwritten);
+      continue;
+    }
+    for (const offered of offers) {
+      if ('reason' in offered) unwritten.push({ channel: offered.name, reason: offered.reason });
+      else rows.push({ write: offered.row.write, controls: [offered] });
     }
   }
   return { rows, unwritten };
+}
+
+type NamedOffer = { readonly name: string } & ReturnType<typeof offerFor>;
+
+/** Whether the channel holds named states now, or did when it was recorded. */
+function isEnum(
+  writes: WriteBackend | undefined,
+  channel: string,
+  recorded: RecordedSetpoint
+): boolean {
+  return recorded.kind === 'enum' || writes?.valueKind?.(channel) === 'enum';
+}
+
+/**
+ * Whether the bits of `row` turn what its channel holds now into the state the
+ * row writes. That it is a state, of the recorded name, is for the control's
+ * offer to say, and for the gate at the send.
+ */
+function leadsThere(backend: WriteBackend | undefined, { write, controls }: PlannedRow): boolean {
+  let word = backend?.currentValue?.(write.pv);
+  for (const { row } of controls) word = valueToSend(row.write, word) ?? undefined;
+  return word === write.value;
+}
+
+/** The row of the recorded bits of one enum channel, or why there is none. */
+function planBits(
+  writes: WriteBackend | undefined,
+  recorded: RecordedSetpoint,
+  offers: readonly NamedOffer[]
+): { rows: PlannedRow[]; unwritten: Unwritten[] } {
+  const refused = offers.find((offer) => 'reason' in offer);
+  if (refused !== undefined) return { rows: [], unwritten: withoutOne(offers, refused.name) };
+  const controls = offers.filter((offer) => 'row' in offer);
+  const said = controls.flatMap(({ row }) => row.write.say?.text ?? []);
+  const row = {
+    write: {
+      pv: controls[0]!.row.write.pv,
+      value: recorded.raw,
+      // The row names the bits it stands for and keeps what each control says.
+      say: {
+        text: [`One write for ${listOf(recorded.bits!)}.`, ...new Set(said)].join(' '),
+        ...(controls.some(({ row }) => row.write.say?.kind === 'consequence')
+          ? { kind: 'consequence' as const }
+          : {}),
+      },
+    },
+    controls,
+  };
+  return leadsThere(writes, row)
+    ? { rows: [row], unwritten: [] }
+    : { rows: [], unwritten: offers.map(({ name }) => ({ channel: name, reason: NOT_THERE })) };
+}
+
+/** "bit 0", "bits 0 and 1", "bits 0, 1 and 3". */
+function listOf(bits: readonly number[]): string {
+  if (bits.length === 1) return `bit ${bits[0]}`;
+  return `bits ${bits.slice(0, -1).join(', ')} and ${bits.at(-1)}`;
+}
+
+/** Why the bits of an enum channel are not written. */
+const NOT_THERE = 'The recorded bits do not turn the present state into the recorded one';
+
+/** The controls of a row that is not written because the one named `missing` cannot be. */
+function withoutOne(
+  rows: readonly { readonly name: string; readonly reason?: string }[],
+  missing: string
+): Unwritten[] {
+  return rows.map(({ name, reason }) => ({
+    channel: name,
+    reason: reason ?? `The state is restored only with all its bits, and ${missing} is not`,
+  }));
 }
 
 /** Whether a control still offers the write the operator confirmed. */
@@ -295,6 +391,7 @@ function sameRow(a: RestoreRow, b: RestoreRow): boolean {
     a.write.value === b.write.value &&
     a.write.bit?.index === b.write.bit?.index &&
     a.write.bit?.on === b.write.bit?.on &&
+    a.write.bit?.signed === b.write.bit?.signed &&
     a.write.chosen === b.write.chosen &&
     (a.askPassword === null) === (b.askPassword === null)
   );
@@ -320,25 +417,42 @@ export async function restoreSetpoints(
   const page = read();
   const refused = unready(reply, page);
   if (refused !== null) return refused;
-  const { registry, writes } = page;
+  const { registry, writes, drawing } = page;
   const gate = page.gate!;
   const binding = bindingOf(page);
   /** Why the page is no longer the one of the click, or null. */
   const moved = (): string | null => {
     const now = read();
-    if (now.registry !== registry || now.gate !== gate) return 'The screen changed';
+    if (now.registry !== registry || now.gate !== gate || now.drawing !== drawing) {
+      return 'The screen changed';
+    }
     return (
       unready(reply, now) ?? (bindingOf(now) === binding ? null : 'The target changed since then')
     );
   };
 
-  const { rows: offered, unwritten } = planRows(registry, reply.values);
+  const { rows: offered, unwritten } = planRows(registry, writes, reply.values);
+  // What is written, and in how many writes, was planned for these.
+  const kindOf = (pv: string) => writes?.valueKind?.(pv) ?? null;
+  const kinds = new Map(offered.map(({ write }) => [write.pv, kindOf(write.pv)]));
   const rows: PlannedRow[] = [];
   for (const planned of offered) {
-    const { askPassword } = planned.row;
-    const granted = askPassword === null || (await askPassword().catch(() => false));
-    if (granted) rows.push(planned);
-    else unwritten.push({ channel: planned.name, reason: 'Its password was not given' });
+    let missing: string | null = null;
+    for (const { name, row } of planned.controls) {
+      // The prompt before it is closed by a reload too: no other one is opened.
+      const since = moved();
+      if (since !== null) return since;
+      if (row.askPassword === null || (await row.askPassword().catch(() => false))) continue;
+      missing = name;
+      break;
+    }
+    if (missing === null) rows.push(planned);
+    else {
+      const names = planned.controls.map(({ name }) =>
+        name === missing ? { name, reason: 'Its password was not given' } : { name }
+      );
+      unwritten.push(...withoutOne(names, missing));
+    }
   }
   // Asking for passwords takes as long as the operator does.
   const since = moved();
@@ -346,33 +460,39 @@ export async function restoreSetpoints(
 
   const isEarlierBit = (at: number) => (other: PlannedRow, i: number) =>
     i < at &&
-    other.row.write.bit !== undefined &&
-    rows[at]!.row.write.bit !== undefined &&
-    other.row.write.pv === rows[at]!.row.write.pv;
+    other.write.bit !== undefined &&
+    rows[at]!.write.bit !== undefined &&
+    other.write.pv === rows[at]!.write.pv;
   const sentBefore = gate.writeLog().length;
   const check = (_: WriteRequest, at: number): string | null => {
     const gone = moved();
     if (gone !== null) return gone;
-    const { row, again } = rows[at]!;
-    const answer = again();
-    if ('reason' in answer) return answer.reason;
-    if (!sameRow(answer.row, row)) return 'The control would send another value now';
+    const { write, controls } = rows[at]!;
+    for (const { row, again } of controls) {
+      const answer = again();
+      if ('reason' in answer) return answer.reason;
+      if (!sameRow(answer.row, row)) return 'The control would send another value now';
+    }
+    if (kindOf(write.pv) !== kinds.get(write.pv)) return KIND_CHANGED;
+    // The controls each write a bit and the row the whole state.
+    const joined = write !== controls[0]!.row.write;
+    if (joined && !leadsThere(writes, rows[at]!)) return NOT_THERE;
     const last = gate
       .writeLog()
       .slice(sentBefore)
-      .findLast(({ channel }) => channel === row.write.pv);
+      .findLast(({ channel }) => channel === write.pv);
     if (last !== undefined) {
-      const now = writes?.currentValue?.(row.write.pv);
+      const now = writes?.currentValue?.(write.pv);
       const undone = rows
         .filter(isEarlierBit(at))
-        .some(({ row: { write } }) => holdsBit(write, last.value) && !holdsBit(write, now));
+        .some(({ write }) => holdsBit(write, last.value) && !holdsBit(write, now));
       if (undone) return 'The channel does not show the bit written before it';
     }
     return null;
   };
 
   await gate.run(
-    rows.map(({ row: { write } }, at) =>
+    rows.map(({ write }, at) =>
       rows.some(isEarlierBit(at)) ? { ...write, waitBefore: BIT_PAUSE_S } : write
     ),
     {

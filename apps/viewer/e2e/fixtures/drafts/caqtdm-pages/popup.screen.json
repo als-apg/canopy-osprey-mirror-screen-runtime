@@ -1,0 +1,183 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "popup",
+  "metadata": {
+    "title": "popup",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "popup.ui"
+    },
+    "size": {
+      "width": 191,
+      "height": 75
+    },
+    "colorMode": "light"
+  },
+  "macros": [
+    {
+      "name": "DEVICE",
+      "default": "${DEVICE}"
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 191,
+      "height": 75
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 191,
+      "height": 75
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "pv-label",
+        "props": {
+          "pv": "${DEVICE}",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 11,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "outlineColor": "#000000",
+          "outlineStyle": "outset",
+          "outlineWidth": 1,
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 10,
+          "y": 10,
+          "width": 81,
+          "height": 16
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "pv-label",
+        "props": {
+          "pv": "ACM:COUNT:1",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 11,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "outlineColor": "#000000",
+          "outlineStyle": "outset",
+          "outlineWidth": 1,
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 100,
+          "y": 10,
+          "width": 81,
+          "height": 16
+        }
+      },
+      {
+        "id": "w-004",
+        "type": "pv-label",
+        "props": {
+          "pv": "ACM:COUNT:1",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 11,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "outlineColor": "#000000",
+          "outlineStyle": "outset",
+          "outlineWidth": 1,
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 10,
+          "y": 30,
+          "width": 81,
+          "height": 16
+        }
+      },
+      {
+        "id": "w-005",
+        "type": "pv-label",
+        "props": {
+          "pv": "ACM:COUNT:1",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 11,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "outlineColor": "#000000",
+          "outlineStyle": "outset",
+          "outlineWidth": 1,
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 100,
+          "y": 30,
+          "width": 81,
+          "height": 16
+        }
+      },
+      {
+        "id": "w-006",
+        "type": "pv-label",
+        "props": {
+          "pv": "ACM:COUNT:1",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 11,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "outlineColor": "#000000",
+          "outlineStyle": "outset",
+          "outlineWidth": 1,
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 10,
+          "y": 50,
+          "width": 81,
+          "height": 16
+        }
+      },
+      {
+        "id": "w-007",
+        "type": "pv-label",
+        "props": {
+          "pv": "ACM:COUNT:1",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 11,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "outlineColor": "#000000",
+          "outlineStyle": "outset",
+          "outlineWidth": 1,
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 100,
+          "y": 50,
+          "width": 81,
+          "height": 16
+        }
+      }
+    ]
+  }
+}

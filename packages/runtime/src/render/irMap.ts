@@ -9,6 +9,8 @@
 // NOT handled here (the renderer special-cases them before lookup):
 //  - `absolute-canvas` → a chrome-less positioned container (no component)
 //  - `embedded-display` → recursive screen embedding
+//  - `macro-chooser` → the macro chooser (macroChooser.tsx), which replaces a
+//    macro of the top screen and can reload it
 //  - `unknown-widget` and any unmapped IR type → labeled placeholder box
 //
 // `related-display-button` renders as a plain button; its open-display action
@@ -83,11 +85,19 @@ function scrollPolicy(v: unknown): 'scroll' | 'hidden' | 'auto' {
 const FRAME_SHAPES: readonly string[] = [
   'box',
   'panel',
+  'styled-panel',
+  'win-panel',
   'horizontal-line',
   'vertical-line',
   'no-frame',
 ];
 const FRAME_SHADOWS: readonly string[] = ['plain', 'raised', 'sunken'];
+
+/** A width in px: a number at least 0. */
+function width(v: unknown): number | undefined {
+  const n = num(v);
+  return n !== undefined && Number.isFinite(n) && n >= 0 ? n : undefined;
+}
 
 /** `v` when it is one of the `values` an IR enumeration declares. */
 function declared(values: readonly string[], v: unknown): string | undefined {
@@ -161,6 +171,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       put(p, 'precisionFromPV', bool(ir.precisionFromPV));
       // "Writes on Enter": false names no key that writes (the entry is inert).
       put(p, 'writeOnEnter', bool(ir.writeOnEnter));
+      put(p, 'showUnits', bool(ir.showUnits));
     },
     consumes: [
       'pv',
@@ -170,6 +181,7 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
       'precision',
       'precisionFromPV',
       'writeOnEnter',
+      'showUnits',
       ...FOREGROUND,
     ],
   },
@@ -230,8 +242,9 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
         put(p, 'onLabel', str(ir.label));
         put(p, 'offLabel', str(ir.label));
       }
+      put(p, 'showIcon', bool(ir.showIcon));
     },
-    consumes: ['label', 'file', 'macros'],
+    consumes: ['label', 'file', 'macros', 'showIcon'],
   },
   // No browser analog for spawning a process; degrade to a labeled (inert)
   // button so the button and its label survive rather than becoming Unknown.
@@ -357,14 +370,18 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
     map: (ir, p) => {
       p.layoutMode = 'absolute';
       p.clipChildren = true;
-      // The edge in Qt's defaults (1 px lines, the default palette): the
-      // Screen IR's frame declares its shape and shadow only. An unstated
-      // shape is the spec's default panel; a value the spec does not list
-      // draws no edge.
+      // The edge and its fill, on the Group's frame-only props, so they never
+      // become the Group's own edge or fill. An unstated shape is the spec's
+      // default panel; a value the spec does not list draws no edge. Unstated
+      // widths and colour keep Qt's defaults (1 px lines, the default palette).
       put(p, 'frameShape', ir.shape === undefined ? 'panel' : declared(FRAME_SHAPES, ir.shape));
       put(p, 'frameShadow', declared(FRAME_SHADOWS, ir.shadow));
+      put(p, 'frameLineWidth', width(ir.lineWidth));
+      put(p, 'frameMidLineWidth', width(ir.midLineWidth));
+      put(p, 'frameLineColor', str(ir.lineColor));
+      put(p, 'frameFill', str(ir.backgroundColor));
     },
-    consumes: ['shape', 'shadow'],
+    consumes: ['shape', 'shadow', 'lineWidth', 'midLineWidth', 'lineColor', 'backgroundColor'],
   },
   // The .ui converter's top-level QWidget wrapper (e.g. `centralwidget`);
   // without this entry its whole subtree becomes an Unknown placeholder.
@@ -437,6 +454,16 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
   'pv-multi-state-led': { type: 'PVMultiStateLed', map: copyPvFlavoredVerbatim, consumes: [] },
   'strip-chart': { type: 'StripChart', map: copyVerbatim, consumes: [] },
   'pv-thermometer': { type: 'PVThermometer', map: copyPvFlavoredVerbatim, consumes: [] },
+  // One row per `channels` item; `names`, `columnWidths` and the precision
+  // and limit props pass through as the IR names them.
+  'pv-table': { type: 'PVTable', map: copyVerbatim, consumes: [] },
+  'analog-clock': { type: 'AnalogClock', map: copyPvFlavoredVerbatim, consumes: [] },
+  // The data widgets read `pv` under that name (no `pvName` tolerance), and
+  // their channel lists (`roiReadChannels`, `roiWriteChannels`) and label
+  // arrays pass through as the IR names them.
+  'waveform-table': { type: 'WaveformTable', map: copyVerbatim, consumes: [] },
+  'live-image': { type: 'LiveImage', map: copyVerbatim, consumes: [] },
+  'waterfall-plot': { type: 'WaterfallPlot', map: copyVerbatim, consumes: [] },
   // Curve/axis config passes through; WaveformPlot subscribes to each curve's channels.
   'waveform-plot': {
     type: 'WaveformPlot',
@@ -498,7 +525,17 @@ const TYPE_MAP: Record<string, TypeMapEntry> = {
  * before mapping and never reaches the widget through the pass-through.
  */
 const MAPPER_ONLY: Partial<Record<WidgetType, readonly string[]>> = {
-  Group: ['clipChildren', 'scrollX', 'scrollY', 'frameShape', 'frameShadow'],
+  Group: [
+    'clipChildren',
+    'scrollX',
+    'scrollY',
+    'frameShape',
+    'frameShadow',
+    'frameLineWidth',
+    'frameMidLineWidth',
+    'frameLineColor',
+    'frameFill',
+  ],
   PVButton: ['showIcon'],
 };
 
@@ -518,10 +555,12 @@ const GROUP_CHROME: readonly string[] = [
  * Per IR type, Group props the Screen IR does not declare for it: the Qt
  * containers declare none of the Group's chrome (a group-box, a group and a
  * tab widget declare theirs), so a node's own value for one is dropped
- * before mapping, and a Qt frame never fills through the Group's fill.
+ * before mapping. A Qt frame's `lineColor` and `backgroundColor` are its
+ * own edge colour and fill, which its mapper hands to the frame, so a frame
+ * never draws through the Group's edge or fill.
  */
 const UNDECLARED: Readonly<Record<string, readonly string[]>> = {
-  frame: GROUP_CHROME,
+  frame: GROUP_CHROME.filter((key) => key !== 'lineColor' && key !== 'backgroundColor'),
   'qwidget-container': GROUP_CHROME,
   'scroll-area': GROUP_CHROME,
 };
@@ -600,6 +639,17 @@ export interface IrMapManifestEntry {
 const RENDERER_NATIVE: Record<string, readonly string[]> = {
   'absolute-canvas': ['backgroundColor'],
   'embedded-display': ['file', 'macros', 'resize'],
+  'macro-chooser': [
+    'macroName',
+    'entry',
+    'choices',
+    'pv',
+    'reloadOnChange',
+    'addsMissingMacro',
+    'nameChannel',
+    'valueChannel',
+    'indexChannel',
+  ],
 };
 
 /**

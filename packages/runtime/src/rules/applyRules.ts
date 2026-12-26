@@ -75,6 +75,11 @@ export function baseVisible(value: unknown): boolean {
   return value !== false;
 }
 
+/** A rule output for `visible`: a text as the prop's ({@link baseVisible}), null hides. */
+function visibleOutput(value: RuleScalar): boolean {
+  return typeof value === 'string' ? baseVisible(value) : coerceBoolean(value);
+}
+
 /**
  * Fold per-rule outputs (aligned by index with `rules`; `undefined` = no
  * result yet) into the widget's effective props / geometry / visibility.
@@ -96,7 +101,7 @@ export function applyRuleOutputs(
 
     const target = rule.targetProperty;
     if (target === 'visible') {
-      visible = visible && coerceBoolean(output);
+      visible = visible && visibleOutput(output);
       return;
     }
     if (GEOMETRY_TARGETS.has(target)) {

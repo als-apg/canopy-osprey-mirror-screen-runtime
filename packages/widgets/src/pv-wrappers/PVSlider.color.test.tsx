@@ -37,7 +37,7 @@ function box(props: Record<string, unknown>): HTMLElement {
 }
 
 describe('PVSlider colour', () => {
-  it('without colours sets none, as before', () => {
+  it('without colours sets none', () => {
     const el = box({});
     expect(el.style.backgroundColor).toBe('');
     expect(el.style.color).toBe('');

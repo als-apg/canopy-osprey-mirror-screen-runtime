@@ -20,6 +20,7 @@ import type { PropertyValue, ScreenJSON, WidgetNode } from '@slaclab/canopy-scre
 import { ActionHostContext } from '../actions/ActionHostContext.js';
 import type { ActionHost } from '../actions/ActionHostContext.js';
 import { ScreenRenderer } from './ScreenRenderer.js';
+import { cueOffset, cueOutline } from '../../test/cue.js';
 import { FixturePVService } from '../pv/FixturePVService.js';
 import { FormulaSubscriberContext } from '../formula.js';
 import type { FormulaSubscribeOptions, FormulaSubscriber } from '../formula.js';
@@ -327,11 +328,11 @@ describe('ScreenRenderer — fixture mode: disconnected widgets are marked, neve
     expect(state('root')).toBeUndefined();
 
     for (const id of ['led-dead', 'mixed', 'btn-ctrl']) {
-      const style = wrapperOf(container, id).style;
-      expect(style.outline, id).toMatch(CUE_OUTLINE);
-      expect(style.outlineOffset, id).toBe('-1px');
+      const node = wrapperOf(container, id);
+      expect(cueOutline(node), id).toMatch(CUE_OUTLINE);
+      expect(cueOffset(node), id).toBe('-1px');
     }
-    expect(wrapperOf(container, 'led-live').style.outline).toBe('');
+    expect(cueOutline(wrapperOf(container, 'led-live'))).toBe('');
   });
 
   it('draws no state and no value for a disconnected own PV (closes the "renders 0" gap)', () => {
@@ -366,7 +367,7 @@ describe('ScreenRenderer — fixture mode: disconnected widgets are marked, neve
     expect(live.querySelector('img')?.getAttribute('src')).toBe('on.png');
     const ctrl = wrapperOf(container, 'btn-ctrl');
     expect(ctrl.querySelector('[data-pv-nostate]')).toBeNull();
-    expect(ctrl.textContent).toBe('Go');
+    expect(ctrl.querySelector('button')!.textContent).toBe('Go');
     expect(wrapperOf(container, 'led-live').querySelector('[data-pv-nostate]')).toBeNull();
   });
 
@@ -382,13 +383,13 @@ describe('ScreenRenderer — fixture mode: disconnected widgets are marked, neve
     const { container } = render(wrapFixture(<ScreenRenderer screen={SCREEN} />, subscriber));
     const ruled = () => wrapperOf(container, 'rule-only');
     expect(ruled().dataset.pvState).toBe('pending');
-    expect(ruled().style.outline).toBe('');
+    expect(cueOutline(ruled())).toBe('');
 
     act(() => subs.at(-1)!.onResult(0));
     expect(ruled().dataset.pvState).toBe('connected');
     act(() => subs.at(-1)!.onError?.(new FormulaError('input_disconnected', 'gone', true)));
     expect(ruled().dataset.pvState).toBe('disconnected');
-    expect(ruled().style.outline).toMatch(CUE_OUTLINE);
+    expect(cueOutline(ruled())).toMatch(CUE_OUTLINE);
     act(() => subs.at(-1)!.onResult(1));
     expect(ruled().dataset.pvState).toBe('connected');
   });

@@ -23,6 +23,7 @@ vi.mock('echarts-for-react', () => ({
 const { WaveformPlot } = await import('./WaveformPlot.js');
 const { PVArrayPlot } = await import('./PVArrayPlot.js');
 const { XYPlot } = await import('./XYPlot.js');
+const { StripChart } = await import('./StripChart.js');
 
 // The family the host page gives the wrapper. jsdom has no FontFaceSet, so the
 // load is stubbed and settled by hand; the shell requests a family once per
@@ -85,6 +86,63 @@ const CASES: [string, React.FC<WidgetRendererProps>, Record<string, unknown>][] 
     { title: 'XY', curves: [{ x_channel: 'a', y_channel: 'b' }] },
   ],
 ];
+
+// Firefox drops a FontFaceSet.load() that is in flight when it rebuilds the
+// document's font faces: that promise never settles, while the set goes on to
+// finish loading. A chart asks for its family again each time the set finishes
+// a round of loading, so it still draws with the family, not the fallback face.
+describe('chart font after a dropped load', () => {
+  const STRIP: (typeof CASES)[number] = [
+    'StripChart',
+    StripChart as React.FC<WidgetRendererProps>,
+    { title: 'Strip' },
+  ];
+  // One font set for the document, as a browser has; each case gives it its own load.
+  const set: EventTarget & { load?: (font: string) => Promise<unknown> } = new EventTarget();
+
+  it.each([...CASES, STRIP])(
+    '%s asks for its family again when the font set finishes loading',
+    async (name, Chart, props) => {
+      const family = `Dropped ${name}`;
+      hostFont(family);
+      // Every load asked for until `live` is set is dropped: it never settles.
+      let live = false;
+      const dropped = vi.fn((font: string) =>
+        live && font.includes(family) ? Promise.resolve([]) : new Promise<never>(() => undefined)
+      );
+      set.load = dropped;
+      Object.defineProperty(document, 'fonts', { value: set, configurable: true });
+
+      const { container } = render(
+        <Chart
+          {...({
+            id: 'w-1',
+            layout: { x: 0, y: 0, width: 300, height: 200 },
+            props,
+            isSelected: false,
+          } as WidgetRendererProps)}
+        />
+      );
+      const computed = getComputedStyle(container.firstElementChild as HTMLElement).fontFamily;
+      expect(computed).toContain(family);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(dropped).toHaveBeenCalled();
+      expect(lastOption().textStyle).toEqual({ fontFamily: undefined });
+
+      // The set finishes a round of loading (the faces it rebuilt); the family is
+      // asked for again and this time loads.
+      live = true;
+      await act(async () => {
+        set.dispatchEvent(new Event('loadingdone'));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(lastOption().textStyle).toEqual({ fontFamily: computed });
+    }
+  );
+});
 
 describe('chart font', () => {
   it.each(CASES)(

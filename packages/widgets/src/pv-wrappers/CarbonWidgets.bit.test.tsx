@@ -9,7 +9,10 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
 import type { WriteGateService, WriteRequest } from '../writeGate/types.js';
 
-let pvState: Record<string, { connected: boolean; value: number | string | undefined }> = {};
+let pvState: Record<
+  string,
+  { connected: boolean; value: number | string | undefined; valueKind?: string }
+> = {};
 let puts: [string, unknown][] = [];
 
 vi.mock('@slaclab/canopy-react', () => ({
@@ -17,6 +20,10 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: (address && pvState[address]?.connected) || false,
     value: address ? pvState[address]?.value : undefined,
+    valueKind: address
+      ? (pvState[address]?.valueKind ??
+        (typeof pvState[address]?.value === 'string' ? 'string' : 'scalar'))
+      : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
     precision: 0,
@@ -137,7 +144,7 @@ describe('button and checkbox on one bit', () => {
   });
 
   it('writes nothing while the current word is not known', async () => {
-    pvState['W'] = { connected: true, value: 'busy' };
+    pvState['W'] = { connected: true, value: 'busy', valueKind: 'scalar' };
     show(W.CarbonPVButton, { controlPV: 'W', bit: 3, buttonType: 'toggle', label: 'B' });
     const btn = screen.getByRole('button');
     expect(btn.getAttribute('title')).toBe(BIT_VALUE_UNKNOWN);
@@ -148,7 +155,7 @@ describe('button and checkbox on one bit', () => {
     expect(runs).toEqual([]);
   });
 
-  it('without a bit, a toggle writes 0 or 1 as before', async () => {
+  it('without a bit, a toggle of a non-zero word writes 0', async () => {
     pvState['W'] = { connected: true, value: 0b1001 };
     show(W.CarbonPVButton, { controlPV: 'W', readbackPV: 'W', buttonType: 'toggle', label: 'B' });
     fireEvent.click(screen.getByRole('button'));
@@ -557,5 +564,46 @@ describe('a control on one bit of a local channel never written', () => {
     fireEvent.click(btn);
     await flush();
     expect(runs).toEqual([]);
+  });
+});
+
+// caQtDM paints every cell of a lost word alike (`SetColorsNotConnected` →
+// `setAlarmColors(NOTCONNECTED)`, cabytecontroller.cpp:219-229), so no bit
+// reads as set. The cells are drawn as caBitnames' lost cells: no fill, a
+// subtle outline, under the runtime's no-state cue.
+describe('a bit cell on a lost word', () => {
+  const CELL = {
+    controlPV: 'DEV:WORD',
+    readbackPV: 'DEV:WORD',
+    bit: 3,
+    label: '3',
+    buttonType: 'toggle',
+    onColor: '#0000ff',
+    offColor: '#a0a0a4',
+    foregroundColor: '#000000',
+  };
+
+  it('is not filled, neither in the on nor in the off colour', () => {
+    pvState = { 'DEV:WORD': { connected: false, value: undefined } };
+    show(W.CarbonPVButton, CELL);
+    const cell = screen.getByRole('button', { name: '3' });
+    expect(cell.getAttribute('data-pv-nostate')).toBe('true');
+    expect(cell.style.backgroundColor).toBe('transparent');
+    expect(cell.style.borderWidth).toBe('1px');
+    expect(cell.style.borderStyle).toBe('solid');
+  });
+
+  it('keeps an authored background while lost', () => {
+    pvState = { 'DEV:WORD': { connected: false, value: undefined } };
+    show(W.CarbonPVButton, { ...CELL, backgroundColor: '#e8e8e8' });
+    expect(screen.getByRole('button', { name: '3' }).style.backgroundColor).toBe(
+      'rgb(232, 232, 232)'
+    );
+  });
+
+  it('fills its state colour again once the word is back', () => {
+    pvState = { 'DEV:WORD': { connected: true, value: 8 } };
+    show(W.CarbonPVButton, CELL);
+    expect(screen.getByRole('button', { name: '3' }).style.backgroundColor).toBe('rgb(0, 0, 255)');
   });
 });

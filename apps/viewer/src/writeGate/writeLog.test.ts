@@ -43,6 +43,7 @@ function fakeBackend(init: { confirm?: boolean } = {}) {
     confirmWrites: () => st.confirm,
     machineLabel: () => 'VA',
     currentValue: (pv) => st.values[pv],
+    valueKind: () => 'scalar',
   };
   return { backend, st, sent };
 }
@@ -56,6 +57,30 @@ describe('gate.writeLog', () => {
     const f = fakeBackend();
     const gate = createWriteGate(f.backend, ORIGIN);
     expect(gate.writeLog()).toEqual([]);
+  });
+
+  it('numbers the writes in the order they were sent, also when a later one is answered first', async () => {
+    const f = fakeBackend();
+    const gate = createWriteGate(f.backend, ORIGIN);
+    expect(gate.sentCount()).toBe(0);
+    let release = () => {};
+    const { submit } = f.backend;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    f.backend.submit = async (pv, value, options) => {
+      if (pv === 'SLOW') await held;
+      return submit(pv, value, options);
+    };
+    const slow = gate.run([w('SLOW', 1)]);
+    await tick();
+    expect(gate.sentCount(), 'sent, not answered').toBe(1);
+    await gate.run([w('FAST', 2)]);
+    release();
+    await slow;
+    expect(gate.writeLog().map((e) => [e.channel, e.order])).toEqual([
+      ['FAST', 1],
+      ['SLOW', 0],
+    ]);
+    expect(gate.sentCount()).toBe(2);
   });
 
   it('a confirmed write appears with its old and new value, outcome and time', async () => {
@@ -164,6 +189,92 @@ describe('gate.writeLog', () => {
     await gate.run([{ pv: 'BITS', bit: { index: 2, on: true } }]);
     expect(f.sent).toEqual([{ pv: 'BITS', value: 0b0101 }]);
     expect(gate.writeLog().map((e) => [e.channel, e.old, e.value])).toEqual([['BITS', 1, 5]]);
+  });
+
+  it('an element write lists the elements it named, not the array', async () => {
+    const f = fakeBackend();
+    f.backend.valueKind = () => 'waveform';
+    f.backend.error = () => null;
+    f.st.values['WAVE'] = [1, 2, 3];
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run([{ pv: 'WAVE', element: { index: 1, value: 9 } }]);
+    await gate.run([
+      {
+        pv: 'WAVE',
+        elements: [
+          { index: 2, value: 3 },
+          { index: 0, value: 4 },
+        ],
+      },
+    ]);
+    expect(f.sent.map((s) => s.value)).toEqual([
+      [1, 9, 3],
+      [4, 9, 3],
+    ]);
+    const [one, two] = gate.writeLog();
+    expect(one).toEqual({
+      time: expect.any(String) as string,
+      order: 0,
+      channel: 'WAVE',
+      array: { length: 3, changed: [{ index: 1, old: 2, new: 9 }], more: 0 },
+      outcome: 'confirmed',
+      via: null,
+    });
+    // An element set to the value it held is listed.
+    expect(two!.array!.changed).toEqual([
+      { index: 0, old: 1, new: 4 },
+      { index: 2, old: 3, new: 3 },
+    ]);
+  });
+
+  it('a whole array lists the elements that differ from the array held before', async () => {
+    const f = fakeBackend();
+    f.st.values['WAVE'] = [1, 2, 3];
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run([{ pv: 'WAVE', value: [1, 5, 3, 6] }]);
+    await gate.run([{ pv: 'NEW', value: [7] }]);
+    expect(f.sent.map((s) => s.value)).toEqual([[1, 5, 3, 6], [7]]);
+    expect(gate.writeLog().map((e) => e.array)).toEqual([
+      {
+        length: 4,
+        changed: [
+          { index: 1, old: 2, new: 5 },
+          { index: 3, old: null, new: 6 },
+        ],
+        more: 0,
+      },
+      { length: 1, changed: [{ index: 0, old: null, new: 7 }], more: 0 },
+    ]);
+  });
+
+  it('holds no array, whatever is written over one', async () => {
+    const f = fakeBackend();
+    f.st.values['WAVE'] = [1, 2, 3];
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run([w('WAVE', 5)]);
+    expect(gate.writeLog().map((e) => [e.old, e.value])).toEqual([[null, 5]]);
+  });
+
+  it('an element write is logged with the outcome of its answer, and one not sent is not', async () => {
+    const f = fakeBackend();
+    f.backend.valueKind = () => 'waveform';
+    f.backend.error = () => null;
+    f.st.values['WAVE'] = [1, 2, 3];
+    f.st.answers.push(outcome('refused'));
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run([{ pv: 'WAVE', element: { index: 1, value: 9 } }]);
+    await gate.run([{ pv: 'WAVE', element: { index: 7, value: 9 } }]);
+    expect(f.sent).toHaveLength(1);
+    expect(gate.writeLog().map((e) => e.outcome)).toEqual(['refused']);
+  });
+
+  it('a value a newer one replaced before its turn was not sent and is not listed', async () => {
+    const f = fakeBackend();
+    f.st.answers.push({ ...outcome('confirmed'), coalesced: true }, outcome('confirmed'));
+    const gate = createWriteGate(f.backend, ORIGIN);
+    await gate.run([w('A', 1)]);
+    await gate.run([w('A', 2)]);
+    expect(gate.writeLog().map((e) => e.value)).toEqual([2]);
   });
 
   it('lists writes in the order sent and survives dispose and activate', async () => {

@@ -1,6 +1,8 @@
 // The per-scheme stylesheet: one <style> per (document, flatHash) holding the
 // scheme's `--cr-<i>` role values and the widgets' `--pydm-*` role aliases,
-// scoped to `.canopy-screen[data-scheme="<flatHash>"][data-theme="light|dark"]`. Nothing
+// scoped to `.canopy-screen[data-scheme="<flatHash>"][data-theme="light|dark"]`,
+// and to an element drawn outside the screen that carries the same scope
+// (`data-canopy-scheme-scope`, a hover label in the label layer). Nothing
 // is written on `:root`, so two screens on two schemes in one document keep
 // their own values. Screens using one scheme share the element by reference
 // count; when the count reaches 0, removal waits for an idle callback and only
@@ -18,6 +20,12 @@ const ROLE_VARS: ReadonlyArray<readonly [string, string]> = [
   ['--pydm-alarm-disconnected', 'DISCONNECTED'],
   ['--pydm-display-background', 'Display_Background'],
 ];
+
+/**
+ * The attribute of an element drawn outside its screen (a hover label) that
+ * takes the screen's scheme values from its own `data-scheme` and `data-theme`.
+ */
+export const SCHEME_SCOPE_ATTR = 'data-canopy-scheme-scope';
 
 /** Colour values that cannot break out of a declaration block. */
 const SAFE_VALUE = /^[#a-zA-Z0-9(),.%\s-]+$/;
@@ -37,8 +45,9 @@ function block(flat: FlatScheme, mode: 'light' | 'dark'): string {
     const i = flat.roles.indexOf(role);
     if (i >= 0) decls.push(`${name}:var(--cr-${i})`);
   }
-  const selector = `.canopy-screen[data-scheme="${quoteCss(flat.meta.flatHash)}"][data-theme="${mode}"]`;
-  return `${selector}{${decls.join(';')}}`;
+  const scope = `[data-scheme="${quoteCss(flat.meta.flatHash)}"][data-theme="${mode}"]`;
+  const body = `{${decls.join(';')}}`;
+  return `.canopy-screen${scope}${body}[${SCHEME_SCOPE_ATTR}]${scope}${body}`;
 }
 
 /** The stylesheet text for `flat`: a light block and a dark block. */

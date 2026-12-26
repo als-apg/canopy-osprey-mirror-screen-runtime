@@ -189,6 +189,25 @@ describe('Drafts: the branch', () => {
     expect(draftRow('drafts/beam-status').getAttribute('aria-selected')).toBe('false');
   });
 
+  it('marks the open page by the page, not its macros: with or without, and for every tab of it', () => {
+    const marked = (id: string) => draftRow(id).getAttribute('aria-selected');
+    // Opened with macros, as a caQtDM page opened with its DEVICE.
+    const { rerender } = render(<Tree activeKey="drafts/vacuum?DEVICE=GM84" />);
+    expect(marked('drafts/vacuum')).toBe('true');
+    expect(marked('drafts/beam-status')).toBe('false');
+    // Opened without: the same row.
+    rerender(<Tree activeKey="drafts/vacuum" />);
+    expect(marked('drafts/vacuum')).toBe('true');
+    // A second tab of the page with other macros: the list names pages, not
+    // tabs, so the page's one row is marked whichever of its tabs is open.
+    rerender(<Tree activeKey="drafts/vacuum?DEVICE=GM85" />);
+    expect(marked('drafts/vacuum')).toBe('true');
+    // Another page with the same macros: that page's row, not this one.
+    rerender(<Tree activeKey="drafts/beam-status?DEVICE=GM84" />);
+    expect(marked('drafts/vacuum')).toBe('false');
+    expect(marked('drafts/beam-status')).toBe('true');
+  });
+
   it('is walked by the arrow keys like every branch', () => {
     render(<Tree />);
     section().focus();

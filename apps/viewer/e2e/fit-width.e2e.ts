@@ -55,14 +55,17 @@ test.describe('fit modes', () => {
   test('fit width follows the pane when it is resized @embed', async ({ page }) => {
     await open(page, TALL);
     for (const viewport of [700, 1300, 900]) {
+      const before = (await paneBox(page)).inner;
       await page.setViewportSize({ width: viewport, height: 600 });
+      // Until the pane has its new size, the old fit still matches the old pane.
+      await expect.poll(async () => (await paneBox(page)).inner).not.toBe(before);
       await expect
         .poll(async () => {
           const box = await paneBox(page);
           return Math.abs((await width(page)) - (box.inner - 2 * PADDING));
         })
         .toBeLessThanOrEqual(1);
-      expect((await paneBox(page)).x).toBe(false);
+      await expect.poll(async () => (await paneBox(page)).x).toBe(false);
     }
   });
 

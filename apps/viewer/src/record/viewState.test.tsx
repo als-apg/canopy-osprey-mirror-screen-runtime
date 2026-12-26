@@ -6,10 +6,12 @@
 
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { StrictMode } from 'react';
+import { StrictMode, useLayoutEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, useLocation } from 'react-router-dom';
+import { MemoryRouter, Router, createPath, parsePath, useLocation } from 'react-router-dom';
+import type { Navigator, To } from 'react-router-dom';
 import { LocalPVService, MockPVService } from '@slaclab/canopy-client';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
 import '../test/memoryStorage.js';
@@ -89,6 +91,8 @@ const DOCS: Record<string, object> = {
   child: doc('child', tabs('inner', ['A', 'B'], [label('a', 'inner a'), label('b', 'inner b')])),
   other: doc('other', label('o', 'the other screen')),
 };
+
+const CHILD = DOCS.child!;
 
 const require = createRequire(import.meta.url);
 const STUB_HUB = pathToFileURL(require.resolve('../../e2e/workspaceHub.mjs')).href;
@@ -224,11 +228,42 @@ function single(query: string) {
   );
 }
 
-function workspace(path: string) {
+/**
+ * A router that shows a navigation only when the test lets it. `written` lists
+ * what the page navigated to; `show` renders the last of them and none before
+ * it, as React does when it renders again only after both; `link` is a
+ * navigation that neither the page nor its host makes.
+ */
+const held: { written: string[]; show: () => void; link: (path: string) => void } = {
+  written: [],
+  show: () => held.link(held.written.at(-1)!),
+  link: () => {},
+};
+const pathOf = (to: To) => (typeof to === 'string' ? to : createPath(to));
+function HeldRouter({ path, children }: { path: string; children: ReactNode }) {
+  const [shown, setShown] = useState({ path, key: 0 });
+  const [navigator] = useState((): Navigator => {
+    const go = (to: To) => void held.written.push(pathOf(to));
+    return { createHref: pathOf, go: () => {}, push: go, replace: go };
+  });
+  useLayoutEffect(() => {
+    held.link = (to) => act(() => setShown(({ key }) => ({ path: to, key: key + 1 })));
+  }, []);
+  return (
+    <Router location={{ ...parsePath(shown.path), key: `k${shown.key}` }} navigator={navigator}>
+      {children}
+    </Router>
+  );
+}
+
+function workspace(path: string, routed?: (children: ReactNode) => ReactNode) {
+  const inRouter =
+    routed ??
+    ((children: ReactNode) => <MemoryRouter initialEntries={[path]}>{children}</MemoryRouter>);
   return render(
     <StrictMode>
       <ServicesContext.Provider value={services}>
-        <MemoryRouter initialEntries={[path]}>
+        {inRouter(
           <ZoomProvider>
             <EmbedThemeContext.Provider
               value={{ mode: 'dark', id: 'dark', anchorRef: { current: null } }}
@@ -237,7 +272,7 @@ function workspace(path: string) {
               <Here />
             </EmbedThemeContext.Provider>
           </ZoomProvider>
-        </MemoryRouter>
+        )}
       </ServicesContext.Provider>
     </StrictMode>
   );
@@ -355,12 +390,53 @@ describe('a screen page of its own', () => {
     await shows('One');
   });
 
-  it('starts a container that mounts again as the screen says', async () => {
+  it('leaves a container that mounts again on the page it had', async () => {
     single(viewQuery({ [OUTER]: 1, [INNER]: 1 }));
     await screen.findByText('inner b');
     fireEvent.click(pageTab('One'));
     fireEvent.click(pageTab('Two'));
+    expect(await screen.findByText('inner b')).toBeTruthy();
+    // The hand-off's page was for the opening: the operator's own stays now.
+    fireEvent.click(pageTab('A'));
+    fireEvent.click(pageTab('One'));
+    fireEvent.click(pageTab('Two'));
     expect(await screen.findByText('inner a')).toBeTruthy();
+  });
+
+  it('uses the pages once: a reload by the screen itself starts on the first ones', async () => {
+    DOCS.child = doc(
+      'child',
+      tabs(
+        'inner',
+        ['A', 'B'],
+        [
+          label('a', 'inner a'),
+          {
+            id: 'again',
+            type: 'regular-button',
+            props: { label: 'Reload me', actions: [{ type: 'reload_display' }] },
+            geometry: { x: 0, y: 60, width: 100, height: 30 },
+          },
+        ]
+      )
+    );
+    try {
+      single(viewQuery({ [OUTER]: 1, [INNER]: 1 }));
+      const reads = () =>
+        vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/top.screen')).length;
+      const again = await screen.findByRole('button', { name: 'Reload me' });
+      const before = reads();
+      fireEvent.click(again);
+      // The document is read again too: the pages start with the one that comes.
+      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(await screen.findByText(/^first of/)).toBeTruthy();
+      await shows('One');
+      fireEvent.click(pageTab('Two'));
+      expect(await screen.findByText('inner a')).toBeTruthy();
+    } finally {
+      DOCS.child = CHILD;
+    }
   });
 });
 
@@ -414,6 +490,30 @@ describe('the workspace', () => {
     await waitFor(() => expect(screen.queryByText('third')).toBeNull(), { timeout: 5_000 });
     navigate('/embed/lib/top?P=X');
     expect(await screen.findByText('first of X')).toBeTruthy();
+  });
+
+  it('opens the screen the host names while the URL of its closed tab is still shown', async () => {
+    framed();
+    held.written = [];
+    workspace('/embed/lib/other', (children) => (
+      <HeldRouter path="/embed/lib/other">{children}</HeldRouter>
+    ));
+    await screen.findByText('the other screen');
+    navigate('/embed/lib/top?P=X');
+    held.show();
+    await screen.findByText('first of X');
+    await waitFor(() => expect(hub.getWorkspace().seq).toBeGreaterThan(0));
+    hub.setWorkspace({ commands: [{ cmd: 'close_tab', args: { key: 'lib/top?P=X' } }] });
+    await waitFor(() => expect(held.written.at(-1)).toBe('/embed/lib/other'), { timeout: 5_000 });
+    // The router has not shown that yet; it shows only what the host asks for now.
+    expect(here()).toBe('/embed/lib/top?P=X');
+    navigate('/embed/lib/top?P=X');
+    held.show();
+    expect(await screen.findByText('first of X')).toBeTruthy();
+    expect(here()).toBe('/embed/lib/top?P=X');
+    // The page keeps no write waiting: it takes a link to the same URL as one.
+    held.link('/embed/lib/other');
+    await waitFor(() => expect(storage()).toContain('"active":"lib/other"'));
   });
 
   it.each([

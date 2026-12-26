@@ -117,7 +117,7 @@ describe('the macro scan uses the finder', () => {
   const unclosed = '$('.repeat(2000);
   const cycle = { A: '$(A)' };
 
-  it('expands as before around unclosed openers, escapes and nesting', () => {
+  it('expands the closed references around unclosed openers, escapes and nesting', () => {
     expect(substituteMacros(`${unclosed} $(B)`, { B: 'b' })).toBe(`${unclosed} b`);
     expect(substituteMacros(`${unclosed} $(A)`, cycle)).toBe(`${unclosed} $(A)`);
     expect(substituteMacros('\\$(B) $(P$(I)) ${X={y}}', { B: 'b', I: '1', P1: 'p' })).toBe(

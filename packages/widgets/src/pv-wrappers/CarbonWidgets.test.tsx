@@ -276,6 +276,27 @@ describe('own-PV disconnect: no state, no value', () => {
     for (const cell of cells) expect(cell.style.backgroundColor).toBe('transparent');
   });
 
+  it('pv-byte-led: lost cells keep a visible outline and leave the box edge to the cue', () => {
+    const { container } = renderWith(
+      CarbonPVByteIndicator,
+      { pvName: 'X', numBits: 4, orientation: 'vertical' },
+      { width: 16, height: 82 }
+    );
+    const root = container.querySelector<HTMLElement>('.carbon-pv-byte')!;
+    // The cells sit inside a 1 px transparent border: the renderer's inset
+    // dashed cue on the box edge is not under them.
+    expect(root.style.border).toBe('1px solid transparent');
+    expect(root.style.boxSizing).toBe('border-box');
+    const cells = [...container.querySelectorAll<HTMLElement>('.carbon-pv-byte__led')];
+    for (const cell of cells) {
+      expect(cell.style.border).toContain('--cds-border-strong');
+      expect(cell.style.width).toBe('14px');
+    }
+    // 4 cells fill the 80 px inside the border.
+    expect(cells.map((c) => c.style.top)).toEqual(['0px', '20px', '40px', '60px']);
+    expect(cells[3].style.height).toBe('14px');
+  });
+
   it('pv-checkbox: no checkbox state, the label stays', () => {
     const { container } = renderWith(CarbonPVCheckbox, { pvName: 'X', label: 'Enable' });
     expect(nostate(container)).not.toBeNull();
@@ -312,7 +333,7 @@ describe('own-PV disconnect: no state, no value', () => {
     expect(container.querySelector('.cds--slider')).toBeNull();
   });
 
-  it('pv-button: only with a readbackPV; a control-only button renders as before', () => {
+  it('pv-button: only with a readbackPV; a control-only button shows its label', () => {
     const rb = renderWith(CarbonPVButton, {
       controlPV: 'C',
       readbackPV: 'R',

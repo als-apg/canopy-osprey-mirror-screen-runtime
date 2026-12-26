@@ -1,226 +1,361 @@
 // ECharts XY plot (x/y channel pairs per curve) with PyDM-shaped curves and axes.
 
-import type { ComponentType, CSSProperties } from 'react';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import type { EChartsOption } from 'echarts';
-// echarts-for-react is CJS; under NodeNext + verbatimModuleSyntax its default
-// import isn't typed as a callable component, so resolve it at runtime below.
-import * as EChartsReactModule from 'echarts-for-react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react';
 import { useChartFont } from '@slaclab/canopy-shell';
-
-interface EChartsProps {
-  option: unknown;
-  style?: CSSProperties;
-  opts?: { renderer?: 'svg' | 'canvas' };
-  notMerge?: boolean;
-}
-const _mod = EChartsReactModule as unknown as { default?: unknown };
-const ReactECharts = (_mod.default ?? EChartsReactModule) as ComponentType<EChartsProps>;
+import { usePV } from '@slaclab/canopy-react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
-import { CurveSubscriber, dashFromLineStyle, toSamples, type CurveData } from './curveData.js';
-import { PLOT_COLORS, colorProp, emphasisFor, legendRow, themedAxisParts } from './plotTheme.js';
+import { ReactECharts } from './ReactECharts.js';
+import { finiteOrUndefined } from './chartValues.js';
+import { alignGroupOf, useAlignGroup } from './alignGroup.js';
+import { snapGridToPixelCentres } from './qwtCanvas.js';
+import {
+  CurveSubscriber,
+  acquisitionEvent,
+  countNumber,
+  initialAcquisition,
+  toSamples,
+  type AcquisitionConfig,
+  type AcquisitionEvent,
+  type AcquisitionState,
+  type CurveData,
+  type CurveKind,
+} from './curveData.js';
+import { axisEvent, isObject, asCurves, asAxes, isQwtPlot } from './xyAxes.js';
+import type { XYCurve, XYAxis, AxesLive, AxisEvent, AxesHeld } from './xyAxes.js';
+import { leftTitleRoom, seriesData, buildXYOption, plotBoxColor } from './xyOption.js';
+import { gridMoved, leftAxisWidth, drawnExtents, drewData, sameHeld } from './xyDrawn.js';
 
-interface XYCurve {
-  x_channel?: string | null;
-  y_channel?: string;
-  name?: string;
-  color?: string;
-  symbol?: string | null;
-  symbolSize?: number;
-  traceType?: string;
-  lineWidth?: number;
-  lineStyle?: number;
-  yAxisName?: string;
-}
+// The plot's parts, for the tests that read them through this file.
+export { leftAxisWidth, drawnExtents } from './xyDrawn.js';
 
-interface XYAxis {
-  name?: string;
-  label?: string;
-  autoRange?: boolean;
-  logMode?: boolean;
-  minRange?: number;
-  maxRange?: number;
-  grid?: boolean;
-  visible?: boolean;
-  /** A Y axis's own colour (Phoebus `y_axis/color`). */
-  color?: string;
-}
+export {
+  X_SYMBOL_PATH,
+  XY_SYMBOL_PATHS,
+  qwtLegendRows,
+  leftTitleRoom,
+  buildXYOption,
+  plotBoxColor,
+} from './xyOption.js';
 
-/** Closed "x" polygon: scatter symbols are fill-only, so the cross is an outline shape. */
-export const X_SYMBOL_PATH =
-  'path://M-1,-0.7L-0.7,-1L0,-0.3L0.7,-1L1,-0.7L0.3,0L1,0.7L0.7,1L0,0.3L-0.7,1L-1,0.7L-0.3,0Z';
-
-const SYMBOLS: Record<string, string> = {
-  circle: 'circle',
-  o: 'circle',
-  square: 'square',
-  s: 'square',
-  diamond: 'diamond',
-  d: 'diamond',
-  triangle: 'triangle',
-  t: 'triangle',
-  x: X_SYMBOL_PATH,
-};
-
-/** Curve symbol name (Phoebus or PyDM) to an ECharts symbol; unknown names draw circles. */
-function symbolFor(symbol: string | null | undefined): string {
-  if (symbol === undefined || symbol === null || symbol === 'none') return 'none';
-  return SYMBOLS[symbol] ?? 'circle';
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function asCurves(value: unknown): XYCurve[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isObject) as XYCurve[];
-}
-
-function asAxes(value: unknown): XYAxis[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isObject) as XYAxis[];
-}
-
-// Plot titles are sometimes HTML; ECharts wants plain text.
-function stripHtml(value: string): string {
-  return value.replace(/<[^>]*>/g, '').trim();
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
-
-/** An [x, y] point when both are finite, else a gap in place. */
-function pair(a: number | null | undefined, b: number | null | undefined): [number, number] | null {
-  return isFiniteNumber(a) && isFiniteNumber(b) ? [a, b] : null;
-}
-
-/** The room under the tick labels, with no x title and no legend. */
-const GRID_FOOT = 4;
-/** From the x axis line to the top of its title: below tick labels of the default 12 px. */
-const X_NAME_GAP = 24;
-/** The room the x title takes under the tick labels. */
-const X_NAME_ROW = 18;
+export {
+  axisEvent,
+  qwtAutoScaleStep,
+  qwtTicks,
+  xTicks,
+  timeLabel,
+  fittingLabels,
+} from './xyAxes.js';
 
 /**
- * One ECharts axis; `undefined` gives the autoscaling default axis. `color` draws it
- * in that colour (a converted plot's), else in the theme's.
+ * The room an align group adds left of a plot's own left axis: the group's
+ * width less its own, none without a group or before both are known.
  */
-function axisOption(axis: XYAxis | undefined, color?: string): Record<string, unknown> {
-  const parts = themedAxisParts(color);
-  const out: Record<string, unknown> = {
-    type: axis?.logMode ? 'log' : 'value',
-    ...parts,
-    axisLabel: { ...parts.axisLabel, showMinLabel: true, showMaxLabel: true },
+export function alignPadOf(groupWidth: number | undefined, own: number | undefined): number {
+  return groupWidth !== undefined && own !== undefined ? Math.max(0, groupWidth - own) : 0;
+}
+
+/**
+ * Reports each connect of a channel with its display limits (as pv-slider
+ * reads them). A connect counts once the first value arrives, since the
+ * limits come with it; a loss of connection arms the next. Renders nothing.
+ */
+function ConnectWatcher({
+  channel,
+  onConnect,
+}: {
+  channel: string;
+  onConnect: (lower: number | undefined, upper: number | undefined) => void;
+}): null {
+  const pv = usePV(channel);
+  const up = pv.connected && pv.value !== undefined;
+  const lower = finiteOrUndefined(pv.lowerLimit);
+  const upper = finiteOrUndefined(pv.upperLimit);
+  const seen = useRef(false);
+  useEffect(() => {
+    if (!up) {
+      seen.current = false;
+    } else if (!seen.current) {
+      seen.current = true;
+      onConnect(lower, upper);
+    }
+  }, [up, lower, upper, onConnect]);
+  return null;
+}
+
+/** Reports each finite value of an axis limit channel. Renders nothing. */
+function LimitWatcher({
+  channel,
+  onValue,
+}: {
+  channel: string;
+  onValue: (value: number) => void;
+}): null {
+  const pv = usePV(channel);
+  const value = pv.connected ? finiteOrUndefined(pv.value) : undefined;
+  useEffect(() => {
+    if (value !== undefined) onValue(value);
+  }, [value, pv.timestamp, onValue]);
+  return null;
+}
+
+type AxesAction = { axis: string; event: AxisEvent } | { reset: true };
+
+function axesReducer(state: AxesLive, action: AxesAction): AxesLive {
+  if ('reset' in action) return {};
+  const before = state[action.axis];
+  const after = axisEvent(before, action.event);
+  return after === before ? state : { ...state, [action.axis]: after };
+}
+
+/** One axis's channel subscriptions: which channel scales it and its limit channels. */
+interface AxisWiring {
+  key: string;
+  connectChannel?: string;
+  minChannel?: string;
+  maxChannel?: string;
+}
+
+function nonEmpty(v: unknown): string | undefined {
+  return typeof v === 'string' && v !== '' ? v : undefined;
+}
+
+/**
+ * The channels each axis listens to: curve 0's X channel scales the X axis
+ * and its Y channel every Y axis, when the axis takes its range from the
+ * channel (caqtdm_lib.cpp:6341); a limit channel moves its own end.
+ */
+function axisWiring(props: Record<string, unknown>, curves: XYCurve[]): AxisWiring[] {
+  const out: AxisWiring[] = [];
+  const first = curves[0];
+  const wire = (key: string, axis: XYAxis | undefined, channel: string | null | undefined) => {
+    if (!axis) return;
+    const w: AxisWiring = {
+      key,
+      connectChannel: axis.rangeFromChannel === true ? nonEmpty(channel) : undefined,
+      minChannel: nonEmpty(axis.minChannel),
+      maxChannel: nonEmpty(axis.maxChannel),
+    };
+    if (w.connectChannel || w.minChannel || w.maxChannel) out.push(w);
   };
-  if (!axis) return out;
-  if (!axis.autoRange && isFiniteNumber(axis.minRange) && isFiniteNumber(axis.maxRange)) {
-    out.min = Math.min(axis.minRange, axis.maxRange);
-    out.max = Math.max(axis.minRange, axis.maxRange);
-    out.inverse = axis.minRange > axis.maxRange;
-  }
-  if (axis.visible === false) out.show = false;
-  if (axis.label) out.name = axis.label;
-  if (typeof axis.grid === 'boolean') out.splitLine = { ...parts.splitLine, show: axis.grid };
+  wire('x', isObject(props.xAxis) ? (props.xAxis as XYAxis) : undefined, first?.x_channel);
+  asAxes(props.yAxes).forEach((a, i) => wire(`y${i}`, a, first?.y_channel));
   return out;
 }
 
-function seriesData(curve: XYCurve, live: CurveData | undefined): ([number, number] | null)[] {
-  const y = live?.y ?? [];
-  const x = live?.x;
-  if (curve.x_channel && x) {
-    return y.slice(0, Math.min(x.length, y.length)).map((v, i) => pair(x[i], v));
-  }
-  return y.map((v, i) => pair(i, v));
+/** The watchers of one axis, with callbacks stable for its key. */
+function AxisWatchers({
+  wiring,
+  dispatch,
+}: {
+  wiring: AxisWiring;
+  dispatch: (action: AxesAction) => void;
+}) {
+  const { key } = wiring;
+  const onConnect = useCallback(
+    (lower: number | undefined, upper: number | undefined) =>
+      dispatch({ axis: key, event: { kind: 'connect', lower, upper } }),
+    [key, dispatch]
+  );
+  const onMin = useCallback(
+    (value: number) => dispatch({ axis: key, event: { kind: 'limit', end: 'min', value } }),
+    [key, dispatch]
+  );
+  const onMax = useCallback(
+    (value: number) => dispatch({ axis: key, event: { kind: 'limit', end: 'max', value } }),
+    [key, dispatch]
+  );
+  return (
+    <>
+      {wiring.connectChannel && (
+        <ConnectWatcher channel={wiring.connectChannel} onConnect={onConnect} />
+      )}
+      {wiring.minChannel && <LimitWatcher channel={wiring.minChannel} onValue={onMin} />}
+      {wiring.maxChannel && <LimitWatcher channel={wiring.maxChannel} onValue={onMax} />}
+    </>
+  );
 }
 
-/** Pure ECharts option for an `xy-plot` from its props and the sampled live data per curve. */
-export function buildXYOption(
+/**
+ * caCartesianPlot's acquisition fields, or undefined when the plot states none
+ * of the six: it then draws every update.
+ */
+function acquisitionOf(
   props: Record<string, unknown>,
-  live: Record<number, CurveData>
-): EChartsOption {
-  const curves = asCurves(props.curves);
-  const yAxes = asAxes(props.yAxes);
-  const xAxis = isObject(props.xAxis) ? (props.xAxis as XYAxis) : undefined;
-  const title = typeof props.title === 'string' ? stripHtml(props.title) : '';
-  // A converted plot carries Phoebus's colours: title, legend and X axis in the
-  // foreground, each Y axis in its own colour, the whole widget on the background.
-  const fg = colorProp(props.foregroundColor);
-  const bg = colorProp(props.backgroundColor);
-
-  const series = curves.map((c, i) => {
-    const axisIndex = yAxes.findIndex((a) => a.name === c.yAxisName);
-    const isLine = c.traceType === 'line' || (c.traceType === undefined && c.lineStyle !== 0);
-    const s: Record<string, unknown> = {
-      name: c.name || c.y_channel || `Curve ${i + 1}`,
-      type: isLine ? 'line' : 'scatter',
-      symbol: symbolFor(c.symbol),
-      yAxisIndex: axisIndex >= 0 ? axisIndex : 0,
-      data: seriesData(c, live[i]),
-    };
-    if (c.color) s.color = c.color;
-    const emphasis = emphasisFor(c.color);
-    if (emphasis) s.emphasis = emphasis;
-    if (isFiniteNumber(c.symbolSize)) s.symbolSize = c.symbolSize;
-    if (isLine) {
-      s.lineStyle = { type: dashFromLineStyle(c.lineStyle), width: c.lineWidth ?? 1 };
-      s.connectNulls = false;
-    } else {
-      s.itemStyle = { opacity: 1 };
-    }
-    return s;
+  curves: readonly XYCurve[]
+): (AcquisitionConfig & { channels: AcquisitionChannels }) | undefined {
+  const trigger = nonEmpty(props.triggerChannel);
+  const erase = nonEmpty(props.eraseChannel);
+  const countChannel = nonEmpty(props.countChannel);
+  const stated = ['count', 'plotMode', 'eraseMode'].some((k) => props[k] !== undefined);
+  if (!trigger && !erase && !countChannel && !stated) return undefined;
+  const kinds = curves.map((c): CurveKind => {
+    const x = nonEmpty(c.x_channel);
+    const y = nonEmpty(c.y_channel);
+    return x && y ? 'xy' : x ? 'xOnly' : 'yOnly';
   });
-
-  // The x title stands centred under the tick labels, in a row of its own:
-  // at the axis's end (ECharts' default) it lies outside the room the grid
-  // keeps for the labels, and is cut at the box.
-  const x = axisOption(xAxis, fg);
-  const xTitled = typeof x.name === 'string' && x.name !== '' && x.show !== false;
-  if (xTitled) {
-    x.nameLocation = 'middle';
-    x.nameGap = X_NAME_GAP;
-  }
-  // The legend is one row at the foot, under the x title: ECharts 6 draws it
-  // at the foot by default, but over the plot, across the x axis.
-  const foot = GRID_FOOT + (xTitled ? X_NAME_ROW : 0);
-  const { legend, gridBottom } =
-    props.showLegend === true ? legendRow(foot) : { legend: undefined, gridBottom: foot };
-
-  const option: Record<string, unknown> = {
-    backgroundColor: bg ?? 'transparent',
-    animation: false,
-    grid: { left: 4, right: 8, top: title ? 28 : 8, bottom: gridBottom, containLabel: true },
-    xAxis: x,
-    yAxis:
-      yAxes.length > 0
-        ? yAxes.map((a) => axisOption(a, colorProp(a.color) ?? fg))
-        : [axisOption(undefined, fg)],
-    series,
+  return {
+    triggered: trigger !== undefined,
+    count: countChannel ? undefined : countNumber(props.count),
+    plotMode: props.plotMode === 'stopAtCount' ? 'stopAtCount' : 'lastCount',
+    eraseMode: props.eraseMode === 'ifZero' ? 'ifZero' : 'ifNotZero',
+    kinds,
+    channels: { trigger, erase, count: countChannel },
   };
-  if (title) {
-    option.title = {
-      text: title,
-      left: 'center',
-      textStyle: { fontSize: 11, color: fg ?? PLOT_COLORS.title },
-    };
+}
+
+interface AcquisitionChannels {
+  trigger?: string;
+  erase?: string;
+  count?: string;
+}
+
+type AcquisitionAction =
+  | { config: AcquisitionConfig; event: AcquisitionEvent }
+  | { reset: AcquisitionConfig };
+
+function acquisitionReducer(state: AcquisitionState, action: AcquisitionAction): AcquisitionState {
+  if ('reset' in action) return initialAcquisition(action.reset);
+  return acquisitionEvent(state, action.config, action.event);
+}
+
+/** Reports every update of a channel while it is connected, its value as a number. */
+function UpdateWatcher({
+  channel,
+  onValue,
+}: {
+  channel: string;
+  onValue: (value: number) => void;
+}): null {
+  const pv = usePV(channel);
+  const value = pv.connected && pv.value !== undefined ? Number(pv.value) : undefined;
+  const stamp = pv.timestamp;
+  useEffect(() => {
+    if (value !== undefined) onValue(value);
+  }, [value, stamp, onValue]);
+  return null;
+}
+
+/** Reports a channel's connects and its losses of connection. Renders nothing. */
+function LinkWatcher({
+  channel,
+  onLink,
+}: {
+  channel: string;
+  onLink: (up: boolean) => void;
+}): null {
+  const pv = usePV(channel);
+  const up = pv.connected === true;
+  const was = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (up && was.current !== true) onLink(true);
+    else if (!up && was.current === true) onLink(false);
+    was.current = up;
+  }, [up, onLink]);
+  return null;
+}
+
+/** Every channel of the plot, once each: the curves', the acquisition and the axis channels. */
+function plotChannels(
+  props: Record<string, unknown>,
+  curves: readonly XYCurve[],
+  acquisition: AcquisitionChannels
+): string[] {
+  const out = new Set<string>();
+  const add = (v: unknown) => {
+    const c = nonEmpty(v);
+    if (c) out.add(c);
+  };
+  for (const c of curves) {
+    add(c.x_channel);
+    add(c.y_channel);
   }
-  if (legend !== undefined) {
-    option.legend = {
-      ...legend,
-      data: series.map((s) => s.name as string),
-      textStyle: {
-        ...(legend.textStyle as Record<string, unknown>),
-        color: fg ?? PLOT_COLORS.text,
-      },
-    };
+  add(acquisition.trigger);
+  add(acquisition.erase);
+  add(acquisition.count);
+  const axes = [
+    isObject(props.xAxis) ? (props.xAxis as XYAxis) : undefined,
+    ...asAxes(props.yAxes),
+  ];
+  for (const a of axes) {
+    add(a?.minChannel);
+    add(a?.maxChannel);
   }
-  return option as EChartsOption;
+  return [...out];
 }
 
 export function XYPlot({ layout, props }: WidgetRendererProps) {
   const rawCurves = props.curves;
   const curves = useMemo(() => asCurves(rawCurves), [rawCurves]);
+
+  // Channel-scaled axes: their state starts over when the axes or curves change.
+  const wiring = useMemo(
+    () => axisWiring(props, curves),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.xAxis, props.yAxes, curves]
+  );
+  const [axesLive, dispatch] = useReducer(axesReducer, {});
+  const wiringKey = JSON.stringify(wiring);
+  useEffect(() => () => dispatch({ reset: true }), [wiringKey]);
+
+  // caCartesianPlot acquisition: every curve update goes through the reducer,
+  // which keeps what each curve draws. It starts over when the fields change.
+  const acquisition = useMemo(
+    () => acquisitionOf(props, curves),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      curves,
+      props.triggerChannel,
+      props.eraseChannel,
+      props.eraseMode,
+      props.count,
+      props.countChannel,
+      props.plotMode,
+    ]
+  );
+  // Read by the event callbacks; set before any passive effect of the commit
+  // (the reset's cleanup, the subscribers' reports) runs.
+  const acquisitionRef = useRef(acquisition);
+  useLayoutEffect(() => {
+    acquisitionRef.current = acquisition;
+  }, [acquisition]);
+  const [acquired, acquire] = useReducer(acquisitionReducer, acquisition, (c) =>
+    initialAcquisition(c ?? { triggered: false, kinds: [] })
+  );
+  const acquisitionKey = JSON.stringify(acquisition ?? null);
+  // In the cleanup, so the reset precedes the first data of the new fields;
+  // the ref already holds them then.
+  useEffect(
+    () => () => acquire({ reset: acquisitionRef.current ?? { triggered: false, kinds: [] } }),
+    [acquisitionKey]
+  );
+  const send = useCallback((event: AcquisitionEvent) => {
+    const config = acquisitionRef.current;
+    if (config) acquire({ config, event });
+  }, []);
+  const onAcquiredData = useCallback(
+    (index: number, data: CurveData) => send({ kind: 'data', index, data }),
+    [send]
+  );
+  const onTrigger = useCallback(() => send({ kind: 'trigger' }), [send]);
+  const onErase = useCallback((value: number) => send({ kind: 'erase', value }), [send]);
+  const onCount = useCallback((value: number) => send({ kind: 'count', value }), [send]);
+  const onLink = useCallback(
+    (up: boolean) => send({ kind: up ? 'connect' : 'disconnect' }),
+    [send]
+  );
+  // Only a cap reads the connection: a loss lifts it, a connect restores a numeric count.
+  const linkChannels =
+    acquisition && (acquisition.count !== undefined || acquisition.channels.count)
+      ? plotChannels(props, curves, acquisition.channels)
+      : [];
 
   const [live, setLive] = useState<Record<number, CurveData>>({});
   const handleData = useCallback((index: number, data: CurveData) => {
@@ -237,31 +372,138 @@ export function XYPlot({ layout, props }: WidgetRendererProps) {
   const { fontFamily, ready } = useChartFont(wrapperRef);
   const chartFont = ready ? fontFamily : undefined;
 
+  // An align group: each draw reports this plot's own left axis width, and the
+  // plot area starts where the group's widest ends. The width follows the
+  // labels, as it is read again after every draw.
+  const group = alignGroupOf(props.alignGroup);
+  const aligned = useAlignGroup(wrapperRef, group);
+  const [ownWidth, setOwnWidth] = useState<number | undefined>(undefined);
+  const { report } = aligned;
+  useEffect(() => {
+    if (ownWidth !== undefined) report(ownWidth);
+  }, [ownWidth, report]);
+  const alignPad = group === undefined ? 0 : alignPadOf(aligned.width, ownWidth);
+  // The left axis's own width takes in its title, which stands left of the
+  // labels in room the grid keeps outside the measured part.
+  const titleRoom = leftTitleRoom(props);
+  const measure = useCallback(
+    (chart: unknown) => {
+      const w = leftAxisWidth(chart);
+      if (w !== undefined) setOwnWidth(w + titleRoom);
+    },
+    [titleRoom]
+  );
+  // The extent each axis drew while the plot held data: an erased plot keeps
+  // it, as Qwt keeps its last scale. Handed to the option only while empty, so
+  // a plot with data does not draw again when it is read.
+  const [held, setHeld] = useState<AxesHeld>({});
+  const shown = acquisition ? acquired.shown : live;
+  const empty = useMemo(
+    () => curves.every((c, i) => seriesData(c, shown[i]).every((p) => p === null)),
+    [curves, shown]
+  );
+  const heldShown = empty ? held : undefined;
+  // A draw of seeds alone (formulas' initial values before their first answer,
+  // a vector caCalc composed of them) is no sample: the plot keeps no scale
+  // from it, and shows Qwt's 0..1000 until a sample comes.
+  const latest = acquisition ? acquired.latest : live;
+  const seedOnly = useMemo(
+    () =>
+      !curves.some(
+        (c, i) => latest[i]?.seeded !== true && seriesData(c, latest[i]).some((p) => p !== null)
+      ),
+    [curves, latest]
+  );
+  // A Qwt plot's grid moves onto pixel centres once ECharts has laid it out
+  // from its labels (qwtCanvas.ts), before the browser paints: after each
+  // option (this layout effect runs after the chart's own update) and on the
+  // first draw. The left axis is measured on ECharts' own layout, before the move.
+  const qwtPlot = isQwtPlot(props);
+  const chartRef = useRef<unknown>(null);
+  const settle = useCallback(
+    (chart: unknown) => {
+      if (group !== undefined && !gridMoved(chart)) measure(chart);
+      if (qwtPlot) snapGridToPixelCentres(chart);
+    },
+    [group, measure, qwtPlot]
+  );
+  const onReady = useCallback(
+    (chart: unknown) => {
+      chartRef.current = chart;
+      settle(chart);
+    },
+    [settle]
+  );
+  useLayoutEffect(() => {
+    if (qwtPlot && chartRef.current) settle(chartRef.current);
+  });
+  const events = useMemo(
+    () => ({
+      finished: (_: unknown, c: unknown) => {
+        settle(c);
+        if (!drewData(c) || seedOnly) return;
+        const drawn = drawnExtents(c);
+        setHeld((prev) => (sameHeld(prev, drawn) ? prev : drawn));
+      },
+    }),
+    [settle, seedOnly]
+  );
+
   const option = useMemo(
-    () => ({ ...buildXYOption(props, live), textStyle: { fontFamily: chartFont } }),
-    [props, live, chartFont]
+    () => ({
+      ...buildXYOption(props, shown, axesLive, alignPad, heldShown, {
+        width: layout.width,
+        height: layout.height,
+      }),
+      textStyle: { fontFamily: chartFont },
+    }),
+    [props, shown, axesLive, alignPad, heldShown, chartFont, layout.width, layout.height]
   );
 
   return (
     <div
       ref={wrapperRef}
-      style={{ width: layout.width, height: layout.height, overflow: 'hidden' }}
+      style={{
+        width: layout.width,
+        height: layout.height,
+        overflow: 'hidden',
+        backgroundColor: plotBoxColor(props),
+      }}
     >
+      {/* A connect is taken before the data it brings, so the cap holds for it. */}
+      {linkChannels.map((c) => (
+        <LinkWatcher key={`link:${c}`} channel={c} onLink={onLink} />
+      ))}
       {curves.map((c, i) => (
         <CurveSubscriber
           key={i}
           index={i}
           yChannel={c.y_channel}
           xChannel={c.x_channel ?? undefined}
-          onData={handleData}
+          onData={acquisition ? onAcquiredData : handleData}
           sample={toSamples}
+          everyUpdate={acquisition !== undefined}
         />
+      ))}
+      {acquisition?.channels.count && (
+        <UpdateWatcher channel={acquisition.channels.count} onValue={onCount} />
+      )}
+      {acquisition?.channels.erase && (
+        <UpdateWatcher channel={acquisition.channels.erase} onValue={onErase} />
+      )}
+      {acquisition?.channels.trigger && (
+        <UpdateWatcher channel={acquisition.channels.trigger} onValue={onTrigger} />
+      )}
+      {wiring.map((w) => (
+        <AxisWatchers key={JSON.stringify(w)} wiring={w} dispatch={dispatch} />
       ))}
       <ReactECharts
         option={option}
         opts={{ renderer: 'svg' }}
         notMerge
         style={{ width: '100%', height: '100%' }}
+        onEvents={events}
+        {...(group !== undefined || qwtPlot ? { onChartReady: onReady } : {})}
       />
     </div>
   );

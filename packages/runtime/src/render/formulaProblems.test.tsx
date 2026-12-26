@@ -22,6 +22,7 @@ import {
   setFormulaStartTimeoutMs,
 } from '../formula.js';
 import { ScreenRenderer } from './ScreenRenderer.js';
+import { cueOutline } from '../../test/cue.js';
 
 class Stub implements FormulaSubscriber {
   readonly subscriptions: { spec: FormulaSpec; options: FormulaSubscribeOptions }[] = [];
@@ -147,7 +148,7 @@ describe('a rule whose formula fails after a result', () => {
       stub.error('formula_type_error', 'The result is not a finite number (nan)', retryable);
       expect(fill(node('light'))).toBe(NO_STATE);
       expect(node('light').getAttribute('data-pv-state')).toBe('disconnected');
-      expect(node('light').style.outline).toContain('dashed');
+      expect(cueOutline(node('light'))).toContain('dashed');
       expect(node('light').getAttribute('title')).toBe(
         'formula_type_error: The result is not a finite number (nan)'
       );
@@ -189,7 +190,7 @@ describe('a rule whose formula never answers', () => {
     expect(node('light').getAttribute('title')).toBeNull();
     act(() => void vi.advanceTimersByTime(1));
     expect(node('light').getAttribute('data-pv-state')).toBe('disconnected');
-    expect(node('light').style.outline).toContain('dashed');
+    expect(cueOutline(node('light'))).toContain('dashed');
     expect(node('light').getAttribute('title')).toBe('no answer from the formula service');
     expect(fill(node('light'))).toBe(NO_STATE);
 
@@ -217,7 +218,7 @@ describe('the colour of a node without a state', () => {
     expect(fill(node('light'))).toBe(rgb(OK));
     stub.error('formula_type_error', 'no', false);
     expect(fill(node('light'))).toBe(NO_STATE);
-    expect(node('light').style.outline).toContain('dashed');
+    expect(cueOutline(node('light'))).toContain('dashed');
   });
 
   it('is drawn on every colour property a failed rule drives, and on no other property', () => {
@@ -250,7 +251,7 @@ describe('the colour of a node without a state', () => {
     act(() => stub.subscriptions[0]!.options.onNoValue?.({ severity: 'INVALID' }));
     expect(fill(node('light'))).toBe(NO_STATE);
     expect(node('light').getAttribute('data-pv-state')).toBe('disconnected');
-    expect(node('light').style.outline).toContain('dashed');
+    expect(cueOutline(node('light'))).toContain('dashed');
     stub.result(-1);
     expect(fill(node('light'))).toBe(rgb(OK));
   });
@@ -258,7 +259,7 @@ describe('the colour of a node without a state', () => {
   it('the cue stands out from the no-state fill: another theme colour', () => {
     const node = show([LIGHT]);
     stub.error('formula_type_error', 'no', false);
-    const cue = node('light').style.outline;
+    const cue = cueOutline(node('light'));
     expect(cue).toContain('dashed');
     expect(cue).not.toContain('--pydm-alarm-disconnected');
     // The theme's text colour, in both modes.
@@ -302,7 +303,7 @@ describe('text on a ruled background, both without a state', () => {
     } as WidgetNode;
     const node = show([label]);
     stub.error('formula_type_error', 'no', false);
-    expect(node('label').style.outline).toMatch(/dashed .*#da1e28/);
+    expect(cueOutline(node('label'))).toMatch(/dashed .*#da1e28/);
   });
 });
 

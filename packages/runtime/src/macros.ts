@@ -7,7 +7,12 @@
 // EPICS/EDM spelling `$(NAME)` is accepted too so converter output and
 // hand-authored screens agree.
 
-import type { MacroValues, ScreenJSON } from '@slaclab/canopy-screen-ir';
+import type {
+  MacroDeclaration,
+  MacroHostValue,
+  MacroValues,
+  ScreenJSON,
+} from '@slaclab/canopy-screen-ir';
 import type { PropertyValue, Props } from '@slaclab/canopy-screen-ir';
 
 // A reference is `${NAME}` (canonical) or `$(NAME)` (legacy), optionally with
@@ -75,8 +80,20 @@ export function braceFinder(text: string): (open: number) => number {
 /** A macro's value by name, `undefined` when it has none. */
 type Lookup = (name: string) => string | undefined;
 
+/**
+ * The lookup of `macros`. A macro whose value is its own whole reference
+ * (`${NAME}` or `$(NAME)`) has no value: that is how a converted caQtDM
+ * screen declares a macro caQtDM leaves as written, so the reference stays as
+ * written, a default (`${NAME=text}`) still applies, as caQtDM's own
+ * constant does (`handle_Macro_Constants`, caqtdm_lib.cpp:4042-4068), and the
+ * rest of the text still resolves.
+ */
 function lookupIn(macros: MacroValues): Lookup {
-  return (name) => (Object.hasOwn(macros, name) ? macros[name] : undefined);
+  return (name) => {
+    if (!Object.hasOwn(macros, name)) return undefined;
+    const value = macros[name];
+    return value === `\${${name}}` || value === `$(${name})` ? undefined : value;
+  };
 }
 
 /** A reference's name and where its default starts (-1: it has none). */
@@ -392,30 +409,130 @@ function substituteAction(action: PropertyValue, macros: MacroValues): PropertyV
 const MAX_DEFAULT_PASSES = 5;
 
 /**
- * The effective macro set for a screen: the screen's declared defaults,
- * overridden by caller-provided values (viewer query params, an embedding
- * parent, tests). Callers may also pass macros the screen never declared —
- * they flow through so deep embedding chains work like EPICS macro passing.
- * Declared defaults may reference other macros and are resolved to a fixpoint.
+ * What a viewer fills a screen's `hostValue` macros from: the displayed top
+ * screen's `metadata.source.sourceFile` and when it was opened. caQtDM's
+ * built-in macros are per window, so an embedded screen takes its top
+ * screen's (`hostInfoOf` the top screen, handed down).
  */
-export function resolveScreenMacros(screen: ScreenJSON, provided: MacroValues = {}): MacroValues {
-  const merged: Record<string, string> = {};
-  // Defaults that the caller did not override; only these are substituted —
-  // caller-provided values are taken verbatim.
-  const defaulted: string[] = [];
-  for (const decl of screen.macros) {
-    if (decl.default === undefined) continue;
-    merged[decl.name] = decl.default;
-    if (!Object.hasOwn(provided, decl.name)) defaulted.push(decl.name);
+export interface ScreenHostInfo {
+  /** The top screen's `metadata.source.sourceFile`; undefined when absent. */
+  readonly sourceFile?: string;
+  /** When the top screen was opened (a reload opens it again). */
+  readonly openedAt: Date;
+}
+
+/** The host info of `screen` opened at `openedAt` (default: now). */
+export function hostInfoOf(screen: ScreenJSON, openedAt: Date = new Date()): ScreenHostInfo {
+  const source = screen.metadata.source;
+  const sourceFile = 'sourceFile' in source ? source.sourceFile : undefined;
+  return typeof sourceFile === 'string' ? { sourceFile, openedAt } : { openedAt };
+}
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/**
+ * A `hostValue` macro's value, undefined when there is nothing to fill it
+ * from. The file macros split `sourceFile` as caQtDM splits the window's
+ * file: the directory keeps its trailing `/` (`UIPATH`), the name is what
+ * follows it. Times are local, in caQtDM's formats: `QTime::toString()`
+ * (`HH:mm:ss`) and `QDate::toString("dd.MM.yyyy")`.
+ */
+function hostValueOf(kind: MacroHostValue, host: ScreenHostInfo): string | undefined {
+  const at = host.openedAt;
+  switch (kind) {
+    case 'start-time':
+      return `${pad2(at.getHours())}:${pad2(at.getMinutes())}:${pad2(at.getSeconds())}`;
+    case 'start-date':
+      return `${pad2(at.getDate())}.${pad2(at.getMonth() + 1)}.${at.getFullYear()}`;
   }
-  Object.assign(merged, provided);
+  const file = host.sourceFile;
+  if (file === undefined) return undefined;
+  const cut = file.lastIndexOf('/') + 1;
+  switch (kind) {
+    case 'file':
+      return file;
+    case 'file-path':
+      return file.slice(0, cut);
+    case 'file-name':
+      return file.slice(cut);
+  }
+  return undefined;
+}
+
+/**
+ * `replacement` for one match, as Qt's `QString::replace(QRegularExpression,
+ * after)` reads it: `\N` (one or two digits, the longest that names a group
+ * the pattern has, never 0) is that group's text, empty when it did not take
+ * part; every other character, `$` and a backslash not starting a
+ * back-reference included, is literal.
+ */
+function qtReplacement(
+  replacement: string,
+  groupCount: number,
+  groups: readonly (string | undefined)[]
+): string {
+  let out = '';
+  for (let i = 0; i < replacement.length; i++) {
+    const c = replacement[i]!;
+    if (c === '\\' && i + 1 < replacement.length) {
+      const first = digitAt(replacement, i + 1);
+      if (first > 0 && first <= groupCount) {
+        let group = first;
+        let length = 2;
+        const second = digitAt(replacement, i + 2);
+        if (second >= 0 && first * 10 + second <= groupCount) {
+          group = first * 10 + second;
+          length = 3;
+        }
+        out += groups[group - 1] ?? '';
+        i += length - 1;
+        continue;
+      }
+    }
+    out += c;
+  }
+  return out;
+}
+
+function digitAt(text: string, i: number): number {
+  const code = text.charCodeAt(i);
+  return code >= 48 && code <= 57 ? code - 48 : -1;
+}
+
+/**
+ * `value` with every non-overlapping match of `pattern` replaced by
+ * `replacement` (`qtReplacement`), or undefined when `pattern` does not
+ * compile as an ECMAScript regular expression.
+ */
+export function deriveMacroValue(
+  value: string,
+  pattern: string,
+  replacement: string
+): string | undefined {
+  let regex: RegExp;
+  try {
+    regex = new RegExp(pattern, 'g');
+  } catch {
+    return undefined;
+  }
+  // The number of capturing groups: an alternation with the empty pattern
+  // always matches, and its match has one entry per group.
+  const groupCount = (new RegExp(`${pattern}|`).exec('')?.length ?? 1) - 1;
+  return value.replace(regex, (...args: unknown[]) => {
+    const groups = args.slice(1, 1 + groupCount) as (string | undefined)[];
+    return qtReplacement(replacement, groupCount, groups);
+  });
+}
+
+/** Re-substitute `names` in `merged` until nothing changes (capped). */
+function settleDefaults(merged: Record<string, string>, names: readonly string[]): void {
   // A default may reference a provided macro (`P=${HOST}`) or another default
   // declared in any order (`A=${B}`, `B=1`). Substitute repeatedly against the
   // whole effective set until nothing changes, capped at MAX_DEFAULT_PASSES.
   // Unresolved references stay verbatim, so cycles (`A=${A}`) terminate.
   for (let pass = 0; pass < MAX_DEFAULT_PASSES; pass++) {
     let changed = false;
-    for (const name of defaulted) {
+    for (const name of names) {
       const current = merged[name] ?? '';
       const next = substituteMacros(current, merged);
       if (next !== current) {
@@ -425,6 +542,72 @@ export function resolveScreenMacros(screen: ScreenJSON, provided: MacroValues = 
     }
     if (!changed) break;
   }
+}
+
+/**
+ * The effective macro set for a screen: the screen's declared defaults,
+ * overridden by caller-provided values (viewer query params, an embedding
+ * parent, tests). Callers may also pass macros the screen never declared —
+ * they flow through so deep embedding chains work like EPICS macro passing.
+ * Declared defaults may reference other macros and are resolved to a fixpoint.
+ *
+ * A `hostValue` macro is filled from `host` (default: this screen, opened
+ * now), or takes its `default` when there is nothing to fill it from; a value
+ * passed for its name counts only where it has neither. An embedded screen is
+ * given its top screen's host info, as caQtDM's built-ins are per window. A
+ * `derivedFrom` macro is the value passed for its `macro` with every match
+ * of its `pattern` replaced (`deriveMacroValue`); its `replacement` and
+ * `default` are expanded with the screen's macros first, and the `default`
+ * is used when `macro` has no passed value or `pattern` does not compile.
+ */
+export function resolveScreenMacros(
+  screen: ScreenJSON,
+  provided: MacroValues = {},
+  host?: ScreenHostInfo
+): MacroValues {
+  const merged: Record<string, string> = {};
+  // Defaults that the caller did not override; only these are substituted —
+  // caller-provided values are taken verbatim.
+  const defaulted: string[] = [];
+  const filled: Record<string, string> = {};
+  const derived: MacroDeclaration[] = [];
+  for (const decl of screen.macros) {
+    if (decl.hostValue !== undefined) {
+      const value = hostValueOf(decl.hostValue, host ?? hostInfoOf(screen));
+      if (value !== undefined) filled[decl.name] = value;
+      else if (decl.default !== undefined) {
+        filled[decl.name] = decl.default;
+        defaulted.push(decl.name);
+      }
+      continue;
+    }
+    if (decl.derivedFrom !== undefined) {
+      derived.push(decl);
+      continue;
+    }
+    if (decl.default === undefined) continue;
+    merged[decl.name] = decl.default;
+    if (!Object.hasOwn(provided, decl.name)) defaulted.push(decl.name);
+  }
+  Object.assign(merged, provided);
+  // Filled and derived macros are the viewer's, never the caller's.
+  for (const decl of derived) delete merged[decl.name];
+  Object.assign(merged, filled);
+  settleDefaults(merged, defaulted);
+  if (derived.length === 0) return merged;
+  // The screen's plain macros are settled; derive from the caller's values.
+  for (const decl of derived) {
+    const { macro, pattern, replacement } = decl.derivedFrom!;
+    const source = Object.hasOwn(provided, macro) ? provided[macro] : undefined;
+    const value =
+      source === undefined
+        ? undefined
+        : deriveMacroValue(source, pattern, substituteMacros(replacement, merged));
+    if (value !== undefined) merged[decl.name] = value;
+    else if (decl.default !== undefined) merged[decl.name] = substituteMacros(decl.default, merged);
+  }
+  // A default may name a derived macro.
+  settleDefaults(merged, defaulted);
   return merged;
 }
 
@@ -490,14 +673,16 @@ export function newDisplayId(): string {
  * built-in `DID` (the display ID) and `DNAME` (its title), over any macro of
  * the same name the screen declares or the caller gives (Phoebus reads them
  * first). Embedded screens inherit both: they name the top display.
+ * `host` fills the `hostValue` macros (default: `screen`, opened now).
  */
 export function topScreenMacros(
   screen: ScreenJSON,
   provided: MacroValues,
-  displayId: string
+  displayId: string,
+  host?: ScreenHostInfo
 ): MacroValues {
   return {
-    ...resolveScreenMacros(screen, provided),
+    ...resolveScreenMacros(screen, provided, host),
     [DISPLAY_ID_MACRO]: displayId,
     [DISPLAY_NAME_MACRO]: screen.metadata.title,
   };

@@ -651,7 +651,7 @@ describe('dispatchActions with a write gate', () => {
     }
   });
 
-  it('with a null gate writes straight through, as before', async () => {
+  it('with a null gate writes straight through', async () => {
     const ctx = makeCtx();
     await dispatchActions([{ type: 'write_pv', pvName: 'A', value: 1 }], {
       ...ctx,
@@ -660,6 +660,57 @@ describe('dispatchActions with a write gate', () => {
       dialog: { title: 'Reset the interlock?' },
     });
     expect(ctx.calls).toEqual(['put A=1']);
+  });
+});
+
+describe('machine writes with no gate, by what the page knows of the channel', () => {
+  const channels: Record<string, object> = {
+    N: { connected: true, valueKind: 'scalar' },
+    E: { connected: true, valueKind: 'enum', enumChoices: ['Off', 'On'] },
+    LOST: { connected: false },
+  };
+  const setup = () => {
+    const ctx = makeCtx({ channelNow: (pv) => channels[pv] as never });
+    const load = async () => ({ N: 1, E: 5, LOST: 1, 'loc://l': 1 });
+    return { ...ctx, valueSets: { load, save: async () => {} }, staging: createStagingStore() };
+  };
+  const NO_STATE = 'error E: The value to write is not a state of the channel; nothing written';
+  const write = (pvName: string, value: number | string) =>
+    ({ type: 'write_pv', pvName, value }) as const;
+  const close = { type: 'close_display' } as const;
+
+  it('a list that has a refused write sends no machine write and stops', async () => {
+    const ctx = setup();
+    await dispatchActions([write('loc://l', 1), write('N', 1), write('E', 5), close], ctx);
+    expect(ctx.calls).toEqual(['put loc://l=1', NO_STATE]);
+  });
+
+  it('a write refused after others went says that it was not sent', async () => {
+    const ctx = setup();
+    const put = ctx.pvService.put;
+    const lose = { ...channels };
+    ctx.pvService.put = (pv, value) => {
+      delete channels.E;
+      return put(pv, value);
+    };
+    await dispatchActions([write('N', 1), write('E', 1), close], ctx);
+    Object.assign(channels, lose);
+    expect(ctx.calls).toEqual(['put N=1', 'error E: The channel is not connected; not sent']);
+  });
+
+  it('a saved set or staged values with a refused one write nothing', async () => {
+    const ctx = setup();
+    await dispatchActions([{ type: 'restore_values', set: 's', pvs: ['N', 'E'] }, close], ctx);
+    ctx.staging.attach('g', 'N');
+    ctx.staging.attach('g', 'E');
+    ctx.staging.set('g', { pv: 'N', value: 1 });
+    ctx.staging.set('g', { pv: 'E', value: 1, madeFor: { kind: 'enum', states: ['Off', 'Up'] } });
+    await dispatchActions([{ type: 'apply_staged', scope: 'g' }, close], ctx);
+    expect(ctx.calls).toEqual([
+      NO_STATE,
+      'error The state this write was asked for is no longer that state of the channel, so it is not sent',
+    ]);
+    expect(ctx.staging.list('g')).toHaveLength(2);
   });
 });
 
@@ -1621,5 +1672,122 @@ describe('dispatchActions with a write password', () => {
     expect(runs).toEqual([]);
     expect(ctx.calls).toEqual([]);
     expect(refused).toHaveLength(1);
+  });
+});
+
+describe('window commands', () => {
+  it('reload_display reloads with the replaced macros', async () => {
+    const reload = vi.fn();
+    const ctx = makeCtx({ reload, replacedMacros: () => ({ NAME: 'hello again' }) });
+    await dispatchActions([{ type: 'reload_display' }], ctx);
+    expect(reload).toHaveBeenCalledWith({ NAME: 'hello again' });
+    expect(ctx.showError).not.toHaveBeenCalled();
+  });
+
+  it('says of each run after a reload_display that it follows one, and of none before', async () => {
+    const run = vi.fn(async (writes: readonly unknown[]) =>
+      writes.map(() => ({ outcome: 'confirmed' }))
+    );
+    const queuePlan = vi.fn(async () => 'queued');
+    const gate = { confirmWrites: () => false, run, queuePlan, refused: () => {} };
+    const plan = { type: 'queue_plan', plan: 'p', args: {} } as const;
+    await dispatchActions(
+      [
+        { type: 'write_pv', pvName: 'A', value: 1 },
+        plan,
+        { type: 'reload_display' },
+        { type: 'write_pv', pvName: 'B', value: 2 },
+        plan,
+      ],
+      makeCtx({ reload: vi.fn(), gate: gate as never, confirm: true })
+    );
+    const later = { confirm: true, afterReload: true };
+    expect(run.mock.calls).toEqual([
+      [[{ pv: 'A', value: 1 }], { confirm: true }],
+      [[{ pv: 'B', value: 2 }], later],
+    ]);
+    expect((queuePlan.mock.calls as unknown[][]).map(([, options]) => options)).toEqual([
+      { confirm: true },
+      later,
+    ]);
+  });
+
+  it('reload_display without a replaced-macro store reloads with none', async () => {
+    const reload = vi.fn();
+    await dispatchActions([{ type: 'reload_display' }], makeCtx({ reload }));
+    expect(reload).toHaveBeenCalledWith(undefined);
+  });
+
+  it('print_display prints and maximize_display maximizes', async () => {
+    const print = vi.fn();
+    const maximize = vi.fn();
+    const ctx = makeCtx({ print, maximize });
+    await dispatchActions(
+      [
+        { type: 'print_display' },
+        { type: 'maximize_display' },
+        { type: 'maximize_display', fullScreen: true },
+      ],
+      ctx
+    );
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(maximize.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it('a host without the members says so and does nothing else', async () => {
+    const ctx = makeCtx();
+    await dispatchActions(
+      [{ type: 'reload_display' }, { type: 'print_display' }, { type: 'maximize_display' }],
+      ctx
+    );
+    expect(ctx.calls).toEqual([
+      'error Reloading this screen is not available here',
+      'error Printing this screen is not available here',
+      'error Maximizing this screen is not available here',
+    ]);
+  });
+});
+
+describe('open_display with computed and replaced macros', () => {
+  const macros = { P: 'LI21', FILE: 'top.ui', SUB: 'x', DID: 'WD1', DNAME: 'Top' };
+
+  it('leaves out computed macros the list does not name', () => {
+    expect(
+      openDisplayTarget({ file: 'b' }, macros, undefined, { computed: ['FILE', 'SUB'] })
+    ).toEqual({ file: 'b', macros: { P: 'LI21' } });
+  });
+
+  it('hands on a computed macro the list names, resolved against the screen', () => {
+    const target = openDisplayTarget(
+      { file: 'b', macros: { FILE: '$(FILE)', OTHER: '$(SUB)-1' } },
+      macros,
+      undefined,
+      { computed: ['FILE', 'SUB'] }
+    );
+    expect(target.macros).toEqual({ P: 'LI21', FILE: 'top.ui', OTHER: 'x-1' });
+  });
+
+  it('the list reads replaced values; other macros are handed on as given', () => {
+    const target = openDisplayTarget(
+      { file: '$(P).bob', macros: { NAME: '$(NAME)', LIT: 'fixed' } },
+      { P: 'LI21', NAME: 'old', Q: 'q' },
+      undefined,
+      { replaced: { NAME: 'hello again', Q: 'replaced', LIT: 'nope' } }
+    );
+    expect(target.macros).toEqual({ P: 'LI21', NAME: 'hello again', LIT: 'fixed', Q: 'q' });
+    expect(target.file).toBe('LI21.bob');
+  });
+
+  it('dispatch reads computedMacros and replacedMacros from the context', async () => {
+    const ctx = makeCtx({
+      macros: { P: 'LI21', FILE: 'top.ui', NAME: 'old' },
+      computedMacros: ['FILE'],
+      replacedMacros: () => ({ NAME: 'new' }),
+    });
+    await dispatchActions(
+      [{ type: 'open_display', file: 'b.bob', macros: { NAME: '$(NAME)' }, target: 'replace' }],
+      ctx
+    );
+    expect(ctx.calls).toEqual(['navigate /screens/b?P=LI21&NAME=new']);
   });
 });

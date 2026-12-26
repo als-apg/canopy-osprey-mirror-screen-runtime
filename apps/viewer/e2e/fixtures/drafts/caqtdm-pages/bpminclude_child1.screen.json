@@ -1,0 +1,190 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "bpminclude_child1",
+  "metadata": {
+    "title": "bpminclude_child1",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "bpminclude_child1.ui"
+    },
+    "size": {
+      "width": 94,
+      "height": 360
+    },
+    "colorMode": "light"
+  },
+  "macros": [
+    {
+      "name": "PV1",
+      "default": "${PV1}"
+    }
+  ],
+  "formulas": [
+    {
+      "name": "f-001",
+      "kind": "scalar",
+      "expression": "{0}",
+      "bindings": {
+        "0": "${PV1}:X"
+      },
+      "initialValue": 50.0
+    },
+    {
+      "name": "f-002",
+      "kind": "scalar",
+      "expression": "{0}",
+      "bindings": {
+        "0": "${PV1}:Y"
+      },
+      "initialValue": 75.0
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 94,
+      "height": 360
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 94,
+      "height": 360
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "group",
+        "props": {
+          "layoutMode": "absolute"
+        },
+        "geometry": {
+          "x": -1,
+          "y": -2,
+          "width": 20,
+          "height": 80
+        },
+        "children": [
+          {
+            "id": "w-003",
+            "type": "embedded-display",
+            "props": {
+              "file": "bpmsingle.screen.json",
+              "macros": {
+                "PV": "${PV1}"
+              }
+            },
+            "geometry": {
+              "x": -1,
+              "y": -2,
+              "width": 20,
+              "height": 80
+            },
+            "warnings": [
+              "caInclude overhangs its parent's (or the window's) rect; Qt clips the part outside"
+            ]
+          }
+        ],
+        "warnings": [
+          "cainclude overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      },
+      {
+        "id": "w-004",
+        "type": "pv-label",
+        "props": {
+          "pv": "formula://f-001",
+          "precision": 0,
+          "precisionFromPV": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 15,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": -1,
+          "y": 158,
+          "width": 72,
+          "height": 21
+        },
+        "warnings": [
+          "cacalc_35: caCalc eventSignal onAnyChange is not carried; its signal is never emitted",
+          "cacalc_35 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      },
+      {
+        "id": "w-005",
+        "type": "pv-label",
+        "props": {
+          "pv": "formula://f-002",
+          "precision": 0,
+          "precisionFromPV": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 15,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": -1,
+          "y": 188,
+          "width": 70,
+          "height": 21
+        },
+        "warnings": [
+          "cacalc_40: caCalc eventSignal onAnyChange is not carried; its signal is never emitted",
+          "cacalc_40 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      },
+      {
+        "id": "w-006",
+        "type": "pv-label",
+        "props": {
+          "text": "QRect=ok",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 14,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": -1,
+          "y": 128,
+          "width": 69,
+          "height": 20
+        },
+        "warnings": [
+          "cacalc_36: caCalc eventSignal onAnyChange is not carried; its signal is never emitted",
+          "cacalc_36: caCalc calc '%QRect' cannot be carried; 'QRectDrive1${PV1}' is a local channel",
+          "cacalc_36 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      },
+      {
+        "id": "w-007",
+        "type": "text-label",
+        "props": {
+          "text": "wmSignals",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 1,
+          "y": 93,
+          "width": 70,
+          "height": 20
+        },
+        "warnings": [
+          "wmsignalpropagator: the connection cacalc_36.emitSignal(QRect) -> wmsignalpropagator.propagateToParent(QRect) is not carried: caQtDM's window geometry (propagateToParent) is not carried"
+        ]
+      }
+    ]
+  }
+}

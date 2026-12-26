@@ -1,0 +1,413 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "test.prc",
+  "metadata": {
+    "title": "test.prc",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "test.prc.ui"
+    },
+    "size": {
+      "width": 362,
+      "height": 84
+    },
+    "colorMode": "light"
+  },
+  "macros": [
+    {
+      "name": "A",
+      "default": "${A}"
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 362,
+      "height": 84,
+      "backgroundColor": "#dadada"
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 362,
+      "height": 84
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "text-label",
+        "props": {
+          "text": "some test devices",
+          "align": "left",
+          "foregroundColor": "#ff00ff",
+          "backgroundColor": "#c8c8c8",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 12,
+          "y": 12,
+          "width": 338,
+          "height": 18
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "text-label",
+        "props": {
+          "text": "$(A):SOL:1",
+          "align": "left",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c8c8c800",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 12,
+          "y": 32,
+          "width": 88,
+          "height": 18
+        },
+        "warnings": [
+          "text macro $(A) is kept as written: it shows as $(A) unless the caller passes A (as in caQtDM)"
+        ]
+      },
+      {
+        "id": "w-004",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:SOL:1",
+          "showUnits": true,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 12,
+          "align": "right",
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 102,
+          "y": 32,
+          "width": 70,
+          "height": 18
+        },
+        "rules": [
+          {
+            "id": "r-001",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "${A}:SOL:1",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          },
+          {
+            "id": "r-005",
+            "name": "alarm text color",
+            "targetProperty": "foregroundColor",
+            "pvs": [
+              {
+                "name": "${A}:SOL:1",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==2",
+                "value": "#ffffff"
+              }
+            ],
+            "default": "#000000"
+          }
+        ]
+      },
+      {
+        "id": "w-005",
+        "type": "text-label",
+        "props": {
+          "text": "$(A):SOLRB:1",
+          "align": "left",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c8c8c800",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 174,
+          "y": 32,
+          "width": 104,
+          "height": 18
+        },
+        "warnings": [
+          "text macro $(A) is kept as written: it shows as $(A) unless the caller passes A (as in caQtDM)"
+        ]
+      },
+      {
+        "id": "w-006",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:SOLRB:1",
+          "showUnits": true,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 12,
+          "align": "right",
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 280,
+          "y": 32,
+          "width": 70,
+          "height": 18
+        },
+        "rules": [
+          {
+            "id": "r-002",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "${A}:SOLRB:1",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          },
+          {
+            "id": "r-006",
+            "name": "alarm text color",
+            "targetProperty": "foregroundColor",
+            "pvs": [
+              {
+                "name": "${A}:SOLRB:1",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==2",
+                "value": "#ffffff"
+              }
+            ],
+            "default": "#000000"
+          }
+        ]
+      },
+      {
+        "id": "w-007",
+        "type": "text-label",
+        "props": {
+          "text": "$(A):IST:2",
+          "align": "left",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c8c8c800",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 12,
+          "y": 52,
+          "width": 88,
+          "height": 18
+        },
+        "warnings": [
+          "text macro $(A) is kept as written: it shows as $(A) unless the caller passes A (as in caQtDM)"
+        ]
+      },
+      {
+        "id": "w-008",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:IST:2",
+          "showUnits": true,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 12,
+          "align": "right",
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 102,
+          "y": 52,
+          "width": 70,
+          "height": 18
+        },
+        "rules": [
+          {
+            "id": "r-003",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "${A}:IST:2",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          },
+          {
+            "id": "r-007",
+            "name": "alarm text color",
+            "targetProperty": "foregroundColor",
+            "pvs": [
+              {
+                "name": "${A}:IST:2",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==2",
+                "value": "#ffffff"
+              }
+            ],
+            "default": "#000000"
+          }
+        ]
+      },
+      {
+        "id": "w-009",
+        "type": "text-label",
+        "props": {
+          "text": "$(A):IST:3",
+          "align": "left",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c8c8c800",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 174,
+          "y": 52,
+          "width": 104,
+          "height": 18
+        },
+        "warnings": [
+          "text macro $(A) is kept as written: it shows as $(A) unless the caller passes A (as in caQtDM)"
+        ]
+      },
+      {
+        "id": "w-010",
+        "type": "pv-label",
+        "props": {
+          "pv": "${A}:IST:3",
+          "showUnits": true,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 12,
+          "align": "right",
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 280,
+          "y": 52,
+          "width": 70,
+          "height": 18
+        },
+        "rules": [
+          {
+            "id": "r-004",
+            "name": "alarm color",
+            "targetProperty": "backgroundColor",
+            "pvs": [
+              {
+                "name": "${A}:IST:3",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              }
+            ],
+            "default": "#ffffff"
+          },
+          {
+            "id": "r-008",
+            "name": "alarm text color",
+            "targetProperty": "foregroundColor",
+            "pvs": [
+              {
+                "name": "${A}:IST:3",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==2",
+                "value": "#ffffff"
+              }
+            ],
+            "default": "#000000"
+          }
+        ]
+      }
+    ],
+    "warnings": [
+      "MainWindow: styleSheet rules not carried: caLineEdit {border-radius}",
+      "test.prc: the prc font Lucida Sans Typewriter 10 pt is monospaced; its family is not carried, so the labels and readouts show the screen's proportional font at the same size"
+    ]
+  }
+}

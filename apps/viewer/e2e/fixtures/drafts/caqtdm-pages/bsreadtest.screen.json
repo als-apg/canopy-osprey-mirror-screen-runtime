@@ -1,0 +1,1445 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "bsreadtest",
+  "metadata": {
+    "title": "bsreadtest",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "bsreadtest.ui"
+    },
+    "size": {
+      "width": 1280,
+      "height": 990
+    },
+    "colorMode": "light"
+  },
+  "formulas": [
+    {
+      "name": "SUB1",
+      "kind": "scalar",
+      "expression": "{1} - {0}",
+      "bindings": {
+        "0": "bsread://CHANNEL-1",
+        "1": "bsread://CHANNEL-2"
+      },
+      "initialValue": 0.0
+    },
+    {
+      "name": "SUB2",
+      "kind": "scalar",
+      "expression": "{1} - {0}",
+      "bindings": {
+        "0": "bsread://CHANNEL-2",
+        "1": "bsread://CHANNEL-3"
+      },
+      "initialValue": 0.0
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 1280,
+      "height": 990
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 1280,
+      "height": 990
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 130,
+          "y": 30,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-003",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 250,
+          "y": 30,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-004",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 360,
+          "y": 30,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-005",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-STRING",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 470,
+          "y": 30,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-STRING' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-006",
+        "type": "strip-chart",
+        "props": {
+          "timeRange": 30.0,
+          "traces": [
+            {
+              "pv": "formula://SUB1",
+              "name": "SUB1",
+              "axis": 0,
+              "traceType": "line",
+              "lineWidth": 1,
+              "color": "#ffffff"
+            },
+            {
+              "pv": "formula://SUB2",
+              "name": "SUB2",
+              "axis": 1,
+              "traceType": "line",
+              "lineWidth": 1,
+              "color": "#ff0000"
+            }
+          ],
+          "yAxes": [
+            {
+              "title": "",
+              "autoscale": true,
+              "logScale": false,
+              "minimum": 0.0,
+              "maximum": 100.0,
+              "grid": true,
+              "visible": true,
+              "minSource": "channel",
+              "maxSource": "channel"
+            },
+            {
+              "title": "",
+              "autoscale": true,
+              "logScale": false,
+              "minimum": 0.0,
+              "maximum": 100.0,
+              "grid": true,
+              "visible": false,
+              "minSource": "channel",
+              "maxSource": "channel"
+            }
+          ],
+          "showLegend": true,
+          "showGrid": true,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#000000",
+          "surroundColor": "#85bee800",
+          "gridColor": "#a0a0a4",
+          "timeAxis": "clock",
+          "xTicks": 6,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 20,
+          "y": 120,
+          "width": 771,
+          "height": 421
+        }
+      },
+      {
+        "id": "w-007",
+        "type": "pv-label",
+        "props": {
+          "pv": "formula://SUB1",
+          "precision": 2,
+          "precisionFromPV": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 24,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 210,
+          "y": 70,
+          "width": 51,
+          "height": 31
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written",
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-008",
+        "type": "pv-label",
+        "props": {
+          "pv": "formula://SUB2",
+          "precision": 2,
+          "precisionFromPV": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#c0c0c0",
+          "fontSize": 24,
+          "align": "center",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 70,
+          "width": 51,
+          "height": 31
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written",
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-009",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-ARRAY_1",
+          "showUnits": false,
+          "format": "string",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 32,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 450,
+          "y": 70,
+          "width": 181,
+          "height": 41
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-ARRAY_1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-010",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 120,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-011",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 120,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-012",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 120,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-013",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 160,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-014",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 160,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-015",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 160,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-016",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 200,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-017",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 200,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-018",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 200,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-019",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 240,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-020",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 240,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-021",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 240,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-022",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 320,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-023",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 280,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-024",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 360,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-025",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 320,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-026",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 280,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-027",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 400,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-028",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 280,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-029",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 400,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-030",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 360,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-031",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 360,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-032",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 320,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-033",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 400,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-034",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 480,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-035",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 440,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-036",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 520,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-037",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 480,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-038",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 440,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-039",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 560,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-040",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 440,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-041",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 560,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-042",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 520,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-043",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-2",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 920,
+          "y": 520,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-2' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-044",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-1",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 800,
+          "y": 480,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-045",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://CHANNEL-3",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 1030,
+          "y": 560,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-3' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-046",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://pulse_id",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 890,
+          "y": 10,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://pulse_id' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-047",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://global_timestamp_epoch",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 890,
+          "y": 40,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://global_timestamp_epoch' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-048",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://global_timestamp_ns",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 890,
+          "y": 70,
+          "width": 100,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://global_timestamp_ns' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-049",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://htype",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 659,
+          "y": 30,
+          "width": 201,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://htype' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-050",
+        "type": "pv-label",
+        "props": {
+          "pv": "bsread://hash",
+          "precision": 1,
+          "precisionFromPV": false,
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#ffffff",
+          "fontSize": 17,
+          "fitText": true,
+          "fontFace": "fixed-width",
+          "arrayText": "first",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 659,
+          "y": 70,
+          "width": 201,
+          "height": 23
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://hash' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-051",
+        "type": "xy-plot",
+        "props": {
+          "curves": [
+            {
+              "name": " / bsread://CHANNEL-ARRAY_1",
+              "y_channel": "bsread://CHANNEL-ARRAY_1",
+              "color": "#550000",
+              "traceType": "line",
+              "lineStyle": 1,
+              "lineWidth": 5,
+              "symbol": "none",
+              "yAxisName": "y0"
+            }
+          ],
+          "xAxis": {
+            "name": "x",
+            "label": "",
+            "minRange": 0.0,
+            "maxRange": 100.0,
+            "autoRange": true,
+            "logMode": false,
+            "grid": true,
+            "visible": true,
+            "ticks": 5
+          },
+          "yAxes": [
+            {
+              "name": "y0",
+              "label": "",
+              "minRange": 0.0,
+              "maxRange": 100.0,
+              "autoRange": true,
+              "logMode": false,
+              "grid": true,
+              "visible": true
+            }
+          ],
+          "showLegend": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#000000",
+          "surroundColor": "#ffffff",
+          "gridColor": "#a0a0a4",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 50,
+          "y": 580,
+          "width": 701,
+          "height": 361
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-ARRAY_1' has the prefix 'bsread', which CANOPY does not serve; text kept as written"
+        ]
+      },
+      {
+        "id": "w-052",
+        "type": "waveform-table",
+        "props": {
+          "pv": "bsread://CHANNEL-ARRAY_1",
+          "rows": 1,
+          "columns": 1,
+          "columnWidth": 80,
+          "writesBlockedReason": "Writes blocked: its channel's plugin writes no arrays: caQtDM writes nothing when this table is edited",
+          "hoverLabel": "Read-only: its channel's plugin writes no arrays: caQtDM writes nothing when this table is edited",
+          "hoverLabelAlways": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 780,
+          "y": 600,
+          "width": 351,
+          "height": 331
+        },
+        "warnings": [
+          "caQtDM channel 'bsread://CHANNEL-ARRAY_1' has the prefix 'bsread', which CANOPY does not serve; text kept as written",
+          "cawavetable: its channel's plugin writes no arrays: caQtDM writes nothing when this table is edited; made read-only"
+        ]
+      }
+    ]
+  },
+  "macros": []
+}

@@ -35,7 +35,9 @@ function panel() {
         {
           id: 'combo',
           type: 'pv-enum-combobox',
-          props: { pv: 'loc://combo("On")', fontSize: 11 },
+          // Its items make it a live drop-down: a string channel states no
+          // choices of its own, and a combo with none is read-only.
+          props: { pv: 'loc://combo("On")', customItems: ['On', 'Off'], fontSize: 11 },
           geometry: at(10, 10, 120, 20),
         },
         {

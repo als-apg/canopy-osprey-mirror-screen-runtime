@@ -17,23 +17,35 @@ import type { WriteGateService } from '../writeGate/types.js';
 import type { StagingStore } from '../staging/staging.js';
 import type { LiveChannel, LiveRegistry as Registry, LiveRuleArm } from './liveRegistry.js';
 
-let pvState: Record<string, { connected: boolean; value: number | string; units?: string }> = {};
+let pvState: Record<
+  string,
+  { connected: boolean; value: number | string; units?: string; enumChoices?: string[] }
+> = {};
 
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
     address: address ?? '',
     connected: (address && pvState[address]?.connected) || false,
     value: address ? pvState[address]?.value : undefined,
+    valueKind:
+      address && pvState[address]?.enumChoices
+        ? 'enum'
+        : typeof (address ? pvState[address]?.value : undefined) === 'string'
+          ? 'string'
+          : typeof (address ? pvState[address]?.value : undefined) === 'number'
+            ? 'scalar'
+            : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     units: address ? (pvState[address]?.units ?? '') : '',
     severity: 0,
     precision: 0,
-    enumChoices: undefined,
+    enumChoices: address ? pvState[address]?.enumChoices : undefined,
     put: vi.fn(),
   }),
 }));
 
 const W = await import('../pv-wrappers/CarbonWidgets.js');
+const { PVTable } = await import('../tables/PVTable.js');
 const { TabPages } = await import('../shared/TabPages.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
 const { Staging, createStagingStore } = await import('../staging/staging.js');
@@ -42,6 +54,11 @@ const L = await import('./liveRegistry.js');
 const Display = W.CarbonPVTextDisplay as React.FC<WidgetRendererProps>;
 const Input = W.CarbonPVTextInput as React.FC<WidgetRendererProps>;
 const Button = W.CarbonPVButton as React.FC<WidgetRendererProps>;
+const Spinbox = W.CarbonPVSpinbox as React.FC<WidgetRendererProps>;
+const Tank = W.CarbonPVTank as React.FC<WidgetRendererProps>;
+const Dropdown = W.CarbonPVDropdown as React.FC<WidgetRendererProps>;
+const Radio = W.CarbonPVRadioGroup as React.FC<WidgetRendererProps>;
+const Slider = W.CarbonPVSlider as React.FC<WidgetRendererProps>;
 
 let registry: Registry;
 beforeEach(() => {
@@ -208,6 +225,191 @@ describe('displayed text', () => {
     expect(entry('#rb')!.display).toEqual({ 'SIM:SP': '7' });
   });
 
+  it('of a digit wheel is the readback, never a step not read back', () => {
+    render(
+      <Node id="w">
+        <Spinbox
+          {...widget({
+            pvName: 'SIM:SP',
+            digitStepping: 'per-digit',
+            writeOn: 'apply',
+            integerDigits: 2,
+            decimalDigits: 1,
+            limitsFromPV: false,
+            minValue: 0,
+            maxValue: 50,
+          })}
+        />
+      </Node>
+    );
+    expect(entry('#w')!.display).toEqual({ 'SIM:SP': '1.0' });
+    fireEvent.click(screen.getAllByRole('button')[0]!);
+    expect(document.body.textContent).toContain('1');
+    expect(entry('#w')!.display).toEqual({ 'SIM:SP': '1.0' });
+  });
+
+  it('of a tank is its value text, and none for a tank that shows no value', () => {
+    render(
+      <>
+        <Node id="a">
+          <Tank {...widget({ pvName: 'SIM:RB', showValue: true, precision: 2 })} />
+        </Node>
+        <Node id="b">
+          <Tank {...widget({ pvName: 'SIM:RB' })} />
+        </Node>
+      </>
+    );
+    const shown = document.querySelector('.carbon-pv-tank__value')!.textContent;
+    expect(shown).not.toBe('');
+    expect(entry('#a')!.display).toEqual({ 'SIM:RB': shown });
+    expect(entry('#b')!.display).toEqual({});
+  });
+
+  it('is empty where a choice marks nothing for the value', () => {
+    render(
+      <>
+        <Node id="labelled">
+          <Dropdown
+            {...widget({ pvName: 'SIM:SP', customItems: ['0', '1'], labelItem: 'Choose' })}
+          />
+        </Node>
+        <Node id="outside">
+          <Radio
+            {...widget({
+              pvName: 'SIM:SP',
+              variant: 'buttons',
+              itemsFromPV: false,
+              items: ['zero', 'one', 'two'],
+              firstState: 2,
+              lastState: 2,
+            })}
+          />
+        </Node>
+        <Node id="inside">
+          <Radio
+            {...widget({
+              pvName: 'SIM:SP',
+              variant: 'buttons',
+              itemsFromPV: false,
+              items: ['zero', 'one', 'two'],
+            })}
+          />
+        </Node>
+      </>
+    );
+    expect(entry('#labelled')!.display).toEqual({ 'SIM:SP': '' });
+    expect(entry('#outside')!.display).toEqual({ 'SIM:SP': '' });
+    expect(entry('#inside')!.display).toEqual({ 'SIM:SP': 'one' });
+  });
+
+  it('of a dropdown is empty for a state its mask leaves out', () => {
+    pvState['SIM:MODE'] = { connected: true, value: 0, enumChoices: ['Off', 'On'] };
+    pvState['SIM:MASK'] = { connected: true, value: 0b10 };
+    const dropdown = () => (
+      <Node id="m">
+        <Dropdown {...widget({ pvName: 'SIM:MODE', offeredStatesChannel: 'SIM:MASK' })} />
+      </Node>
+    );
+    const view = render(dropdown());
+    expect(entry('#m')!.display).toEqual({ 'SIM:MODE': '' });
+    pvState['SIM:MODE'] = { ...pvState['SIM:MODE'], value: 1 };
+    view.rerender(dropdown());
+    expect(entry('#m')!.display).toEqual({ 'SIM:MODE': 'On' });
+  });
+
+  it('is empty where no item of a choice stands for the state', () => {
+    pvState['SIM:SP'] = { connected: true, value: 2 };
+    render(
+      <>
+        <Node id="carbon">
+          <Radio {...widget({ pvName: 'SIM:SP', customItems: ['zero', 'one'] })} />
+        </Node>
+        <Node id="buttons">
+          <Radio
+            {...widget({
+              pvName: 'SIM:SP',
+              variant: 'buttons',
+              itemsFromPV: false,
+              items: ['zero', 'one'],
+            })}
+          />
+        </Node>
+        <Node id="range">
+          <Radio
+            {...widget({
+              pvName: 'SIM:SP',
+              customItems: ['zero', 'one', 'two'],
+              firstState: 0,
+              lastState: 1,
+            })}
+          />
+        </Node>
+        <Node id="off">
+          <Radio {...widget({ pvName: 'SIM:OFF', customItems: ['zero', 'one'] })} />
+        </Node>
+      </>
+    );
+    expect(document.querySelector('input:checked')).toBeNull();
+    expect(document.querySelector('[aria-checked="true"], [aria-pressed="true"]')).toBeNull();
+    expect(entry('#carbon')!.display).toEqual({ 'SIM:SP': '' });
+    expect(entry('#buttons')!.display).toEqual({ 'SIM:SP': '' });
+    expect(entry('#range')!.display).toEqual({ 'SIM:SP': '' });
+    expect(entry('#off')!.display).toEqual({});
+  });
+
+  it('of a slider is its value text, never the value being dragged', () => {
+    pvState['SIM:SP'] = { connected: true, value: 12.345678 };
+    render(
+      <>
+        <Node id="s">
+          <Slider
+            {...widget({
+              pvName: 'SIM:SP',
+              orientation: 'vertical',
+              showValueLabel: true,
+              format: 'decimal',
+              precision: 1,
+              precisionFromPV: false,
+              limitsFromPV: false,
+              minValue: 0,
+              maxValue: 50,
+            })}
+          />
+        </Node>
+        <Node id="plain">
+          <Slider {...widget({ pvName: 'SIM:SP', precision: 1, precisionFromPV: false })} />
+        </Node>
+      </>
+    );
+    const shown = () => document.querySelector('.carbon-pv-slider__value')!.textContent;
+    expect(shown()).toBe('12.3');
+    expect(entry('#s')!.display).toEqual({ 'SIM:SP': '12.3' });
+    fireEvent.change(document.querySelector('.carbon-pv-slider__upright')!, {
+      target: { value: '20' },
+    });
+    expect(shown()).toBe('20.0');
+    expect(entry('#s')!.display).toEqual({ 'SIM:SP': '12.3' });
+    expect(entry('#plain')!.display).toEqual({});
+  });
+
+  it('of a table is the text of each value cell', () => {
+    pvState['SIM:SP'] = { connected: true, value: 12.345678 };
+    render(
+      <Node id="t">
+        <PVTable
+          {...widget({
+            channels: ['SIM:SP', 'SIM:RB', 'SIM:OFF'],
+            precision: 1,
+            precisionFromPV: false,
+          })}
+        />
+      </Node>
+    );
+    const cells = [...document.querySelectorAll('[data-cell="value"]')].map((c) => c.textContent);
+    expect(cells).toEqual(['12.3', '1.2', 'NC']);
+    expect(entry('#t')!.display).toEqual({ 'SIM:SP': '12.3', 'SIM:RB': '1.2' });
+  });
+
   it('of an entry is never the text being typed', () => {
     render(
       <Node id="sp">
@@ -290,6 +492,33 @@ describe('tab containers', () => {
     expect(entry('#t1')!.tab).toBe(0);
     expect(entry('#t2')!.tab).toBe(1);
     expect(keys()).toEqual(['#a1', '#b2', '#root', '#t1', '#t2']);
+  });
+});
+
+describe('a container with a column bar and a row bar', () => {
+  it('reports the page shown and follows its bars', () => {
+    render(
+      <Node id="d" type="tabs">
+        <TabPages
+          titles={['p0', 'p1', 'p2', 'p3']}
+          width={300}
+          height={200}
+          props={{
+            tabs: ['p0', 'p1', 'p2', 'p3'],
+            pageGrid: { columns: 2, rowTitles: ['r0', 'r1'], rowBar: true },
+          }}
+          nodeId="d"
+        >
+          {['a', 'b', 'c', 'e'].map((id) => (
+            <Node key={id} id={id} />
+          ))}
+        </TabPages>
+      </Node>
+    );
+    expect(entry('#d')!.tab).toBe(0);
+    fireEvent.click(screen.getByText('r1'));
+    expect(entry('#d')!.tab).toBe(2);
+    expect(keys()).toEqual(['#c', '#d']);
   });
 });
 
@@ -446,6 +675,22 @@ describe('liveChannels', () => {
     expect(channels).toEqual([
       { prop: 'pv', name: 'SIM:RB', write: 'command' },
       { prop: 'actions', name: 'SIM:CMD', write: 'command' },
+    ]);
+  });
+
+  it("gives each of a camera region's four channels as a setpoint", () => {
+    const names = ['SIM:X1', 'SIM:Y1', 'SIM:X2', 'SIM:Y2'];
+    const sources = [
+      { prop: 'pv', name: 'SIM:IMG' },
+      ...names.map((name) => ({ prop: 'roiWriteChannels', name })),
+    ];
+    const props = { pv: 'SIM:IMG', roiWriteType: 'corners', roiWriteChannels: names };
+    expect(L.liveChannels(sources, { type: 'LiveImage', props }, {}).map((c) => c.write)).toEqual([
+      null,
+      'setpoint',
+      'setpoint',
+      'setpoint',
+      'setpoint',
     ]);
   });
 

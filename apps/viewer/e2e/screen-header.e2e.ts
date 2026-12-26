@@ -114,6 +114,31 @@ test.describe('page head', () => {
     });
   }
 
+  // More comes with the screen; the controls before it are already where the
+  // operator reaches for them, so they must not move under the pointer.
+  test('keeps its controls in place when the screen arrives @embed', async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route('**/e2e-panel.screen.json*', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await noStoredTabs(page);
+    await page.goto(PANEL);
+    const bar = head(page);
+    const chip = bar.getByRole('button', { name: /^Zoom: / });
+    const more = bar.getByRole('button', { name: 'More', exact: true });
+    await expect(chip).toBeVisible();
+    await expect(more).toHaveCount(0);
+    // The chip is as wide as its text, which may change: its right edge stands.
+    const right = () => chip.evaluate((el) => Math.round(el.getBoundingClientRect().right));
+    const before = await right();
+    release();
+    await expect(root(page)).toBeVisible();
+    await expect(more).toBeVisible();
+    expect(await right()).toBe(before);
+  });
+
   // The zoom chip carries its state as the native title; hovering renders no
   // tooltip in the head and leaves it unscrolled.
   test('labels the zoom chip with its native title and shows no tooltip @embed', async ({

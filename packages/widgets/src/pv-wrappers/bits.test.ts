@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bitIsSet, bitNotValid, widgetBit, withBit } from './bits.js';
+import { bitIsSet, bitNotValid, bitValue, widgetBit, withBit } from './bits.js';
 
 describe('bits', () => {
   it('reads a whole bit from 0 to 31 only', () => {
@@ -46,6 +46,19 @@ describe('bits', () => {
     expect(withBit(-1, 31, false)).toBe(2 ** 31 - 1);
     expect(withBit(-(2 ** 31), 0, true)).toBe(-(2 ** 31) + 1);
     expect(withBit(2 ** 32 - 1, 0, false)).toBe(2 ** 32 - 2);
+  });
+
+  it('on an enum channel sends the number of a state only', () => {
+    const channel = { valueKind: 'enum', states: ['A', 'B', 'C'] };
+    const set = (index: number, on = true) => ({ index, on });
+    expect(bitValue(0, set(1), channel)).toBe(2);
+    expect(bitValue(1, set(1), channel)).toBeNull();
+    expect(bitValue(2, set(1, false), channel)).toBe(0);
+    expect(bitValue(-1, set(0), channel)).toBeNull();
+    expect(bitValue(0, set(0), { valueKind: 'enum', states: null })).toBeNull();
+    // Numbers are not judged by states.
+    expect(bitValue(-1, set(0), { valueKind: 'scalar', states: null })).toBe(-1);
+    expect(bitValue(1, set(1), { valueKind: 'scalar', states: ['A'] })).toBe(3);
   });
 
   it('refuses a word whose whole part is not from -2^31 to 2^32 - 1', () => {

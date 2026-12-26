@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { extname, resolve, sep } from 'node:path';
 import type { Page, Route, WebSocketRoute } from '@playwright/test';
+import { buildHareFrames } from './hareFrames.js';
+import type { MockChannel, MockValue } from './hareFrames.js';
 
 const PREFIX = '/x/y';
 const SHEET_DELAY_MS = 500;
@@ -118,58 +120,15 @@ export async function installHost(page: Page, opts: HostOptions): Promise<void> 
   await page.route('**/static/fonts/**', (route) => serveSheet(route, opts, 'fonts'));
 }
 
-/** PVs answered by installHareMock; only PROBE:WRITE is writable. */
-export const WRITABLE_PV = 'PROBE:WRITE';
-
 /**
- * What one channel of the mocked socket holds, where a spec needs more than
- * the default (the value 1, connected, precision 2, no unit, no limits).
+ * PVs answered by installHareMock. PROBE:WRITE is served writable; every other
+ * channel that does not state `writable` is served `writable: null` (access not
+ * known, as Hare serves it), or writable when the mock is told
+ * `writableByDefault`. The channel options and the frames they make live in
+ * hareFrames.ts.
  */
-export interface MockChannel {
-  value?: number | string;
-  connected?: boolean;
-  units?: string;
-  precision?: number;
-  controlLow?: number;
-  controlHigh?: number;
-}
-
-function pvValue(pv: string, channel: MockChannel = {}) {
-  return {
-    pv,
-    value: channel.value ?? 1,
-    valueKind: 'scalar',
-    severity: 'NO_ALARM',
-    tsNs: Date.now() * 1e6,
-    connected: channel.connected ?? true,
-    error: null,
-  };
-}
-
-function pvMeta(pv: string, channel: MockChannel = {}) {
-  const nil = {
-    units: channel.units ?? null,
-    precision: channel.precision ?? 2,
-    description: null,
-    enumChoices: null,
-  };
-  const limits = {
-    displayLow: null,
-    displayHigh: null,
-    controlLow: channel.controlLow ?? null,
-    controlHigh: channel.controlHigh ?? null,
-  };
-  const alarms = { warningLow: null, warningHigh: null, alarmLow: null, alarmHigh: null };
-  return {
-    pv,
-    valueKind: 'scalar',
-    ...nil,
-    ...limits,
-    ...alarms,
-    writable: pv === WRITABLE_PV,
-    form: null,
-  };
-}
+export { WRITABLE_PV } from './hareFrames.js';
+export type { MockChannel, MockValue } from './hareFrames.js';
 
 /** The heartbeat installHareMock sends when a socket opens unless told otherwise: a legacy frame. */
 export function probeHeartbeat(): object {
@@ -191,6 +150,18 @@ export interface HareMockOptions {
   onOpen?: OpenFrame;
   /** Channels that hold something other than the default, by name. */
   channels?: Readonly<Record<string, MockChannel>>;
+  /**
+   * Serve every channel that does not state `writable` as writable, not only
+   * WRITABLE_PV. Default false: such a channel is served `writable: null`.
+   */
+  writableByDefault?: boolean;
+  /**
+   * The deployment's confirmWrites in the served config.json, on the first
+   * read and on every re-read. Default true: every write asks first.
+   */
+  confirmWrites?: boolean;
+  /** More keys of the served config.json. */
+  config?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -204,6 +175,8 @@ export interface MachineSocket {
   readonly closed: number;
   /** Client frames seen on every socket, counted by `type` (e.g. ping, subscribe, put). */
   readonly received: Readonly<Record<string, number>>;
+  /** Client subscribe and unsubscribe frames on every socket, in order, with their PV names. */
+  readonly pvFrames: readonly { type: string; pvNames: readonly string[] }[];
   /** The frame the next socket gets first; assign to change what a reopen announces. */
   onOpen: OpenFrame;
   /** Sends a frame (JSON-encoded) on the newest open socket. */
@@ -212,29 +185,63 @@ export interface MachineSocket {
   close(code?: number, reason?: string): Promise<void>;
   /** Resolves once `count` sockets have opened in total. */
   waitForOpen(count: number, timeoutMs?: number): Promise<void>;
+  /**
+   * Gives `pv` a new state, `channel` stated over what it held, and sends the
+   * `diff` frame (buildHareFrames) to every open socket, each in its client's
+   * form: a `charArray` channel also rides in `numbers` to a client that
+   * subscribed it with `charArrays: "numbers"`. A later subscribe serves the
+   * new state.
+   */
+  update(pv: string, channel?: MockChannel): Promise<void>;
 }
 
 /**
  * Puts the page in hare mode (config.json with pvMode 'hare', confirmWrites
- * true) against a mocked PV socket: a heartbeat on open (by default a legacy
+ * true unless `opts.confirmWrites` says false) against a mocked PV socket: a heartbeat on open (by default a legacy
  * frame with a constant binding), a pong per ping, and an `initial` frame
- * (connected) per subscribe. Returns the socket handle: spec-sent frames,
+ * (connected) per subscribe, built by buildHareFrames. A subscribe carrying
+ * `charArrays: "numbers"` puts its PVs in that socket's numbers form; one
+ * without it puts them back. Returns the socket handle: spec-sent frames,
  * server-side closes, and counts of opens, closes and client frames.
  */
 export async function installHareMock(
   page: Page,
   opts: HareMockOptions = {}
 ): Promise<MachineSocket> {
+  const confirmWrites = opts.confirmWrites ?? true;
+  const writableByDefault = opts.writableByDefault ?? false;
+  // Every fetch of config.json passes here, the viewer's re-reads included.
   await page.route('**/config.json', async (route) => {
     const response = await route.fetch();
     const config = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...config, pvMode: 'hare', confirmWrites: true } });
+    await route.fulfill({
+      response,
+      json: { ...config, ...opts.config, pvMode: 'hare', confirmWrites },
+    });
   });
 
   let current: WebSocketRoute | null = null;
   let opened = 0;
   const closedSockets = new Set<WebSocketRoute>();
   const received: Record<string, number> = {};
+  const pvFrames: { type: string; pvNames: readonly string[] }[] = [];
+  // `update`'s changes, over the spec's channels, which are read live: a spec
+  // that assigns a channel after installing the mock is served the new state.
+  const updated: Record<string, MockChannel> = {};
+  const channelsNow = (): Record<string, MockChannel> => ({ ...opts.channels, ...updated });
+  const openSockets = new Set<WebSocketRoute>();
+  // Per socket, the PVs its client holds in the numbers form.
+  const numbersForm = new Map<WebSocketRoute, Set<string>>();
+  const frameFor = (ws: WebSocketRoute, type: 'initial' | 'diff', pvs: readonly string[]) =>
+    JSON.stringify(
+      buildHareFrames({
+        type,
+        pvs,
+        channels: channelsNow(),
+        writableByDefault,
+        numbersForm: (pv) => numbersForm.get(ws)?.has(pv) ?? false,
+      })
+    );
   const waiters: { count: number; resolve: () => void }[] = [];
 
   const newest = (): WebSocketRoute => {
@@ -251,6 +258,9 @@ export async function installHareMock(
     },
     get received() {
       return received;
+    },
+    get pvFrames() {
+      return pvFrames;
     },
     onOpen: opts.onOpen === undefined ? probeHeartbeat : opts.onOpen,
     async send(frame) {
@@ -278,33 +288,46 @@ export async function installHareMock(
         });
       });
     },
+    async update(pv, channel = {}) {
+      updated[pv] = { ...channelsNow()[pv], ...channel };
+      await Promise.all([...openSockets].map((ws) => ws.send(frameFor(ws, 'diff', [pv]))));
+    },
   };
 
   await page.routeWebSocket(/\/hare\//, (ws) => {
     current = ws;
     opened += 1;
+    openSockets.add(ws);
+    numbersForm.set(ws, new Set());
     const first = typeof socket.onOpen === 'function' ? socket.onOpen() : socket.onOpen;
     if (first) ws.send(JSON.stringify(first));
     ws.onClose(() => {
       closedSockets.add(ws);
+      openSockets.delete(ws);
       if (current === ws) current = null;
     });
     ws.onMessage((message) => {
-      const frame = JSON.parse(String(message)) as { type?: string; pvNames?: string[] };
+      const frame = JSON.parse(String(message)) as {
+        type?: string;
+        pvNames?: string[];
+        charArrays?: string;
+      };
       const type = frame.type ?? '';
       received[type] = (received[type] ?? 0) + 1;
+      if ((type === 'subscribe' || type === 'unsubscribe') && frame.pvNames?.length)
+        pvFrames.push({ type, pvNames: frame.pvNames });
       if (type === 'ping') {
         ws.send(JSON.stringify({ type: 'pong', timestamp: Date.now() / 1000 }));
       } else if (type === 'subscribe' && frame.pvNames?.length) {
         const pvs = frame.pvNames;
-        ws.send(
-          JSON.stringify({
-            type: 'initial',
-            data: Object.fromEntries(pvs.map((pv) => [pv, pvValue(pv, opts.channels?.[pv])])),
-            meta: Object.fromEntries(pvs.map((pv) => [pv, pvMeta(pv, opts.channels?.[pv])])),
-            count: pvs.length,
-          })
-        );
+        const form = numbersForm.get(ws);
+        for (const pv of pvs) {
+          if (frame.charArrays === 'numbers') form?.add(pv);
+          else form?.delete(pv);
+        }
+        ws.send(frameFor(ws, 'initial', pvs));
+      } else if (type === 'unsubscribe' && frame.pvNames?.length) {
+        for (const pv of frame.pvNames) numbersForm.get(ws)?.delete(pv);
       }
     });
     for (const waiter of waiters.filter((w) => opened >= w.count)) {
@@ -373,4 +396,97 @@ export async function runViewerSetups<Row extends { setup: readonly string[] }>(
   await page.locator('.screen-tree__leaf > .nav-tree__row').first().click();
   await page.locator('.nav-tree__row--selected').first().waitFor();
   return { ...row, setup: row.setup.filter((name) => name !== SELECT_NAV_ROW) };
+}
+
+/**
+ * Sends the hare `diff` frame giving `pv` a new readback: a scalar (an array
+ * value: a `waveform`), NO_ALARM, connected and without an error unless `opts`
+ * says otherwise. The frame goes to the newest socket as is; for a channel
+ * whose frames depend on the client's form (`charArray`) use `socket.update`.
+ */
+export function sendUpdate(
+  socket: MachineSocket,
+  pv: string,
+  value: MockValue,
+  opts: { valueKind?: string; severity?: string; connected?: boolean; error?: string } = {}
+): Promise<void> {
+  return socket.send({
+    type: 'diff',
+    data: {
+      [pv]: {
+        pv,
+        value: Array.isArray(value) ? [...value] : value,
+        valueKind: opts.valueKind ?? (Array.isArray(value) ? 'waveform' : 'scalar'),
+        severity: opts.severity ?? 'NO_ALARM',
+        tsNs: Date.now() * 1e6,
+        connected: opts.connected ?? true,
+        error: opts.error ?? null,
+      },
+    },
+  });
+}
+
+/** How pushSequenceArrays numbers and paces its arrays. */
+export interface SequenceArrays {
+  /** Elements per array (at least 1). */
+  length: number;
+  /** Arrays per second. */
+  rateHz: number;
+  /** Arrays to send in all; unbounded (until `stop`) when not stated. */
+  count?: number;
+  /** The first array's sequence number; 1 when not stated. */
+  first?: number;
+}
+
+/** A running pushSequenceArrays. */
+export interface SequencePush {
+  /** Arrays sent so far; the last one's element 0 is `first + sent - 1`. */
+  readonly sent: number;
+  /** Stops before the next array. */
+  stop(): void;
+  /** Resolves once `count` arrays are sent, or on `stop`. */
+  readonly done: Promise<void>;
+}
+
+/**
+ * Pushes numbered arrays to `pv` through `socket.update`, one every
+ * 1000 / `rateHz` ms, the first at once: element 0 is the sequence number
+ * (`first`, `first + 1`, ...), element k (k >= 1) is k. A spec reads element 0
+ * of what is shown to tell which array it is and whether any was skipped.
+ */
+export function pushSequenceArrays(
+  socket: MachineSocket,
+  pv: string,
+  spec: SequenceArrays
+): SequencePush {
+  const first = spec.first ?? 1;
+  const length = Math.max(1, Math.floor(spec.length));
+  let sent = 0;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const stop = (): void => {
+    if (timer !== undefined) clearInterval(timer);
+    timer = undefined;
+    finish();
+  };
+  const push = (): void => {
+    if (spec.count !== undefined && sent >= spec.count) return stop();
+    const value = Array.from({ length }, (_, k) => (k === 0 ? first + sent : k));
+    sent += 1;
+    // A socket between a close and the reconnect misses an array, as a real client would.
+    void socket.update(pv, { value }).catch(() => undefined);
+    if (spec.count !== undefined && sent >= spec.count) stop();
+  };
+  timer = setInterval(push, 1000 / spec.rateHz);
+  push();
+  return {
+    get sent() {
+      return sent;
+    },
+    stop,
+    done,
+  };
 }

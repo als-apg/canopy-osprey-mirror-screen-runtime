@@ -200,6 +200,41 @@ describe("props.actionsOn: 'menu'", () => {
     expect(put.mock.calls[0]).toEqual(['X:MODE', 1]);
   });
 
+  it('names the window actions: Reload, Print, Maximize and Full screen', () => {
+    const windowActions = [
+      { type: 'reload_display' },
+      { type: 'print_display' },
+      { type: 'maximize_display' },
+      { type: 'maximize_display', fullScreen: false },
+      { type: 'maximize_display', fullScreen: true },
+    ];
+    render(
+      wrap(
+        <ScreenRenderer
+          screen={doc([node('box', 'rectangle', { actions: windowActions as PropertyValue })])}
+        />
+      )
+    );
+
+    fireEvent.contextMenu(wrapper('box'));
+    const names = screen.getAllByRole('menuitem').map((row) => row.textContent);
+    expect(names).toEqual(['Reload', 'Print', 'Maximize', 'Maximize', 'Full screen']);
+  });
+
+  it('a window action with a description shows the description', () => {
+    const described = [{ type: 'reload_display', description: 'Start over' }];
+    render(
+      wrap(
+        <ScreenRenderer
+          screen={doc([node('box', 'rectangle', { actions: described as PropertyValue })])}
+        />
+      )
+    );
+
+    fireEvent.contextMenu(wrapper('box'));
+    expect(screen.getAllByRole('menuitem')[0]!.textContent).toBe('Start over');
+  });
+
   it('with actionsOn click (the default) the click still runs the list', async () => {
     const put = vi.spyOn(service, 'put');
     const plain = node('ro', 'pv-label', { pv: 'X:VAL', actionsOn: 'click' });

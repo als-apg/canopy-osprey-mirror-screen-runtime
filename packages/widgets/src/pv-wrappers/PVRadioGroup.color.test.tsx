@@ -75,7 +75,7 @@ describe('PVRadioGroup background', () => {
     render(<Radio {...base} props={{ pvName: 'X', customItems: ['Off', 'On'], ...props }} />)
       .container.firstElementChild as HTMLElement;
 
-  it('without a background sets none, as before', () => {
+  it('without a background sets none', () => {
     expect(outer({}).style.backgroundColor).toBe('');
   });
 

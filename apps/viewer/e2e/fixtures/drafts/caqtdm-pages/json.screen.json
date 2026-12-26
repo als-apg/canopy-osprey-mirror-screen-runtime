@@ -1,0 +1,637 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "json",
+  "metadata": {
+    "title": "json",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "json.ui"
+    },
+    "size": {
+      "width": 800,
+      "height": 600
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 800,
+      "height": 600,
+      "backgroundColor": "#3a5eab"
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 800,
+      "height": 600
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#a0a0a4",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 138,
+          "width": 100,
+          "height": 22
+        },
+        "rules": [
+          {
+            "id": "r-001",
+            "name": "alarm color",
+            "targetProperty": "foregroundColor",
+            "pvs": [
+              {
+                "name": "ACM:TEST:AO",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              },
+              {
+                "expression": "severity({0})==3",
+                "value": "#ffffff"
+              }
+            ],
+            "default": "#000000"
+          }
+        ]
+      },
+      {
+        "id": "w-003",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 200,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "catextentry_2: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-004",
+        "type": "pv-tank",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "limitsFromPV": true,
+          "fillColor": "#000000",
+          "emptyColor": "#b3b3b3",
+          "foregroundColor": "#000000",
+          "backgroundColor": "#e0e0e0",
+          "fontSize": 9,
+          "alarmSensitive": true,
+          "format": "decimal",
+          "showValue": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 720,
+          "y": 110,
+          "width": 61,
+          "height": 263
+        }
+      },
+      {
+        "id": "w-005",
+        "type": "pv-spinbox",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "minValue": -100000.0,
+          "maxValue": 100000.0,
+          "limitsFromPV": true,
+          "digitStepping": "per-digit",
+          "writeOn": "step",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 60,
+          "y": 360,
+          "width": 100,
+          "height": 50
+        }
+      },
+      {
+        "id": "w-006",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 31,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'ACM:TEST:AO.{\"caqtdm_monitor\":{\"maxdisplayrate\":1},\"dbnd\":{\"abs\":2}}' carries the channel filter '{\"caqtdm_monitor\":{\"maxdisplayrate\":1},\"dbnd\":{\"abs\":2}}', which a CANOPY address cannot carry; removed",
+          "catextentry_3: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-007",
+        "type": "text-label",
+        "props": {
+          "text": "epics dbnd + caqtdm_monitor",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 20
+        },
+        "geometry": {
+          "x": 47,
+          "y": 17,
+          "width": 271,
+          "height": 49
+        }
+      },
+      {
+        "id": "w-008",
+        "type": "text-label",
+        "props": {
+          "text": "only caqtdm_monitor",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 20
+        },
+        "geometry": {
+          "x": 129,
+          "y": 123,
+          "width": 197,
+          "height": 49
+        }
+      },
+      {
+        "id": "w-009",
+        "type": "text-label",
+        "props": {
+          "text": "no json",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 19
+        },
+        "geometry": {
+          "x": 261,
+          "y": 188,
+          "width": 68,
+          "height": 49
+        }
+      },
+      {
+        "id": "w-010",
+        "type": "text-label",
+        "props": {
+          "text": "epics dbnd",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 21
+        },
+        "geometry": {
+          "x": 209,
+          "y": 73,
+          "width": 108,
+          "height": 49
+        }
+      },
+      {
+        "id": "w-011",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 87,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'ACM:TEST:AO.{\"dbnd\":{\"abs\":1.4}}' carries the channel filter '{\"dbnd\":{\"abs\":1.4}}', which a CANOPY address cannot carry; removed",
+          "catextentry_4: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-012",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 62,
+          "y": 310,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "catextentry_6: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-013",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 400,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'ACM:TEST:AO.{\"ts\":{}}' carries the channel filter '{\"ts\":{}}', which a CANOPY address cannot carry; removed",
+          "catextentry_7: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-014",
+        "type": "text-label",
+        "props": {
+          "text": "epics sync",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 18
+        },
+        "geometry": {
+          "x": 230,
+          "y": 340,
+          "width": 91,
+          "height": 51
+        }
+      },
+      {
+        "id": "w-015",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:COUNT:1",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 350,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'ACM:COUNT:1.{\"sync\":{\"while\":\"blue\"}}' carries the channel filter '{\"sync\":{\"while\":\"blue\"}}', which a CANOPY address cannot carry; removed",
+          "catextentry_8: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-016",
+        "type": "waveform-table",
+        "props": {
+          "pv": "ACM:TEST:DOUBLE_WAVE",
+          "rows": 1,
+          "columns": 10,
+          "columnWidth": 80,
+          "writesBlockedReason": "Writes blocked: its channel carries an EPICS JSON filter, so the array shown is not the array a write would replace",
+          "hoverLabel": "Read-only: its channel carries an EPICS JSON filter, so the array shown is not the array a write would replace",
+          "hoverLabelAlways": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 60,
+          "y": 480,
+          "width": 411,
+          "height": 61
+        },
+        "warnings": [
+          "caQtDM channel 'ACM:TEST:DOUBLE_WAVE.{\"arr\":{\"e\":10,\"i\":2,\"s\":1}}' carries the channel filter '{\"arr\":{\"e\":10,\"i\":2,\"s\":1}}', which a CANOPY address cannot carry; removed",
+          "cawavetable: its channel carries an EPICS JSON filter, so the array shown is not the array a write would replace; made read-only"
+        ]
+      },
+      {
+        "id": "w-017",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:COUNT:1",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 310,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'ACM:COUNT:1.{\"dbnd\":{\"abs\":1.5}}' carries the channel filter '{\"dbnd\":{\"abs\":1.5}}', which a CANOPY address cannot carry; removed",
+          "catextentry_9: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-018",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:COUNT:1",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 340,
+          "y": 260,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'ACM:COUNT:1.{\"dec\":{\"n\":2}}' carries the channel filter '{\"dec\":{\"n\":2}}', which a CANOPY address cannot carry; removed",
+          "catextentry_10: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-019",
+        "type": "text-label",
+        "props": {
+          "text": "epics decimation",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 22
+        },
+        "geometry": {
+          "x": 160,
+          "y": 260,
+          "width": 171,
+          "height": 31
+        }
+      },
+      {
+        "id": "w-020",
+        "type": "text-label",
+        "props": {
+          "text": "epics dbnd",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 21
+        },
+        "geometry": {
+          "x": 220,
+          "y": 290,
+          "width": 108,
+          "height": 49
+        }
+      },
+      {
+        "id": "w-021",
+        "type": "text-label",
+        "props": {
+          "text": "epics ts",
+          "align": "center",
+          "foregroundColor": "#000000",
+          "fontSize": 22
+        },
+        "geometry": {
+          "x": 240,
+          "y": 390,
+          "width": 81,
+          "height": 49
+        }
+      },
+      {
+        "id": "w-022",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "pva://ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 470,
+          "y": 200,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "catextentry_5: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-023",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#000000",
+          "backgroundColor": "#a0a0a4",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 470,
+          "y": 140,
+          "width": 100,
+          "height": 22
+        },
+        "rules": [
+          {
+            "id": "r-002",
+            "name": "alarm color",
+            "targetProperty": "foregroundColor",
+            "pvs": [
+              {
+                "name": "ACM:TEST:AO",
+                "trigger": true
+              }
+            ],
+            "conditions": [
+              {
+                "expression": "severity({0})==0",
+                "value": "#00cd00"
+              },
+              {
+                "expression": "severity({0})==1",
+                "value": "#ffff00"
+              },
+              {
+                "expression": "severity({0})==2",
+                "value": "#ff0000"
+              },
+              {
+                "expression": "severity({0})==3",
+                "value": "#ffffff"
+              }
+            ],
+            "default": "#000000"
+          }
+        ]
+      },
+      {
+        "id": "w-024",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 470,
+          "y": 90,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'epics3://ACM:TEST:AO.{\"dbnd\":{\"abs\":1.4}}' carries the channel filter '{\"dbnd\":{\"abs\":1.4}}', which a CANOPY address cannot carry; removed",
+          "catextentry_12: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      },
+      {
+        "id": "w-025",
+        "type": "pv-text-input",
+        "props": {
+          "pv": "pva://ACM:TEST:AO",
+          "writeOnEnter": true,
+          "limitsFromPV": true,
+          "format": "decimal",
+          "showUnits": false,
+          "foregroundColor": "#7f003f",
+          "backgroundColor": "#fff8dc",
+          "fontSize": 16,
+          "fontFace": "fixed-width",
+          "fitText": true,
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 470,
+          "y": 30,
+          "width": 100,
+          "height": 22
+        },
+        "warnings": [
+          "caQtDM channel 'epics4://ACM:TEST:AO.{\"caqtdm_monitor\":{\"maxdisplayrate\":1},\"dbnd\":{\"abs\":2}}' carries the channel filter '{\"caqtdm_monitor\":{\"maxdisplayrate\":1},\"dbnd\":{\"abs\":2}}', which a CANOPY address cannot carry; removed",
+          "catextentry_13: styleSheet rule caTextEntry sets border, which a pv-text-input cannot show; dropped"
+        ]
+      }
+    ],
+    "warnings": [
+      "MainWindow: styleSheet rules not carried: QTabWidget::pane {border}, QTabBar::tab {background, border, border-bottom-color, border-top-left-radius, border-top-right-radius, min-width, padding}, QTabBar::tab:selected {background, border-color, border-bottom-color}, QTabBar::tab:hover {background}, caTable {font, background, alternate-background-color}, caLineEdit {border-radius, background, color}, caTextEntry {selection-color, selection-background-color, border, border-radius, padding}, caTextEntry:focus {padding, border, border-radius}, caSlider::groove:horizontal {border, background, height, border-radius}, caSlider::handle:horizontal {background, border, width, margin-top, margin-bottom, border-radius}",
+      "statusbar: the window status bar is not drawn (the IR has no status bar)"
+    ]
+  },
+  "macros": []
+}

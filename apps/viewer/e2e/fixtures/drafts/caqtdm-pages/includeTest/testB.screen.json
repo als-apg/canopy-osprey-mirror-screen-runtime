@@ -1,0 +1,84 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "testB",
+  "metadata": {
+    "title": "testB",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "testB.ui"
+    },
+    "size": {
+      "width": 189,
+      "height": 182
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 189,
+      "height": 182
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 189,
+      "height": 182
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "rectangle",
+        "props": {
+          "lineColor": "#000000",
+          "lineStyle": "solid",
+          "fill": true,
+          "fillColor": "#aaffff"
+        },
+        "geometry": {
+          "x": 0,
+          "y": 2,
+          "width": 188,
+          "height": 179
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "analog-clock",
+        "props": {
+          "timeSource": "local",
+          "baseColor": "#a0a0a4"
+        },
+        "geometry": {
+          "x": 50,
+          "y": 34,
+          "width": 125,
+          "height": 125
+        }
+      },
+      {
+        "id": "w-004",
+        "type": "text-label",
+        "props": {
+          "text": "I am TestB",
+          "fontSize": 13
+        },
+        "geometry": {
+          "x": 68,
+          "y": 12,
+          "width": 157,
+          "height": 20
+        },
+        "warnings": [
+          "label_2 overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      }
+    ],
+    "warnings": [
+      "MainWindow: styleSheet rules not carried: QWidget#centralWidget {background}, caTable {font, background, alternate-background-color}, caLineEdit {border-radius, background, color}, caTextEntry {color, background-color, selection-color, selection-background-color, border, border-radius, padding}, caTextEntry:focus {padding, border, border-radius}, QPushButton {border-color, border-radius, padding, border-width, background}, QPushButton:hover {background}, QPushButton:pressed {background}, QPushButton:disabled {background}, caChoice {background}, caChoice > QPushButton {text-align, padding, font}, caRelatedDisplay > QPushButton {font}, caShellCommand > QPushButton {font}, caSlider::groove:horizontal {border, background, height, border-radius}, caSlider::handle:horizontal {background, border, width, margin-top, margin-bottom, border-radius}"
+    ]
+  },
+  "macros": []
+}

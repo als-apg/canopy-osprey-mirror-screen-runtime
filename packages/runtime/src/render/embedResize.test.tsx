@@ -89,7 +89,7 @@ function content(box: HTMLElement): HTMLElement {
 }
 
 describe('embedded-display resize', () => {
-  it('without resize draws the screen at its own size, cut at the box, as before', async () => {
+  it('without resize draws the screen at its own size, cut at the box', async () => {
     const box = await embedded({});
     expect(box.dataset.resize).toBeUndefined();
     expect(box.style.overflow).toBe('hidden');

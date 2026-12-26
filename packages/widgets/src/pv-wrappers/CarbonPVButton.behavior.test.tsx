@@ -14,7 +14,9 @@ let pvState: Record<string, { connected: boolean; value: number | string }> = {}
 vi.mock('@slaclab/canopy-react', () => ({
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: (address && pvState[address]?.connected) || false,
+    // A channel no case gives a state is connected.
+    connected: address ? (pvState[address]?.connected ?? true) : false,
+    valueKind: address && typeof pvState[address]?.value === 'string' ? 'string' : 'scalar',
     value: address ? pvState[address]?.value : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     severity: 0,
@@ -59,6 +61,7 @@ describe('CarbonPVButton write values', () => {
   });
 
   it('writes a non-numeric pressValue as a string (enum-name writes)', () => {
+    pvState['SIM:CMD'] = { connected: true, value: '' };
     const btn = renderButton({ controlPV: 'SIM:CMD', pressValue: 'RESET' });
     fireEvent.click(btn);
     expect(puts['SIM:CMD']).toEqual(['RESET']);
@@ -241,6 +244,7 @@ describe('CarbonPVButton transparent (Phoebus transparent=true)', () => {
 
 describe('CarbonPVButton state images', () => {
   const imgs = { onImage: 'images/on.png', offImage: 'images/off.png', label: 'SW' };
+  const toggle = { ...imgs, buttonType: 'toggle' };
 
   it('shows the on image when the readback is on', () => {
     pvState['SIM:STATE'] = { connected: true, value: 1 };
@@ -257,7 +261,45 @@ describe('CarbonPVButton state images', () => {
     expect(btn.querySelector('img')?.getAttribute('src')).toBe('images/off.png');
   });
 
+  it.each([
+    ['lost', 'SIM:STATE', { connected: false, value: 1 }],
+    ['not connected yet', 'SIM:STATE', { connected: false, value: 0 }],
+    ['a formula with no answer', 'formula://state', { connected: false, value: 0 }],
+  ])('a toggle whose separate readback is %s writes nothing and says why', (_, pv, readback) => {
+    pvState[pv] = readback;
+    const btn = renderButton({ controlPV: 'SIM:CTRL', readbackPV: pv, ...toggle });
+    const reason = 'The current state is not known, so it cannot be switched';
+    fireEvent.click(btn);
+    expect(puts).toEqual({});
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
+    expect(btn.title).toBe(reason);
+    expect(document.getElementById(btn.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      reason
+    );
+    expect(btn.disabled).toBe(false);
+  });
+
+  it('a toggle whose loc:// readback nothing has written shows off and writes 1', () => {
+    pvState['loc://tv'] = { connected: false, value: 0 };
+    const btn = renderButton({ controlPV: 'SIM:CTRL', readbackPV: 'loc://tv', ...toggle });
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(btn);
+    expect(puts).toEqual({ 'SIM:CTRL': [1] });
+  });
+
+  it('a push button and a toggle on one bit do not need the readback', () => {
+    pvState['SIM:STATE'] = { connected: false, value: 0 };
+    pvState['SIM:CTRL'] = { connected: true, value: 1 };
+    const pv = { controlPV: 'SIM:CTRL', readbackPV: 'SIM:STATE', label: 'SW' };
+    fireEvent.click(renderButton({ ...pv, pressValue: 5 }));
+    expect(puts).toEqual({ 'SIM:CTRL': [5] });
+    cleanup();
+    const cell = renderButton({ ...pv, buttonType: 'toggle', bit: 0 });
+    expect(cell.getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('shows no state (no image, the plain label) when the readback is disconnected', () => {
+    pvState['SIM:STATE'] = { connected: false, value: 0 };
     const btn = renderButton({ controlPV: 'SIM:CTRL', readbackPV: 'SIM:STATE', ...imgs });
     expect(btn.querySelector('img')).toBeNull();
     expect(btn.dataset.pvNostate).toBe('true');

@@ -405,6 +405,17 @@ export function tabKey(
   return query ? `${category}/${id}?${query}` : `${category}/${id}`;
 }
 
+/**
+ * The page a tab key shows: a screen's `category/id` without its macro query,
+ * a tool key as it is. Tabs of one page with other macros share it; what
+ * marks "you are here" in a list of pages compares this, never the full key.
+ */
+export function pageKey(key: string): string {
+  if (key.startsWith('@')) return key;
+  const q = key.indexOf('?');
+  return q < 0 ? key : key.slice(0, q);
+}
+
 /** Inverse of tabKey; null for a key that names no screen and no registered tool. */
 export function parseTabKey(key: string): ParsedTabKey | null {
   if (key.startsWith('@')) {

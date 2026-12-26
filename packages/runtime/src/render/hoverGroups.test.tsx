@@ -551,7 +551,7 @@ describe('hoverLabelLines', () => {
     ).toBeUndefined();
   });
 
-  it('subscribes a label channel only while the label shows', () => {
+  it('subscribes a label channel only while the label shows', async () => {
     const { wrapper } = renderDoc([
       node('box', 'rectangle', { hoverGroups: ['coil-1'], hoverLabelLines: LINES }),
       node('row', 'text-label', { text: 'Coil 1', hoverGroups: ['coil-1'] }),
@@ -573,6 +573,8 @@ describe('hoverLabelLines', () => {
       'DEV:1:Temperature',
     ]);
     pointerOff(wrapper('box'));
+    // A scope's last hold on a channel is released at the end of the task (ScreenPVService).
+    await Promise.resolve();
     expect(service.subscribed()).toEqual([]);
   });
 
@@ -615,7 +617,7 @@ describe('hoverLabelLines', () => {
     expect(mark.style.top).toBe('10px');
   });
 
-  it('shows the lines of a node that is neither clickable nor in a group only while hovered', () => {
+  it('shows the lines of a node that is neither clickable nor in a group only while hovered', async () => {
     const { wrapper } = renderDoc([node('plain', 'rectangle', { hoverLabelLines: LINES })]);
     expect(lines()).toEqual([]);
     expect(service.subscribed()).toEqual([]);
@@ -623,6 +625,8 @@ describe('hoverLabelLines', () => {
     expect(lines()).toHaveLength(LINES.length);
     pointerOff(wrapper('plain'));
     expect(lines()).toEqual([]);
+    // A scope's last hold on a channel is released at the end of the task (ScreenPVService).
+    await Promise.resolve();
     expect(service.subscribed()).toEqual([]);
   });
 });

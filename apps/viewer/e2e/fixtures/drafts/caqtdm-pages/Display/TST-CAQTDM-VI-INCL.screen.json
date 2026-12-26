@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "TST-CAQTDM-VI-INCL",
+  "metadata": {
+    "title": "TST-CAQTDM-VI-INCL",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "TST-CAQTDM-VI-INCL.ui"
+    },
+    "size": {
+      "width": 143,
+      "height": 35
+    },
+    "colorMode": "light"
+  },
+  "macros": [
+    {
+      "name": "DEVICE",
+      "default": "${DEVICE}"
+    }
+  ],
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 143,
+      "height": 35
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 143,
+      "height": 35
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "frame",
+        "props": {
+          "shape": "styled-panel",
+          "shadow": "plain",
+          "lineColor": "#a0a0a4"
+        },
+        "geometry": {
+          "x": 0,
+          "y": 5,
+          "width": 141,
+          "height": 31
+        },
+        "children": [
+          {
+            "id": "w-003",
+            "type": "pv-button",
+            "props": {
+              "pv": "${DEVICE}:#VISIBILITY",
+              "pressValue": "0",
+              "label": "Reset :#TVISIBILITY",
+              "buttonType": "push",
+              "fontSize": 11,
+              "foregroundColor": "#000000",
+              "backgroundColor": "#e8e8e8",
+              "hoverShowsChannels": true,
+              "outlineColor": "#9b9b9b",
+              "outlineWidth": 3,
+              "outlineStyle": "outset"
+            },
+            "geometry": {
+              "x": 5,
+              "y": 10,
+              "width": 131,
+              "height": 22
+            }
+          }
+        ],
+        "warnings": [
+          "caframe overhangs its parent's (or the window's) rect; Qt clips the part outside"
+        ]
+      }
+    ]
+  }
+}

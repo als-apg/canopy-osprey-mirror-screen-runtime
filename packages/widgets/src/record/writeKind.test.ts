@@ -73,6 +73,20 @@ describe('actionWriteTargets', () => {
     ]);
   });
 
+  it('lists the channels a restore_values action writes back, and none a save reads', () => {
+    const props = {
+      actions: [
+        { type: 'save_values', set: 'a', pvs: ['SR:S'] },
+        { type: 'restore_values', set: 'a', pvs: ['SR:A', 'SR:B'] },
+        { type: 'write_pv', pvName: 'SR:A', value: 1 },
+      ],
+    };
+    expect(actionWriteTargets(props)).toEqual([
+      { channel: 'SR:A', write: 'command' },
+      { channel: 'SR:B', write: 'command' },
+    ]);
+  });
+
   it('is empty without write_pv actions', () => {
     expect(actionWriteTargets({})).toEqual([]);
     expect(actionWriteTargets({ actions: 'nope' })).toEqual([]);

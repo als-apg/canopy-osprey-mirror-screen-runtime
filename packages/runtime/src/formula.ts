@@ -96,6 +96,9 @@ export function combineVectorInputs(
 /** What a node says when its formula was asked and nothing came back. */
 export const NO_ANSWER = 'no answer from the formula service';
 
+/** What a control a rule enables says while that rule waits for its first answer. */
+export const AWAITING_ANSWER = 'waiting for an answer from the formula service';
+
 let startTimeoutMs = 3000;
 
 /**

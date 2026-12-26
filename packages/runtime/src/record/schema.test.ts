@@ -7,31 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ScreenRecord } from './types.js';
-
-import schema from './screen-record.schema.json' with { type: 'json' };
-
-interface Ajv2020 {
-  compile(schema: object): ((data: unknown) => boolean) & { errors?: unknown[] | null };
-}
-
-// ajv (draft 2020-12, as the Screen IR schema) is loaded through
-// @slaclab/canopy-screen-ir, the package that depends on it, because this
-// package does not. The specifier is a variable so the type check, which has
-// no Node types here, leaves the Node builtin alone.
-async function loadAjv(): Promise<new (options: object) => Ajv2020> {
-  const nodeModule = 'node:module';
-  const { createRequire } = (await import(/* @vite-ignore */ nodeModule)) as {
-    createRequire(from: string): { (id: string): unknown; resolve(id: string): string };
-  };
-  const irSchema = createRequire(import.meta.url).resolve('@slaclab/canopy-screen-ir/schema.json');
-  const ajv = createRequire(irSchema)('ajv/dist/2020') as {
-    default: new (options: object) => Ajv2020;
-  };
-  return ajv.default;
-}
-
-const Ajv = await loadAjv();
-const validate = new Ajv({ allErrors: true, strict: true }).compile(schema);
+import { validateRecord } from '../../test/recordSchema.js';
 
 const VALID: ScreenRecord = {
   format: 'canopy-screen-record',
@@ -201,12 +177,26 @@ const VALID: ScreenRecord = {
       outcome: 'unconfirmed',
       via: 'restore:entry-42',
     },
+    {
+      at: '2026-12-21T16:04:00Z',
+      channel: 'SR01:RF:TABLE',
+      array: {
+        length: 500,
+        changed: [
+          { index: 3, old: 1.5, new: 2.5 },
+          { index: 4, old: 'NaN', new: 0 },
+          { index: 5, old: null, new: 7 },
+        ],
+        more: 12,
+      },
+      outcome: 'confirmed',
+    },
   ],
   truncated: null,
 };
 
 function errors(record: unknown): unknown[] {
-  return validate(record) ? [] : (validate.errors ?? ['invalid']);
+  return validateRecord(record) ? [] : (validateRecord.errors ?? ['invalid']);
 }
 
 /** Marks a field the broken record leaves out. */
@@ -233,6 +223,8 @@ const WAVE: Path = ['widgets', 6, 'channels', 0];
 const IMAGE: Path = ['widgets', 6, 'channels', 1];
 const OFFLINE: Path = ['widgets', 6, 'channels', 2];
 const SILENT: Path = ['widgets', 6, 'channels', 3];
+const CELLS: Path = ['writes', 2, 'array'];
+const CELL = { index: 0, old: 1, new: 2 };
 
 describe('screen-record.schema.json', () => {
   it('accepts the hand-written version 1 record', () => {
@@ -267,6 +259,17 @@ describe('screen-record.schema.json', () => {
     expect(errors(headless)).toEqual([]);
   });
 
+  it.each([
+    '/hover:cav#volts',
+    '/-:cav#volts',
+    '/0:row/hover:cav#volts',
+    '/hover:cav/-:row#volts',
+    // A node id may hold a slash.
+    '/0:rack/left#volts',
+  ])('accepts the widget key %s', (key) => {
+    expect(errors(broken(['widgets', 6, 'key'], key))).toEqual([]);
+  });
+
   const marker = (stages: number[]) => ({
     maxBytes: 1,
     stages,
@@ -289,6 +292,14 @@ describe('screen-record.schema.json', () => {
     ['a capture time that is not UTC', ['capturedAt'], '2026-12-21T09:05:12-07:00'],
     ['a widget key without #', ['widgets', 1, 'key'], 'freq'],
     ['a widget key with a malformed instance', ['widgets', 6, 'key'], '5:cav#volts'],
+    ['a widget key with an unknown slot word', ['widgets', 6, 'key'], '/popup:cav#volts'],
+    ['an unknown slot word in a later level', ['widgets', 6, 'key'], '/0:row/popup:cav#volts'],
+    ['a widget key with an empty slot', ['widgets', 6, 'key'], '/:cav#volts'],
+    [
+      'a widget key whose slot only starts with a known one',
+      ['widgets', 6, 'key'],
+      '/-1:cav#volts',
+    ],
     ['a parent that is not a widget key', ['widgets', 1, 'parent'], 'tabs'],
     ['a view keyed by something else than a widget key', ['view', 'tabs'], { tabs: 0 }],
     ['a negative tab page', ['view', 'tabs', '#tabs'], -1],
@@ -320,6 +331,21 @@ describe('screen-record.schema.json', () => {
     ['a write with an unknown outcome', ['writes', 0, 'outcome'], 'declined'],
     ['a write without the value sent', ['writes', 0, 'new'], DROP],
     ['a write with an empty via', ['writes', 1, 'via'], ''],
+    ['a write with an array sent', ['writes', 0, 'new'], [1, 2]],
+    ['a write with an array replaced', ['writes', 0, 'old'], [1, 2]],
+    ['a write without the value replaced', ['writes', 0, 'old'], DROP],
+    ['a scalar write with cells', ['writes', 0, 'array'], { length: 1, changed: [CELL], more: 0 }],
+    ['an array write with a value sent', ['writes', 2, 'new'], 1],
+    ['an array write with a value replaced', ['writes', 2, 'old'], null],
+    ['a write without a value or cells', ['writes', 2, 'array'], DROP],
+    ['an array write without its length', [...CELLS, 'length'], DROP],
+    ['an array write without its cells', [...CELLS, 'changed'], DROP],
+    ['an array write without the count of the rest', [...CELLS, 'more'], DROP],
+    ['an array write listing 17 cells', [...CELLS, 'changed'], new Array(17).fill(CELL)],
+    ['a cell without an index', [...CELLS, 'changed', 0, 'index'], DROP],
+    ['a cell without the value replaced', [...CELLS, 'changed', 0, 'old'], DROP],
+    ['a cell with an array', [...CELLS, 'changed', 0, 'new'], [1]],
+    ['a cell with another field', [...CELLS, 'changed', 0, 'name'], 'A'],
     ['a truncation without stages', ['truncated'], marker([])],
     ['a truncation naming stage 8', ['truncated'], marker([8])],
     ['a truncation without dropped counts', ['truncated'], { maxBytes: 1, stages: [1] }],

@@ -16,7 +16,8 @@
 //   wraps to a bounded width, and is moved only as far as it takes to show
 //   whole: inside its screen (or embedded screen) where it fits there, else
 //   inside the visible area around the screen; never outside what shows of
-//   the outermost screen, so not over a host's bar above a scrolled screen.
+//   the outermost screen, so not over a host's bar above a scrolled screen
+//   (labelPlacement.ts).
 // - A polygon carrying `props.hitArea: 'shape'` is met by the pointer on its
 //   drawn shape and not on its box (the Polygon widget draws the target):
 //   over the inside of a closed polygon, along an open one widened to
@@ -34,19 +35,70 @@
 // - Any node may carry `props.outlineColor` (a color, after role resolution a
 //   CSS string) and `props.outlineWidth` (authored px, default 2): an outline
 //   drawn just inside its box. Being plain props, both are rule targets, so a
-//   rule can tint the outline from live data.
+//   rule can tint the outline from live data. With `props.outlineStyle:
+//   outset` it is caLineEdit's frame (calineedit.cpp:174): the top and left
+//   edges in the colour darkened, the bottom and right lightened, drawn per
+//   edge as inset shadows; a colour it cannot read as rgb draws solid. On a
+//   push button it is Qt's one-colour style sheet outset instead (raised:
+//   the top and left edges lightened, the bottom and right in the colour).
+// - Authored hover text, `props.hoverText` (a Qt toolTip), shows on hover
+//   whatever the hover details setting says; a node carrying only that is
+//   a tooltip, with nothing to click. With `props.hoverShowsChannels` the
+//   chip lists, while hover details show, the names of the channels the node
+//   reads, one per line: its channel props (a `formula://` prop as its
+//   formula's name) and the channels its `visible` rules read, a `formula://`
+//   pv expanded to its bound channels; a `loc://` name without its query. The
+//   text follows the last name as `name: tip`. A `hoverLabel` (a converter's
+//   reason) keeps its own text above them, as its setting decides.
+//
+// - A text entry's refused-Enter reason (FieldMessageContext, widgets) is
+//   drawn as a hover label is: the same chip, in the same layer, wrapped the
+//   same way. It is placed in free space near the field: where it shows
+//   whole and covers the fewest controls, then the least of the other nodes,
+//   as near the field as that allows, below it first.
 //
 // Colors come from scheme roles, so both themes work: the accent is
 // `ActiveText`, the label chip uses `Background` and `Text`.
 
-import { createContext, useContext, useLayoutEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode } from 'react';
 import { usePV } from '@slaclab/canopy-react';
-import type { ColorRole, FlatScheme } from '@slaclab/canopy-screen-ir';
-import { displayText, readHitShape, shapeLabelPoint } from '@slaclab/canopy-screen-widgets';
+import type {
+  ColorRole,
+  FlatScheme,
+  FormulaDeclaration,
+  MacroValues,
+  PropertyValue,
+  Rule,
+} from '@slaclab/canopy-screen-ir';
+import {
+  displayText,
+  qtShade,
+  readHitShape,
+  rgbCss,
+  shapeLabelPoint,
+} from '@slaclab/canopy-screen-widgets';
 import type { HitShape } from '@slaclab/canopy-screen-widgets';
 import { resolveRole } from '../theme/resolveRoles.js';
+import { SchemeContext } from '../theme/schemeContext.js';
+import { useScreenMode } from './screenMode.js';
+import { SCHEME_SCOPE_ATTR } from '../theme/schemeStyleSheet.js';
+import { isLocalChannel } from '../channels.js';
+import { formulaName, isFormulaRef } from '../formulaRef.js';
+import { nodeChannelSources, visibleRuleChannels } from './collectPVs.js';
+import { hoverLabelShows } from './hoverDetails.js';
+import type { HoverDetails } from './hoverDetails.js';
+import {
+  LABEL_MAX_WIDTH,
+  OUTSIDE_PLACEMENTS,
+  PLACEMENTS,
+  isOutside,
+  settleFieldMessage,
+  settleLabel,
+} from './labelPlacement.js';
+import type { HoverLabelPlacement, LabelAnchor, OutsidePlacement } from './labelPlacement.js';
+import { parseRgb } from './readOnlyFrame.js';
 
 const ACCENT: ColorRole = { $role: 'ActiveText', fallback: '#0f62fe', fallbackDark: '#78a9ff' };
 const LABEL_BACKGROUND: ColorRole = {
@@ -70,16 +122,119 @@ export type HoverLevel = 'strong' | 'related';
 const levelOpacity = (level: HoverLevel) => (level === 'related' ? RELATED_OPACITY : undefined);
 const DEFAULT_OUTLINE_WIDTH = 2;
 
-/** The resting outline `props` asks for, as wrapper style, or null for none. */
+type Rgba = readonly [number, number, number, number];
+
+/** A `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` colour; null for any other form. */
+function parseHex(css: string): Rgba | null {
+  const m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(css.trim());
+  if (!m) return null;
+  let hex = m[1]!;
+  if (hex.length <= 4) hex = [...hex].map((c) => c + c).join('');
+  const at = (i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return [at(0), at(2), at(4), hex.length === 8 ? at(6) / 255 : 1];
+}
+
+/**
+ * The push-button node types. Their `outset` outline is a Qt style sheet
+ * border in one colour (caMessageButton's `border-style: outset`,
+ * camessagebutton.cpp:82-87), not caLineEdit's four-colour frame.
+ */
+const BUTTON_TYPES: ReadonlySet<string> = new Set([
+  'pv-button',
+  'regular-button',
+  'related-display-button',
+  'shell-command-button',
+]);
+
+/** How a resting outline is drawn: an outline, or an outset one's inset shadows. */
+type RestingOutlineStyle = Pick<CSSProperties, 'outline' | 'outlineOffset' | 'boxShadow'>;
+
+/**
+ * The resting outline `props` asks for, as a layer's style, or null for none.
+ * `nodeType` decides how an `outset` outline is shaded: on a push button it
+ * is raised as Qt draws a one-colour style sheet outset (qcssutil.cpp
+ * qDrawEdge: the top and left edges in the colour lighter(150), the bottom
+ * and right in the colour itself); on any other node it is caLineEdit's frame.
+ */
 export function restingOutline(
-  props: Readonly<Record<string, unknown>>
-): Pick<CSSProperties, 'outline' | 'outlineOffset'> | null {
+  props: Readonly<Record<string, unknown>>,
+  nodeType?: string
+): RestingOutlineStyle | null {
   const color = props.outlineColor;
   if (typeof color !== 'string' || color === '') return null;
-  const raw = props.outlineWidth;
-  const width = typeof raw === 'number' && Number.isFinite(raw) ? raw : DEFAULT_OUTLINE_WIDTH;
+  const width = outlineWidthOf(props);
   if (width <= 0) return null;
+  const rgba = props.outlineStyle === 'outset' ? (parseHex(color) ?? parseRgb(color)) : null;
+  if (rgba !== null) {
+    const [r, g, b, alpha] = rgba;
+    const button = nodeType !== undefined && BUTTON_TYPES.has(nodeType);
+    // A button: lighter(150) above and left, the colour below and right. Any
+    // other node: Qt's defaults, darker(200) and lighter(150), on the frame colour.
+    const topLeft = button
+      ? rgbCss(qtShade([r, g, b], true, 150), alpha)
+      : rgbCss(qtShade([r, g, b], false, 200), alpha);
+    const bottomRight = button
+      ? rgbCss([r, g, b], alpha)
+      : rgbCss(qtShade([r, g, b], true, 150), alpha);
+    return {
+      boxShadow: `inset ${width}px ${width}px 0 0 ${topLeft}, inset -${width}px -${width}px 0 0 ${bottomRight}`,
+    };
+  }
   return { outline: `${width}px solid ${color}`, outlineOffset: -width };
+}
+
+/** The layer of a node's resting outline, `inset` px inside the node's box. */
+export function RestingOutline({
+  outline,
+  inset = 0,
+}: {
+  outline: RestingOutlineStyle;
+  inset?: number;
+}) {
+  const side = inset === 0 ? '100%' : `calc(100% - ${2 * inset}px)`;
+  return (
+    <span
+      aria-hidden
+      data-outline-resting=""
+      data-outline-outset={outline.boxShadow !== undefined ? '' : undefined}
+      style={{
+        position: 'absolute',
+        top: inset,
+        left: inset,
+        width: side,
+        height: side,
+        pointerEvents: 'none',
+        ...outline,
+      }}
+    />
+  );
+}
+
+/** The width, in px, of the resting outline `props` state (its default when unstated). */
+function outlineWidthOf(props: Readonly<Record<string, unknown>>): number {
+  const raw = props.outlineWidth;
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : DEFAULT_OUTLINE_WIDTH;
+}
+
+/** The width, in px, of the resting outline of `props`, or 0 when it draws none. */
+export function restingOutlineWidth(
+  props: Readonly<Record<string, unknown>>,
+  nodeType?: string
+): number {
+  return restingOutline(props, nodeType) === null ? 0 : outlineWidthOf(props);
+}
+
+/**
+ * The width, in px, of the hover outline of a node with `props`: the accent
+ * outline, or the node's own resting outline where that is wider, so a
+ * button's own frame (a caQtDM sheet border of 2 or 3 px) is covered whole
+ * while hovered and its label, fitted inside that frame, is never drawn over.
+ */
+export function hoverOutlineWidth(
+  props: Readonly<Record<string, unknown>>,
+  nodeType?: string
+): number {
+  return Math.max(HOVER_OUTLINE_WIDTH, restingOutlineWidth(props, nodeType));
 }
 
 /** The `hoverLabel` of `props`, or null when it has none. */
@@ -162,7 +317,7 @@ const LINE_STYLE: CSSProperties = { display: 'block', font: '400 13px/1.4 system
  * What a hover label shows: the `hoverLabel` and, under it, the
  * `hoverLabelLines`; null for a node with neither.
  */
-export function hoverLabelContent(props: Readonly<Record<string, unknown>>): ReactNode | null {
+function hoverLabelContent(props: Readonly<Record<string, unknown>>): ReactNode | null {
   const title = hoverLabel(props);
   const lines = hoverLabelLines(props);
   if (lines.length === 0) return title;
@@ -185,73 +340,103 @@ export function hoverLabelContent(props: Readonly<Record<string, unknown>>): Rea
   );
 }
 
-/** Gap between the hover label and the node's edges, authored px. */
-const LABEL_INSET = 6;
-
-/**
- * Where a hover label is anchored: `at` is a point in the node's own frame,
- * `align` the transform that hangs the label on it. An outside placement
- * names the side it takes when its own would cut the label off.
- */
-interface LabelAnchor {
-  readonly at: Pick<CSSProperties, 'left' | 'top'>;
-  readonly align: string;
+/** The authored `hoverText` of `props` (macros already expanded), or null when it has none. */
+export function hoverText(props: Readonly<Record<string, unknown>>): string | null {
+  const text = props.hoverText;
+  return typeof text === 'string' && text !== '' ? text : null;
 }
 
-const far = `calc(100% - ${LABEL_INSET}px)`;
-const beyond = `calc(100% + ${LABEL_INSET}px)`;
+/** A channel name as a hover shows it: a `loc://` channel without its `?…` query. */
+function shownName(name: string): string {
+  if (!isLocalChannel(name)) return name;
+  const query = name.indexOf('?');
+  return query === -1 ? name : name.slice(0, query);
+}
 
-/** Inside the node: a corner of its box, a gap in, or its centre. */
-const PLACEMENTS = {
-  'bottom-left': { at: { left: LABEL_INSET, top: far }, align: 'translate(0, -100%)' },
-  'bottom-right': { at: { left: far, top: far }, align: 'translate(-100%, -100%)' },
-  'top-left': { at: { left: LABEL_INSET, top: LABEL_INSET }, align: '' },
-  'top-right': { at: { left: far, top: LABEL_INSET }, align: 'translate(-100%, 0)' },
-  center: { at: { left: '50%', top: '50%' }, align: 'translate(-50%, -50%)' },
-} as const satisfies Record<string, LabelAnchor>;
+/**
+ * The channel names a node with `props.hoverShowsChannels` shows on hover, in
+ * order, each once: its channel props (a `formula://` prop as its formula's
+ * name), then the channels its `visible` rules read (`visibleRuleChannels`,
+ * a `formula://` pv expanded to its bound channels). `props` are already
+ * macro-substituted; rule names are substituted with `macros`. A `loc://`
+ * channel is shown without its query. Empty without `hoverShowsChannels`.
+ */
+export function hoverChannelNames(
+  nodeType: string,
+  props: Readonly<Record<string, unknown>>,
+  rules: readonly Rule[] | undefined,
+  formulas: readonly FormulaDeclaration[] | undefined,
+  macros: MacroValues
+): string[] {
+  if (props.hoverShowsChannels !== true) return [];
+  const names = [
+    ...nodeChannelSources(nodeType, props as Readonly<Record<string, PropertyValue>>).map(
+      ({ name }) => (isFormulaRef(name) ? formulaName(name) : name)
+    ),
+    ...visibleRuleChannels(rules, formulas, macros),
+  ].map(shownName);
+  return [...new Set(names)];
+}
 
-/** Outside the node: against one edge of its box, a gap away and centred along it. */
-const OUTSIDE_PLACEMENTS = {
-  above: {
-    at: { left: '50%', top: -LABEL_INSET },
-    align: 'translate(-50%, -100%)',
-    axis: 'y',
-    opposite: 'below',
-  },
-  below: {
-    at: { left: '50%', top: beyond },
-    align: 'translate(-50%, 0)',
-    axis: 'y',
-    opposite: 'above',
-  },
-  'left-of': {
-    at: { left: -LABEL_INSET, top: '50%' },
-    align: 'translate(-100%, -50%)',
-    axis: 'x',
-    opposite: 'right-of',
-  },
-  'right-of': {
-    at: { left: beyond, top: '50%' },
-    align: 'translate(0, -50%)',
-    axis: 'x',
-    opposite: 'left-of',
-  },
-} as const satisfies Record<string, LabelAnchor & { axis: 'x' | 'y'; opposite: string }>;
+/** What a hovered node's chip holds; see `hoverChip`. */
+interface HoverChip {
+  /** Whether the chip shows the node's `hoverLabel` and `hoverLabelLines`. */
+  readonly label: boolean;
+  /** The channel names it lists. */
+  readonly names: readonly string[];
+  /** The authored `hoverText`, after the names. */
+  readonly text: string | null;
+}
 
-type InsidePlacement = keyof typeof PLACEMENTS;
-type OutsidePlacement = keyof typeof OUTSIDE_PLACEMENTS;
-export type HoverLabelPlacement = InsidePlacement | OutsidePlacement;
+/**
+ * The chip a hovered node shows under the host's hover `details`, or null
+ * when it shows none: its label (`hoverLabel`, `hoverLabelLines`) as
+ * `hoverLabelShows` decides, its `channelNames` (`hoverChannelNames`) while
+ * hover details are shown, and its `hoverText` whatever the setting says.
+ */
+export function hoverChip(
+  props: Readonly<Record<string, unknown>>,
+  details: HoverDetails,
+  channelNames: readonly string[]
+): HoverChip | null {
+  const label =
+    (hoverLabel(props) !== null || hoverLabelLines(props).length > 0) &&
+    hoverLabelShows(details, props);
+  const names = details.shown ? channelNames : [];
+  const text = hoverText(props);
+  return label || names.length > 0 || text !== null ? { label, names, text } : null;
+}
 
-const isOutside = (placement: HoverLabelPlacement): placement is OutsidePlacement =>
-  Object.hasOwn(OUTSIDE_PLACEMENTS, placement);
+const TIP_LINE_STYLE: CSSProperties = { display: 'block' };
 
-/** The `hoverLabelPlacement` of `props`; bottom-left when absent or unknown. */
-export function hoverLabelPlacement(props: Readonly<Record<string, unknown>>): HoverLabelPlacement {
-  const placement = props.hoverLabelPlacement;
-  return typeof placement === 'string' &&
-    (Object.hasOwn(PLACEMENTS, placement) || Object.hasOwn(OUTSIDE_PLACEMENTS, placement))
-    ? (placement as HoverLabelPlacement)
-    : 'bottom-left';
+/**
+ * What a hover chip shows: the label (`hoverLabelContent`), then each channel
+ * name on a line of its own, the `hoverText` after them as `name: tip` (on a
+ * line of its own when there are no names).
+ */
+export function hoverChipContent(
+  props: Readonly<Record<string, unknown>>,
+  chip: HoverChip
+): ReactNode {
+  const { names, text } = chip;
+  // A label alone is drawn without lines of its own around it.
+  if (names.length === 0 && text === null) return hoverLabelContent(props);
+  const lines =
+    text === null
+      ? names
+      : names.length === 0
+        ? [text]
+        : [...names.slice(0, -1), `${names[names.length - 1]}: ${text}`];
+  return (
+    <>
+      {chip.label && <span style={TIP_LINE_STYLE}>{hoverLabelContent(props)}</span>}
+      {lines.map((line, i) => (
+        <span key={i} data-canopy-hover-line="" style={TIP_LINE_STYLE}>
+          {line}
+        </span>
+      ))}
+    </>
+  );
 }
 
 /**
@@ -277,178 +462,6 @@ export const HOVER_LABEL_LAYER_STYLE: CSSProperties = {
 };
 
 /**
- * The widest a hover label is drawn, authored px: past it the text wraps.
- * About Carbon's tooltip width (18rem at 14 px), at the label's 16 px.
- */
-export const LABEL_MAX_WIDTH = 320;
-
-/** Room kept between a hover label and the edge of what shows, authored px. */
-const LABEL_EDGE_GAP = 4;
-
-/** How much the transforms of `element` and of everything around it scale its content. */
-function renderedScale(element: Element): number {
-  if (typeof DOMMatrixReadOnly === 'undefined') return 1;
-  let matrix = new DOMMatrixReadOnly();
-  for (let at: Element | null = element; at !== null; at = at.parentElement) {
-    const transform = getComputedStyle(at).transform;
-    if (!transform || transform === 'none') continue;
-    matrix = new DOMMatrixReadOnly(transform).multiply(matrix);
-  }
-  return Math.hypot(matrix.a, matrix.b) || 1;
-}
-
-/** How far a span from `low` to `high` moves to lie between `min` and `max`. */
-function shiftInto(low: number, high: number, min: number, max: number): number {
-  if (high - low > max - min || low < min) return min - low;
-  return high > max ? max - high : 0;
-}
-
-interface Region {
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-}
-
-/** `region` cut to the box `[left, top, right, bottom]` along the axes asked. */
-function cutTo(region: Region, box: Region, x = true, y = true): void {
-  if (x) {
-    region.left = Math.max(region.left, box.left);
-    region.right = Math.min(region.right, box.right);
-  }
-  if (y) {
-    region.top = Math.max(region.top, box.top);
-    region.bottom = Math.min(region.bottom, box.bottom);
-  }
-}
-
-/**
- * The part of the display a label can show in at all: the label layer, cut
- * to the viewport and to every box around the layer that clips its content.
- */
-function visibleArea(layer: HTMLElement): Region {
-  const { left, top, right, bottom } = layer.getBoundingClientRect();
-  const area = { left, top, right, bottom };
-  cutTo(area, { left: 0, top: 0, right: innerWidth, bottom: innerHeight });
-  for (let at = layer.parentElement; at !== null; at = at.parentElement) {
-    const { overflowX, overflowY } = getComputedStyle(at);
-    const clipsX = overflowX !== '' && overflowX !== 'visible';
-    const clipsY = overflowY !== '' && overflowY !== 'visible';
-    if (clipsX || clipsY) cutTo(area, at.getBoundingClientRect(), clipsX, clipsY);
-  }
-  return area;
-}
-
-/**
- * `region` cut to every box around the outermost screen holding `mark` that
- * clips its content: to what shows of that screen at all. A host that
- * scrolls the screen in a box under its own bar keeps a label below the bar.
- */
-function cutToHost(region: Region, mark: HTMLElement): void {
-  let outer = mark.closest('.canopy-screen');
-  for (let up = outer?.parentElement?.closest('.canopy-screen'); up; ) {
-    outer = up;
-    up = up.parentElement?.closest('.canopy-screen');
-  }
-  for (let at = outer?.parentElement ?? null; at !== null; at = at.parentElement) {
-    const { overflowX, overflowY } = getComputedStyle(at);
-    const clipsX = overflowX !== '' && overflowX !== 'visible';
-    const clipsY = overflowY !== '' && overflowY !== 'visible';
-    if (clipsX || clipsY) cutTo(region, at.getBoundingClientRect(), clipsX, clipsY);
-  }
-}
-
-/**
- * The part of its screen a label of the node around `mark` shows in when it
- * fits there: the screen, cut to every container between the two that clips
- * its content (an embedded screen, a scrolling group). Null when the node is
- * in no screen.
- */
-function screenRegion(mark: HTMLElement): Region | null {
-  const screen = mark.closest('.canopy-screen');
-  if (screen === null) return null;
-  const { left, top, right, bottom } = screen.getBoundingClientRect();
-  const region = { left, top, right, bottom };
-  for (let at = mark.parentElement; at !== null && at !== screen; at = at.parentElement) {
-    const { overflowX, overflowY } = getComputedStyle(at);
-    const clipsX = overflowX !== '' && overflowX !== 'visible';
-    const clipsY = overflowY !== '' && overflowY !== 'visible';
-    if (!clipsX && !clipsY) continue;
-    cutTo(region, at.getBoundingClientRect(), clipsX, clipsY);
-  }
-  return region;
-}
-
-/**
- * Draws the label of the node around `mark` in the screen's label layer: on
- * the point `mark` holds, at the node's scale, wrapped to at most
- * {@link LABEL_MAX_WIDTH} (less where the visible area is narrower), and
- * moved back inside a region where an edge would cut it off. The region is
- * what shows of the node's screen where the label fits in it, else the
- * visible area around the screen, below the host's bar: both are cut to what
- * shows of the outermost screen. An outside placement first takes the
- * opposite side where its own would cut the label off and the opposite one
- * would not. Positions stay as they are where the layout cannot be measured.
- */
-function settleLabel(
-  layer: HTMLElement,
-  mark: HTMLElement,
-  chip: HTMLElement,
-  anchor: LabelAnchor,
-  placement: OutsidePlacement | null
-): void {
-  const frame = layer.getBoundingClientRect();
-  // The layer is as large as the screen, so the two give the screen's zoom.
-  const zoom = layer.offsetWidth > 0 && frame.width > 0 ? frame.width / layer.offsetWidth : 1;
-  const scale = renderedScale(mark) / renderedScale(layer);
-  const sized = Math.abs(scale - 1) > 1e-3 ? `scale(${scale}) ` : '';
-  const put = ({ at, align }: LabelAnchor) => {
-    Object.assign(mark.style, {
-      left: typeof at.left === 'number' ? `${at.left}px` : at.left,
-      top: typeof at.top === 'number' ? `${at.top}px` : at.top,
-    });
-    const point = mark.getBoundingClientRect();
-    chip.style.left = `${(point.left - frame.left) / zoom}px`;
-    chip.style.top = `${(point.top - frame.top) / zoom}px`;
-    chip.style.transform = `${sized}${align}`.trim();
-  };
-  const area = visibleArea(layer);
-  cutToHost(area, mark);
-  const gap = LABEL_EDGE_GAP * zoom;
-  const drawn = scale * zoom;
-  const room = (area.right - area.left - 2 * gap) / drawn;
-  chip.style.maxWidth = `${Math.max(0, Math.min(LABEL_MAX_WIDTH, room))}px`;
-  put(anchor);
-  const own = screenRegion(mark);
-  if (own === null || area.right <= area.left) return;
-  cutTo(own, area);
-  const fits = (r: Region) => {
-    const box = chip.getBoundingClientRect();
-    return box.width <= r.right - r.left - 2 * gap && box.height <= r.bottom - r.top - 2 * gap;
-  };
-  const region = fits(own) ? own : area;
-  if (placement !== null) {
-    const { axis, opposite } = OUTSIDE_PLACEMENTS[placement];
-    const isCut = () => {
-      const box = chip.getBoundingClientRect();
-      return axis === 'y'
-        ? box.top < region.top || box.bottom > region.bottom
-        : box.left < region.left || box.right > region.right;
-    };
-    if (isCut()) {
-      put(OUTSIDE_PLACEMENTS[opposite]);
-      if (isCut()) put(anchor);
-    }
-  }
-  const box = chip.getBoundingClientRect();
-  const dx = shiftInto(box.left, box.right, region.left + gap, region.right - gap);
-  const dy = shiftInto(box.top, box.bottom, region.top + gap, region.bottom - gap);
-  if (dx === 0 && dy === 0) return;
-  chip.style.left = `${parseFloat(chip.style.left) + dx / zoom}px`;
-  chip.style.top = `${parseFloat(chip.style.top) + dy / zoom}px`;
-}
-
-/**
  * The label of a hovered node: a mark in the node, on the point the label is
  * anchored to, and the label itself in the screen's label layer.
  */
@@ -456,12 +469,19 @@ function HoverLabel({
   anchor,
   placement = null,
   flat,
+  fieldMessage = false,
   children,
 }: {
   anchor: LabelAnchor;
   /** The outside placement the anchor is of, which may take the opposite side. */
   placement?: OutsidePlacement | null;
   flat: FlatScheme;
+  /**
+   * A field's message (see {@link FieldMessage}): placed in free space near
+   * the field, settled again as the page scrolls or resizes, and hidden from
+   * assistive technology, which reads it as the field's description.
+   */
+  fieldMessage?: boolean;
   children: ReactNode;
 }) {
   const layer = useContext(HoverLabelLayerContext);
@@ -469,11 +489,32 @@ function HoverLabel({
   const chipRef = useRef<HTMLSpanElement>(null);
   // The node may be turned, nested or near an edge of the screen: the label
   // is settled on the rendered layout, before paint.
-  useLayoutEffect(() => {
+  const settle = () => {
     if (layer === null || markRef.current === null || chipRef.current === null) return;
-    settleLabel(layer, markRef.current, chipRef.current, anchor, placement);
+    if (fieldMessage) settleFieldMessage(layer, markRef.current, chipRef.current);
+    else settleLabel(layer, markRef.current, chipRef.current, anchor, placement);
+  };
+  const latest = useRef(settle);
+  useLayoutEffect(() => {
+    latest.current = settle;
+    settle();
   });
+  // A hover label goes with the pointer; a field message stays while the page moves.
+  useEffect(() => {
+    if (!fieldMessage) return undefined;
+    const again = () => latest.current();
+    window.addEventListener('scroll', again, true);
+    window.addEventListener('resize', again);
+    return () => {
+      window.removeEventListener('scroll', again, true);
+      window.removeEventListener('resize', again);
+    };
+  }, [fieldMessage]);
   const accent = resolveRole(ACCENT, flat);
+  // The layer is outside the screen, so the chip carries the screen's scheme
+  // scope and mode itself: its colour roles take the scheme's values in the
+  // mode of the screen it labels (a light screen's under the dark theme too).
+  const mode = useScreenMode();
   return (
     <>
       <span
@@ -485,7 +526,12 @@ function HoverLabel({
         createPortal(
           <span
             ref={chipRef}
-            data-canopy-hover-label=""
+            {...{ [SCHEME_SCOPE_ATTR]: '' }}
+            data-scheme={flat.meta.flatHash}
+            data-theme={mode}
+            {...(fieldMessage
+              ? { 'data-canopy-field-message': '', 'aria-hidden': true }
+              : { 'data-canopy-hover-label': '' })}
             style={{
               position: 'absolute',
               left: 0,
@@ -516,6 +562,23 @@ function HoverLabel({
   );
 }
 
+/**
+ * A field's message (a text entry's refused-Enter reason), drawn as a hover
+ * label; the screen renderer draws the widgets' FieldMessageContext with it
+ * ({@link drawFieldMessage}).
+ */
+function FieldMessage({ text }: { text: string }) {
+  const flat = useContext(SchemeContext);
+  return (
+    <HoverLabel anchor={OUTSIDE_PLACEMENTS.below} flat={flat} fieldMessage>
+      {text}
+    </HoverLabel>
+  );
+}
+
+/** Draws a field's message (the widgets' `DrawFieldMessage`) as a {@link FieldMessage}. */
+export const drawFieldMessage = (text: string): ReactNode => <FieldMessage text={text} />;
+
 /** The layer a hovered clickable node draws over its box. */
 export function HoverLayer({
   label,
@@ -523,6 +586,7 @@ export function HoverLayer({
   level = 'strong',
   round = false,
   bare = false,
+  outlineWidth = HOVER_OUTLINE_WIDTH,
   flat,
 }: {
   label: ReactNode | null;
@@ -532,6 +596,8 @@ export function HoverLayer({
   round?: boolean;
   /** The label alone: no outline and no fill (a node with nothing to click). */
   bare?: boolean;
+  /** The outline's width in px (see {@link hoverOutlineWidth}). */
+  outlineWidth?: number;
   flat: FlatScheme;
 }) {
   const accent = resolveRole(ACCENT, flat);
@@ -545,8 +611,8 @@ export function HoverLayer({
         position: 'absolute',
         inset: 0,
         pointerEvents: 'none',
-        ...(bare ? {} : { outline: `${HOVER_OUTLINE_WIDTH}px solid ${accent}` }),
-        outlineOffset: -HOVER_OUTLINE_WIDTH,
+        ...(bare ? {} : { outline: `${outlineWidth}px solid ${accent}` }),
+        outlineOffset: -outlineWidth,
         borderRadius: radius,
         opacity: levelOpacity(level),
       }}

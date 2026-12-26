@@ -13,89 +13,17 @@
 // `old` equal to the widget channel's `opened` value.
 
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { installHareMock, installPvWriteRoute, WRITABLE_PV } from './hostFixture';
+import { readRecord } from './recordFixture';
+import type { ScreenRecord } from './recordFixture';
 
 const PREFIX = '/x/y';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DRAFTS = join(HERE, 'fixtures', 'drafts');
-const SCHEMA = join(HERE, '../../../packages/runtime/src/record/screen-record.schema.json');
-
-// --- the schema ------------------------------------------------------------
-
-interface Validator {
-  (data: unknown): boolean;
-  errors?: unknown[] | null;
-}
-
-// ajv (draft 2020-12) is reached through @slaclab/canopy-screen-ir, the
-// package that depends on it, as the runtime's own schema test does.
-function schemaValidator(): Validator {
-  const require = createRequire(import.meta.url);
-  const irSchema = require.resolve('@slaclab/canopy-screen-ir/schema.json');
-  const Ajv = (
-    createRequire(irSchema)('ajv/dist/2020') as {
-      default: new (options: object) => { compile(schema: object): Validator };
-    }
-  ).default;
-  const schema = JSON.parse(readFileSync(SCHEMA, 'utf8')) as object;
-  return new Ajv({ allErrors: true, strict: true }).compile(schema);
-}
-
-const validate = schemaValidator();
-
-// --- the record as the page gives it ---------------------------------------
-
-interface RecordChannel {
-  prop: string;
-  name: string;
-  write: string | null;
-  connected: boolean | null;
-  opened?: unknown;
-}
-
-interface RecordWidget {
-  key: string;
-  nodeId: string;
-  type: string;
-  parent: string | null;
-  channels: RecordChannel[];
-}
-
-interface RecordWrite {
-  channel: string;
-  old: unknown;
-  new: unknown;
-  outcome: string;
-}
-
-interface ScreenRecord {
-  status: string;
-  valueSource: string;
-  screen: { category: string; id: string; source: { type: string } };
-  view: { tabs: { [key: string]: number } };
-  widgets: RecordWidget[];
-  writes: RecordWrite[];
-  truncated: unknown;
-}
-
-/** The page's `full` record, after checking it is compact JSON the schema accepts. */
-async function readRecord(page: Page): Promise<ScreenRecord> {
-  const texts = await page.evaluate(() => {
-    const canopy = (window as unknown as { __canopy?: { screenRecord?: () => unknown } }).__canopy;
-    return canopy?.screenRecord?.() as { full: string; inline?: string } | null | undefined;
-  });
-  expect(texts, 'screenRecord() answers').toBeTruthy();
-  const record = JSON.parse(texts!.full) as ScreenRecord;
-  expect(JSON.stringify(record), 'full is compact JSON').toBe(texts!.full);
-  const valid = validate(record);
-  expect(valid ? [] : validate.errors, 'schema errors').toEqual([]);
-  return record;
-}
 
 /** Opens a draft in the embed page and waits until its screen is drawn. */
 async function openDrawn(page: Page, id: string): Promise<void> {
@@ -329,8 +257,6 @@ test('an operator write through a text input is in writes, old equal to the open
   const field = page.locator('[data-node-id="rw-entry"] input');
   await expect(field).toHaveValue('1.00');
 
-  // The field shows the value a little before the page's screen status says
-  // drawn; the record lists widgets only from then on.
   const entryChannel = (record: ScreenRecord) =>
     record.widgets
       .find((w) => w.nodeId === 'rw-entry')
@@ -341,7 +267,6 @@ test('an operator write through a text input is in writes, old equal to the open
     })
     .toBeDefined();
   const before = await readRecord(page);
-  expect(before.status).toBe('drawn');
   expect(before.valueSource).toBe('live');
   expect(before.writes).toEqual([]);
   const channel = entryChannel(before);

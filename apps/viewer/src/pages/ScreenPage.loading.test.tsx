@@ -5,7 +5,7 @@
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { LocalPVService, MockPVService } from '@slaclab/canopy-client';
 import { registerBuiltinWidgets } from '@slaclab/canopy-screen-widgets';
@@ -260,4 +260,74 @@ describe('ScreenPage loading bar', () => {
     await vi.waitFor(() => expect(p.onReady).toHaveBeenCalledTimes(2));
     expect(bar()).toBeNull();
   });
+});
+
+it('a draft drawn anew closes the password prompt its last revision opened', async () => {
+  const submit = vi.fn();
+  services.writes = {
+    heartbeat: () => ({ seen: true, binding: 'va@1' }),
+    linkUp: () => true,
+    submit,
+    onHeartbeat: () => () => {},
+    confirmWrites: () => false,
+    machineLabel: () => 'VA',
+  };
+  const go = {
+    id: 'go',
+    type: 'regular-button',
+    props: {
+      label: 'Go',
+      actions: [{ type: 'write_pv', pvName: 'A', value: 1 }],
+      writePasswordHash: {
+        algorithm: 'sha-256',
+        salt: '012bc6799943663ba590f80a501991b8',
+        digest: '83dec332b79b0643a902f6720757b62eea0482a9ea87a5453bb4b5389c52e0f3',
+      },
+    },
+    geometry: { x: 0, y: 0, width: 100, height: 20 },
+  };
+  const p = probe();
+  const view = render(page('r1', p));
+  await answerPanel(0, json(doc('panel', go)));
+  fireEvent.click(await screen.findByText('Go'));
+  expect(await screen.findByTestId('canopy-password-dialog')).toBeTruthy();
+  view.rerender(page('r2', p));
+  await answerPanel(1, json(doc('panel', LABEL('second'))));
+  expect(await screen.findByText('second')).toBeTruthy();
+  await vi.waitFor(() => expect(screen.queryByTestId('canopy-password-dialog')).toBeNull());
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it('a draft drawn anew leaves the dialog of a write made after the own reload of its list', async () => {
+  const submit = vi.fn();
+  services.writes = {
+    heartbeat: () => ({ seen: true, binding: 'va@1' }),
+    linkUp: () => true,
+    submit,
+    onHeartbeat: () => () => {},
+    confirmWrites: () => true,
+    machineLabel: () => 'VA',
+  };
+  const go = {
+    id: 'go',
+    type: 'regular-button',
+    props: {
+      label: 'Go',
+      actions: [{ type: 'reload_display' }, { type: 'write_pv', pvName: 'A', value: 1 }],
+    },
+    geometry: { x: 0, y: 0, width: 100, height: 20 },
+  };
+  const p = probe();
+  const view = render(page('r1', p));
+  await answerPanel(0, json(doc('panel', go)));
+  fireEvent.click(await screen.findByText('Go'));
+  await answerPanel(1, json(doc('panel', LABEL('reloaded'))));
+  expect(await screen.findByText('reloaded')).toBeTruthy();
+  expect(screen.getByTestId('canopy-write-dialog')).toBeTruthy();
+  view.rerender(page('r2', p));
+  await answerPanel(2, json(doc('panel', LABEL('second'))));
+  expect(await screen.findByText('second')).toBeTruthy();
+  await wait(50);
+  expect(screen.queryByTestId('canopy-write-dialog')).not.toBeNull();
+  expect(submit).not.toHaveBeenCalled();
 });

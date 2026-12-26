@@ -90,7 +90,7 @@ describe('StaticLabel', () => {
     expect(text.textContent).toBe('Orbit feedback\nloop');
   });
 
-  it('draws exactly as before without verticalAlign and wordWrap', () => {
+  it('without verticalAlign and wordWrap draws the styles of middle and no wrap', () => {
     const { box, text } = renderLabel({ text: 'Value', foregroundColor: '#2d2d2d' });
     expect({ box: box.style.cssText, text: text.style.cssText }).toMatchInlineSnapshot(`
       {

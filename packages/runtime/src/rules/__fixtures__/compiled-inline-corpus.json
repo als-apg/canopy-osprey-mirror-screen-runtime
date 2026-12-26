@@ -1,8 +1,8 @@
 {
   "collected": {
-    "literals": 77,
-    "compiled": 45,
-    "leftOut": 32
+    "literals": 106,
+    "compiled": 61,
+    "leftOut": 45
   },
   "rules": {
     "apps/viewer/e2e/read-only-frame-backdrop.e2e.ts#0": {
@@ -27,6 +27,36 @@
     },
     "packages/runtime/src/pv/usePVLinkState.test.ts#1": {
       "error": "no formulas[] entry declares 'formula://f'"
+    },
+    "packages/runtime/src/record/buildRecord.test.ts#0": {
+      "kind": "ladder",
+      "targetProperty": "file",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} == 1) else (-1)",
+        "bindings": {
+          "0": "SIM:RULE"
+        }
+      },
+      "values": [
+        "leaf.screen.json"
+      ],
+      "default": ""
+    },
+    "packages/runtime/src/record/liveNodes.test.tsx#0": {
+      "kind": "ladder",
+      "targetProperty": "visible",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} == 0) else (-1)",
+        "bindings": {
+          "0": "SIM:VIS"
+        }
+      },
+      "values": [
+        false
+      ],
+      "default": true
     },
     "packages/runtime/src/render/ScreenRenderer.fixtures.test.tsx#0": {
       "kind": "ladder",
@@ -60,6 +90,9 @@
     },
     "packages/runtime/src/render/ScreenRenderer.hidden.test.tsx#1": {
       "error": "condition references {5} but the rule only binds 1 pv(s)"
+    },
+    "packages/runtime/src/render/channelRefusal.test.tsx#0": {
+      "error": "no formulas[] entry declares 'formula://calc'"
     },
     "packages/runtime/src/render/collectPVs.test.ts#0": {
       "kind": "ladder",
@@ -135,6 +168,60 @@
       ],
       "default": true
     },
+    "packages/runtime/src/render/enabledNoAnswer.test.tsx#0": {
+      "kind": "ladder",
+      "targetProperty": "enabled",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} == 0) else (-1)",
+        "bindings": {
+          "0": "DEV:AO"
+        }
+      },
+      "values": [
+        true
+      ],
+      "default": false
+    },
+    "packages/runtime/src/render/enabledNoAnswer.test.tsx#1": {
+      "kind": "ladder",
+      "targetProperty": "visible",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} == 0) else (-1)",
+        "bindings": {
+          "0": "DEV:AO"
+        }
+      },
+      "values": [
+        false
+      ],
+      "default": true
+    },
+    "packages/runtime/src/render/enabledNoAnswer.test.tsx#2": {
+      "kind": "ladder",
+      "targetProperty": "backgroundColor",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} == 0) else (-1)",
+        "bindings": {
+          "0": "DEV:AO"
+        }
+      },
+      "values": [
+        "#ff0000"
+      ],
+      "default": "#00ff00"
+    },
+    "packages/runtime/src/render/enabledNoAnswer.test.tsx#3": {
+      "error": "no formulas[] entry declares 'formula://gate'"
+    },
+    "packages/runtime/src/render/enabledNoAnswer.test.tsx#4": {
+      "error": "no formulas[] entry declares 'formula://gate'"
+    },
+    "packages/runtime/src/render/enabledNoAnswer.test.tsx#5": {
+      "error": "no formulas[] entry declares 'formula://gate'"
+    },
     "packages/runtime/src/render/hover.test.tsx#0": {
       "kind": "ladder",
       "targetProperty": "outlineColor",
@@ -180,6 +267,39 @@
         "$role": "OK",
         "fallback": "#24a148"
       }
+    },
+    "packages/runtime/src/render/hover.test.tsx#3": {
+      "kind": "ladder",
+      "targetProperty": "outlineColor",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} >= 2) else (-1)",
+        "bindings": {
+          "0": "SEC:SEVR"
+        }
+      },
+      "values": [
+        "#da1e28"
+      ],
+      "default": "#24a148"
+    },
+    "packages/runtime/src/render/hover.test.tsx#4": {
+      "error": "no formulas[] entry declares 'formula://outer'"
+    },
+    "packages/runtime/src/render/macroChooser.test.tsx#0": {
+      "kind": "ladder",
+      "targetProperty": "enabled",
+      "spec": {
+        "kind": "scalar",
+        "expression": "0 if ({0} == 0) else (-1)",
+        "bindings": {
+          "0": "DEV:GATE"
+        }
+      },
+      "values": [
+        true
+      ],
+      "default": false
     },
     "packages/runtime/src/render/roleResolution.test.tsx#0": {
       "kind": "static",
@@ -417,6 +537,20 @@
     },
     "packages/runtime/src/rules/rulesIntegration.test.tsx#9": {
       "error": "no formulas[] entry declares 'formula://nope'"
+    },
+    "packages/runtime/src/rules/useWidgetRules.visible.test.ts#1": {
+      "kind": "static",
+      "targetProperty": "visible",
+      "value": true
+    },
+    "packages/runtime/src/rules/useWidgetRules.visible.test.ts#2": {
+      "error": "no formulas[] entry declares 'formula://nope'"
+    },
+    "packages/runtime/src/screenPV.selfReading.test.tsx#0": {
+      "error": "no formulas[] entry declares 'formula://count'"
+    },
+    "packages/runtime/src/screenPV.selfReading.test.tsx#1": {
+      "error": "no formulas[] entry declares 'formula://angle'"
     }
   }
 }

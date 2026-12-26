@@ -60,13 +60,49 @@ export {
   CONFIRM_TITLE_PROP,
   CONFIRM_VERB_PROP,
   CONFIRM_WRITES_PROP,
+  ELEMENT_NEEDS_GATE,
+  ELEMENT_NOT_LOCAL,
+  NOT_CONNECTED_REASON,
+  NOT_WRITABLE_REASON,
   asksToConfirm,
   dialogText,
+  directRefusal,
   gatedWriteOptions,
   useGatedWrite,
+  writesBlockedReason,
 } from './writeGate/useGatedWrite.js';
+export {
+  CHANNEL_NOT_CONNECTED_REASON,
+  CHANNEL_NOT_NAMED_REASON,
+  useGatedWrites,
+} from './writeGate/useGatedWrites.js';
+export type {
+  GatedWrites,
+  GatedWritesOptions,
+  GatedWritesValues,
+  GatedWritesWriteOptions,
+} from './writeGate/useGatedWrites.js';
+
+// The data widgets, and the bridge between a waveform table and the PV menu
+// that offers its "Copy/Paste Data as CSV" (one handle per rendered table).
+export { PVTable } from './tables/PVTable.js';
+export { WaveformTable } from './tables/WaveformTable.js';
+export {
+  COPY_CSV_LABEL,
+  PASTE_CSV_LABEL,
+  createTableMenuHandle,
+  isTableMenuHandle,
+} from './tables/tableMenuBridge.js';
+export type { TableMenuHandle } from './tables/tableMenuBridge.js';
+export { LiveImage } from './image/LiveImage.js';
+export { roiWriteRule } from './image/roiWrite.js';
+export { WaterfallPlot } from './image/WaterfallPlot.js';
+export { AnalogClock } from './drawing/AnalogClock.js';
 export { allConfirmed, valueToSend } from './writeGate/types.js';
-export { BIT_VALUE_UNKNOWN } from './pv-wrappers/bits.js';
+export { KIND_CHANGED, madeForOf, writeOutdated } from './writeGate/madeFor.js';
+export type { MadeFor } from './writeGate/madeFor.js';
+export { BIT_NOT_A_STATE, BIT_VALUE_UNKNOWN, bitRefusal } from './pv-wrappers/bits.js';
+export { stateRefusal } from './pv-wrappers/numericEntry.js';
 export {
   WRITE_PASSWORD_PROP,
   checkPassword,
@@ -99,11 +135,14 @@ export {
   WRITES_INERT_PROP,
   disabledReason,
   isDisabled,
+  useSelfDisabled,
 } from './writeGate/inert.js';
+export { FRAMED_INSET_PROP } from './shared/framedLabel.js';
 export type {
   BitTarget,
   WriteContent,
   WriteValue,
+  SentValue,
   WriteOutcomeKind,
   WriteOutcome,
   WriteRequest,
@@ -132,8 +171,10 @@ export {
   LiveNodeContext,
   LiveRegistry,
   LiveRegistryContext,
+  widgetKey,
   liveChannels,
   useLiveDisplay,
+  useLiveDisplays,
   useLiveHidden,
   useLiveNode,
   useLiveTab,
@@ -169,15 +210,69 @@ export {
 } from './pv-wrappers/CarbonWidgets.js';
 
 // How a text readout formats a channel's value (precision, units, enum labels).
-export { displayText, widgetPrecision } from './pv-wrappers/pvText.js';
+export {
+  displayText,
+  formatTemplate,
+  parseFormatTemplate,
+  widgetPrecision,
+} from './pv-wrappers/pvText.js';
+export type { FormatTemplate } from './pv-wrappers/pvText.js';
+
+// The alarm zones a meter or tank draws, resolved against its range and limits.
+export { resolveZones, zoneMode } from './pv-wrappers/zones.js';
+export type {
+  ResolvedZones,
+  ZoneColors,
+  ZoneGradientStop,
+  ZoneKind,
+  ZoneLimits,
+  ZoneLimitsFrom,
+  ZoneMode,
+  ZoneRange,
+  ZoneSegment,
+} from './pv-wrappers/zones.js';
+
+// Qt's colour arithmetic (QColor::lighter / darker), as caQtDM shades a colour.
+export { qtShade, rgbCss } from './shared/qtColor.js';
+export type { Rgb } from './shared/qtColor.js';
 
 export { ArcWidget } from './drawing/ArcWidget.js';
 export { LineWidget } from './drawing/LineWidget.js';
 export { MIN_HIT_WIDTH, readHitShape, shapeContains, shapeLabelPoint } from './drawing/shapeHit.js';
 export type { HitShape, ShapePoint } from './drawing/shapeHit.js';
 export { ScreenImageWidget } from './drawing/ScreenImageWidget.js';
+export { decodeImageFrames } from './drawing/imageFrames.js';
+export type { ImageFrames } from './drawing/imageFrames.js';
+export {
+  readContentRotation,
+  turnPoints,
+  turnedImageTransform,
+  turnedShapeTransform,
+} from './drawing/contentRotation.js';
 export { WaveformPlot } from './charts/WaveformPlot.js';
 export { XYPlot } from './charts/XYPlot.js';
 
+export { RestoreOffersContext } from './record/restoreOffer.js';
 export { useFitText, computeFitFontSize, MIN_FONT_SIZE } from './shared/useFitText.js';
+export {
+  PageChannels,
+  PageSelectionContext,
+  PageSelectionStore,
+  pageChannelOf,
+  pageSendOf,
+  pageSpecOf,
+  useSelectPage,
+} from './shared/pageSelection.js';
+export type {
+  InstancePageChannel,
+  PageAxis,
+  PageChannelSpec,
+  PageScope,
+  PageSelection,
+  PageSend,
+  PageSpec,
+  PageTrigger,
+} from './shared/pageSelection.js';
+export { FieldMessageContext } from './shared/fieldMessage.js';
+export type { DrawFieldMessage } from './shared/fieldMessage.js';
 export type { UseFitTextResult } from './shared/useFitText.js';

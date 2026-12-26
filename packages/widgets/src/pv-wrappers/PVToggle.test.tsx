@@ -15,6 +15,12 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: pvState.connected,
     value: pvState.value,
+    valueKind:
+      typeof pvState.value === 'string'
+        ? 'string'
+        : typeof pvState.value === 'number'
+          ? 'scalar'
+          : undefined,
     severity: 0,
     put: () => {
       throw new Error('a write must go through the gate');
@@ -24,7 +30,7 @@ vi.mock('@slaclab/canopy-react', () => ({
 
 const { CarbonPVToggle } = await import('./CarbonWidgets.js');
 const { WriteGate } = await import('../writeGate/WriteGate.js');
-const { BIT_VALUE_UNKNOWN } = await import('./bits.js');
+const { BIT_NOT_ON_TEXT } = await import('./bits.js');
 const { valueToSend } = await import('../writeGate/types.js');
 const Toggle = CarbonPVToggle as React.FC<WidgetRendererProps>;
 
@@ -92,13 +98,13 @@ describe('PVToggle on one bit', () => {
     expect(valueToSend(runs[0]![0]!, pvState.value)).toBe(0b1001);
   });
 
-  it('writes nothing while the word is not a whole number', async () => {
+  it('writes nothing on a channel that holds text', async () => {
     pvState.value = 'x';
     const { container } = show({ bit: 1 });
     fireEvent.click(screen.getByRole('switch'));
     await flush();
     expect(runs).toEqual([]);
-    expect(container.textContent).toContain(BIT_VALUE_UNKNOWN);
+    expect(container.textContent).toContain(BIT_NOT_ON_TEXT);
   });
 });
 
@@ -118,7 +124,7 @@ describe('PVToggle label and colours', () => {
     expect(box.style.getPropertyValue('--cds-toggle-off')).toBe('#3c643c');
   });
 
-  it('without them is drawn as before', () => {
+  it('without them has no label and sets no colour', () => {
     const { container } = show({});
     expect(container.querySelector('.carbon-pv-toggle__label')).toBeNull();
     const box = container.firstElementChild as HTMLElement;

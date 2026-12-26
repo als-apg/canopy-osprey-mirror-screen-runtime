@@ -111,7 +111,10 @@ const CHIP: CSSProperties = {
   flex: '1 1 0',
   minWidth: 0,
   padding: '3px 6px',
-  border: `1px solid ${HOST.border}`,
+  // Not the shorthand: the picked chip states its own `borderColor`.
+  borderWidth: 1,
+  borderStyle: 'solid',
+  borderColor: HOST.border,
   borderRadius: 999,
   background: 'transparent',
   color: 'inherit',

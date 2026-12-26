@@ -549,7 +549,15 @@ export interface TileActionsProps {
   panelKey?: string;
   /** A press or a focus move landed in these actions; defaults to the tile's bar's. */
   onFocus?: TileFocusHandler;
+  /**
+   * The tile is maximized over the others (a screen's maximize_display): the
+   * restore control shows, the only way back besides Esc.
+   */
+  onRestore?: () => void;
 }
+
+/** The restore control's words. */
+export const TILE_RESTORE_TITLE = 'Restore tiles (Esc)';
 
 /**
  * The right header actions of a tile: the showing tab's controls, then the ☰ slot.
@@ -560,7 +568,14 @@ export interface TileActionsProps {
  * and `onFocus` the actions report through the tile's bar, found in the same dockview
  * header, which renders beside them.
  */
-export function TileActions({ tile, header, menu, panelKey, onFocus }: TileActionsProps) {
+export function TileActions({
+  tile,
+  header,
+  menu,
+  panelKey,
+  onFocus,
+  onRestore,
+}: TileActionsProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const latest = useRef({ tile, panelKey, onFocus });
   useLayoutEffect(() => {
@@ -610,6 +625,17 @@ export function TileActions({ tile, header, menu, panelKey, onFocus }: TileActio
       data-tile={tile}
       data-testid="tile-actions"
     >
+      {onRestore !== undefined && (
+        <button
+          type="button"
+          className="canopy-tile-bar__restore"
+          title={TILE_RESTORE_TITLE}
+          aria-label={TILE_RESTORE_TITLE}
+          onClick={onRestore}
+        >
+          Restore
+        </button>
+      )}
       {header !== undefined && <div className="canopy-tile-bar__header">{header}</div>}
       {menu !== undefined && <div className="canopy-tile-bar__menu">{menu}</div>}
     </div>

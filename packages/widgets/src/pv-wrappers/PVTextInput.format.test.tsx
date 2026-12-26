@@ -13,6 +13,7 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: !!address,
     value: pvState.value,
+    valueKind: 'scalar',
     displayValue: pvState.value.toFixed(pvState.precision),
     units: '',
     precision: pvState.precision,
@@ -43,7 +44,7 @@ function input(props: Record<string, unknown>): HTMLInputElement {
 }
 
 describe('pv-text-input format', () => {
-  it('without format, or with format default, shows the value as before', () => {
+  it('without format, or with format default, shows the value in fixed decimals', () => {
     expect(input({}).value).toBe('255.00');
     cleanup();
     expect(input({ format: 'default' }).value).toBe('255.00');

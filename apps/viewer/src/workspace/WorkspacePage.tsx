@@ -110,6 +110,7 @@ import { EmbedThemeContext } from '../pages/EmbedPage.js';
 import { ZOOM_PARAM, zoomFromParam } from '../pages/ScreenPage.js';
 import { PageHeadContext } from '../headControls.js';
 import type { PageHeadSource, ScreenHistory } from '../headControls.js';
+import { refusalTitle } from '../macros.js';
 import { SCREEN_ACTIONS, availableActions, copyLinkAction } from '../screenActions/actions.js';
 import { copyText } from '../screenActions/clipboard.js';
 import { PIN_LABEL, PIN_TITLE, UNPIN_LABEL, UNPIN_TITLE } from '../PageHead.js';
@@ -212,6 +213,7 @@ import { isViewDrag, useDockBridge } from './dock/useDockBridge.js';
 import type { BrowserDrag } from './dock/useDockBridge.js';
 import { planDockLoad, useDockPersistence } from './dock/useDockPersistence.js';
 import { focusTilePanel, tabPlacement } from './dock/useTileFocus.js';
+import { useMaximizedTile } from './dock/useTileRect.js';
 import { OPEN_BESIDE } from './dock/TabMenu.js';
 import type { TabMenuItem } from './dock/TabMenu.js';
 import {
@@ -648,6 +650,29 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   }, []);
   // Recent's choke point, set once the collections hook exists (below).
   const recordUrlOpen = useRef<(key: string) => void>(() => {});
+  /** Opens the tab `key` of a URL the workspace did not write. */
+  const openUrlKey = useCallback(
+    (key: string) => {
+      // An outside navigation (a link, a host or agent open) is history (Recent).
+      recordUrlOpen.current(key);
+      const now = stateRef.current;
+      if (key === now.active) return;
+      if (key.startsWith('@')) {
+        const problem =
+          toolProblem(key, tools) ??
+          (canOpen(now, key)
+            ? null
+            : `At most ${MAX_TOOL_INSTANCES} ${toolLabel(toolOf(key)!)} tabs`);
+        if (problem !== null) {
+          console.warn(`Workspace: ${problem}; ignoring /embed/${key}.`);
+          restoreUrl();
+          return;
+        }
+      }
+      dispatch({ type: 'open', key, mode: 'append' });
+    },
+    [restoreUrl, tools]
+  );
   useEffect(() => {
     if (urlKey === lastUrlKey.current) {
       // A write that only dropped a tool URL's query still comes back as our own.
@@ -668,24 +693,10 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       if (warnRefusedMacros(here)) restoreUrl();
       return;
     }
-    // An outside navigation (a link, a host or agent open) is history (Recent).
-    recordUrlOpen.current(urlKey);
-    if (urlKey === state.active) return;
-    if (urlKey.startsWith('@')) {
-      const problem =
-        toolProblem(urlKey, tools) ??
-        (canOpen(state, urlKey)
-          ? null
-          : `At most ${MAX_TOOL_INSTANCES} ${toolLabel(toolOf(urlKey)!)} tabs`);
-      if (problem !== null) {
-        console.warn(`Workspace: ${problem}; ignoring /embed/${urlKey}.`);
-        restoreUrl();
-        return;
-      }
-    }
-    dispatch({ type: 'open', key: urlKey, mode: 'append' });
+    openUrlKey(urlKey);
+    // The key too: a navigation to the URL already shown also reports a write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlKey, here]);
+  }, [urlKey, here, location.key]);
 
   // Refused at mount: with chrome the active tab's URL is written anyway;
   // without it, of the URL's query only the viewer's own parameters stay.
@@ -838,6 +849,9 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // screen serves a Y on another; it is not kept across a reload.
   const addToPlotRef = useRef<(pv: string) => void>(() => {});
   const plotYRef = useRef<(pv: string) => void>(() => {});
+  // The page's notice line, for a screen action the URL intake refuses; set
+  // once the notice state exists below.
+  const noticeRef = useRef<(notice: string) => void>(() => {});
   const correlationX = useRef<string | null>(null);
   const correlation = useMemo<CorrelationHost>(
     () => ({
@@ -849,12 +863,22 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     }),
     []
   );
+  // The dock, for a screen's maximize_display; set once the dock exists below.
+  const dockApiRef = useRef<DockviewApi | null>(null);
   const tabsFor = useCallback(
     (tile: string | null): WorkspaceTabs => ({
       plotPVs: (pvs: readonly string[]) => plotPVsRef.current(pvs),
       addToPlot: (pv: string) => addToPlotRef.current(pv),
       correlation,
       open: (url: string, mode: OpenMode) => {
+        // A display whose macros the URL intake refuses opens nothing and
+        // says why, as the standalone screen page does.
+        const refusal = urlMacroRefusal(url);
+        if (refusal !== null) {
+          console.warn(`Workspace: macros not accepted (${refusal.detail}); ignoring ${url}.`);
+          noticeRef.current(`${refusalTitle(refusal)}: ${refusal.detail}`);
+          return;
+        }
         const key = keyForUrl(url);
         // A screen action never opens a tool: that would bypass the opening
         // rules and the instance cap.
@@ -876,6 +900,14 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         } else {
           closeTabs([tile], (closed) => ({ type: 'close', key: tile, closed }));
         }
+      },
+      // A screen's maximize_display maximizes its own tile (dockview's group
+      // maximize); without a dock, or for a tab not in a tile, nothing happens.
+      maximize: () => {
+        const api = dockApiRef.current;
+        const key = tile ?? activeRef.current;
+        const panel = key === null ? undefined : api?.getPanel(key);
+        if (api && panel) api.maximizeGroup(panel);
       },
       currentPathname: () => {
         const key = tile ?? activeRef.current;
@@ -1109,6 +1141,9 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
 
   const [viewError, setViewError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(mountNotice);
+  useLayoutEffect(() => {
+    noticeRef.current = setNotice;
+  }, []);
 
   // The query an instance shows: its own, else its tool's config default.
   const instanceQuery = (key: string): string =>
@@ -1340,6 +1375,13 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       api.dispose();
     };
   }, [chrome, tileHeaders]);
+  useLayoutEffect(() => {
+    dockApiRef.current = dockApi;
+  }, [dockApi]);
+  // The tile a screen maximized (dockview's group id), or null: its bar
+  // offers the way back, as Esc does. Never part of the persisted layout
+  // (useDockPersistence writes the holder's state, which has no maximize).
+  const maximizedTile = useMaximizedTile(dockApi);
   // A new panel's title, read through a ref so the bridge's options never churn.
   const titleSource = useRef((key: string) => key);
   useLayoutEffect(() => {
@@ -1626,7 +1668,17 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         if (handed !== null) {
           setHandoffs((prev) => ({ ...prev, [handed.key]: handed.handoff }));
         }
-        void navigateRef.current(handed?.url ?? to, { replace: true });
+        const url = handed?.url ?? to;
+        const key = keyForUrl(url);
+        if (key === null) {
+          void navigateRef.current(url, { replace: true });
+          return;
+        }
+        // The tab opens now, not when the router shows the URL: it shows no
+        // change when the URL is the one it still shows, a write of the
+        // workspace's own (a tab just closed) being on its way.
+        writeUrl(url);
+        openUrlKey(key);
         return;
       }
       const outcome = toolUrlOutcome(
@@ -1645,7 +1697,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         dispatch(outcome.action);
       }
     },
-    [tools, config]
+    [tools, config, writeUrl, openUrlKey]
   );
   useHostNavigation({ basename, runDeepLink, navigate: navigateReplace });
   // Save open tabs as collection: opened from the strip's menu and the
@@ -2044,6 +2096,11 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
           tile={entry.tile}
           header={header ?? undefined}
           menu={entry.tile === menuTile ? windowEnd : undefined}
+          onRestore={
+            maximizedTile !== null && entry.tile === maximizedTile
+              ? () => dockApi?.exitMaximizedGroup()
+              : undefined
+          }
         />
       );
     }

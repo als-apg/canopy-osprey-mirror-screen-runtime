@@ -75,13 +75,10 @@ describe('screen font', () => {
     }
   );
 
-  it.each(['hand-authored', 'screen-builder'])(
-    'a %s screen sets no font: it draws as before',
-    (type) => {
-      render(wrap(<ScreenRenderer screen={doc('s', type, label('x'))} />));
-      expect(fontOf(screen.getByTestId('screen-root'))).toEqual({ var: '', family: '' });
-    }
-  );
+  it.each(['hand-authored', 'screen-builder'])('a %s screen sets no font', (type) => {
+    render(wrap(<ScreenRenderer screen={doc('s', type, label('x'))} />));
+    expect(fontOf(screen.getByTestId('screen-root'))).toEqual({ var: '', family: '' });
+  });
 
   it('carbon mode keeps the house font on a converted screen', () => {
     render(

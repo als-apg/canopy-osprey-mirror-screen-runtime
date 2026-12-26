@@ -14,6 +14,7 @@ vi.mock('@slaclab/canopy-react', () => ({
     address: address ?? '',
     connected: true,
     value: 5,
+    valueKind: 'scalar',
     displayValue: '5.00',
     units: '',
     precision: 2,
@@ -78,7 +79,7 @@ describe.each(WIDGETS)('a disabled %s', (_name, Widget) => {
     expect(el.style.backgroundColor).toBe('rgb(170, 255, 255)');
   });
 
-  it('live, it takes the focus as before', () => {
+  it('live, it takes the focus and is not read-only', () => {
     const el = field(W, {});
     expect(el.tabIndex).toBe(0);
     expect(pressFocuses(el)).toBe(true);

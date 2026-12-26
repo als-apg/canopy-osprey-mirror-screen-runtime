@@ -2,13 +2,16 @@
 // defaults ⊕ caller values, and embedded-screen macro chaining.
 
 import { describe, expect, it } from 'vitest';
-import type { ScreenJSON } from '@slaclab/canopy-screen-ir';
+import type { MacroDeclaration, ScreenJSON } from '@slaclab/canopy-screen-ir';
 import {
   childMacros,
+  deriveMacroValue,
   hasMacro,
+  hostInfoOf,
   resolveScreenMacros,
   substituteDeep,
   substituteMacros,
+  substituteOnce,
   substituteProps,
   topScreenMacros,
 } from './macros.js';
@@ -360,5 +363,299 @@ describe('topScreenMacros', () => {
       DID: 'WD7',
       DNAME: 't',
     });
+  });
+});
+
+/** A screen declaring `macros`, its source file `sourceFile` when given. */
+function screenDeclaring(macros: MacroDeclaration[], sourceFile?: string): ScreenJSON {
+  const screen = screenWithMacros();
+  return {
+    ...screen,
+    metadata: {
+      ...screen.metadata,
+      source: sourceFile === undefined ? { type: 'caqtdm' } : { type: 'caqtdm', sourceFile },
+    },
+    macros,
+  };
+}
+
+const OPENED = new Date(2026, 0, 5, 9, 7, 3);
+
+describe('hostValue macros', () => {
+  const builtIns: MacroDeclaration[] = [
+    { name: 'UIFILENAME', hostValue: 'file-name', default: '$(UIFILENAME)' },
+    { name: 'UIPATH', hostValue: 'file-path', default: '$(UIPATH)' },
+    { name: 'UIFULLFILE', hostValue: 'file', default: '$(UIFULLFILE)' },
+    { name: 'STARTTIME', hostValue: 'start-time', default: '' },
+    { name: 'STARTDATE', hostValue: 'start-date', default: '' },
+  ];
+
+  it("fills the file macros from sourceFile and the open time in caQtDM's formats", () => {
+    const screen = screenDeclaring(builtIns, 'sub/dir/tests.ui');
+    expect(resolveScreenMacros(screen, {}, hostInfoOf(screen, OPENED))).toEqual({
+      UIFILENAME: 'tests.ui',
+      UIPATH: 'sub/dir/',
+      UIFULLFILE: 'sub/dir/tests.ui',
+      STARTTIME: '09:07:03',
+      STARTDATE: '05.01.2026',
+    });
+  });
+
+  it('gives a file at the top of the tree an empty directory', () => {
+    const screen = screenDeclaring(builtIns.slice(0, 3), 'tests.ui');
+    expect(resolveScreenMacros(screen, {}, hostInfoOf(screen, OPENED))).toEqual({
+      UIFILENAME: 'tests.ui',
+      UIPATH: '',
+      UIFULLFILE: 'tests.ui',
+    });
+  });
+
+  it('uses the default for a file macro when sourceFile is absent', () => {
+    const screen = screenDeclaring(builtIns, undefined);
+    const out = resolveScreenMacros(screen, {}, hostInfoOf(screen, OPENED));
+    expect(out.UIFILENAME).toBe('$(UIFILENAME)');
+    expect(out.UIPATH).toBe('$(UIPATH)');
+    expect(out.STARTTIME).toBe('09:07:03');
+  });
+
+  it('ignores a value passed for a hostValue macro', () => {
+    const screen = screenDeclaring(builtIns, 'tests.ui');
+    const out = resolveScreenMacros(
+      screen,
+      { UIFILENAME: 'evil.ui', STARTTIME: 'never', OTHER: 'kept' },
+      hostInfoOf(screen, OPENED)
+    );
+    expect(out.UIFILENAME).toBe('tests.ui');
+    expect(out.STARTTIME).toBe('09:07:03');
+    expect(out.OTHER).toBe('kept');
+  });
+
+  it('ignores a passed value even with nothing to fill the macro from', () => {
+    const screen = screenDeclaring([{ name: 'UIFILENAME', hostValue: 'file-name', default: 'd' }]);
+    expect(resolveScreenMacros(screen, { UIFILENAME: 'evil.ui' }).UIFILENAME).toBe('d');
+  });
+
+  it("fills an embed's file macros and open time from the top screen's host info", () => {
+    const top = screenDeclaring([], 'top/panel.ui');
+    const host = hostInfoOf(top, OPENED);
+    const embed = screenDeclaring(
+      [
+        { name: 'UIFILENAME', hostValue: 'file-name', default: '' },
+        { name: 'STARTTIME', hostValue: 'start-time', default: '' },
+      ],
+      'parts/embed.ui'
+    );
+    const topMacros = topScreenMacros(top, {}, 'WD1', host);
+    expect(topMacros.UIFILENAME).toBeUndefined();
+    const out = resolveScreenMacros(embed, childMacros(topMacros, {}), host);
+    expect(out.UIFILENAME).toBe('panel.ui');
+    expect(out.STARTTIME).toBe('09:07:03');
+  });
+
+  it('takes this screen opened now when no host info is given', () => {
+    const screen = screenDeclaring(builtIns.slice(0, 1), 'a/b.ui');
+    expect(resolveScreenMacros(screen).UIFILENAME).toBe('b.ui');
+  });
+
+  it('lets a default name a filled macro', () => {
+    const screen = screenDeclaring(
+      [
+        { name: 'UIFILENAME', hostValue: 'file-name', default: '' },
+        { name: 'T', default: 'in $(UIFILENAME)' },
+      ],
+      'x/y.ui'
+    );
+    expect(resolveScreenMacros(screen, {}, hostInfoOf(screen, OPENED)).T).toBe('in y.ui');
+  });
+
+  it('topScreenMacros passes the host info on', () => {
+    const screen = screenDeclaring(builtIns.slice(3, 4), 'x.ui');
+    const later = new Date(2026, 0, 5, 23, 59, 58);
+    expect(topScreenMacros(screen, {}, 'WD2', hostInfoOf(screen, later)).STARTTIME).toBe(
+      '23:59:58'
+    );
+  });
+});
+
+describe('deriveMacroValue', () => {
+  it('replaces every non-overlapping match', () => {
+    expect(deriveMacroValue('a1b22c333', '\\d+', '#')).toBe('a#b#c#');
+    expect(deriveMacroValue('aaaa', 'aa', 'b')).toBe('bb');
+  });
+
+  it('reads \\N as a back-reference and everything else literally', () => {
+    expect(deriveMacroValue('X:12 Y:34', '(\\w):(\\d+)', '\\2=\\1')).toBe('12=X 34=Y');
+    expect(deriveMacroValue('ab', '(a)', '$1$&$$\\0\\x')).toBe('$1$&$$\\0\\xb');
+  });
+
+  it('takes two digits only when they name a group', () => {
+    expect(deriveMacroValue('ab', '(a)', '\\12')).toBe('a2b');
+    const eleven = '(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)(k)';
+    expect(deriveMacroValue('abcdefghijk', eleven, '\\11')).toBe('k');
+  });
+
+  it('gives an empty text for a group that did not take part', () => {
+    expect(deriveMacroValue('b', '(a)?b', '[\\1]')).toBe('[]');
+  });
+
+  it('is undefined when the pattern does not compile', () => {
+    expect(deriveMacroValue('abc', '(', 'x')).toBeUndefined();
+  });
+});
+
+describe('derivedFrom macros', () => {
+  const derived = (replacement: string, defaultText?: string): MacroDeclaration => ({
+    name: 'TEST__RE1',
+    derivedFrom: { macro: 'TEST', pattern: '(\\d)', replacement },
+    ...(defaultText === undefined ? {} : { default: defaultText }),
+  });
+
+  it("rewrites every match of the caller's value", () => {
+    const screen = screenDeclaring([derived('<\\1>', 'none')]);
+    expect(resolveScreenMacros(screen, { TEST: '12345' }).TEST__RE1).toBe('<1><2><3><4><5>');
+  });
+
+  it('keeps a $1 arriving from a macro value literal', () => {
+    const screen = screenDeclaring([derived('${R}\\1', 'none'), { name: 'R', default: 'x' }]);
+    expect(resolveScreenMacros(screen, { TEST: '12', R: '$1' }).TEST__RE1).toBe('$11$12');
+  });
+
+  it('expands the replacement with the screen macros, defaults included', () => {
+    const screen = screenDeclaring([derived('${SEP}', 'none'), { name: 'SEP', default: '-' }]);
+    expect(resolveScreenMacros(screen, { TEST: 'a1b' }).TEST__RE1).toBe('a-b');
+  });
+
+  it('uses the expanded default when the source macro has no value', () => {
+    const screen = screenDeclaring([derived('x', 'was $(P)'), { name: 'P', default: 'p' }]);
+    expect(resolveScreenMacros(screen, {}).TEST__RE1).toBe('was p');
+  });
+
+  it('uses the default when the pattern does not compile', () => {
+    const screen = screenDeclaring([
+      {
+        name: 'D',
+        default: 'fallback',
+        derivedFrom: { macro: 'TEST', pattern: '([', replacement: 'x' },
+      },
+    ]);
+    expect(resolveScreenMacros(screen, { TEST: '1' }).D).toBe('fallback');
+  });
+
+  it('computes the value even when one is passed for its own name', () => {
+    const screen = screenDeclaring([derived('#', 'none')]);
+    expect(resolveScreenMacros(screen, { TEST: '1a', TEST__RE1: 'passed' }).TEST__RE1).toBe('#a');
+  });
+
+  it('is left unset with no source value and no default', () => {
+    const screen = screenDeclaring([derived('#')]);
+    expect(Object.hasOwn(resolveScreenMacros(screen, {}), 'TEST__RE1')).toBe(false);
+  });
+
+  it('is computed by an embed from the value handed to it', () => {
+    const top = screenDeclaring([], 'top.ui');
+    const embed = screenDeclaring([derived('[\\1]', 'none')]);
+    const topMacros = topScreenMacros(top, { TEST: '7' }, 'WD1');
+    expect(resolveScreenMacros(embed, childMacros(topMacros, { TEST: '89' })).TEST__RE1).toBe(
+      '[8][9]'
+    );
+  });
+
+  it('leaves the $(N)=default behaviour of a plain macro unchanged', () => {
+    expect(substituteMacros('$(N=fallback)', {})).toBe('fallback');
+    expect(substituteMacros('$(N=fallback)', { N: 'v' })).toBe('v');
+  });
+});
+
+// caQtDM macro constants. caQtDM's treatMacro (caqtdm_lib.cpp:4107-4230)
+// resolves a text in passes: `$(K)` and then `$(K=...)` take K's passed value
+// (handle_Macro_Scan, 4071-4099), and every `$(K=c)` left takes its own
+// constant `c`, innermost first, until nothing changes
+// (handle_Macro_Constants, 4042-4068, looped at 4191-4202). So a constant
+// nested in another resolves, and one macro written with a different
+// constant at each place shows each constant. The converter keeps these
+// forms in the IR (they read macros passed at open), and declares a macro it
+// has no value for with its own reference as default, which shows it as
+// written. That self-reference is no value: the constants still apply.
+describe('caQtDM macro constants (macrotest.ui)', () => {
+  // The declarations the converter writes for macrotest.ui's TEST5 lines.
+  const macrotest: ScreenJSON = {
+    ...screenWithMacros(),
+    macros: [
+      { name: 'TEST', default: '${TEST}' },
+      { name: 'TEST1', default: '${TEST1}' },
+      { name: 'TEST4', default: '${TEST4}' },
+      { name: 'TEST5', default: '${TEST5}' },
+      // A reference ending a constant: its passed value cut at the first `=`.
+      {
+        name: 'TEST1__RE1',
+        default: '$(TEST1)',
+        derivedFrom: { macro: 'TEST1', pattern: '=[\\s\\S]*', replacement: '' },
+      },
+      {
+        name: 'TEST4__RE1',
+        default: '$(TEST4)',
+        derivedFrom: { macro: 'TEST4', pattern: '=[\\s\\S]*', replacement: '' },
+      },
+      {
+        name: 'TEST5__RE1',
+        default: '$(TEST)',
+        derivedFrom: { macro: 'TEST5', pattern: '\\S+', replacement: '${TEST1}' },
+      },
+    ],
+  };
+  // The macros macrotest.ui is opened with: its expected labels show them.
+  const opened = { TEST: '12345', TEST1: 'abcd', TESTLEER: '' };
+  const shown = (text: string, provided: Record<string, string> = opened): string =>
+    substituteMacros(text, resolveScreenMacros(macrotest, provided));
+
+  it('shows each constant of a macro written with different constants', () => {
+    const text = '${TEST5=This} ${TEST5=is} ${TEST5=a} ${TEST5=macro} ${TEST5=test}';
+    expect(shown(text)).toBe('This is a macro test');
+    expect(shown('${TEST2=1};${TEST2=2};${TEST2=3};${TEST2=4};${TEST2=5};${TEST2=6}')).toBe(
+      '1;2;3;4;5;6'
+    );
+  });
+
+  it('resolves constants nested in one another', () => {
+    expect(shown('$(TEST5=$(TEST4=${TEST3=chain constant test}))')).toBe('chain constant test');
+    expect(shown('$(TEST5=$(TEST4=$(TEST3=${TEST1__RE1})))')).toBe('abcd');
+    expect(shown('$(TEST5=->$(TEST=$(TEST3=${TEST4__RE1}))<-)')).toBe('->12345<-');
+  });
+
+  it('gives a passed macro its value, whatever constant it is written with', () => {
+    expect(shown('$(TESTLEER=1$(TEST=2$(TEST3=3$(TEST4)3)2)1)')).toBe('');
+    expect(shown('->${TESTLEER=not OK}$(TEST=${TEST3=Boing})${TEST4=}<-')).toBe('->12345<-');
+    expect(shown(' ${TEST=Error!!}')).toBe(' 12345');
+    const text = '${TEST5=This} ${TEST5=is} ${TEST5=a}';
+    expect(shown(text, { ...opened, TEST5: 'X' })).toBe('X X X');
+  });
+
+  it('cuts a passed value that ends a constant at its first =, as caQtDM does', () => {
+    // treatMacro splices the value in, then handle_Macro_Constants ends the
+    // constant at its next `=` (caqtdm_lib.cpp:4116-4117, 4053-4056, 4185-4202).
+    const text = '$(TEST5=$(TEST4=$(TEST3=${TEST1__RE1})))';
+    expect(shown(text, { ...opened, TEST1: 'x=y' })).toBe('x');
+    expect(shown(text, { ...opened, TEST1: 'x=y=z' })).toBe('x');
+    expect(shown(text, { ...opened, TEST1: '=x' })).toBe('');
+    // Nothing passed: the reference as written, as caQtDM leaves it.
+    expect(shown(text, { TEST: '12345' })).toBe('$(TEST1)');
+    // A passed name of the constant itself wins.
+    expect(shown(text, { ...opened, TEST1: 'x=y', TEST3: 'p' })).toBe('p');
+  });
+
+  it('takes a regex macro constant when its macro is not passed', () => {
+    expect(shown('${TEST5__RE1}')).toBe('12345');
+  });
+
+  it('shows a macro with no value as written, and resolves the rest of the text', () => {
+    expect(shown('${TEST5}')).toBe('${TEST5}');
+    expect(shown('${TEST5}-${TEST}')).toBe('${TEST5}-12345');
+    expect(shown('$(TEST5)-$(TEST)')).toBe('$(TEST5)-12345');
+  });
+
+  it('reads a self-reference as no value in the one-pass expansion too', () => {
+    const macros = resolveScreenMacros(macrotest, opened);
+    expect(substituteOnce('${TEST5=a}/${TEST}', macros)).toBe('a/12345');
+    expect(substituteOnce('$(TEST5)', macros)).toBe('$(TEST5)');
   });
 });

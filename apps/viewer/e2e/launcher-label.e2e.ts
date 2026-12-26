@@ -49,9 +49,17 @@ async function open(page: Page, json: unknown) {
   await page.goto(PANEL);
 }
 
+/**
+ * The button's icon: a caQtDM shell command draws an image where caQtDM draws
+ * its exclamation.png (cashellcommand.cpp:30, imagepushbutton.cpp:79-88; the
+ * image is CANOPY's own, ND-108), where a launcher of another source draws its
+ * glyph.
+ */
+const ICON = 'svg, img';
+
 /** The button's icon and label boxes, and whether the label text is cut. */
 function parts(page: Page) {
-  return page.locator('[data-node-id="launcher"] button').evaluate((button) => {
+  return page.locator('[data-node-id="launcher"] button').evaluate((button, icon) => {
     const box = (el: Element | null) => {
       if (el === null) return null;
       const r = el.getBoundingClientRect();
@@ -60,13 +68,13 @@ function parts(page: Page) {
     const text = button.querySelector<HTMLElement>('[data-launcher-label] > span');
     return {
       button: box(button)!,
-      icon: box(button.querySelector('svg')),
+      icon: box(button.querySelector(icon)),
       label: box(text?.parentElement ?? null),
       text: text?.textContent ?? '',
       cut: text === null ? false : text.scrollWidth > text.parentElement!.clientWidth + 0.5,
       fontSize: text === null ? 0 : parseFloat(getComputedStyle(text).fontSize),
     };
-  });
+  }, ICON);
 }
 
 test('a long label shrinks beside the icon and shows whole @embed', async ({ page }) => {
@@ -93,7 +101,7 @@ test('a label that fits keeps its font @embed', async ({ page }) => {
 test('a box with no room beside the icon draws the icon alone @embed', async ({ page }) => {
   // object_quad's 20x20 shell command, labelled "hook".
   await open(page, panel('hook', 8, at(20, 20, 20, 20)));
-  await expect(page.locator('[data-node-id="launcher"] button svg')).toBeVisible();
+  await expect(page.locator('[data-node-id="launcher"] button').locator(ICON)).toBeVisible();
   const p = await parts(page);
   expect(p.label).toBeNull();
   expect(await page.locator('[data-node-id="launcher"] button').textContent()).toBe('');

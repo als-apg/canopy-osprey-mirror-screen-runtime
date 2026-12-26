@@ -153,7 +153,7 @@ it — the viewer talks to the origin that serves it.
 
 | Key             | Default | Meaning                                                                                                                                      |
 | --------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pvMode`        | `hare`  | `mock` = simulated PVs, rules inert · `hare` = live Canopy. A missing or unknown value means `hare`                                          |
+| `pvMode`        | `hare`  | `mock` = simulated PVs, rules evaluated in the page · `hare` = live Canopy. A missing or unknown value means `hare`                          |
 | `renderMode`    | `edm`   | `edm` (alarms and text as the legacy EDM display drew them) · `carbon` (severity pills, Carbon paddings)                                     |
 | `screensPath`   | `.`     | Where the canopy-screens content (`manifest.json` + `screens/**`) lives, relative to the app                                                 |
 | `themes`        | `{}`    | Theme id → `light` \| `dark`; other values are ignored                                                                                       |
@@ -182,7 +182,8 @@ no `canopy_mcp` is running), the viewer falls back to
 `{ "pvMode": "mock", "screensPath": ".", "themes": {} }`.
 
 `src/services.ts` is the composition root: `mock` builds a `MockPVService`
-(no Formula Engine — rules stay at their base values), `hare` builds
+(no Formula Engine — every rule and formula evaluates in the page, over the
+mock values), `hare` builds
 `HarePVService` plus the SDK's Formula Engine service wrapped in the runtime's
 formula-subscriber adapter.
 

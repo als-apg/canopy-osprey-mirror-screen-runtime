@@ -19,15 +19,22 @@ let pvState: Record<
   { connected: boolean; value: number | string; enumChoices?: string[] }
 > = {};
 const directPuts: Array<[string, unknown]> = [];
+/** The kind a source states for the channel, by what it holds. */
+const kindOf = (address = '') => {
+  const at = pvState[address];
+  return at?.enumChoices ? 'enum' : typeof at?.value === 'string' ? 'string' : 'scalar';
+};
 
 vi.mock('@slaclab/canopy-react', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   usePV: (address?: string) => ({
     address: address ?? '',
-    connected: (address && pvState[address]?.connected) || false,
+    // A channel no case gives a state is connected.
+    connected: address ? (pvState[address]?.connected ?? true) : false,
     value: address ? pvState[address]?.value : undefined,
     displayValue: address ? String(pvState[address]?.value ?? '') : '',
     enumChoices: address ? pvState[address]?.enumChoices : undefined,
+    valueKind: kindOf(address),
     severity: 0,
     precision: 0,
     put: (v: unknown) => {
@@ -43,7 +50,7 @@ const { createWriteGate } = await import('./gate.js');
 type WriteTargetKind = import('./gate.js').WriteTargetKind;
 type ControlLimits = import('./gate.js').ControlLimits;
 const { ScreenWriteGateProvider } = await import('./WriteGateView.js');
-const { WORD_NOT_KNOWN } = await import('./dialogWords.js');
+const { ARRAY_NOT_KNOWN, WORD_NOT_KNOWN } = await import('./dialogWords.js');
 const { armAgentGuard, GUARD_NOTICE } = await import('./guard.js');
 type WriteBackend = import('./gate.js').WriteBackend;
 type ScreenWriteGate = import('./gate.js').ScreenWriteGate;
@@ -93,6 +100,8 @@ const backend: WriteBackend = {
   targetNotice: () => targetNotice,
   controlLimits: (pv) => limits[pv] ?? null,
   currentValue: (pv) => (pvState[pv]?.connected ? pvState[pv].value : undefined),
+  valueKind: (pv) => kindOf(pv) ?? null,
+  states: (pv) => pvState[pv]?.enumChoices ?? null,
   writes: () => ({ writes: said, seen: said !== null }),
 };
 
@@ -469,7 +478,7 @@ describe('the dialog', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
     await flush();
     expect(dialogs()).toHaveLength(0);
-    expect(document.querySelector('.cds--form-requirement')?.textContent).toBe('Not a number');
+    expect(document.querySelector('[data-canopy-refusal]')?.textContent).toBe('Not a number');
     expect(sent).toEqual([]);
   });
 });
@@ -761,7 +770,7 @@ describe('the shared toast column (workspace)', () => {
     expect(prefix.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('without a host renders the inline stack as before: in the screen, fixed, no prefix', async () => {
+  it('without a host renders the inline stack in the screen, fixed, with no prefix', async () => {
     confirm = false;
     answers = [outcome('refused', 'no')];
     render(<Workspace screens={twoScreens()} column={false} />);
@@ -881,7 +890,7 @@ describe('a widget that asks to confirm (props.confirmWrites)', () => {
   });
 
   for (const value of [false, 'false', undefined]) {
-    it(`confirmWrites ${JSON.stringify(value)} asks nothing: written directly, as before`, async () => {
+    it(`confirmWrites ${JSON.stringify(value)} asks nothing: written directly`, async () => {
       confirm = false;
       renderWidget(W.CarbonPVButton, {
         controlPV: 'SIM:CMD',
@@ -925,6 +934,8 @@ describe('a control on one bit behind the dialog', () => {
             connected: pvState[pv].connected,
             value: pvState[pv].value,
             displayValue: String(pvState[pv].value),
+            valueKind: kindOf(pv),
+            enumChoices: pvState[pv].enumChoices,
           };
     const svc = {
       subscribe(pv: string, listener: (d: unknown) => void) {
@@ -952,7 +963,7 @@ describe('a control on one bit behind the dialog', () => {
     );
     return (pv: string, value: number | string, connected = true) =>
       act(() => {
-        pvState[pv] = { connected, value };
+        pvState[pv] = { ...pvState[pv], connected, value };
         for (const l of listeners.get(pv) ?? []) l(data(pv));
       });
   }
@@ -999,6 +1010,23 @@ describe('a control on one bit behind the dialog', () => {
     await answer('canopy-write-confirm');
     expect(sent).toEqual([]);
     expect(toasts()).toEqual([['refused', expect.stringContaining(W.BIT_VALUE_UNKNOWN)]]);
+  });
+
+  it('on an enum channel says whether the word is no state or not known', async () => {
+    const states = { valueKind: 'enum', enumChoices: ['Off', 'On'] };
+    pvState['W'] = { connected: true, value: 0, ...states };
+    const set = renderOnBit(W.CarbonPVCheckbox, { pvName: 'W', bit: 0, label: 'cb' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await flush();
+    expect(word().textContent).toBe('word 1');
+    set('W', 2);
+    expect(word().textContent).toBe('no state of the channel: not sent');
+    set('W', 0, false);
+    expect(word().textContent).toBe(WORD_NOT_KNOWN);
+    set('W', 2);
+    await answer('canopy-write-confirm');
+    expect(sent).toEqual([]);
+    expect(toasts()).toEqual([['refused', expect.stringContaining(W.BIT_NOT_A_STATE)]]);
   });
 
   it('a momentary press shows its bit, the word it sends and its release; each is computed when sent', async () => {
@@ -1584,6 +1612,79 @@ describe('what the dialog says', () => {
       await flush();
       expect(title()).toBe('Write 1 to DEV:CMD and start the sequence?');
       expect(verb()).toBe('Write');
+    });
+  });
+
+  describe('a write on elements of an array', () => {
+    /** The gate over a backend that states the channel a waveform with no error. */
+    function renderArray(values: Record<string, Live>) {
+      gate = createWriteGate(
+        { ...backend, valueKind: () => 'waveform', error: () => null },
+        { screen: 'sr/overview', rev: null }
+      );
+      return render(
+        <PVServiceProvider service={liveService(values)}>
+          <ScreenWriteGateProvider gate={gate}>
+            <span />
+          </ScreenWriteGateProvider>
+        </PVServiceProvider>
+      );
+    }
+    const wave = Array.from({ length: 20 }, (_, i) => i);
+
+    it('one element: the change and the array length, never the whole array', async () => {
+      pvState['DEV:WAVE'] = { connected: true, value: wave as unknown as number };
+      renderArray({ 'DEV:WAVE': { value: wave } });
+      void gate.run([{ pv: 'DEV:WAVE', element: { index: 3, value: 7 } }]);
+      await flush();
+      expect(title()).toBe('Set [3] of DEV:WAVE to 7?');
+      expect(rows()).toEqual([
+        ['channel', 'DEV:WAVE'],
+        ['writes', '[3] 3 → 7of 20 elements'],
+      ]);
+      expect(screen.getByTestId('canopy-write-value').textContent).toBe('[3] 3 → 7');
+      expect(screen.getByTestId('canopy-write-elements').textContent).toBe('of 20 elements');
+      expect(dialog().textContent).not.toContain('undefined');
+      expect(dialog().textContent).not.toContain(wave.join(','));
+      await answer('canopy-write-confirm');
+      expect(sent).toEqual([['DEV:WAVE', wave.map((v, i) => (i === 3 ? 7 : v))]]);
+    });
+
+    it('seven elements: five listed, then "and 2 more"', async () => {
+      pvState['DEV:WAVE'] = { connected: true, value: wave as unknown as number };
+      renderArray({ 'DEV:WAVE': { value: wave } });
+      const elements = [0, 1, 2, 3, 4, 5, 6].map((index) => ({ index, value: 100 + index }));
+      void gate.run([{ pv: 'DEV:WAVE', elements }]);
+      await flush();
+      expect(title()).toBe('Set 7 elements of DEV:WAVE?');
+      expect(screen.getByTestId('canopy-write-value').textContent).toBe(
+        '[0] 0 → 100, [1] 1 → 101, [2] 2 → 102, [3] 3 → 103, [4] 4 → 104 and 2 more'
+      );
+      expect(screen.getByTestId('canopy-write-elements').textContent).toBe('of 20 elements');
+    });
+
+    it('an unknown current: said plainly, and the write is not sent from it', async () => {
+      renderArray({});
+      void gate.run([{ pv: 'DEV:WAVE', element: { index: 3, value: 7 } }]);
+      await flush();
+      expect(screen.getByTestId('canopy-write-value').textContent).toBe('[3] not connected → 7');
+      expect(screen.queryByTestId('canopy-write-elements')).toBeNull();
+      expect(screen.getByTestId('canopy-write-array').textContent).toBe(ARRAY_NOT_KNOWN);
+      expect(dialog().textContent).not.toContain('undefined');
+    });
+
+    it('in a run of several changes, the table row reads the same words', async () => {
+      pvState['DEV:WAVE'] = { connected: true, value: wave as unknown as number };
+      renderArray({ 'DEV:WAVE': { value: wave }, 'DEV:A': { value: 1 } });
+      void gate.run([
+        { pv: 'DEV:A', value: 2 },
+        { pv: 'DEV:WAVE', element: { index: 3, value: 7 } },
+      ]);
+      await flush();
+      const values = screen.getAllByTestId('canopy-write-value').map((v) => v.textContent);
+      expect(values).toEqual(['2', '[3] 3 → 7']);
+      const now = screen.getAllByTestId('canopy-write-current').map((v) => v.textContent);
+      expect(now).toEqual(['1', '20 elements']);
     });
   });
 });

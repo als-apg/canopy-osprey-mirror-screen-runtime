@@ -172,7 +172,7 @@ describe('carbon mode — PVTextDisplay', () => {
     expect(box(c).style.borderWidth).toBe('2px');
   });
 
-  it('shows a pill even on a readout that is not alarm-sensitive (as before)', () => {
+  it('shows a pill even on a readout that is not alarm-sensitive', () => {
     const c = renderIn(
       'carbon',
       CarbonPVTextDisplay,
@@ -213,6 +213,36 @@ describe('render modes — PVTextInput', () => {
     expect(input(c).value).toBe('');
     expect((c.querySelector('.carbon-pv-input') as HTMLElement).style.borderColor).toBe(WHITE);
   });
+
+  it('edm: a channel-less input paints its face, never the disconnected outline', () => {
+    // An entry with no channel is not a lost one: caLineEdit paints its
+    // background colour, palette Base when it states none
+    // (calineedit.cpp:340-358).
+    const c = renderIn(
+      'edm',
+      CarbonPVTextInput,
+      { foregroundColor: '#000000', backgroundColor: '#ffffff' },
+      { connected: false, severity: AlarmSeverity.DISCONNECTED }
+    );
+    expect(input(c).style.backgroundColor).toBe(WHITE);
+    expect((c.querySelector('.carbon-pv-input') as HTMLElement).style.borderStyle).toBe('');
+  });
+
+  it.each(['edm', 'carbon'] as const)(
+    "%s: a channel-less input is empty, never the no-value '---'",
+    (mode) => {
+      // caLineEdit sets a blank text at construction (calineedit.cpp:113-115)
+      // and caQtDM monitors no empty channel (caqtdm_lib.cpp:2162-2167), so
+      // nothing writes it: an empty field, not a lost reading.
+      const c = renderIn(
+        mode,
+        CarbonPVTextInput,
+        { foregroundColor: '#000000', backgroundColor: '#ffffff' },
+        { address: '', connected: false, severity: AlarmSeverity.DISCONNECTED }
+      );
+      expect(input(c).value).toBe('');
+    }
+  );
 
   it("carbon: keeps the authored colour, Carbon padding and '---'", () => {
     const live = renderIn('carbon', CarbonPVTextInput, INPUT, { severity: AlarmSeverity.MAJOR });

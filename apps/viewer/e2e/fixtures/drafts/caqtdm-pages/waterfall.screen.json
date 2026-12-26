@@ -1,0 +1,101 @@
+{
+  "schemaVersion": "1.0",
+  "kind": "screen",
+  "id": "waterfall",
+  "metadata": {
+    "title": "waterfall",
+    "source": {
+      "type": "caqtdm-converter",
+      "sourceFile": "waterfall.ui"
+    },
+    "size": {
+      "width": 1065,
+      "height": 930
+    },
+    "colorMode": "light"
+  },
+  "root": {
+    "id": "w-001",
+    "type": "absolute-canvas",
+    "props": {
+      "width": 1065,
+      "height": 930
+    },
+    "geometry": {
+      "x": 0,
+      "y": 0,
+      "width": 1065,
+      "height": 930
+    },
+    "children": [
+      {
+        "id": "w-002",
+        "type": "waterfall-plot",
+        "props": {
+          "pv": "ACORF-FILL:UnsortComp",
+          "rows": 300,
+          "updateMode": "monitor",
+          "intensityMax": 1.05,
+          "intensityFromPV": "none",
+          "title": "FillPattern",
+          "xTitle": "Bucket",
+          "yTitle": "Fill",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 70,
+          "y": 0,
+          "width": 701,
+          "height": 451
+        }
+      },
+      {
+        "id": "w-003",
+        "type": "waterfall-plot",
+        "props": {
+          "pv": "ACORF-FILL:UnsortComp",
+          "rows": 300,
+          "periodMs": 500,
+          "intensityMax": 1.05,
+          "intensityFromPV": "none",
+          "title": "FillPattern",
+          "xTitle": "Bucket",
+          "yTitle": "Fill (150 s)",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 70,
+          "y": 440,
+          "width": 701,
+          "height": 451
+        },
+        "warnings": [
+          "cawaterfallplot_2: caQtDM's demo curve, drawn until the first array arrives, is not carried; nothing is drawn before then"
+        ]
+      },
+      {
+        "id": "w-004",
+        "type": "waterfall-plot",
+        "props": {
+          "pv": "MMAC3:STR:2",
+          "rows": 300,
+          "updateMode": "monitor",
+          "intensityMax": 20,
+          "intensityFromPV": "none",
+          "title": "FillPattern",
+          "xTitle": "Bucket",
+          "yTitle": "Fill",
+          "hoverShowsChannels": true
+        },
+        "geometry": {
+          "x": 780,
+          "y": 0,
+          "width": 271,
+          "height": 451
+        }
+      }
+    ],
+    "warnings": ["statusbar: the window status bar is not drawn (the IR has no status bar)"]
+  },
+  "macros": []
+}

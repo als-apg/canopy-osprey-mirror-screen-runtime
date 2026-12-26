@@ -1,9 +1,12 @@
 // Write-inert rendering: a widget whose machine write is not accepted now
 // renders inert, stays focusable, and shows the reason as its hover and its
-// accessible description.
+// accessible description. A widget inert because its channel is served
+// `writable: false` also shows the not-allowed cursor, the CANOPY form of
+// caQtDM's forbidden cursor (`updateAccessCursor`).
 
 import { createContext, useContext, useId, useLayoutEffect } from 'react';
 import type { ReactNode, RefObject } from 'react';
+import { NOT_WRITABLE_REASON } from './useGatedWrite.js';
 import type { GatedWrite } from './useGatedWrite.js';
 
 /**
@@ -69,6 +72,8 @@ export interface InertAttrs {
   'aria-disabled'?: 'true';
   'aria-describedby'?: string;
   title?: string;
+  /** Set only for {@link NOT_WRITABLE_REASON}: the not-allowed cursor. */
+  [NOT_WRITABLE_ATTR]?: 'true';
 }
 
 /**
@@ -83,22 +88,50 @@ export interface Inert {
   reason: string | null;
   /** For the focusable element. Empty while live. */
   attrs: InertAttrs;
-  /** The hover alone, for the widget's outer box. Empty while live. */
-  hover: { title?: string };
+  /**
+   * The hover alone, for the widget's outer box (with the not-allowed cursor
+   * for {@link NOT_WRITABLE_REASON}). Empty while live.
+   */
+  hover: { title?: string; [NOT_WRITABLE_ATTR]?: 'true' };
   /** The description node; render it outside the focusable element. */
   note: ReactNode;
 }
 
+/**
+ * The attribute that draws an element, and everything in it, with the
+ * not-allowed cursor: the cue of a channel served `writable: false`. An
+ * attribute, not an inline style, so it never replaces a widget's own style.
+ */
+export const NOT_WRITABLE_ATTR = 'data-canopy-not-writable';
+
+/** The one rule that gives {@link NOT_WRITABLE_ATTR} its cursor, over a widget's own. */
+export const NOT_WRITABLE_CURSOR_RULE = `[${NOT_WRITABLE_ATTR}], [${NOT_WRITABLE_ATTR}] * { cursor: not-allowed !important; }`;
+
+/** Adds {@link NOT_WRITABLE_CURSOR_RULE} to the document once. */
+function ensureNotWritableCursor(): void {
+  if (typeof document === 'undefined') return;
+  if (document.querySelector(`style[${NOT_WRITABLE_ATTR}-rule]`) !== null) return;
+  const style = document.createElement('style');
+  style.setAttribute(`${NOT_WRITABLE_ATTR}-rule`, '');
+  style.textContent = NOT_WRITABLE_CURSOR_RULE;
+  document.head.appendChild(style);
+}
+
 export function useInert(reason: string | null): Inert {
   const id = useId();
+  const notWritable = reason === NOT_WRITABLE_REASON;
+  useLayoutEffect(() => {
+    if (notWritable) ensureNotWritableCursor();
+  }, [notWritable]);
   if (reason === null) {
     return { inert: false, reason: null, attrs: {}, hover: {}, note: null };
   }
+  const cue = notWritable ? { [NOT_WRITABLE_ATTR]: 'true' as const } : {};
   return {
     inert: true,
     reason,
-    attrs: { 'aria-disabled': 'true', 'aria-describedby': id, title: reason },
-    hover: { title: reason },
+    attrs: { 'aria-disabled': 'true', 'aria-describedby': id, title: reason, ...cue },
+    hover: { title: reason, ...cue },
     note: (
       <span id={id} hidden>
         {reason}
@@ -136,18 +169,33 @@ export function useInertOnInner(
 /**
  * Where a widget tells its host that it disables itself, whatever its node
  * says: its channel has not connected (a local channel nothing has written
- * yet), or it has nothing to offer (a drop-down with no states). The host
- * treats such a control as one its screen disables: a press on it takes no
- * focus, and it carries the read-only cue. Null where no host listens.
+ * yet), or it has nothing to offer (a drop-down with no states), or a press
+ * on it does nothing (`reason`: why). The host treats such a control as one
+ * its screen disables: a press on it takes no focus, and it carries the
+ * read-only cue. With a reason the host makes the node inert with it, as it
+ * does a disabled node with its own, and hands it back to the widget as its
+ * host reason; the widget draws nothing of its own for it. Null where no
+ * host listens.
+ *
+ * A widget may report from several places (its own state, its gated write,
+ * its page sender), each under its own `key`: the widget disables itself
+ * while any of them does.
  */
-export const SelfDisabledContext = createContext<((disabled: boolean) => void) | null>(null);
+export const SelfDisabledContext = createContext<
+  ((key: string, disabled: boolean, reason: string | null) => void) | null
+>(null);
 
-/** Tells the host, through {@link SelfDisabledContext}, whether the widget disables itself. */
-export function useSelfDisabled(disabled: boolean): void {
+/**
+ * Tells the host, through {@link SelfDisabledContext}, whether the widget
+ * disables itself, and why when a press on it does nothing.
+ */
+export function useSelfDisabled(disabled: boolean, reason: string | null = null): void {
   const report = useContext(SelfDisabledContext);
+  const key = useId();
+  const why = disabled ? reason : null;
   useLayoutEffect(() => {
     if (!report) return;
-    report(disabled);
-    return () => report(false);
-  }, [report, disabled]);
+    report(key, disabled, why);
+    return () => report(key, false, null);
+  }, [report, key, disabled, why]);
 }

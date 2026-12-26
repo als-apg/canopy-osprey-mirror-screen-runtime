@@ -5,16 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
 
 let pvState: Record<string, { connected: boolean; value: unknown }> = {};
+// The subscribe options each channel was asked with.
+const asked = new Map<string, unknown>();
 
 vi.mock('@slaclab/canopy-react', () => ({
-  usePV: (address?: string) => ({
-    address: address ?? '',
-    connected: (address && pvState[address]?.connected) || false,
-    value: address ? pvState[address]?.value : undefined,
-    displayValue: '',
-    severity: 0,
-    put: () => {},
-  }),
+  usePV: (address?: string, options?: unknown) => {
+    if (address) asked.set(address, options);
+    return {
+      address: address ?? '',
+      connected: (address && pvState[address]?.connected) || false,
+      value: address ? pvState[address]?.value : undefined,
+      displayValue: '',
+      severity: 0,
+      put: () => {},
+    };
+  },
 }));
 
 const { CurveSubscriber, dashFromLineStyle, toNumberArray, toSamples } =
@@ -92,6 +97,17 @@ describe('CurveSubscriber', () => {
     const onData = vi.fn();
     render(createElement(CurveSubscriber, { index: 0, yChannel: 'Y', onData }));
     expect(onData).toHaveBeenLastCalledWith(0, { y: [], x: undefined });
+  });
+});
+
+describe('CurveSubscriber channel form', () => {
+  it('reads both channels in the numbers form, so a CHAR array is plotted as its bytes', () => {
+    asked.clear();
+    render(
+      createElement(CurveSubscriber, { index: 0, yChannel: 'Y', xChannel: 'X', onData: () => {} })
+    );
+    expect(asked.get('Y')).toEqual({ charArrays: 'numbers' });
+    expect(asked.get('X')).toEqual({ charArrays: 'numbers' });
   });
 });
 

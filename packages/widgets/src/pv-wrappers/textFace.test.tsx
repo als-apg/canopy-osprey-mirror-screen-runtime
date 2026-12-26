@@ -84,3 +84,29 @@ describe('text face', () => {
     });
   });
 });
+
+describe('the fixed-width face draws no ligatures', () => {
+  const FACED: Array<[string, React.FC<WidgetRendererProps>, Record<string, unknown>, string]> = [
+    ['readout', W.CarbonPVTextDisplay as never, { pvName: 'X' }, '.carbon-pv-display__value'],
+    ['entry', W.CarbonPVTextInput as never, { pvName: 'X' }, 'input'],
+  ];
+  const ligatures = (
+    C: React.FC<WidgetRendererProps>,
+    props: Record<string, unknown>,
+    sel: string
+  ) => {
+    const { container } = render(<C {...base} props={props} />);
+    return (container.querySelector(sel) as HTMLElement).style.fontVariantLigatures;
+  };
+
+  it.each(FACED)(
+    '%s in the fixed-width face: none, so "0xff" keeps two f cells',
+    (_, C, p, sel) => {
+      expect(ligatures(C, { ...p, fontFace: 'fixed-width' }, sel)).toBe('none');
+    }
+  );
+
+  it.each(FACED)('%s in its own face: the face decides', (_, C, p, sel) => {
+    expect(ligatures(C, p, sel)).toBe('');
+  });
+});

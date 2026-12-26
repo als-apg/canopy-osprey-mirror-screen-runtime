@@ -17,18 +17,34 @@
 //     as the record does (`display`); without a recorded name it is refused.
 //   - A channel recorded by bits is offered only by the controls on those
 //     bits, one bit each; one recorded whole only by whole-value controls.
+//     On an enum channel one bit alone may lead to no state, or to another
+//     than the recorded one: a reader writes its bits together or not at all.
 //   - An entry that stages its value (`stage`) never writes, so it offers
 //     nothing.
+//   - A control inside a hover display takes no input, so it reports no offer
+//     (RestoreOffersContext).
+//
+// A control derives its `send` from the function its own write uses, so the
+// two cannot come to differ.
 //
 // The answer says whether a password is needed and how to ask for it; it
-// carries neither the password nor its hash.
+// carries neither the password nor its hash. A password given to a restore is
+// for the restore alone: the control's own next write asks again.
 
-import { useContext, useLayoutEffect, useRef } from 'react';
-import { bitIsSet, withBit } from '../pv-wrappers/bits.js';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
+import { BIT_NOT_A_STATE, bitIsSet, bitRefusal, withBit } from '../pv-wrappers/bits.js';
+import {
+  listsNoStates,
+  NO_STATES_TO_CHOOSE,
+  stateRefusal,
+  takesNoValue,
+} from '../pv-wrappers/numericEntry.js';
 import type { Inert } from '../writeGate/inert.js';
-import type { WriteContent, WriteDialogText, WriteRequest } from '../writeGate/types.js';
-import { isLocalChannel } from '../writeGate/useGatedWrite.js';
-import type { GatedWrite } from '../writeGate/useGatedWrite.js';
+import type { WriteContent, WriteGateService, WriteRequest } from '../writeGate/types.js';
+import { isLocalChannel, refuseWith, writeContent } from '../writeGate/useGatedWrite.js';
+import type { GatedWriteOptions, WriteWhat } from '../writeGate/useGatedWrite.js';
+import { passwordGranted } from '../writeGate/writePassword.js';
+import { useWriteGate } from '../writeGate/WriteGate.js';
 import { LiveNodeContext } from './liveRegistry.js';
 import type { LiveRegistry } from './liveRegistry.js';
 
@@ -70,27 +86,30 @@ export type RestoreSend = (
   kind: RecordedSetpoint['kind']
 ) => (WriteContent & Pick<WriteRequest, 'chosen'>) | { readonly reason: string };
 
+/** What a control with two states writes to go to the one (`on`) or the other, or why nothing. */
+export type RestoreSwitch = (on: boolean) => WriteWhat | { readonly reason: string } | undefined;
+
 /** A control as its latest render knows itself. */
 export interface RestoreControl {
   readonly pv: {
     readonly address: string;
     readonly connected: boolean;
     readonly value?: unknown;
+    readonly valueKind?: unknown;
     readonly enumChoices?: readonly string[];
   };
   readonly isEditing: boolean | undefined;
   readonly inert: Pick<Inert, 'inert' | 'reason'>;
-  readonly gated: Pick<GatedWrite, 'askPassword'>;
-  /** What its writes say in the confirmation dialog. */
-  readonly dialog: WriteDialogText | undefined;
+  /** Its write options: what its writes say in the dialog, and its password. */
+  readonly options: Pick<GatedWriteOptions, 'dialog' | 'password'>;
   /** The one bit it writes, when it writes one. */
   readonly bit?: number;
   /** The name it shows for state `index`; by default the channel's own. */
   readonly nameOf?: (index: number) => string | undefined;
   /** Whether it stages its value instead of writing it, and holds one now. */
   readonly staging?: { readonly holds: () => boolean };
-  /** Its write of a whole value. */
-  readonly send: RestoreSend;
+  /** Its write: of a whole value, or of its two states (of its one `bit`, when it has one). */
+  readonly send: RestoreSend | { readonly switchTo: RestoreSwitch };
 }
 
 const NOT_DRAWN = 'The control is not shown on this screen';
@@ -99,6 +118,7 @@ const DISABLED = 'The control is disabled';
 const NO_CHANNEL = 'The control has no channel';
 const LOCAL = 'The channel is local to this screen';
 const NOT_CONNECTED = 'The channel is not connected';
+const NO_SINGLE_VALUE = 'The channel does not hold a single value of a known kind';
 const STAGED = 'A value is staged for this channel';
 const STAGES_ONLY = 'The control stages its value and never writes it';
 const NO_VALUE = 'The record holds no value that can be written';
@@ -110,7 +130,8 @@ const NO_NAME = 'The record does not hold one name for this state';
 /** Why a control with a fixed list sends no other value. */
 export const NOT_AN_ENTRY = 'The control has no entry for the recorded value';
 /** Why a control with two states sends no other value. */
-export const NOT_TWO_STATE = 'The control writes only 0 or 1';
+const NOT_TWO_STATE = 'The control writes only 0 or 1';
+const NOT_SENT = 'The control writes nothing for the recorded state';
 
 /** Why a control that moves in steps does not send a value inside its range. */
 const OFF_STEP = 'The control moves in steps, and none of them is the recorded value';
@@ -139,8 +160,14 @@ function refusal(registry: LiveRegistry, key: string, control: RestoreControl): 
   if (!pv.connected) return NOT_CONNECTED;
   if (registry.hasStaged(pv.address)) return STAGED;
   if (control.staging !== undefined) return STAGES_ONLY;
-  // The reason may be empty: `inert` decides.
-  if (inert.inert) return inert.reason || DISABLED;
+  // The reason may be empty: `inert` decides. A control on one bit that is inert
+  // only because its next gesture leads to no state still offers: its write may
+  // lead to one after the channel's other bits (the reader judges them together).
+  const byState = control.bit !== undefined && inert.reason === BIT_NOT_A_STATE;
+  if (inert.inert && !byState) return inert.reason || DISABLED;
+  // A page sender is not inert there: it still switches its page.
+  if (takesNoValue(pv, true)) return NO_SINGLE_VALUE;
+  if (control.bit === undefined && listsNoStates(pv)) return NO_STATES_TO_CHOOSE;
   return null;
 }
 
@@ -158,10 +185,31 @@ function nameRefusal(
   return name === display ? null : `State ${raw} is now "${name}", recorded as "${display}"`;
 }
 
+/** The write that puts a control with two states where the recorded value has it. */
+function switched(
+  switchTo: RestoreSwitch,
+  raw: number | string,
+  bit: number | undefined,
+  current: unknown
+): WriteContent | { readonly reason: string } {
+  if (bit === undefined ? raw !== 0 && raw !== 1 : withBit(raw, bit, true) === null) {
+    return { reason: bit === undefined ? NOT_TWO_STATE : NO_WORD };
+  }
+  const what = switchTo(bit === undefined ? raw === 1 : bitIsSet(raw, bit));
+  if (what === undefined) return { reason: NOT_SENT };
+  if (typeof what === 'object' && 'reason' in what) return what;
+  const content = writeContent(what);
+  // Nothing is sent from a value that is no word. Whether the new number is a
+  // state of an enum channel is the reader's to judge, over all the bits.
+  const refused = content.bit === undefined ? null : bitRefusal(current, [content.bit]);
+  return refused === null ? content : { reason: refused };
+}
+
 function answer(
   registry: LiveRegistry,
   key: string,
   control: RestoreControl,
+  gate: WriteGateService | null,
   recorded: RecordedSetpoint
 ): RestoreAnswer {
   const refused = refusal(registry, key, control);
@@ -177,21 +225,27 @@ function answer(
   const unnamed = nameRefusal(control, recorded, raw);
   if (unnamed !== null) return { reason: unnamed };
 
-  let content: ReturnType<RestoreSend>;
-  if (bit === undefined) content = control.send(raw, kind);
-  else if (withBit(raw, bit, true) === null) return { reason: NO_WORD };
-  else content = { bit: { index: bit, on: bitIsSet(raw, bit) } };
+  const { send } = control;
+  const content: ReturnType<RestoreSend> =
+    typeof send === 'function' ? send(raw, kind) : switched(send.switchTo, raw, bit, pv.value);
   if ('reason' in content) return content;
+  const noState = content.value === undefined ? null : stateRefusal([content.value], pv);
+  if (noState !== null) return { reason: noState };
 
   const write: WriteRequest = { pv: pv.address, ...content };
-  const { text, kind: warns } = control.dialog ?? {};
+  const { dialog, password } = control.options;
+  const { text, kind: warns } = dialog ?? {};
   if (text !== undefined || warns !== undefined) {
     write.say = {
       ...(text !== undefined ? { text } : {}),
       ...(warns !== undefined ? { kind: warns } : {}),
     };
   }
-  return { row: { write, askPassword: control.gated.askPassword } };
+  const askPassword =
+    password === undefined
+      ? null
+      : () => passwordGranted(gate, password, dialog, (reason) => refuseWith(gate, reason));
+  return { row: { write, askPassword } };
 }
 
 /**
@@ -273,9 +327,11 @@ export function stepsLeadTo(
   return at === value;
 }
 
-/** The write of a control that sends 1 or 0. */
-export const sendsTwoStates: RestoreSend = (raw) =>
-  raw === 0 || raw === 1 ? { value: raw === 1 ? 1 : 0 } : { reason: NOT_TWO_STATE };
+/**
+ * Whether the controls under it report offers: false in a hover display, whose
+ * controls take no input.
+ */
+export const RestoreOffersContext = createContext(true);
 
 /**
  * Reports the restore offer of a control that writes a setpoint, while it is
@@ -285,22 +341,28 @@ export const sendsTwoStates: RestoreSend = (raw) =>
  */
 export function useRestoreOffer(control: RestoreControl | null): void {
   const node = useContext(LiveNodeContext);
-  const latest = useRef(control);
+  const reports = useContext(RestoreOffersContext);
+  const gate = useWriteGate();
+  const latest = useRef({ control, gate });
   useLayoutEffect(() => {
-    latest.current = control;
+    latest.current = { control, gate };
   });
-  const writes = control !== null;
+  const writes = reports && control !== null;
   useLayoutEffect(() => {
     if (!node || !writes) return;
     const { registry, key } = node;
     let mounted = true;
     registry.setRestore(key, {
-      offer: (recorded) =>
-        mounted && latest.current !== null
-          ? answer(registry, key, latest.current, recorded)
-          : { reason: NOT_DRAWN },
-      stagedChannel: () =>
-        latest.current?.staging?.holds() === true ? latest.current.pv.address : null,
+      offer: (recorded) => {
+        const { control, gate } = latest.current;
+        return mounted && control !== null
+          ? answer(registry, key, control, gate, recorded)
+          : { reason: NOT_DRAWN };
+      },
+      stagedChannel: () => {
+        const { control } = latest.current;
+        return control?.staging?.holds() === true ? control.pv.address : null;
+      },
     });
     return () => {
       mounted = false;
