@@ -39,7 +39,7 @@ They are converter output and are never edited here; reconvert to refresh them.
 They are test data and part of no built package. A file added from caQtDM gets a row there too.
 `apps/viewer/src/caqtdmFixtures.test.ts` checks every one against the SDK's Screen IR schema.
 
-Converter: pydm-converter-tool at `bb87912` (caCartesianPlot is an xy-plot with its axes, styles and acquisition,
+Converter: pydm-converter-tool at `0db3878` (caCartesianPlot is an xy-plot with its axes, styles and acquisition,
 caLabel rich text is carried as runs, the gauges carry their format, scale, value and peak fields, a
 caMimeDisplay draws the converter's own icon, a widget's `.ui` box frame is its outline as Qt
 draws it, a passed macro value ending a constant is cut at its first `=`, and a caCalc that
