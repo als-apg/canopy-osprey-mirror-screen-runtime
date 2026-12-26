@@ -9039,10 +9039,7 @@
                           "y": 178,
                           "width": 70,
                           "height": 20
-                        },
-                        "warnings": [
-                          "cacalc_69: caCalc eventSignal onFirstChange is not carried; its signal is never emitted"
-                        ]
+                        }
                       },
                       {
                         "id": "w-377",
@@ -9063,10 +9060,7 @@
                           "y": 138,
                           "width": 70,
                           "height": 20
-                        },
-                        "warnings": [
-                          "cacalc_70: caCalc eventSignal onFirstChange is not carried; its signal is never emitted"
-                        ]
+                        }
                       },
                       {
                         "id": "w-378",
@@ -9351,10 +9345,7 @@
                           "y": 218,
                           "width": 70,
                           "height": 20
-                        },
-                        "warnings": [
-                          "cacalc_76: caCalc eventSignal onFirstChange is not carried; its signal is never emitted"
-                        ]
+                        }
                       },
                       {
                         "id": "w-392",
@@ -20128,10 +20119,7 @@
                   "y": 428,
                   "width": 70,
                   "height": 20
-                },
-                "warnings": [
-                  "cacalc_35: caCalc eventSignal onAnyChange is not carried; its signal is never emitted"
-                ]
+                }
               },
               {
                 "id": "w-842",
@@ -20243,10 +20231,7 @@
                   "y": 508,
                   "width": 81,
                   "height": 21
-                },
-                "warnings": [
-                  "cacalc_47: caCalc eventSignal onAnyChange is not carried; its signal is never emitted"
-                ]
+                }
               },
               {
                 "id": "w-848",
@@ -20484,10 +20469,7 @@
                   "y": 438,
                   "width": 81,
                   "height": 21
-                },
-                "warnings": [
-                  "cacalc_50: caCalc eventSignal onAnyChange is not carried; its signal is never emitted"
-                ]
+                }
               }
             ]
           },
