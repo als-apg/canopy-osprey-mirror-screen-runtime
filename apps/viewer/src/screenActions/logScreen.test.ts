@@ -27,7 +27,7 @@ import { composeHeader } from '../workspace/host/headerComposer.js';
 import type { HeaderInput } from '../workspace/host/headerComposer.js';
 import { MountedScreen } from '../workspace/mountSet.js';
 import { captureElementPng } from './capture.js';
-import { resetOpenDraftForTests } from './logScreen.js';
+import { resetOpenDraftForTests } from './logTransport.js';
 import { ScreenVerbRegistry } from './useScreenActions.js';
 
 vi.mock('./capture.js', () => ({ captureElementPng: vi.fn() }));
