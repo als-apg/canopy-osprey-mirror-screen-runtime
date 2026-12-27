@@ -10,10 +10,14 @@ writes with its value, the tab pages that were showing, and the writes the
 screen sent since it was opened. A person or an agent reads it to know what
 the screen said without looking at a picture of it.
 
+A view of a plotting tool is recorded in the same format, with
+[fields of its own](#tool-records). Everything before that section is about
+screens.
+
 The format is defined by one JSON Schema,
-`packages/runtime/src/record/screen-record.schema.json`. The TypeScript type
-`ScreenRecord` in `packages/runtime/src/record/types.ts` follows it field for
-field. This page is version 1.
+`packages/runtime/src/record/screen-record.schema.json`. The TypeScript types
+`ScreenRecord` and `ToolRecord` in `packages/runtime/src/record/types.ts`
+follow it field for field. This page is version 1.
 
 ## An example
 
@@ -116,7 +120,8 @@ and of one write to each of a scalar and an array channel:
 | `writes`                 | `{at, channel, old, new, outcome, via?}` for every write the screen's write gate sent; a write of an array has `array` in place of `old` and `new`.                                        |
 | `truncated`              | `null`, or what was cut to make the record fit (see [Cut order](#cut-order)).                                                                                                              |
 
-No other top-level field is allowed.
+No other top-level field is allowed. A record with the field `kind` is a
+[tool record](#tool-records).
 
 ### Widgets
 
@@ -243,6 +248,177 @@ credentials of any kind.
 
 An array, whether read or written: a channel gives its shape, a write its
 length and what it changed.
+
+## Tool records
+
+A view of a plotting tool (Waveform, the Data Browser, the correlation plot)
+is recorded in the same format with other fields. `"kind": "tool"` marks it; a
+record without `kind` is a screen's. It holds the tool's settings and the
+curves as they were drawn, so the view can be read, and drawn again, without
+the machine or an archive.
+
+This is one curve of such a record, with its columns:
+
+```json
+{
+  "curves": [
+    {
+      "id": "x",
+      "plot": 0,
+      "role": "curve",
+      "parent": null,
+      "label": "Orbit X",
+      "channel": "SR01:BPM:ORBIT:X",
+      "xChannel": null,
+      "expression": null,
+      "inputs": null,
+      "units": "mm",
+      "time": { "at": "2026-12-21T16:05:12.200Z" },
+      "archivedUntil": null,
+      "counts": { "source": 3, "drawn": 3, "kept": 3 },
+      "subtracted": true,
+      "reference": {
+        "kind": "rolling",
+        "channel": null,
+        "seconds": 60,
+        "time": { "from": "2026-12-21T16:04:12.100Z", "to": "2026-12-21T16:05:12.000Z" },
+        "length": 3,
+        "recorded": null
+      },
+      "shift": 0,
+      "look": { "color": "#1f77b4" },
+      "recorded": null,
+      "data": { "i": "i", "y": "x.y", "ref": "mean" }
+    }
+  ],
+  "columns": {
+    "i": [0, 1, 2],
+    "x.y": [0.003, null, 0.009],
+    "mean": [0.112, null, 0.231]
+  }
+}
+```
+
+The curve shows the orbit minus its mean over 60 s: 0.003 mm at element 0,
+where the orbit itself was `y + ref`, 0.115 mm. Element 1 is a gap.
+
+Complete examples are in `packages/runtime/src/record/fixtures`: one record
+each of Waveform, the Data Browser and the correlation plot, and one logged
+from a view that was itself opened from a record.
+
+### Tool fields
+
+Every field is required, here and in the objects below. Only `settings` and
+`look` may hold anything; no other object takes a field that is not listed.
+
+| Field                   | Meaning                                                                                                                                                                                                                                                                                                          |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format`, `version`     | As for a screen: `"canopy-screen-record"` and `1`.                                                                                                                                                                                                                                                               |
+| `kind`                  | `"tool"`.                                                                                                                                                                                                                                                                                                        |
+| `origin`                | Always `"window"`.                                                                                                                                                                                                                                                                                               |
+| `valueSource`, `target` | As for a screen. They describe the curves measured in this view, those with `recorded` `null`. When every curve is recorded they describe none of the data.                                                                                                                                                      |
+| `capturedAt`            | When the view was captured. The time of the data is each curve's `time`.                                                                                                                                                                                                                                         |
+| `tool`                  | `{id, title, settingsVersion, settings}`. `id` is `waveform`, `trace` (the Data Browser) or `correlation`; `title` is the title of the tab. `settings` is the tool's whole state in its own form, with drawings and notes, and `settingsVersion` the version of that form, from 1.                               |
+| `mode`                  | `"live"`, `"paused"` or `"recorded"`. It is `"recorded"` when the tab was opened to show recorded data, also after a live curve was added.                                                                                                                                                                       |
+| `summary`               | The settings that change what is shown, in words, one string each.                                                                                                                                                                                                                                               |
+| `channels`              | `{name, role, connected, units}` for every channel the view uses, those of recorded curves too. `role` is `curve`, `input` (of a formula), `reference`, `axis` or `trigger`; a channel in two roles is listed twice. `connected` is `true`, `false`, or `null` when not known; `units` is `null` when not known. |
+| `curves`                | The curves (see [Curves](#curves)). A signal without data is listed too.                                                                                                                                                                                                                                         |
+| `columns`               | The numbers of the curves, `{<column id>: [...]}`. `null` is a gap or a number that is not finite. No column is empty.                                                                                                                                                                                           |
+| `statistics`            | `{curve, metric, text, value, basis}` for each statistic shown (see [Statistics and fits](#statistics-and-fits)).                                                                                                                                                                                                |
+| `fits`                  | `{curve, text, slope, intercept, r2, basis}` for each fitted line shown.                                                                                                                                                                                                                                         |
+| `stripCharts`           | Whether statistics strip charts were on. Their history is not in the record.                                                                                                                                                                                                                                     |
+| `truncated`             | `null`, or `{maxBytes, droppedPoints}` (see [Limits of a tool record](#limits-of-a-tool-record)).                                                                                                                                                                                                                |
+
+### Curves
+
+| Field                  | Meaning                                                                                                                                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                   | Unique in the record.                                                                                                                                                                    |
+| `plot`                 | The plot the curve is drawn in, from 0.                                                                                                                                                  |
+| `role`                 | `curve`, `trail` (an older frame of a curve), `held` (a frozen shot) or `reference` (a reference drawn as a line of its own).                                                            |
+| `parent`               | The `id` of the curve a trail, shot or reference belongs to. A trail always has one. It is `null` for a `curve`, and for a shot or reference that belongs to no one curve of the record. |
+| `label`                | The name the view shows.                                                                                                                                                                 |
+| `channel`              | The channel, `null` for a formula.                                                                                                                                                       |
+| `xChannel`             | `{name, units}` of the channel a correlation curve was taken against, else `null`.                                                                                                       |
+| `expression`, `inputs` | A formula's text and its channels by their name in it, `{"x1": "SR01:DCCT:CURRENT"}`. Both `null` for a curve with a `channel`.                                                          |
+| `units`                | The unit of `y`, or `null`.                                                                                                                                                              |
+| `time`                 | What the data covers: `{at}`, `{from, to}`, or `null` without data.                                                                                                                      |
+| `archivedUntil`        | Where the curve's archive data ends and its live data begins; `null` without archive data.                                                                                               |
+| `counts`               | `{source, drawn, kept}`: the points at the source (`null` when the tool does not know), those drawn in the shown window, and those in the record. A gap counts as a point.               |
+| `subtracted`           | Whether `y` has the reference subtracted; `false` without data.                                                                                                                          |
+| `reference`            | What the curve is compared with, or `null` (see [References](#references)).                                                                                                              |
+| `shift`                | The time offset in seconds the curve was drawn with, else 0. `time` and the column `t` are the true times.                                                                               |
+| `look`                 | The tool's own drawing style.                                                                                                                                                            |
+| `recorded`             | `null` for a curve measured in this view, else where it comes from (see [Recorded data](#recorded-data)).                                                                                |
+| `data`                 | The curve's columns, or `null` without data.                                                                                                                                             |
+
+`data` names a column for each use. `y` is always there, with at least one of
+`i`, `x` and `t`; `lo` and `hi` come together, and `sigma` only with `ref`:
+
+| Use            | The column holds                                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `i`            | The array element the value was taken from.                                                                                                 |
+| `x`            | The position as drawn; left out when it is `i`. Waveform draws a thinned point at the edge of its group of elements, so the two can differ. |
+| `t`            | The time in milliseconds since 1970 UTC.                                                                                                    |
+| `y`            | The value as drawn.                                                                                                                         |
+| `ref`, `sigma` | The reference and its spread at element `i`; `null` where the reference has no value.                                                       |
+| `lo`, `hi`     | The edges of the curve's band.                                                                                                              |
+
+All columns of one curve have `counts.kept` numbers. Curves may share a column.
+
+### References
+
+A `reference` is `{kind, channel, seconds, time, length, recorded}`; what does
+not apply is `null`:
+
+- `kind` is `channel` (another channel, named in `channel`), `rolling` (the
+  mean over the last `seconds`) or `snapshot` (a frame taken once; with
+  `seconds` when it was taken from a rolling mean).
+- `time` is what its data covers, as for a curve. `length` is its full number of
+  elements, however many are in the record.
+- `recorded` is `null` for a reference measured in this view, else where it
+  comes from. A live curve can have a recorded reference.
+
+A curve drawn with the subtraction has `subtracted` `true` and the column
+`ref`. The curve without it is `y + ref`; for a curve drawn without, the
+difference is `y - ref`. A reference of another length than the curve is never
+subtracted and has no `ref` column.
+
+### Recorded data
+
+A view opened from a record can be logged again. A curve or reference that came
+from the earlier record then has `recorded`, `{source, target, valueSource,
+capturedAt}`: the source id, target, value source and capture time of the
+record it was **first** logged in. The source id is the host's own name for
+that record. Logging again copies `recorded` and `time` unchanged. A curve also
+keeps the `source` and `drawn` counts of its first capture, while `kept` can
+fall.
+
+### Statistics and fits
+
+`curve` is the `id` of the curve, `metric` the name of the statistic and `text`
+the text, both as the view shows them. The numbers (`value`, or `slope`,
+`intercept` and `r2`) are `null` where the view has none.
+
+`basis` says what a number was computed from: `"capture"`, the tool's full data
+when that data was captured, or `"kept"`, only the points kept in a record.
+
+### Limits of a tool record
+
+A tool record is at most 1048576 bytes, [measured](#size) as a screen's. The
+[cut order](#cut-order) does not apply to it. The tool itself leaves out points
+to fit, so that every kept point is one it drew. `truncated` then has
+`maxBytes`, the limit the tool had to fit, and `droppedPoints`, how many drawn
+points it left out over all curves. Settings, summary, channels, times and
+counts are never cut; a view that is too large without its points cannot be
+recorded.
+
+Data the tool did not draw is not in the record: `counts` says how much there
+was. The schema cannot state that curve ids are unique, that every curve,
+column and channel a curve, statistic or fit names is in the record, that a
+`parent` has the role `curve`, that `kept` is at most `drawn`, or how long
+the columns are. `toolRecordErrors`, exported by the runtime package, checks
+these.
 
 ## Logging a screen
 
@@ -384,7 +560,7 @@ rather than parsing and writing it again.
 
 ## Cut order
 
-A record larger than a limit is cut by `cutRecord`, one stage after another,
+A screen's record larger than a limit is cut by `cutRecord`, one stage after another,
 stopping at the first stage after which it fits:
 
 1. Drop widgets without channels.
