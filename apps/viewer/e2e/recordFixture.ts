@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
-import type { Frame, FrameLocator, Locator, Page } from '@playwright/test';
+import type { FrameLocator, Locator, Page } from '@playwright/test';
 import { toolRecordErrors } from '../../../packages/runtime/src/record/types';
 import type { ToolRecord } from '../../../packages/runtime/src/record/types';
 import { installHareMock } from './hostFixture';
@@ -312,11 +312,10 @@ export interface RecordToolState {
 
 /** The state of the tool in the frame `iframe`, once its page has run. */
 export async function recordTool(iframe: Locator): Promise<RecordToolState> {
-  const handle = await iframe.elementHandle();
-  const frame = (await handle?.contentFrame()) as Frame | null | undefined;
-  if (!frame) throw new Error('the tool has no frame');
-  await frame.waitForFunction(() => '__recordTool' in window);
-  return frame.evaluate(() => ({
+  // Asked anew each time: the frame may still be on its way to the tool's page.
+  const page = iframe.contentFrame().locator('html');
+  await expect.poll(() => page.evaluate(() => '__recordTool' in window)).toBe(true);
+  return page.evaluate(() => ({
     ...(window as unknown as { __recordTool: Omit<RecordToolState, 'url'> }).__recordTool,
     url: window.location.href,
   }));

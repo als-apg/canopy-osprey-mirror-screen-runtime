@@ -31,10 +31,12 @@ const viewUnder = (page: Page, key: string, name: string) =>
     .filter({ has: page.getByText(name, { exact: true }) });
 
 async function contentFrame(page: Page, key: string): Promise<Frame> {
-  const handle = await toolFrame(page, key).elementHandle();
+  const iframe = toolFrame(page, key);
+  // The iframe exists before its page is loaded: the page's text says when its script has run.
+  await expect(iframe.contentFrame().locator('#probe')).not.toBeEmpty();
+  const handle = await iframe.elementHandle();
   const frame = await handle?.contentFrame();
   if (!frame) throw new Error(`no frame for ${key}`);
-  await frame.waitForFunction(() => '__postQuery' in window);
   return frame;
 }
 
