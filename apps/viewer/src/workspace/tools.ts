@@ -19,10 +19,12 @@
 //              values of the tool's `pvKey` (read as URLSearchParams does,
 //              '+' a space), and the tool's own readability check (Trace: a
 //              range react-trace reads). The 4 KB bound is canopy_mcp's.
+//   channels   withChannels adds PVs to the query of a tab opened from a
+//              record, by the tool's `pvKey` and `xKey`.
 //   host       a query a host hands over in a tool URL (workspaceUrl.ts) names
 //              only the tool's `hostQueryParams`; a tool without them takes none.
-//   frame      `embedded`, `theme`, `mode`, `hostbar` and `_canopy*` belong to the
-//              viewer and its frames: withoutViewerParams keeps them out of a
+//   frame      `embedded`, `theme`, `mode`, `hostbar`, `fromrecord` and `_canopy*`
+//              belong to the viewer and its frames: withoutViewerParams keeps them out of a
 //              tool's query, whatever spelling they arrive in.
 
 import type { ToolConfig, ViewerConfig } from '../config.js';
@@ -46,6 +48,8 @@ export interface ToolSpec {
   frameClass?: string;
   /** The query key whose distinct non-blank values are the instance's PVs. */
   pvKey?: string;
+  /** The query key of the one PV the others are plotted against. */
+  xKey?: string;
   /** At most this many distinct `pvKey` values in an agent's query (absent: no cap). */
   maxPvs?: number;
   /** An agent's query beyond isValidQuery and the PV cap, judged at `nowMs` (epoch ms). */
@@ -141,6 +145,7 @@ export const TOOLS: readonly ToolSpec[] = Object.freeze([
     describeQuery: describeCorrelationQuery,
     emptyHint: 'Pick an X and a Y PV first',
     pvKey: 'y',
+    xKey: 'x',
     maxPvs: 8,
   },
   {
@@ -155,7 +160,13 @@ export const TOOLS: readonly ToolSpec[] = Object.freeze([
   },
 ]);
 
-const VIEWER_PARAMS: ReadonlySet<string> = new Set(['embedded', 'theme', 'mode', 'hostbar']);
+const VIEWER_PARAMS: ReadonlySet<string> = new Set([
+  'embedded',
+  'theme',
+  'mode',
+  'hostbar',
+  'fromrecord',
+]);
 
 /**
  * `query` without the viewer's own parameters, each name compared decoded
@@ -223,6 +234,43 @@ export function isAgentQuery(spec: ToolSpec, query: unknown, nowMs: number): que
   return spec.isReadableQuery?.(query, nowMs) ?? true;
 }
 
+// Percent-encode a query component, leaving ":" readable as the tools do.
+function component(value: string): string {
+  return encodeURIComponent(value).replace(/%3A/gi, ':');
+}
+
+/**
+ * `query`, as the tool last reported it on a tab opened from a record, with
+ * `pvs` added to what it plots, against `x` when the tool plots against one.
+ * On such a tab a key that is missing means its default, so every other key
+ * stays as it is. The same query when nothing changes. Null when there is no
+ * room: over the tool's PV cap or the size limit, or when the query leaves its
+ * PVs to the record (`keep`) because they did not fit.
+ */
+export function withChannels(
+  spec: ToolSpec,
+  query: string,
+  pvs: readonly string[],
+  x?: string
+): string | null {
+  const { pvKey, xKey, maxPvs = Infinity } = spec;
+  if (pvKey === undefined) return null;
+  const params = new URLSearchParams(query);
+  const kept = params.get('keep')?.split(',') ?? [];
+  let pairs = query === '' ? [] : query.split('&');
+  if (xKey !== undefined && x !== undefined && params.get(xKey) !== x) {
+    if (kept.includes(xKey)) return null;
+    const at = pairs.findIndex((pair) => pairName(pair) === xKey);
+    pairs = pairs.filter((pair) => pairName(pair) !== xKey);
+    pairs.splice(Math.max(at, 0), 0, `${xKey}=${component(x)}`);
+  }
+  if (kept.includes(pvKey)) return null;
+  const plotted = params.getAll(pvKey);
+  const added = [...new Set(pvs)].filter((pv) => !plotted.includes(pv));
+  const next = [...pairs, ...added.map((pv) => `${pvKey}=${component(pv)}`)].join('&');
+  return distinctValues(next, pvKey) <= maxPvs && isTraceQuery(next) ? next : null;
+}
+
 /** The registered tool `id`, or undefined. */
 export function toolSpec(id: string): ToolSpec | undefined {
   return TOOLS.find((tool) => tool.id === id);
@@ -275,9 +323,9 @@ export function toolConfig(
   if (!config || toolSpec(tool) === undefined) return undefined;
   const entry = (config as Record<string, unknown>)[tool];
   if (typeof entry !== 'object' || entry === null) return undefined;
-  const { path, query } = entry as { path?: unknown; query?: unknown };
+  const { path, query, records } = entry as Partial<ToolConfig>;
   return typeof path === 'string' && path !== '' && typeof query === 'string'
-    ? { path, query }
+    ? { path, query, ...(records && { records }) }
     : undefined;
 }
 

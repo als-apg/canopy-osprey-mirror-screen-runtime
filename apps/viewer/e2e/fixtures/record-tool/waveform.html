@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- A stand-in for a plotting tool that keeps records: tool-record.e2e.ts serves it
+         as the Waveform page (recordFixture.ts installRecordTool). No inline script:
+         production serves the tools under script-src 'self'. -->
+    <base href="/x/y/trace/" />
+    <link rel="icon" href="data:," />
+    <title>Record tool</title>
+  </head>
+  <body>
+    <h1>Record tool</h1>
+    <ul id="curves" aria-label="Curves"></ul>
+    <form id="add">
+      <label>Channel <input name="channel" autocomplete="off" /></label>
+      <button type="submit">Add curve</button>
+    </form>
+    <script src="assets/record-tool.js"></script>
+  </body>
+</html>

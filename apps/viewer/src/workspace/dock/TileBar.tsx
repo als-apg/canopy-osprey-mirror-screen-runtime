@@ -50,7 +50,7 @@
 // the capture phase, so it also runs for the buttons whose `pointerdown` is stopped.
 //
 // `measureTabRects` reads every mounted bar's rect and its tabs' rects for hit testing.
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import {
   bindTileFocus,
   focusTilePanel,
@@ -541,7 +541,7 @@ export function TileBar({
 
 export interface TileActionsProps {
   tile: string;
-  /** The showing tab's own header controls (a tool's Save view). */
+  /** The showing tab's own header controls (a tool's log menu and Save view), in one row. */
   header?: ReactNode;
   /** The window menu (☰) slot; filled only on the tile at the dock's top-right corner. */
   menu?: ReactNode;
@@ -555,6 +555,20 @@ export interface TileActionsProps {
    */
   onRestore?: () => void;
 }
+
+/**
+ * The header slot's controls side by side, against its right end: each gives way down to its
+ * min-content (Save view's outcome does, its button does not), and in a tile too narrow for
+ * all of them the first is clipped and the last, Save view, stays.
+ */
+const HEADER_CONTROLS: CSSProperties = {
+  display: 'grid',
+  gridAutoFlow: 'column',
+  gridAutoColumns: 'minmax(min-content, max-content)',
+  justifyContent: 'end',
+  alignItems: 'center',
+  gap: '0.25rem',
+};
 
 /** The restore control's words. */
 export const TILE_RESTORE_TITLE = 'Restore tiles (Esc)';
@@ -636,7 +650,11 @@ export function TileActions({
           Restore
         </button>
       )}
-      {header !== undefined && <div className="canopy-tile-bar__header">{header}</div>}
+      {header !== undefined && (
+        <div className="canopy-tile-bar__header" style={HEADER_CONTROLS}>
+          {header}
+        </div>
+      )}
       {menu !== undefined && <div className="canopy-tile-bar__menu">{menu}</div>}
     </div>
   );
