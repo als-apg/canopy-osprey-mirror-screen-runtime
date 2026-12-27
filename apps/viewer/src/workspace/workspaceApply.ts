@@ -45,12 +45,22 @@
 //              push one layout group. A refusal the holder alone can tell
 //              (no_dock, too_many_for_side, an Open all refusal) rejects the
 //              command with its reason, as a precheck rejection would.
+//   record     open_tool with a record opens a tab as the host's own button
+//              does, and set_query keeps the record of a tab that has one. In
+//              both the tool then opens the record (record/openRecord.ts), and
+//              the command is applied only once it says that it did: the state
+//              posted holds the query the tool reported. Else the command is
+//              rejected with the reason (open_failed with its sentence), or
+//              no_answer BUSY_MARGIN_MS before the deadline, and the tab stays
+//              and says why. The guard does not wait for the tool.
 //   attribution every element a changed command touched (its tab and tile
 //              bar, or a zoom's control) is highlighted for HIGHLIGHT_MS.
 //   deadline   past the batch's deadline the loop stops and posts nothing:
 //              the hub has already resolved the rest as lost.
 
 import type { GuardArm } from '../writeGate/guard.js';
+import { recordOpenings } from '../record/openRecord.js';
+import type { OpenFailure, RecordOpening } from '../record/openRecord.js';
 import type { ZoomState } from '../ZoomContext.js';
 import { stepZoom } from '../zoom.js';
 import type { Member } from './collections.js';
@@ -64,7 +74,14 @@ import type {
   TabsAction,
   TabsState,
 } from './tabs.js';
-import { freeInstance, reopenClosed, stepTabs, tabKey } from './tabs.js';
+import {
+  freeInstance,
+  recordInstance,
+  reopenClosed,
+  shownQuery,
+  stepTabs,
+  tabKey,
+} from './tabs.js';
 import { toolKey, toolOf } from './tools.js';
 import {
   instanceShowing,
@@ -74,6 +91,7 @@ import {
   type RejectedResult,
   type RejectionReason,
   rejectedFrom,
+  shownRecordOf,
   type SkippedResult,
   type WorkspaceCommand,
 } from './workspacePrecheck.js';
@@ -83,7 +101,7 @@ import type { BatchEvent, BatchResult } from './workspaceSync.js';
 export const HIGHLIGHT_MS = 1500;
 /** A batch without a deadline closes this long after it arrived (the hub's delivery window). */
 export const DELIVERY_MS = 10_000;
-/** A busy wait gives up this long before the deadline, so operator_busy still lands. */
+/** A wait gives up this long before the deadline, so its rejection still lands. */
 export const BUSY_MARGIN_MS = 500;
 /** A newly mounted screen that never settles starts the guard's countdown after this long. */
 export const READY_CAP_MS = 10_000;
@@ -110,6 +128,21 @@ export interface Outcome {
   touched?: Touch[];
   /** The holder refused the command (nothing changed): the batch rejects it with this reason. */
   refusal?: string;
+  /** The tab whose tool now has to open its record before the command is applied. */
+  opening?: PendingOpening;
+}
+
+/** A tab whose record is being opened. */
+export interface PendingOpening {
+  key: string;
+  /** The opening this one replaces, whose outcome says nothing about it; null for none. */
+  replaced: RecordOpening | null;
+}
+
+/** Why a record did not open, as the command is rejected with it. */
+interface RecordFailure {
+  reason: OpenFailure;
+  message?: string;
 }
 
 /** What an Open all (open_collection, open_set) reports once it has committed. */
@@ -461,6 +494,24 @@ export async function executeCommand(
 
     case 'open_tool': {
       const tool = String(args.tool);
+      const record = shownRecordOf(args);
+      if (record !== null) {
+        const showing = recordInstance(before, tool, record);
+        const target = showing ?? toolKey(tool, freeInstance(before, tool));
+        const standing = recordOpenings.get(target);
+        // Only a tab whose record did not open asks for it again.
+        const again = showing !== null && standing?.phase === 'failed';
+        if (showing === null) h.dispatch({ type: 'openRecord', tool, record });
+        else if (again) h.dispatch({ type: 'reopenRecord', key: target });
+        else if (before.active !== target) h.dispatch({ type: 'focus', key: target });
+        const changed = (await tabChange()).changed || again;
+        return {
+          changed,
+          extras: { key: target },
+          touched: changed ? tabTouches([target]) : [],
+          opening: { key: target, replaced: showing === null || again ? standing : null },
+        };
+      }
       const query = isString(args.query) ? args.query : undefined;
       const showing = instanceShowing(before, tool, query, h.toolQuery(tool));
       if (showing !== null) {
@@ -483,14 +534,33 @@ export async function executeCommand(
     case 'set_query': {
       const query = String(args.query);
       const tool = toolOf(key!) ?? '';
-      const previous = before.instances[key!]?.query ?? h.toolQuery(tool) ?? '';
-      const changed = previous !== query;
-      if (changed) h.dispatch({ type: 'load', key: key!, query, view: null });
+      const instance = before.instances[key!];
+      const previous = shownQuery(instance, h.toolQuery(tool));
+      const keepRecord = instance?.record !== undefined;
+      const standing = keepRecord ? recordOpenings.get(key!) : null;
+      // As in open_tool: a record that did not open is asked for again.
+      const again = previous === query && standing?.phase === 'failed';
+      const changed = previous !== query || again;
+      if (again) {
+        h.dispatch({ type: 'reopenRecord', key: key! });
+      } else if (changed) {
+        h.dispatch({
+          type: 'load',
+          key: key!,
+          query,
+          view: null,
+          ...(keepRecord && { keepRecord }),
+        });
+      }
       await h.settled();
       return {
         changed,
         extras: { previous_query: previous },
         touched: changed ? tabTouches([key!]) : [],
+        ...(keepRecord &&
+          (changed || standing !== null) && {
+            opening: { key: key!, replaced: changed ? standing : null },
+          }),
       };
     }
 
@@ -531,6 +601,34 @@ function waitNotBusy(port: ApplyPort, until: number, now: () => number): Promise
       if (!busy) finish(true);
     });
     const timer = setTimeout(() => finish(!port.isBusy()), Math.max(0, until - now()));
+  });
+}
+
+/**
+ * Resolves once the tool has opened the record of a tab: null, or why it did
+ * not (no_answer when that is not known at `until`).
+ */
+function recordOpened(
+  { key, replaced }: PendingOpening,
+  until: number,
+  now: () => number
+): Promise<RecordFailure | null> {
+  return new Promise((resolve) => {
+    const finish = (failure: RecordFailure | null) => {
+      clearTimeout(timer);
+      off();
+      resolve(failure);
+    };
+    const look = () => {
+      const opening = recordOpenings.get(key);
+      if (opening === null || opening === replaced || opening.phase === 'opening') return;
+      if (opening.phase === 'opened') finish(null);
+      else if (opening.reason !== 'open_failed') finish({ reason: opening.reason });
+      else finish({ reason: opening.reason, message: opening.text });
+    };
+    const off = recordOpenings.subscribe(look);
+    const timer = setTimeout(() => finish({ reason: 'no_answer' }), Math.max(0, until - now()));
+    look();
   });
 }
 
@@ -599,8 +697,21 @@ export async function applyBatch(
     const arm = port.arm();
     port.setApplying(true);
     let outcome: Outcome;
+    let failure: RecordFailure | null = null;
     try {
       outcome = await executeCommand(command, port);
+      if (!outcome.changed) {
+        arm.drop();
+      } else {
+        const fresh = port.mounted().filter((key) => !mountedBefore.includes(key));
+        if (fresh.length > 0) arm.startWhen(readyOf(port, fresh));
+        else arm.startAfterPaint();
+        if (outcome.touched && outcome.touched.length > 0) port.highlight(outcome.touched);
+      }
+      if (outcome.opening !== undefined) {
+        failure = await recordOpened(outcome.opening, deadline - BUSY_MARGIN_MS, now);
+        await port.settled();
+      }
     } catch (err) {
       console.warn(`Workspace: ${command.cmd} failed`, err);
       arm.drop();
@@ -611,18 +722,12 @@ export async function applyBatch(
     }
     expected = port.operatorChanges();
     if (outcome.refusal !== undefined) {
-      arm.drop();
       results.push(...rejectedFrom(commands, index, refusalReason(outcome.refusal)));
       break;
     }
-
-    if (!outcome.changed) {
-      arm.drop();
-    } else {
-      const fresh = port.mounted().filter((key) => !mountedBefore.includes(key));
-      if (fresh.length > 0) arm.startWhen(readyOf(port, fresh));
-      else arm.startAfterPaint();
-      if (outcome.touched && outcome.touched.length > 0) port.highlight(outcome.touched);
+    if (failure !== null) {
+      results.push(...rejectedFrom(commands, index, failure.reason, failure.message));
+      break;
     }
     results.push({
       id: command.id,

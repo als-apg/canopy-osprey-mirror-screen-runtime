@@ -26,7 +26,10 @@
 //                invalid_args  a tool query its tool does not read (tools.ts
 //                              isAgentQuery; open_tool, set_query, a drop's new
 //                              tool, an open_set tool member), a drop at a tab-bar
-//                              index past the target tile's tabs
+//                              index past the target tile's tabs, an open_tool
+//                              whose record comes without show or with a query
+//                tool_missing  open_tool with a record: this viewer has not
+//                              configured the tool
 //                not_zoomable  zoom on a tool instance
 //                no_history    back/forward with nothing behind/ahead
 //                nothing_to_reopen reopen with an empty closed stack
@@ -37,10 +40,15 @@
 //   stop       the first rejection stops the batch: rejectedFrom builds the
 //              rejected result and the later commands' skipped results.
 //
+// Whether a record can be opened shows only once the host and the tool have
+// answered: those rejections (OpenFailure) are the apply loop's.
+//
 // Refetching the manifest once before an `unknown_target` stands is the
 // apply loop's: it calls precheckCommand again with the fresh manifest.
 
 import type { ListedScreen } from '../api.js';
+import type { OpenFailure } from '../record/openRecord.js';
+import type { ShownRecord } from '../record/viewState.js';
 import { type Member, planOpenMany } from './collections.js';
 import { findTile } from '@slaclab/canopy-dock-engine';
 import type { Layout } from '@slaclab/canopy-dock-engine';
@@ -48,6 +56,7 @@ import {
   findClosed,
   instancesOf,
   parseTabKey,
+  recordInstance,
   recordKeys,
   type TabsState,
   tabKey,
@@ -67,7 +76,8 @@ export type RejectionReason =
   | 'not_zoomable'
   | 'operator_busy'
   | 'stale_state'
-  | 'no_dock';
+  | 'no_dock'
+  | OpenFailure;
 
 /** One command as the window receives it in a batch event. */
 export interface WorkspaceCommand {
@@ -110,6 +120,8 @@ export interface RejectedResult {
   id: string;
   status: 'rejected';
   reason: RejectionReason;
+  /** With open_failed: why, in one sentence. */
+  message?: string;
 }
 
 export interface SkippedResult {
@@ -127,16 +139,17 @@ export function precheckBatch(
   return base.seq === seq ? null : 'stale_state';
 }
 
-/** The results from command `index` on: it rejected with `reason`, every later one skipped. */
+/** The results from command `index` on: it rejected as said, every later one skipped. */
 export function rejectedFrom(
   commands: readonly WorkspaceCommand[],
   index: number,
-  reason: RejectionReason
+  reason: RejectionReason,
+  message?: string
 ): Array<RejectedResult | SkippedResult> {
   const rejected = commands[index];
   if (rejected === undefined) return [];
   return [
-    { id: rejected.id, status: 'rejected', reason },
+    { id: rejected.id, status: 'rejected', reason, ...(message !== undefined && { message }) },
     ...commands
       .slice(index + 1)
       .map((command): SkippedResult => ({ id: command.id, status: 'skipped', after: rejected.id })),
@@ -226,9 +239,32 @@ function toolOpenReason(
     query as string | undefined,
     ctx.toolQuery?.(tool)
   );
-  if (showing !== null) return null;
+  return showing !== null ? null : newInstanceReason(tool, ctx);
+}
+
+/** The reason there is no room for one more tab of `tool`, or null. */
+function newInstanceReason(tool: string, ctx: PrecheckContext): RejectionReason | null {
   if (instancesOf(ctx.tabs, tool).length >= MAX_TOOL_INSTANCES) return 'instance_cap';
   return overLimit(ctx.tabs, 1) ? 'tab_limit' : null;
+}
+
+/** The record open_tool's `args` name and how to show it; null when they do not name one. */
+export function shownRecordOf(args: Readonly<Record<string, unknown>>): ShownRecord | null {
+  const { record, show } = args;
+  if (!isString(record) || record === '' || (show !== 'live' && show !== 'recorded')) return null;
+  return { source: record, show };
+}
+
+/** The reason open_tool with a record is rejected before anyone is asked for it, or null. */
+function recordOpenReason(
+  args: Readonly<Record<string, unknown>>,
+  ctx: PrecheckContext
+): RejectionReason | null {
+  const { tool } = args;
+  const record = shownRecordOf(args);
+  if (!isString(tool) || record === null || args.query !== undefined) return 'invalid_args';
+  if (toolSpec(tool) === undefined || !ctx.tools.includes(tool)) return 'tool_missing';
+  return recordInstance(ctx.tabs, tool, record) !== null ? null : newInstanceReason(tool, ctx);
 }
 
 /** The reason opening `member` (a drop's new source) is rejected, or null. */
@@ -380,7 +416,9 @@ export function precheckCommand(
     }
 
     case 'open_tool':
-      return toolOpenReason(args.tool, args.query, ctx);
+      return args.record === undefined && args.show === undefined
+        ? toolOpenReason(args.tool, args.query, ctx)
+        : recordOpenReason(args, ctx);
 
     case 'set_query': {
       if (!isOpen(args.key)) return 'unknown_target';

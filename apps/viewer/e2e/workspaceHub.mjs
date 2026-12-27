@@ -25,17 +25,22 @@
 //                       DELETE active?window=, GET events?window=, POST
 //                       active/<windowId>/result, POST active/<windowId>/record,
 //                       GET '' (the document); the cross-site refusal, the
-//                       body caps (128 KiB, 1 MiB for a record) and the state
-//                       normalisation live here
+//                       body caps (128 KiB, 1 MiB for a record, 2.5 MiB for its
+//                       picture) and the state normalisation live here
 //
 // Record read (capability `record`, announced in the stream's hello). Reading
 // the operator's window is no workspace command: startRead sends the active
-// window's current stream `read_record {id}` and returns the read, whose
-// `outcome` is null while it is open and then {record: <text as received>} or
-// {reason}. It ends no_answer READ_MS after it started, or at once when its
-// stream ends. Batches, results, seq and the document are never touched.
+// window's current stream `read_record {id, image: true}` and returns the read,
+// whose `outcome` is null while it is open and then {record: <text as
+// received>, image?: <the PNG in base64>} or {reason}. The window answers with
+// the record as JSON, or with multipart/form-data of the parts `record` and
+// `image`. A refused answer leaves the read open, so the window can send the
+// record alone. A read ends no_answer READ_MS after it started, or at once when
+// its stream ends. Batches, results, seq and the document are never touched.
 //
 // Node builtins only, ESM, so server.mjs imports it as is.
+
+import { Buffer } from 'node:buffer';
 
 export const PROTOCOL = 1;
 
@@ -56,10 +61,14 @@ export const MAX_LABEL = 120;
 export const MAX_LAYOUT_BYTES = 32 * 1024;
 /** A record read ends no_answer this long after it started. */
 export const READ_MS = 10_000;
-/** The largest record answer body. */
+/** The largest record of an answer. */
 export const MAX_RECORD_BYTES = 1_048_576;
+/** The largest picture of an answer. */
+export const MAX_IMAGE_BYTES = 2_621_440;
+/** What the boundaries and part headers of a multipart answer may take. */
+const MAX_FRAMING_BYTES = 8 * 1024;
 /** What a window may answer instead of a record. */
-export const READ_REJECTIONS = ['not_a_screen', 'screen_failed'];
+export const READ_REJECTIONS = ['not_a_screen', 'screen_failed', 'capture_failed'];
 /** What the stream's hello announces beyond protocol 1. */
 export const CAPABILITIES = ['record'];
 
@@ -68,12 +77,20 @@ export const TOOLS = ['trace', 'correlation', 'waveform'];
 const SIDES = ['left', 'right', 'top', 'bottom'];
 /** How open_set and open_collection place their members. */
 const AS = ['tabs', 'side', 'layout'];
+/** How a tool opened from a record shows it. */
+const SHOWS = ['live', 'recorded'];
+/** A record's source id: `<n>-<entry id>`. */
+const SOURCE_ID = /^[1-9][0-9]*-.+$/;
+const MAX_SOURCE_ID = 256;
+/** What a source id may not hold: control, format, surrogate, private-use and unassigned characters. */
+const NOT_IN_SOURCE_ID = /\p{C}/u;
 const STEPS = ['in', 'out', 'fit', 'actual'];
 const POSTED_STATUSES = new Set(['applied', 'rejected', 'skipped']);
 
 /**
  * Each verb's arguments (the agent command protocol over CANOPY): type and required. A
- * string argument may carry an enum. `zoom` (exactly one of step and percent)
+ * string argument may carry an enum. `zoom` (exactly one of step and percent),
+ * `open_tool` (a query, or a record together with show)
  * and `open_set` (layout exactly with as layout, its indexes inside members)
  * carry an extra rule in commandProblem; a command naming a tile id needs the
  * batch's base (enqueueProblem).
@@ -81,7 +98,12 @@ const POSTED_STATUSES = new Set(['applied', 'rejected', 'skipped']);
 const KEY = { type: 'string', required: true };
 export const VERBS = {
   open: { ref: { type: 'name', required: true }, macros: { type: 'macros' } },
-  open_tool: { tool: { type: 'string', required: true, enum: TOOLS }, query: { type: 'query' } },
+  open_tool: {
+    tool: { type: 'string', required: true, enum: TOOLS },
+    query: { type: 'query' },
+    record: { type: 'record' },
+    show: { type: 'string', enum: SHOWS },
+  },
   focus: { key: KEY },
   close_tab: { key: KEY },
   close_tile: { tile: { type: 'name', required: true } },
@@ -406,11 +428,22 @@ function argProblem(name, spec, value) {
       return targetProblem(value);
     case 'members':
       return membersProblem(value);
+    case 'record':
+      return sourceIdProblem(value);
     case 'layout':
       return collectionLayoutProblem(value);
     default:
       return `${name} has no type`;
   }
+}
+
+function sourceIdProblem(value) {
+  return typeof value === 'string' &&
+    [...value].length <= MAX_SOURCE_ID &&
+    SOURCE_ID.test(value) &&
+    !NOT_IN_SOURCE_ID.test(value)
+    ? null
+    : `record must be a source id <n>-<entry id> of at most ${MAX_SOURCE_ID} characters`;
 }
 
 /** The first syntactic problem of one command, or null. The hub's bounds only. */
@@ -431,6 +464,14 @@ export function commandProblem(command) {
   }
   for (const [name, spec] of Object.entries(specs)) {
     if (spec.required && !Object.hasOwn(args, name)) return `${cmd} needs ${name}`;
+  }
+  if (cmd === 'open_tool') {
+    const record = Object.hasOwn(args, 'record');
+    const show = Object.hasOwn(args, 'show');
+    if (Object.hasOwn(args, 'query') && (record || show)) {
+      return 'open_tool takes query, or record with show, not both';
+    }
+    if (record !== show) return 'open_tool takes record and show together';
   }
   if (cmd === 'zoom') {
     const n = Number(Object.hasOwn(args, 'step')) + Number(Object.hasOwn(args, 'percent'));
@@ -496,7 +537,7 @@ export function enqueueProblem({ commands, base, batch_id: batchId }) {
 
 const STATE_KEYS = ['tabs', 'active', 'layout', 'zoom', 'instances', 'toolMru', 'labels'];
 const TAB_KEYS = new Set(['key', 'kind', 'canBack', 'canForward']);
-const INSTANCE_KEYS = new Set(['tool', 'n', 'query', 'view']);
+const INSTANCE_KEYS = new Set(['tool', 'n', 'query', 'view', 'record']);
 const TOOL_KEY = /^@(trace|correlation|waveform)(\/[1-9][0-9]*)?$/;
 const SCREEN_PATH = /^[\x21-\x7e]+$/;
 /** C0, DEL, C1 and the bidi controls, stripped from labels. */
@@ -583,6 +624,16 @@ function checkWindowLayout(layout, openKeys) {
   }
 }
 
+/** The record a tool tab was opened from: exactly {source, show}. */
+function checkInstanceRecord(record) {
+  if (!isObject(record) || !sameFields(record, ['source', 'show'])) {
+    invalid('instance record must be {source, show}');
+  }
+  const problem = sourceIdProblem(record.source);
+  if (problem) invalid(`instance ${problem}`);
+  if (!SHOWS.includes(record.show)) invalid(`instance show is one of ${SHOWS.join(', ')}`);
+}
+
 /**
  * A reported state normalised the way FRONT's hub does on claim, report and
  * result: closed schema, keys under the member-key grammar, queries at most
@@ -640,6 +691,7 @@ export function normaliseState(raw) {
     if (!isInteger(instance.n) || instance.n < 1) invalid('instance n is a positive integer');
     if (instance.query !== null && instance.query !== undefined)
       checkQuery(instance.query, 'query');
+    if (Object.hasOwn(instance, 'record')) checkInstanceRecord(instance.record);
   }
   if (!Array.isArray(toolMru)) invalid('toolMru must be a list');
   for (const key of toolMru) {
@@ -977,7 +1029,8 @@ export class WorkspaceHub {
    * The agent's window read: the read, `{id, window, outcome}`. `outcome` is
    * already set when the read cannot start (no_window, window_hidden, or
    * no_answer for a window without a stream); else the active window's stream
-   * got `read_record {id}` and `outcome` is set by its answer or its end.
+   * got `read_record {id, image: true}` and `outcome` is set by its answer or
+   * its end.
    */
   startRead() {
     this.tick();
@@ -996,22 +1049,23 @@ export class WorkspaceHub {
       outcome: null,
     };
     this._reads.set(read.id, read);
-    stream.sink.send({ event: 'read_record', data: { id: read.id } });
+    stream.sink.send({ event: 'read_record', data: { id: read.id, image: true } });
     return read;
   }
 
   /**
-   * POST <ws>/active/<windowId>/record?id=: `record` (the body as text) or
-   * `rejection`, already checked by the route. 409 not_asked unless that window
-   * has an open read under that id.
+   * POST <ws>/active/<windowId>/record?id=: `record` (text), with `image`
+   * (base64) or without, or `rejection`, already checked by the route. 409
+   * not_asked unless that window has an open read under that id.
    */
-  answerRecord(windowId, readId, { record, rejection } = {}) {
+  answerRecord(windowId, readId, { record, image, rejection } = {}) {
     this.tick();
     const read = typeof readId === 'string' ? this._reads.get(readId) : undefined;
     if (!read || read.window !== windowId) {
       return error(409, 'not_asked', 'that window has no open read under that id');
     }
-    this._finishRead(read, record !== undefined ? { record } : { reason: rejection });
+    if (record === undefined) this._finishRead(read, { reason: rejection });
+    else this._finishRead(read, image === undefined ? { record } : { record, image });
     return { status: 204 };
   }
 
@@ -1139,6 +1193,64 @@ function parseJson(bytes) {
   }
 }
 
+/** The boundary of a multipart/form-data request, or null for another type. */
+function formBoundary(headers) {
+  const type = header(headers, 'content-type') ?? '';
+  if (!/^multipart\/form-data\s*;/i.test(type)) return null;
+  const match = /;\s*boundary=(?:"([^"]+)"|([^\s;]+))/i.exec(type);
+  return match ? (match[1] ?? match[2]) : null;
+}
+
+/** The parts of a form body as [name, bytes], or null when it is no such body. */
+function formParts(bytes, boundary) {
+  // The first delimiter has no line end before it; give it one, so all are alike.
+  const body = Buffer.concat([Buffer.from('\r\n'), bytes]);
+  const delimiter = Buffer.from(`\r\n--${boundary}`);
+  const parts = [];
+  let at = body.indexOf(delimiter);
+  while (at >= 0) {
+    const start = at + delimiter.length;
+    if (body.toString('latin1', start, start + 2) === '--') return parts;
+    const end = body.indexOf(delimiter, start);
+    const head = body.indexOf('\r\n\r\n', start);
+    if (end < 0 || head < 0 || head > end) return null;
+    const name = /^content-disposition:.*;\s*name="([^"]*)"/im.exec(
+      body.toString('utf8', start, head)
+    );
+    if (!name) return null;
+    parts.push([name[1], body.subarray(head + 4, end)]);
+    at = end;
+  }
+  return null;
+}
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** The {record, image} of a multipart answer, each held to its limit; or an error answer. */
+function recordForm(bytes, boundary) {
+  const invalid = (detail) => ({ answer: error(422, 'invalid_answer', detail) });
+  const parts = formParts(bytes, boundary);
+  if (parts === null) return invalid('the body is no form');
+  const names = parts.map(([name]) => name).sort();
+  if (names.join() !== 'image,record') return invalid('a form has one record and one image');
+  const { record, image } = Object.fromEntries(parts);
+  if (record.length > MAX_RECORD_BYTES || image.length > MAX_IMAGE_BYTES) {
+    return { answer: error(413, 'too_large') };
+  }
+  if (record.length === 0) return invalid('the record is empty');
+  if (!image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)) {
+    return invalid('the image is no PNG');
+  }
+  return { body: { record: record.toString('utf8'), image: image.toString('base64') } };
+}
+
+/** The largest body of a request to `recordRoute` or another route. */
+function bodyCap(recordRoute, boundary) {
+  if (!recordRoute) return MAX_BODY_BYTES;
+  if (boundary === null) return MAX_RECORD_BYTES;
+  return MAX_RECORD_BYTES + MAX_IMAGE_BYTES + MAX_FRAMING_BYTES;
+}
+
 /** A claim or report body, state normalised; or an error answer. */
 function windowBody(raw) {
   if (!isObject(raw)) return { answer: error(400, 'invalid_body', 'the body must be an object') };
@@ -1227,7 +1339,8 @@ export function routeWorkspace(hub, { method, path, headers, body, sink }) {
   const params = url.searchParams;
   const bytes = bodyBytes(body);
   const recordRoute = /^active\/([^/]+)\/record$/.exec(route);
-  if (bytes.length > (recordRoute ? MAX_RECORD_BYTES : MAX_BODY_BYTES)) {
+  const boundary = formBoundary(headers);
+  if (bytes.length > bodyCap(recordRoute, boundary)) {
     return error(413, 'too_large');
   }
   const json = () => {
@@ -1282,7 +1395,12 @@ export function routeWorkspace(hub, { method, path, headers, body, sink }) {
     } else if (bytes.length === 0) {
       return error(422, 'invalid_answer', 'an answer is a record or a rejection');
     }
-    const answer = rejection !== null ? { rejection } : { record: new TextDecoder().decode(bytes) };
+    const form = rejection === null && boundary !== null ? recordForm(bytes, boundary) : null;
+    if (form?.answer) return form.answer;
+    const answer =
+      rejection !== null
+        ? { rejection }
+        : (form?.body ?? { record: new TextDecoder().decode(bytes) });
     return hub.answerRecord(decodeURIComponent(recordRoute[1]), params.get('id'), answer);
   }
   return error(404, 'not_found');

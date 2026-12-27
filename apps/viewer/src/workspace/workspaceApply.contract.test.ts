@@ -9,6 +9,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ManifestScreen } from '../api.js';
+import { recordOpenings } from '../record/openRecord.js';
+import type { FrameOpening } from '../record/openRecord.js';
 import { createWriteGuard, GUARD_MS } from '../writeGate/guard.js';
 import type { WriteGuard } from '../writeGate/guard.js';
 import type { ZoomState } from '../ZoomContext.js';
@@ -26,7 +28,8 @@ import type {
   TabsState,
   ToolInstance,
 } from './tabs.js';
-import { isToolKey } from './tools.js';
+import type { ToolFrames } from './toolFrames.js';
+import { isToolKey, toolOf } from './tools.js';
 import {
   applyBatch,
   BUSY_MARGIN_MS,
@@ -39,6 +42,7 @@ import {
   type ApplyPort,
   type Touch,
 } from './workspaceApply.js';
+import { buildState } from './workspaceState.js';
 import type { BatchEvent, BatchResult } from './workspaceSync.js';
 
 const ROOT = dirname(
@@ -80,7 +84,11 @@ function tabsOf(context: Obj): TabsState {
   }
   const instances: TabsState['instances'] = {};
   for (const [key, instance] of Object.entries<Obj>(state.instances)) {
-    instances[key] = { query: instance.query, view: null };
+    instances[key] = {
+      query: instance.query,
+      view: null,
+      ...(instance.record && { record: instance.record }),
+    };
   }
   const closedStack: ClosedAction[] = (closed as Obj[]).map((group) => ({
     id: group.id,
@@ -164,6 +172,53 @@ interface Model {
   refetches: number;
 }
 
+/** The frames started below; each test closes its own. */
+const frames: FrameOpening[] = [];
+
+/**
+ * The frame a tab with a record has now, as TraceTab mounts it: the host and
+ * the tool answer what `records` (context.json's) says for its source id. A
+ * tool that is given a query beside the record reports that one.
+ */
+function mountRecordFrame(
+  key: string,
+  { query, record: shown }: ToolInstance,
+  records: Obj,
+  dispatch: (action: TabsAction) => void
+) {
+  if (shown === undefined) return;
+  const tool = toolOf(key)!;
+  const { fails, ...queries } = records[shown.source] as Obj;
+  const byTool = fails?.reason === 'open_failed' || fails?.reason === 'no_answer';
+  vi.stubGlobal('fetch', async () => ({
+    ok: true,
+    json: async () =>
+      fails && !byTool
+        ? { source: shown.source, refused: fails.reason }
+        : {
+            source: shown.source,
+            targets: [],
+            sameTarget: true,
+            record: { kind: 'tool', tool: { id: tool }, curves: [] },
+          },
+  }));
+  const frame = recordOpenings.start(key, {
+    shown,
+    tool,
+    path: 'records',
+    frames: {
+      open: async () => {
+        if (fails?.reason === 'no_answer') return new Promise(() => {});
+        if (fails) throw new Error(fails.message);
+        return { linkable: false, query: query ?? queries[shown.show], live: true };
+      },
+    } as unknown as ToolFrames,
+    onOpened: (opened) => dispatch({ type: 'recordOpened', key, record: shown, ...opened }),
+  });
+  frames.push(frame);
+  frame.ready();
+}
+
 /** A window: the real reducer, a model dock and zoom, the real input guard. */
 function model(context: Obj, overrides: Partial<ApplyPort> = {}): Model {
   let tabs = tabsOf(context);
@@ -214,7 +269,12 @@ function model(context: Obj, overrides: Partial<ApplyPort> = {}): Model {
   };
   const dispatch = (action: TabsAction) => {
     m.dispatched.push(action);
+    const before = tabs;
     tabs = tabsReducer(tabs, action);
+    for (const [key, instance] of Object.entries(tabs.instances)) {
+      if (instance.epoch === before.instances[key]?.epoch) continue;
+      mountRecordFrame(key, instance, context.records, dispatch);
+    }
   };
   const mint = () => {
     minted += 1;
@@ -384,6 +444,8 @@ beforeEach(() => {
   vi.setSystemTime(NOW_MS);
 });
 afterEach(() => {
+  for (const frame of frames.splice(0)) frame.close();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -435,6 +497,11 @@ describe('workspaceApply command vectors', () => {
             // `after.tabs` is in the vectors' flat order; the holder's is its layout's.
             expect(sorted(w.tabs().keys)).toEqual(sorted(kase.after.tabs));
             if ('active' in kase.after) expect(w.tabs().active).toBe(kase.after.active);
+          }
+          if (kase.instance) {
+            const { instances } = buildState({ tabs: w.tabs(), zoomOf: w.port.zoomOf });
+            const key = (kase.result.key ?? kase.command.args.key) as string;
+            expect(instances[key]).toEqual(kase.instance);
           }
           // The window's layout always holds exactly its open tabs.
           expect(sorted(keysOf(w.tabs().layout))).toEqual(sorted(w.tabs().keys));

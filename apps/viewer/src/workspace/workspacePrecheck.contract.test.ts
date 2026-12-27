@@ -58,7 +58,11 @@ function tabsOf(context: Obj): TabsState {
   }
   const instances: TabsState['instances'] = {};
   for (const [key, instance] of Object.entries<Obj>(state.instances)) {
-    instances[key] = { query: instance.query, view: null };
+    instances[key] = {
+      query: instance.query,
+      view: null,
+      ...(instance.record && { record: instance.record }),
+    };
   }
   // A closed group of tabs is one engine `tabs` record, each tab where it was.
   const closedStack: ClosedAction[] = (closed as Obj[]).map((group) => ({
@@ -137,7 +141,8 @@ function caseContext(kase: Obj): Obj {
  * The apply loop's precheck walk: the batch check, then each command in turn. A
  * command that passes stands in as applied (its own change moves both the
  * window's seq and the seq the loop expects); `operatorChangeAfter` moves the
- * window's seq alone.
+ * window's seq alone. A record that `context.records` says does not open passes
+ * the precheck; the loop then rejects the command with what it was told.
  */
 function replay(kase: Obj): Obj[] {
   const context = caseContext(kase);
@@ -151,6 +156,8 @@ function replay(kase: Obj): Obj[] {
   for (const [index, command] of commands.entries()) {
     const reason = precheckCommand(command, { ...base, seq, expectedSeq });
     if (reason) return [...results, ...rejectedFrom(commands, index, reason)];
+    const fails = context.records[command.args?.record as string]?.fails;
+    if (fails) return [...results, ...rejectedFrom(commands, index, fails.reason, fails.message)];
     results.push({ id: command.id, status: 'applied' });
     seq += 1;
     expectedSeq += 1;
@@ -173,12 +180,17 @@ describe('workspacePrecheck rejection vectors', () => {
     expect(REJECTION_FILES.map((file) => file.slice('rejections/'.length, -5))).toEqual([
       'instance_cap',
       'invalid_args',
+      'no_answer',
       'no_history',
+      'not_found',
       'not_zoomable',
       'nothing_to_reopen',
+      'open_failed',
       'operator_busy',
+      'settings_version',
       'stale_state',
       'tab_limit',
+      'tool_missing',
       'unknown_target',
     ]);
   });
