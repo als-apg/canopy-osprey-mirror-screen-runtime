@@ -5,7 +5,7 @@ import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import type { WidgetRendererProps } from '../registry/WidgetRegistry.js';
-import type { WriteGateService } from '../writeGate/types.js';
+import type { WriteGateService, WriteRunResult } from '../writeGate/types.js';
 
 interface Channel {
   connected: boolean;
@@ -37,10 +37,13 @@ const { WriteGate } = await import('../writeGate/WriteGate.js');
 const Box = CarbonPVCheckbox as React.FC<WidgetRendererProps>;
 
 let runs: unknown[] = [];
+/** How the gate ends a run; `null`: every write is confirmed. */
+let ends: WriteRunResult | null = null;
 const gate: WriteGateService = {
   confirmWrites: () => false,
   run: async (writes) => {
     for (const w of writes) runs.push(w.value);
+    if (ends !== null) return ends;
     return writes.map(() => ({
       outcome: 'confirmed' as const,
       row: 'confirmed' as const,
@@ -65,6 +68,7 @@ const stringOf = (s: string) => readback(s, 'string');
 afterEach(() => cleanup());
 beforeEach(() => {
   runs = [];
+  ends = null;
   channel = scalar(0);
 });
 
@@ -415,6 +419,56 @@ describe('values and box state', () => {
     expect(b.state()).toBe('checked');
     await b.click();
     expect(runs).toEqual([0]);
+  });
+});
+
+describe('a write that is not confirmed leaves the box at the readback', () => {
+  const ended = (
+    outcome: 'refused' | 'unknown' | 'mismatch',
+    row: 'connector-refused' | 'client-unknown' | 'mismatch'
+  ): WriteRunResult => [{ outcome, row, code: null, status: null, detail: '', coalesced: false }];
+
+  it.each([
+    ['declined in the dialog', 'declined'],
+    ['refused', ended('refused', 'connector-refused')],
+    ['failed', ended('unknown', 'client-unknown')],
+    ['not the value the channel then holds', ended('mismatch', 'mismatch')],
+    ['not sent', []],
+  ] as [string, WriteRunResult][])('%s', async (_, result) => {
+    ends = result;
+    const states = { enumChoices: ['FALSE', 'TRUE'] };
+    channel = readback(1, 'enum', states);
+    const b = show(ONE_ZERO);
+    await b.click();
+    expect(b.state()).toBe('checked');
+    // The next click asks for the same write again, not for the opposite one.
+    await b.click();
+    expect(runs).toEqual([0, 0]);
+    expect(b.state()).toBe('checked');
+  });
+
+  it('a confirmed write shows its step until the readback changes', async () => {
+    channel = scalar(1);
+    const b = show(ONE_ZERO);
+    await b.click();
+    expect(b.state()).toBe('unchecked');
+    await b.update(scalar(1));
+    expect(b.state()).toBe('checked');
+    await b.click();
+    await b.update(scalar(0));
+    expect(b.state()).toBe('unchecked');
+  });
+
+  it('a declined write drops only the step: a confirmed one after it steps again', async () => {
+    channel = scalar(1);
+    const b = show(ONE_ZERO);
+    ends = 'declined';
+    await b.click();
+    expect(b.state()).toBe('checked');
+    ends = null;
+    await b.click();
+    expect(runs).toEqual([0, 0]);
+    expect(b.state()).toBe('unchecked');
   });
 });
 

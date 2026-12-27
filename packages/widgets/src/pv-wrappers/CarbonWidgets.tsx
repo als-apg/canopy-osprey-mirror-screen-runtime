@@ -864,9 +864,12 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
     [onText, offText]
   );
   const kind = channelKind(pv);
+  const options = writerOptions('PVCheckbox', props);
+  const gated = useGatedWrite(pv, options);
   // The box state is caQtDM's own: each readback update sets it, each click
-  // steps it locally. A step holds until the next update.
-  const readbackKey = `${String(pv.timestamp)}|${String(pv.value)}`;
+  // steps it locally. A step holds until the next update, or until a write that
+  // was not confirmed (`resetKey`): the box never keeps a state nobody wrote.
+  const readbackKey = `${gated.resetKey}|${String(pv.timestamp)}|${String(pv.value)}`;
   const [stepped, setStepped] = useState<{ from: string; state: TriState } | null>(null);
   // A box with no channel (caQtDM's plain QCheckBox; a caToggleButton with
   // none) steps its own mark on a click, as Qt does (QAbstractButton's
@@ -903,8 +906,6 @@ export function CarbonPVCheckbox({ id, layout, props, isEditing }: WidgetRendere
   // On one bit, a local never written reads as 0: the control is live.
   const held = bit !== undefined && unwrittenLocal(pv.address, pv.connected);
   useSelfDisabled(!pv.connected && !held && !!props.pvName);
-  const options = writerOptions('PVCheckbox', props);
-  const gated = useGatedWrite(pv, options);
   // The three states refuse such a channel below.
   const kindRefusal = useSwitchRefusal(pv, tri === null, bit !== undefined, isChecked ? 0 : 1);
   const states = pv.enumChoices;
