@@ -1023,7 +1023,7 @@ describe('what a control writes today', () => {
     enumerated(0, ['Closed', 'Open']);
     show([node('pv-checkbox', { pv: 'SP', onValue: 'Open', offValue: '0' })]);
     expect(row(state(1, 'Open')).write).toEqual({ pv: 'SP', value: 'Open' });
-    expect(row(state(0, 'Closed')).write).toEqual({ pv: 'SP', value: '0' });
+    expect(row(state(0, 'Closed')).write).toEqual({ pv: 'SP', value: 0 });
   });
 
   it('a toggle button on one bit keeps its signed word', () => {

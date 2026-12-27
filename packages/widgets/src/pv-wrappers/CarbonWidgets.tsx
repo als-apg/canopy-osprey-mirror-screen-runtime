@@ -756,7 +756,8 @@ function toggleText(v: unknown): string | undefined {
  * `kind`: blank text nothing on any kind; a scalar channel integer text as
  * that number; a string channel the text, whatever it looks like; an enum
  * channel text that names one of its `states`: its label as the channel states
- * it, or its number as a string. Any other text nothing.
+ * it, else its number, as a number: the write is confirmed by comparing what was
+ * sent with the state's number or label. Any other text nothing.
  */
 function toggleWrite(
   text: string,
@@ -767,15 +768,14 @@ function toggleWrite(
   if (kind === 'scalar') return readIntegerText(text);
   if (kind === 'string') return text;
   if (kind !== 'enum') return null;
-  const state = readStateText(text, states);
-  return typeof state === 'number' ? text : state;
+  return readStateText(text, states);
 }
 
 /**
  * The restore of a three-state box: the one of its two values that puts the
  * channel at the recorded one, as a click writes it. On an enum channel the
  * recorded value is a state's number, and the box writes the state's label or
- * its number as text.
+ * its number.
  */
 function sendsToggleValue(
   { on, off }: { on: string; off: string },

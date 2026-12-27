@@ -319,12 +319,40 @@ describe('values and box state', () => {
     expect(runs).toEqual([5]);
   });
 
-  it('integer text on an enum channel is written as a string', async () => {
+  it('integer text that is a label of an enum channel is written as that label', async () => {
     channel = readback(0, 'enum', { enumChoices: ['0', '1'] });
     const b = show(ONE_ZERO);
     expect(b.state()).toBe('unchecked');
     await b.click();
     expect(runs).toEqual(['1']);
+  });
+
+  it('integer text that is no label of an enum channel is written as the state number', async () => {
+    const states = { enumChoices: ['FALSE', 'TRUE'] };
+    channel = readback(1, 'enum', states);
+    const b = show(ONE_ZERO);
+    expect(b.state()).toBe('checked');
+    await b.click();
+    await b.update(readback(0, 'enum', states));
+    expect(b.state()).toBe('unchecked');
+    await b.click();
+    expect(runs).toEqual([0, 1]);
+  });
+
+  it('integer text that is the label of another state is that label, not the number', async () => {
+    // "1" is the label of state 0: the write names state 0 by its label.
+    channel = readback(1, 'enum', { enumChoices: ['1', 'RUN'] });
+    const b = show({ onValue: '1', offValue: 'RUN' });
+    expect(b.state()).toBe('unchecked');
+    await b.click();
+    expect(runs).toEqual(['1']);
+  });
+
+  it('integer text past the last state of an enum channel writes nothing', async () => {
+    channel = readback(0, 'enum', { enumChoices: ['FALSE', 'TRUE'] });
+    const b = show({ onValue: 2, offValue: 0 });
+    await b.click();
+    expect(runs).toEqual([]);
   });
 
   it('integer text on a string channel is written as a string', async () => {
