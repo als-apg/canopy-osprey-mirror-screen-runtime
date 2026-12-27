@@ -23,6 +23,8 @@ export interface UseWorkspaceSyncOptions {
   workspace: WorkspaceConfig | undefined;
   /** The window's current state (buildState over the live inputs). */
   getState: () => WorkspaceState;
+  /** Whether this deployment's `tool` keeps records. Default: no tool does. */
+  keepsRecords?: (tool: string) => boolean;
   /** Each batch delivered to this window. */
   onBatch?: (batch: BatchEvent) => void;
   /** Told what the hub's stream pushes (pushChannel.ts), so the page's polls can stand down. */
@@ -34,14 +36,17 @@ export function useWorkspaceSync({
   enabled,
   workspace,
   getState,
+  keepsRecords,
   onBatch,
   push,
 }: UseWorkspaceSyncOptions): MutableRefObject<WorkspaceSync | null> {
   const sync = useRef<WorkspaceSync | null>(null);
   const stateSource = useRef(getState);
+  const recordKeepers = useRef(keepsRecords);
   const batchSink = useRef(onBatch);
   useLayoutEffect(() => {
     stateSource.current = getState;
+    recordKeepers.current = keepsRecords;
     batchSink.current = onBatch;
   });
   const path = workspace?.path;
@@ -53,6 +58,7 @@ export function useWorkspaceSync({
     const running = createWorkspaceSync({
       workspace: { path, protocol },
       getState: () => stateSource.current(),
+      keepsRecords: (tool) => recordKeepers.current?.(tool) ?? false,
       onBatch: (batch) => batchSink.current?.(batch),
       onHello: (capabilities) => push?.opened(capabilities),
       onPush: (type, data) => push?.event(type, data),

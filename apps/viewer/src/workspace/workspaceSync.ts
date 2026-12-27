@@ -25,14 +25,18 @@
 // on as they come (onHello, onPush, onStreamClosed) and change nothing here.
 //
 // Record read. A stream whose hello lists the capability `record` may send
-// `read_record {id}`: the hub asks for the record of the screen on screen
-// (recordRead.ts). The window answers on `active/<windowId>/record?id=<id>`
-// with the record's text, or with `&reject=not_a_screen|screen_failed`. The
-// read is no workspace command: it changes no state, does not wait for an idle
-// operator, sends no seq, and never arms the input guard. Its answer is sent
-// once and outside the backoff: a failed answer is not retried (the hub's read
-// ends no_answer) and leaves the claim, report and stream as they are. A
-// stream whose hello does not list `record` gets no answer.
+// `read_record {id, image?}`: the hub asks for the record of the tab on view,
+// and with `image: true` for its picture (recordRead.ts). The window answers on
+// `active/<windowId>/record?id=<id>` with the record's text, with record and
+// picture as one multipart body, or with `&reject=not_a_screen|screen_failed|
+// capture_failed`. The read is no workspace command: it changes no state, does
+// not wait for an idle operator, sends no seq, and never arms the input guard.
+// Its answer is sent once and outside the backoff: a failed answer is not
+// retried (the hub's read ends no_answer) and leaves the claim, report and
+// stream as they are. One exception: when a body with a picture is refused as
+// such (413 too_large from the hub or a proxy; any 4xx but 404 and 409), the
+// record follows alone. A stream whose hello does not list `record` gets no
+// answer, and neither does one that ended during the capture.
 //
 // Report. Only the active window reports. Changes are throttled (trailing
 // edge, 100 ms quiet, flushed within 250 ms of the first change); a `shown`
@@ -131,11 +135,13 @@ export interface WorkspaceSyncOptions {
   onPush?: (type: string, data: unknown) => void;
   /** Called when the window's stream is closed, for whatever reason. */
   onStreamClosed?: () => void;
+  /** Whether this deployment's `tool` keeps records. Default: no tool does. */
+  keepsRecords?: (tool: string) => boolean;
   /**
-   * The answer to a `read_record` event. Default: the page's record provider
-   * (window.__canopy.screenRecord) over the window's current state.
+   * The answer to a `read_record` event, with the picture when `image` asks for
+   * it; null for no answer. Default: windowRecord over the current state.
    */
-  readRecord?: () => RecordAnswer;
+  readRecord?: (image: boolean) => RecordAnswer | null | Promise<RecordAnswer | null>;
 }
 
 /**
@@ -227,7 +233,9 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
   const doc = options.doc ?? (document as unknown as SyncDocument);
   const reread = options.reread ?? (() => readWorkspaceAdvertisement(baseURI));
   const windowId = (options.randomId ?? mintWindowId)();
-  const readRecord = options.readRecord ?? (() => windowRecord(options.getState()));
+  const { getState, keepsRecords = () => false } = options;
+  const readRecord =
+    options.readRecord ?? ((image: boolean) => windowRecord({ getState, keepsRecords }, image));
   let path = options.workspace.path.replace(/\/+$/, '');
 
   let started = false;
@@ -437,8 +445,9 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
     });
     es.addEventListener('read_record', (event) => {
       if (stream !== es || stopped || !capabilities.includes(RECORD_CAPABILITY)) return;
-      const id = (data(event) as { id?: unknown } | null)?.id;
-      if (typeof id === 'string' && id !== '') void answerRecord(id);
+      const read = data(event) as { id?: unknown; image?: unknown } | null;
+      const id = read?.id;
+      if (typeof id === 'string' && id !== '') void answerRecord(es, id, read?.image === true);
     });
     for (const type of PUSH_EVENTS) {
       es.addEventListener(type, (event) => {
@@ -473,29 +482,40 @@ export function createWorkspaceSync(options: WorkspaceSyncOptions): WorkspaceSyn
 
   // --- record read ----------------------------------------------------------------
 
-  /** Answer one read: once, no seq, no state, no retry (see the header). */
-  async function answerRecord(id: string): Promise<void> {
-    let answer: RecordAnswer;
+  /** Answer one read of stream `es`: no seq, no state, no retry (see the header). */
+  async function answerRecord(es: EventStream, id: string, image: boolean): Promise<void> {
+    let answer: RecordAnswer | null;
     try {
-      answer = readRecord();
+      answer = await readRecord(image);
     } catch (e) {
       // A record that cannot be built is a screen that cannot answer for itself.
       console.warn('Workspace: the record of the screen could not be built.', e);
       answer = { reject: 'screen_failed' };
     }
-    const request = answerFor(answer);
-    const init: RequestInit = { method: 'POST', credentials: 'same-origin' };
-    if (request.body !== undefined) {
-      init.headers = { 'Content-Type': 'application/json' };
-      init.body = request.body;
+    // A read ends with its stream, which may have been during the capture.
+    if (answer === null || stream !== es) return;
+    const refused = await postAnswer(id, answer);
+    if (refused && 'record' in answer && answer.image !== undefined) {
+      await postAnswer(id, { record: answer.record });
     }
+  }
+
+  /** Post an answer; true when its content was refused, not the read itself (404, 409). */
+  async function postAnswer(id: string, answer: RecordAnswer): Promise<boolean> {
+    const { body: content, reject } = answerFor(answer);
+    const init: RequestInit = { method: 'POST', credentials: 'same-origin' };
+    if (content !== undefined) init.body = content;
+    // A form's own type names its boundary: fetch sets it.
+    if (typeof content === 'string') init.headers = { 'Content-Type': 'application/json' };
     try {
-      const response = await doFetch(url(recordAnswerPath(windowId, id, request.reject)), init);
-      if (response.status >= 400 && response.status < 500 && response.status !== 404) {
-        await refusedBy('record answer', response);
-      }
+      const response = await doFetch(url(recordAnswerPath(windowId, id, reject)), init);
+      const { status } = response;
+      if (status < 400 || status >= 500 || status === 404) return false;
+      await refusedBy('record answer', response);
+      return status !== 409;
     } catch {
       // A network failure: the hub's read ends no_answer; nothing here retries it.
+      return false;
     }
   }
 
