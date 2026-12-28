@@ -630,16 +630,20 @@ test.describe('the workspace on a live canopy_mcp', () => {
   test('a FRONT restart: the same window holds the slot again within 2 s', async ({ page }) => {
     const windowId = await openWorkspace(page, [LINAC]);
     const { epoch } = await ws();
-    // The window claims when its stream ends and, refused the connection, again
-    // 2 s later; each further failure doubles the wait. How long the server
-    // takes to start depends on the machine, so the second claim is held until
-    // the server answers and the agent's session is open again.
+    // The first request the stopped server refuses, a report on its way or the
+    // claim that follows the end of the stream, starts a wait of 2 s; each
+    // further failure doubles it. How long the server takes to start depends on
+    // the machine, so the window fails exactly once: a claim is refused only if
+    // nothing failed before it, and the next one is held until the server
+    // answers and the agent's session is open again.
     let serverUp = () => {};
     const up = new Promise<void>((ok) => (serverUp = ok));
-    let claims = 0;
+    let failedOnce = false;
+    page.on('requestfailed', (request) => {
+      if (/\/workspace\/(active|claim)\b/.test(request.url())) failedOnce = true;
+    });
     await page.route(/\/workspace\/claim\b/, async (route) => {
-      claims += 1;
-      if (claims === 1) return route.abort('connectionrefused');
+      if (!failedOnce) return route.abort('connectionrefused');
       await up;
       return route.continue();
     });
