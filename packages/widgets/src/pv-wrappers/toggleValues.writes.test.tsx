@@ -124,11 +124,11 @@ describe('a three-state box', () => {
 
   it.each([
     // on value, off value, what a click writes on an enum channel of three states
-    ['1', '0', ['1']],
-    [' 1 ', '0', ['1']],
+    ['1', '0', [1]],
+    [' 1 ', '0', [1]],
     ['On', 'Off', ['On ']],
     ['On ', 'Off', ['On ']],
-    ['2', 'Off', ['2']],
+    ['2', 'Off', [2]],
     ['3', '0', []],
     ['7', '0', []],
     ['-1', '0', []],
