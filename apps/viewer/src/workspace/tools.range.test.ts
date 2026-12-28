@@ -68,6 +68,14 @@ describe('the cap of 12 channels', () => {
     expect(accepts(on2(names(7, 12), { a: 'P13' }))).toBe(false);
   });
 
+  it('does not count a formula curve Trace drops', () => {
+    const plot5 = { plot: 5, expression: '{a}', inputs: { a: 'P13' } };
+    expect(accepts(`${pvKeys(names(1, 12))}&${plots({ formulas: [plot5] })}`)).toBe(true);
+    expect(accepts(`${pvKeys(names(1, 12))}&${plots({ formulas: [{ ...plot5, plot: 0 }] })}`)).toBe(
+      false
+    );
+  });
+
   it('holds for a channel added to a tab opened from a record', () => {
     const query = on2(names(7, 11));
     expect(withChannels(trace, query, ['P12'])).toBe(`${query}&pv=P12`);

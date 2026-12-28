@@ -63,12 +63,35 @@ export interface TraceQueryPlot {
 export interface TraceQueryContent {
   /** The first plot, then the ones in `plots`. */
   plots: TraceQueryPlot[];
-  /** The formula curves of every plot, with the PVs of their inputs. */
+  /** The formula curves Trace draws on them, with the PVs of their inputs. */
   formulas: { inputs: string[] }[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * True for a formula Trace keeps: with an expression, and on one of the query's
+ * `plotCount` plots; without a `plot` it is on the first.
+ */
+function isKeptFormula(
+  { expression, plot = 0 }: Record<string, unknown>,
+  plotCount: number
+): boolean {
+  return (
+    typeof expression === 'string' &&
+    typeof plot === 'number' &&
+    Number.isInteger(plot) &&
+    plot >= 0 &&
+    plot < plotCount
+  );
+}
+
+/** The PVs of a formula's inputs; none when one of them is no text, as Trace reads them. */
+function inputNames(inputs: unknown): string[] {
+  const values = isRecord(inputs) ? Object.values(inputs) : [];
+  return values.every((pv) => typeof pv === 'string') ? pvNames(values) : [];
 }
 
 function pvNames(values: readonly unknown[]): string[] {
@@ -117,8 +140,8 @@ export function readTraceQuery(query: string): TraceQueryContent {
     ],
     formulas: formulas
       .filter(isRecord)
-      .filter(({ expression }) => typeof expression === 'string')
-      .map(({ inputs }) => ({ inputs: pvNames(isRecord(inputs) ? Object.values(inputs) : []) })),
+      .filter((formula) => isKeptFormula(formula, plots.length + 1))
+      .map(({ inputs }) => ({ inputs: inputNames(inputs) })),
   };
 }
 
