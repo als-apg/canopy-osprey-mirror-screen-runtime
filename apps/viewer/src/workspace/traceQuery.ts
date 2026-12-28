@@ -51,7 +51,7 @@ export function isValidTraceQuery(value: unknown): value is string {
 export interface TraceQueryPlot {
   /** Its channels, in order; blank names left out. */
   pvs: string[];
-  /** Null when the query states none (Trace's default). */
+  /** Null when the query states none (Trace's default); '' for one that is no text. */
   range: string | null;
   /** The ends of a custom range; '' when not stated. */
   from: string;
@@ -108,7 +108,7 @@ export function readTraceQuery(query: string): TraceQueryContent {
         const entry = isRecord(value) ? value : {};
         return {
           pvs: pvNames(Array.isArray(entry.pvs) ? entry.pvs : []),
-          range: entry.range === undefined ? null : String(entry.range),
+          range: entry.range === undefined ? null : text(entry.range),
           from: text(entry.from),
           to: text(entry.to),
           settings: isRecord(entry.plot),

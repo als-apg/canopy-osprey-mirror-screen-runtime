@@ -52,6 +52,8 @@ describe("the range of an agent's Trace query", () => {
     expect(on2({ range: 'custom' })).toBe(false);
     expect(on2({ range: 'yesterday' })).toBe(false);
     expect(on2({ range: 5 })).toBe(false);
+    expect(on2({ range: ['-1h'] })).toBe(false);
+    expect(on2({ range: { toString: 1 } })).toBe(false);
   });
 });
 

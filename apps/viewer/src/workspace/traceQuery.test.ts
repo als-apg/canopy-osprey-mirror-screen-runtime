@@ -31,6 +31,26 @@ describe('readTraceQuery', () => {
     ]);
   });
 
+  it('drops a formula curve on a plot the query does not have', () => {
+    const on = (plot: unknown) => ({ plot, expression: '{a}', inputs: { a: `P${plot}` } });
+    const formulas = [on(1), on(2), on(-1), on(0.5), on('0'), on(null), on(0)];
+    expect(readTraceQuery(`pv=A&${plots({ plots: [{}], formulas })}`).formulas).toEqual([
+      { inputs: ['P1'] },
+      { inputs: ['P0'] },
+    ]);
+  });
+
+  it('reads no input of a formula curve with one that is no text', () => {
+    const formulas = [{ expression: '{a}+{b}', inputs: { a: 'A', b: 7 } }];
+    expect(readTraceQuery(plots({ formulas })).formulas).toEqual([{ inputs: [] }]);
+  });
+
+  it('has no text for a range that is an object, whatever the object holds', () => {
+    const query = plots({ plots: [{ range: { toString: 1 } }, { range: ['-1h'] }] });
+    expect(readTraceQuery(query).plots.map((plot) => plot.range)).toEqual([null, '', '']);
+    expect(describeTraceQuery(query)).toBe('0 PVs and the time range');
+  });
+
   it('ignores blank and unusable names', () => {
     const query = `pv=&pv=+&pv=A&${plots({ plots: [{ pvs: ['', ' ', 3, 'B'] }, { pvs: 'C' }, 'D'] })}`;
     expect(readTraceQuery(query).plots.map((plot) => plot.pvs)).toEqual([['A'], ['B'], [], []]);
