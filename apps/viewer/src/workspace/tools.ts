@@ -104,8 +104,8 @@ function describeWaveformQuery(query: string): string {
 
 /** "YYYY-MM-DDTHH:mm", optional seconds and millis: local time, or UTC with a "Z". */
 const RANGE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z?$/;
-/** A positive span: a number and a unit (m minutes, h, d, w, M months). */
-const SPAN = /^\s*(\d+(?:\.\d+)?)\s*([mhdwM])\s*$/;
+/** A positive span: a number and a unit (s, m minutes, h, d, w, M months). */
+const SPAN = /^\s*(\d+(?:\.\d+)?)\s*([smhdwM])\s*$/;
 
 function isSpan(span: string): boolean {
   const match = SPAN.exec(span);

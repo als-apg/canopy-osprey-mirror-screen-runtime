@@ -38,6 +38,11 @@ describe("the range of an agent's Trace query", () => {
     expect(accepts(`pv=A&range=custom&${range}`)).toBe(false);
   });
 
+  it.each(['-40s', '-37.5s', '-1.5h', '-1M'])('may be relative: %s', (range) => {
+    expect(accepts(`pv=A&range=${range}`)).toBe(true);
+    expect(accepts(`pv=A&${plots({ plots: [{ range }] })}`)).toBe(true);
+  });
+
   it('is read on every plot', () => {
     const on2 = (entry: object) => accepts(`pv=A&range=-1h&${plots({ plots: [entry] })}`);
     expect(on2({ pvs: ['B'] })).toBe(true);
