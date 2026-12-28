@@ -861,7 +861,8 @@ export class WorkspaceHub {
     next.deliveredAt = at;
     const data = { batch: next.id, window: next.window };
     if (next.base) data.base = next.base;
-    data.deadline = isoAt(at + BATCH_TTL_MS);
+    // Milliseconds left, as the server sends it: no clock is shared.
+    data.deadline = Math.max(0, at + BATCH_TTL_MS - this._now());
     data.commands = next.commands.map(({ id, cmd, args }) => ({ id, cmd, args }));
     stream.sink.send({ event: 'batch', data: structuredClone(data) });
   }

@@ -423,7 +423,7 @@ function batchOf(commands: Obj[], extra: Partial<BatchEvent> = {}): BatchEvent {
   return {
     batch: 'b-e1-1',
     window: 'w-A',
-    deadline: new Date(Date.now() + 10_000).toISOString(),
+    deadline: 10_000,
     commands: commands.map((command, i) => ({
       id: command.id ?? `c-e1-${i + 1}`,
       cmd: command.cmd,
@@ -650,7 +650,7 @@ describe('workspaceApply loop', () => {
           : Promise.resolve();
       const run = applyBatch(
         batchOf([{ cmd: 'focus', args: { key: '@trace' } }, { cmd: 'close_all' }], {
-          deadline: new Date(NOW_MS + 1_000).toISOString(),
+          deadline: 1_000,
         }),
         w.port
       );
@@ -663,10 +663,7 @@ describe('workspaceApply loop', () => {
     it('a batch whose deadline already passed is not applied', async () => {
       const w = model(CONTEXT);
       const results = await settle(
-        applyBatch(
-          batchOf([{ cmd: 'close_all' }], { deadline: new Date(NOW_MS - 1).toISOString() }),
-          w.port
-        )
+        applyBatch(batchOf([{ cmd: 'close_all' }], { deadline: 0 }), w.port)
       );
       expect(results).toBeNull();
       expect(w.dispatched).toEqual([]);
@@ -759,6 +756,15 @@ describe('workspaceApply loop', () => {
       expect(Date.now()).toBeLessThan(NOW_MS + 10_000);
       expect(w.posts).toHaveLength(1);
       expect(w.dispatched).toEqual([]);
+    });
+
+    it('waits no longer than the time the batch has left', async () => {
+      const w = model({ ...CONTEXT, busy: true });
+      const run = applyBatch(batchOf([{ cmd: 'close_all' }], { deadline: 4_000 }), w.port);
+      await vi.advanceTimersByTimeAsync(4_000 - BUSY_MARGIN_MS - 1);
+      expect(w.posts).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await run).toEqual([{ id: 'c-e1-1', status: 'rejected', reason: 'operator_busy' }]);
     });
 
     it('busy between commands: the next one waits', async () => {
@@ -977,6 +983,22 @@ describe('workspaceApply loop', () => {
     await Promise.all([one, two]);
     expect(w.posts.map((p) => p.batch)).toEqual(['b-e1-1', 'b-e1-2']);
     expect(w.tabs().active).toBe('library/xfer/TransferView');
+  });
+
+  it("a batch's time runs while it waits for the one before it", async () => {
+    const w = model(CONTEXT);
+    let first = true;
+    w.port.settled = () =>
+      first
+        ? ((first = false), new Promise<void>((resolve) => setTimeout(resolve, 2_000)))
+        : Promise.resolve();
+    const apply = createBatchApplier(() => w.port);
+    const one = apply(batchOf([{ cmd: 'focus', args: { key: '@trace' } }], { batch: 'b-e1-1' }));
+    const two = apply(batchOf([{ cmd: 'close_all' }], { batch: 'b-e1-2', deadline: 1_000 }));
+    await vi.advanceTimersByTimeAsync(3_000);
+    await Promise.all([one, two]);
+    expect(w.posts.map((p) => p.batch)).toEqual(['b-e1-1']);
+    expect(w.tabs().keys).toHaveLength(4);
   });
 });
 

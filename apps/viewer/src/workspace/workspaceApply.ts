@@ -574,11 +574,6 @@ function provisional(command: WorkspaceCommand): boolean {
   return command.cmd === 'open' || command.cmd === 'open_collection';
 }
 
-function deadlineOf(batch: BatchEvent, arrived: number): number {
-  const parsed = batch.deadline === undefined ? Number.NaN : Date.parse(batch.deadline);
-  return Number.isFinite(parsed) ? parsed : arrived + DELIVERY_MS;
-}
-
 function baseOf(base: unknown): { seq: number } | null {
   if (typeof base !== 'object' || base === null) return null;
   const seq = (base as { seq?: unknown }).seq;
@@ -639,15 +634,17 @@ function readyOf(port: ApplyPort, keys: readonly string[]): Promise<unknown> {
 }
 
 /**
- * Applies `batch` and POSTs its results. Resolves with the results posted, or
- * null when the deadline passed first (nothing is posted).
+ * Applies `batch`, which came in at `arrived`, and POSTs its results. Resolves
+ * with the results posted, or null when the deadline passed first (nothing is
+ * posted).
  */
 export async function applyBatch(
   batch: BatchEvent,
-  port: ApplyPort
+  port: ApplyPort,
+  arrived = (port.now ?? Date.now)()
 ): Promise<CommandResult[] | null> {
   const now = port.now ?? Date.now;
-  const deadline = deadlineOf(batch, now());
+  const deadline = arrived + (batch.deadline ?? DELIVERY_MS);
   const commands: WorkspaceCommand[] = batch.commands;
   const results: CommandResult[] = [];
   const finish = async (): Promise<CommandResult[] | null> => {
@@ -743,7 +740,8 @@ export async function applyBatch(
 export function createBatchApplier(port: () => ApplyPort): (batch: BatchEvent) => Promise<void> {
   let queue: Promise<unknown> = Promise.resolve();
   return (batch) => {
-    const run = queue.then(() => applyBatch(batch, port()));
+    const arrived = (port().now ?? Date.now)();
+    const run = queue.then(() => applyBatch(batch, port(), arrived));
     const settled = run.then(
       () => undefined,
       (err: unknown) => console.warn('Workspace: batch failed', err)

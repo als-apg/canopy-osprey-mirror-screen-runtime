@@ -105,7 +105,8 @@ export interface BatchEvent {
   batch: string;
   window: string;
   base?: unknown;
-  deadline?: string;
+  /** Milliseconds left when the event was sent: the hub and the window share no clock. */
+  deadline?: number;
   commands: { id: string; cmd: string; args: Record<string, unknown> }[];
 }
 

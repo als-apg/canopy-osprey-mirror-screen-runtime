@@ -433,7 +433,7 @@ describe('the stub hub over time', () => {
         {
           actor: 'window:A',
           do: 'receive',
-          expect: { events: [{ event: 'batch', data: { batch: 'b-e1-2' } }] },
+          expect: { events: [{ event: 'batch', data: { batch: 'b-e1-2', deadline: 10_000 } }] },
         },
         {
           actor: 'agent',

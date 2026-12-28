@@ -79,8 +79,8 @@ const TOOL = { path: 'waveform/', query: 'pv=DEFAULT', records: { settingsVersio
 
 let stub: StubModule;
 let hub: Hub;
-/** How far the hub's clock is behind: a batch's deadline comes that much sooner. */
-let lag: number;
+/** The time (ms) a batch has left when it arrives; undefined for the hub's own value. */
+let left: number | undefined;
 /** The host's answer for a record. */
 let answer: () => Response | Promise<Response>;
 let asked: string[];
@@ -106,7 +106,9 @@ class HubStream {
       if (this.closed) return;
       const send = ({ event, data }: { event: string; data?: unknown }) => {
         if (this.closed) return;
-        this.listeners.get(event)?.({ data: JSON.stringify(data ?? {}) } as MessageEvent);
+        const short = event === 'batch' && left !== undefined ? { deadline: left } : {};
+        const sent = { ...(data ?? {}), ...short };
+        this.listeners.get(event)?.({ data: JSON.stringify(sent) } as MessageEvent);
       };
       const sink = { send, end: () => this.onerror?.(new Event('error')) };
       const request = { method: 'GET', path: hubPath(url), headers, sink };
@@ -127,10 +129,10 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  lag = 0;
+  left = undefined;
   asked = [];
   answer = opens;
-  hub = new stub.WorkspaceHub({ epoch: 'e1', now: () => Date.now() - lag });
+  hub = new stub.WorkspaceHub({ epoch: 'e1', now: () => Date.now() });
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.stubGlobal('EventSource', HubStream);
@@ -354,7 +356,7 @@ describe('open_tool with a record', () => {
     ['the host', () => new Promise<Response>(() => {})],
     ['the tool', opens],
   ])('is rejected no_answer before the deadline when %s is silent', async (_, says) => {
-    lag = 8_500;
+    left = 1_500;
     answer = says;
     await openWorkspace();
     const results = send(openTool());
