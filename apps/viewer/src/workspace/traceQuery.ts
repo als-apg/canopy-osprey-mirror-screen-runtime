@@ -4,6 +4,11 @@
 // when it fits the 4 KB limit, every `&`-separated key and value survives
 // decodeURIComponent, and at least one key is `pv` or `range`. The
 // correlation page's check (tools.ts) is the first two only.
+//
+// readTraceQuery reads what the viewer counts and checks in a Trace query: the
+// channels and ranges of every plot, and the inputs of the formula curves. The
+// plots after the first and all formula curves are in the JSON of `plots`:
+//   {"v":1,"plots":[{range,from,to,pvs,plot}],"formulas":[{plot,expression,inputs}]}
 
 import { isTraceQuery } from '../config.js';
 
@@ -42,13 +47,98 @@ export function isValidTraceQuery(value: unknown): value is string {
   return keys !== null && keys.some((name) => name === 'pv' || name === 'range');
 }
 
+/** One plot of a Trace query, as the query states it. */
+export interface TraceQueryPlot {
+  /** Its channels, in order; blank names left out. */
+  pvs: string[];
+  /** Null when the query states none (Trace's default). */
+  range: string | null;
+  /** The ends of a custom range; '' when not stated. */
+  from: string;
+  to: string;
+  /** Whether it carries axis and display settings. */
+  settings: boolean;
+}
+
+export interface TraceQueryContent {
+  /** The first plot, then the ones in `plots`. */
+  plots: TraceQueryPlot[];
+  /** The formula curves of every plot, with the PVs of their inputs. */
+  formulas: { inputs: string[] }[];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function pvNames(values: readonly unknown[]): string[] {
+  return values.filter((v): v is string => typeof v === 'string' && v.trim() !== '');
+}
+
+/** The lists in the value of `plots`; empty for a value Trace does not read. */
+function readPlotsValue(json: string | null): { plots: unknown[]; formulas: unknown[] } {
+  let value: unknown;
+  try {
+    value = JSON.parse(json ?? '');
+  } catch {
+    value = undefined;
+  }
+  const lists = isRecord(value) && value.v === 1 ? value : {};
+  return {
+    plots: Array.isArray(lists.plots) ? lists.plots : [],
+    formulas: Array.isArray(lists.formulas) ? lists.formulas : [],
+  };
+}
+
+/** The plots and formula curves of a Trace query. */
+export function readTraceQuery(query: string): TraceQueryContent {
+  const params = new URLSearchParams(query);
+  const { plots, formulas } = readPlotsValue(params.get('plots'));
+  const text = (value: unknown) => (typeof value === 'string' ? value : '');
+  return {
+    plots: [
+      {
+        pvs: pvNames(params.getAll('pv')),
+        range: params.get('range'),
+        from: params.get('from') ?? '',
+        to: params.get('to') ?? '',
+        settings: params.has('plot'),
+      },
+      ...plots.map((value) => {
+        const entry = isRecord(value) ? value : {};
+        return {
+          pvs: pvNames(Array.isArray(entry.pvs) ? entry.pvs : []),
+          range: entry.range === undefined ? null : String(entry.range),
+          from: text(entry.from),
+          to: text(entry.to),
+          settings: isRecord(entry.plot),
+        };
+      }),
+    ],
+    formulas: formulas
+      .filter(isRecord)
+      .filter(({ expression }) => typeof expression === 'string')
+      .map(({ inputs }) => ({ inputs: pvNames(isRecord(inputs) ? Object.values(inputs) : []) })),
+  };
+}
+
+/** The distinct channels of a Trace query: of every plot, and every formula input. */
+export function traceChannels(query: string): ReadonlySet<string> {
+  const { plots, formulas } = readTraceQuery(query);
+  return new Set([...plots.flatMap((p) => p.pvs), ...formulas.flatMap((f) => f.inputs)]);
+}
+
+function counted(n: number, noun: string): string {
+  return n === 1 ? `1 ${noun}` : `${n} ${noun}s`;
+}
+
 /** What a saved Trace view of `query` holds, for the save dialog. */
 export function describeTraceQuery(query: string): string {
-  const params = new URLSearchParams(query);
-  const count = params.getAll('pv').length;
-  const pvs = count === 1 ? '1 PV' : `${count} PVs`;
+  const { plots, formulas } = readTraceQuery(query);
+  const parts = [counted(new Set(plots.flatMap((plot) => plot.pvs)).size, 'PV')];
+  if (formulas.length > 0) parts.push(counted(formulas.length, 'formula curve'));
+  parts.push('the time range');
   // Trace adds its axis and display settings once the operator changed them.
-  return params.has('plot')
-    ? `${pvs}, the time range and the axis settings`
-    : `${pvs} and the time range`;
+  if (plots.some((plot) => plot.settings)) parts.push('the axis settings');
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
