@@ -7,15 +7,19 @@
 // the interactive items right-anchored against the host's ×, the primary
 // (Save view, accent) last.
 //
-//   tool tab, one tile:    subtitle · Search ⌘K · ⋯ · [Save view]
+//   tool tab, one tile:    subtitle · [Log this view] · [Add to open draft] ·
+//                          Search ⌘K · ⋯ · [Save view]
 //   screen tab, one tile:  subtitle · ◀ · ▶ · Reload · Export PNG ·
 //                          [Log this screen] · [Add to open draft] · Print ·
 //                          [Plot in Data Browser] · Copy link · Search ⌘K · ⋯
 //   ≥ 2 tiles:            subtitle · Search ⌘K · ⋯
 //
 // With two or more tiles each tile has its own bar carrying its showing tab's
-// controls (the screen verbs, Save view), so the host bar drops them;
-// `multiTile` counts tiles, not tabs.
+// controls (the screen verbs, a tool's log actions and Save view), so the host
+// bar drops them; `multiTile` counts tiles, not tabs.
+//
+// A tool's log actions are the viewer's own (screenActions/logTool.ts): buttons
+// of the bar, so the cap on the ⋯ entries never drops them.
 //
 // Subtitle: a tool reads `<title> · <its reported state>`, a screen
 // `<macros or id> · <screen title>` with the distinguishing fragment first; an
@@ -31,6 +35,7 @@
 // `disabled` (the tool's reason stays in the viewer for the toast).
 
 import { formatShortcut, isMac } from '../../screenActions/shortcuts.js';
+import type { ToolLogEntry } from '../../screenActions/logTool.js';
 import type { ScreenVerbView } from '../../screenActions/useScreenActions.js';
 import { healthLabel, type ConnectionHealth } from '../connectionHealth.js';
 import {
@@ -74,6 +79,7 @@ export const PRIORITY_SUBTITLE = 4;
 export const PRIORITY_MORE = 0;
 export const PRIORITY_SEARCH = 1;
 export const PRIORITY_SCREEN_VERB = 2;
+export const PRIORITY_TOOL_LOG = 2;
 export const PRIORITY_SAVE_VIEW = 3;
 
 // ---- user-visible strings -------------------------------------------------
@@ -137,6 +143,8 @@ export interface HeaderInput {
   screenView: ScreenVerbView | null;
   /** The focused tool's last canopy:tool-actions report, null when it has not reported. */
   toolActions: ToolActionsReport | null;
+  /** The log actions the focused tool offers now; absent or empty: none. */
+  toolLog?: readonly ToolLogEntry[];
   savedViewsEnabled: boolean;
   collectionsEnabled: boolean;
   dockAvailable: boolean;
@@ -312,6 +320,17 @@ function screenButtons(view: ScreenVerbView | null, mac: boolean): HeaderButtonI
   return out;
 }
 
+function logButtons(entries: readonly ToolLogEntry[]): HeaderButtonItem[] {
+  return entries.map(({ id, label, disabled }) => ({
+    kind: 'button',
+    id,
+    priority: PRIORITY_TOOL_LOG,
+    label,
+    title: label,
+    disabled,
+  }));
+}
+
 /** The whole item list for the host tile bar (whole replace on any change). */
 export function composeHeader(input: HeaderInput): HeaderItem[] {
   const mac = input.mac ?? isMac;
@@ -327,6 +346,7 @@ export function composeHeader(input: HeaderInput): HeaderItem[] {
   if (!input.multiTile && tab?.kind === 'screen') {
     items.push(...screenButtons(input.screenView, mac));
   }
+  if (!input.multiTile && tab?.kind === 'tool') items.push(...logButtons(input.toolLog ?? []));
   items.push({
     kind: 'button',
     id: SEARCH_ID,

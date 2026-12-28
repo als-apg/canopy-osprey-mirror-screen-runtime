@@ -229,11 +229,18 @@ export function newToolTabButton(page: Page, label: string): Locator {
     .getByRole('button', { name: `New ${label} tab`, includeHidden: true });
 }
 
-/** Presses the "New <label> tab" button of a tool's tree row, hovering the row first so the button shows. */
+/**
+ * Presses the "New <label> tab" button of a tool's tree row, hovering the row
+ * first so the button shows. Rows that arrive in the tree in between move the
+ * row from under the pointer: then it is hovered again.
+ */
 export async function newToolTab(page: Page, label: string): Promise<void> {
   const button = newToolTabButton(page, label);
-  await button.locator('xpath=ancestor::*[contains(@class, "nav-tree__row")][1]').hover();
-  await button.click();
+  const row = button.locator('xpath=ancestor::*[contains(@class, "nav-tree__row")][1]');
+  await expect(async () => {
+    await row.hover();
+    await button.click({ timeout: 1_000 });
+  }).toPass();
 }
 
 /** The page head in the pane of the screen `key`: every mounted screen has its own. */

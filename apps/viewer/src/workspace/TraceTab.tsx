@@ -44,16 +44,36 @@
 //               canopy:save-view (no payload) calls onSaveView. Parent ->
 //               Trace: invokeToolAction(tabKey, id) posts canopy:tool-invoke
 //               to this tab's frame. Same source and origin checks.
+//   records     the frame is registered in toolFrames, which sends it
+//               canopy:tool-capture and canopy:tool-open and reads its
+//               answers, with what a record says of this tab: tool, title,
+//               control target and value source. A boolean `live` on
+//               canopy:trace-query goes there too, whether or not the query
+//               is accepted.
+//   record      a frame mounted with `record` has `fromrecord=1` in its src: the
+//               tool shows nothing until record/openRecord.ts has given it the
+//               record, and what it reports before that is not this tab's view.
+//               What it says then goes out through onOpened, and each later
+//               `live` through onLive. Like src the record is frozen at first
+//               mount, so dropping it from the tab does not reload the frame.
+//               RecordBar lies above the frame.
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { HOST_THEME_ID } from '@slaclab/canopy-shell';
 import type { ThemeName } from '../config.js';
+import { RecordBar } from '../record/RecordBar.js';
+import { recordOpenings } from '../record/openRecord.js';
+import type { FrameOpening } from '../record/openRecord.js';
+import type { ShownRecord } from '../record/viewState.js';
+import { ServicesContext } from '../services.js';
 import { useHostCapabilities } from './host/hostCapabilities.js';
 import { hostSeries, traceSeries } from './hostSeries.js';
 import { DEFAULT_TOOL, toolSpec, withoutViewerParams } from './tools.js';
 import { SAVE_VIEW, TOOL_ACTIONS, parseToolActions, toolActionsStore } from './toolActionsStore.js';
 import type { ToolActionsStore } from './toolActionsStore.js';
+import { backendTarget, toolFrames } from './toolFrames.js';
+import type { ToolFrames, ToolOpened } from './toolFrames.js';
 import type { ToolSpec } from './tools.js';
 
 const TRACE_TOOL: ToolSpec = toolSpec(DEFAULT_TOOL)!;
@@ -83,8 +103,19 @@ export interface TraceTabProps {
   path: string;
   /** Initial query (the instance's stored query, else the config default); read once. */
   query: string;
-  /** Called with a query the page reported via canopy:trace-query, once the tool accepts it. */
+  /**
+   * Called with a query the page reported via canopy:trace-query, once the tool
+   * accepts it, without the viewer's own parameters.
+   */
   onQuery: (query: string) => void;
+  /** The record the tab was opened from; read once, and only with a `tabKey`. */
+  record?: ShownRecord;
+  /** The route that hands records over (config.recordRestore.path). */
+  recordPath?: string;
+  /** Called with what the tool says of the record's view each time it opened `record`. */
+  onOpened?: (record: ShownRecord, opened: ToolOpened) => void;
+  /** Called with each later `live` of a frame opened from a record. */
+  onLive?: (live: boolean) => void;
   /**
    * Called with the tool id and query of a well-formed canopy:trace-open from
    * the frame. Forwarded as is: whether the tool exists, is configured, or
@@ -101,6 +132,8 @@ export interface TraceTabProps {
   onSaveView?: () => void;
   /** Where tool-actions reports go and tool-invoke finds this frame (default: the page's store). */
   actionsStore?: ToolActionsStore;
+  /** Where the requests about records find this frame (default: the page's frames). */
+  frames?: ToolFrames;
 }
 
 /**
@@ -109,7 +142,8 @@ export interface TraceTabProps {
  * `theme` reaches the URL only when it is a well-formed host theme id; any
  * other value could carry its own `&key=value` pairs into the frame's query
  * (the viewer URL it comes from is not trusted), so the mode stands in.
- * `hostBar` (the host owns the header) appends `hostbar=1`. A stored or
+ * `hostBar` (the host owns the header) appends `hostbar=1`, `fromRecord` (the
+ * tool waits for a record) `fromrecord=1`. A stored or
  * reported query never carries the viewer's own parameters, so these values win.
  */
 export function traceSrc(
@@ -117,12 +151,13 @@ export function traceSrc(
   query: string,
   theme: string | null | undefined,
   mode: ThemeName = 'dark',
-  hostBar = false
+  hostBar = false,
+  fromRecord = false
 ): string {
   const kept = withoutViewerParams(query);
   const prefix = kept ? `${kept}&` : '';
   const t = typeof theme === 'string' && HOST_THEME_ID.test(theme) ? theme : mode;
-  const suffix = hostBar ? '&hostbar=1' : '';
+  const suffix = `${hostBar ? '&hostbar=1' : ''}${fromRecord ? '&fromrecord=1' : ''}`;
   return new URL(`${path}?${prefix}theme=${t}&embedded=true${suffix}`, document.baseURI).href;
 }
 
@@ -153,6 +188,16 @@ const HIDDEN_STYLE: CSSProperties = {
   left: 0,
 };
 
+/** Below the record's bar, the frame takes the height that is left. */
+const COLUMN_STYLE: CSSProperties = { ...BASE_STYLE, display: 'flex', flexDirection: 'column' };
+const HIDDEN_COLUMN_STYLE: CSSProperties = {
+  ...HIDDEN_STYLE,
+  display: 'flex',
+  flexDirection: 'column',
+};
+const REST_STYLE: CSSProperties = { ...BASE_STYLE, flex: 1, minHeight: 0 };
+const HIDDEN_REST_STYLE: CSSProperties = { ...REST_STYLE, visibility: 'hidden' };
+
 export function TraceTab({
   tool = TRACE_TOOL,
   title,
@@ -163,15 +208,26 @@ export function TraceTab({
   path,
   query,
   onQuery,
+  record,
+  recordPath,
+  onOpened,
+  onLive,
   onOpen,
   onQuickOpen,
   onSaveView,
   actionsStore = toolActionsStore,
+  frames = toolFrames,
 }: TraceTabProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  // Absent in component tests: such a page is a mock page.
+  const services = useContext(ServicesContext);
   // Frozen at first mount: later props never reload the frame.
   const { headerOwnedByHost } = useHostCapabilities();
-  const [src] = useState(() => traceSrc(path, query, theme, mode, headerOwnedByHost));
+  const [shown] = useState(() => (tabKey ? record : undefined));
+  const [src] = useState(() =>
+    traceSrc(path, query, theme, mode, headerOwnedByHost, shown !== undefined)
+  );
+  const opening = useRef<FrameOpening | null>(null);
   // What Trace is told: the id traceSrc would bake in.
   const id = typeof theme === 'string' && HOST_THEME_ID.test(theme) ? theme : mode;
   // Without IntersectionObserver (old browsers, tests) assume on screen.
@@ -188,11 +244,15 @@ export function TraceTab({
     mode,
     id,
     onQuery,
+    onOpened,
+    onLive,
     onOpen,
     onQuickOpen,
     onSaveView,
     tabKey,
     actionsStore,
+    frames,
+    title: title ?? tool.label,
     isValidQuery: tool.isValidQuery,
   });
   useEffect(() => {
@@ -201,24 +261,37 @@ export function TraceTab({
       mode,
       id,
       onQuery,
+      onOpened,
+      onLive,
       onOpen,
       onQuickOpen,
       onSaveView,
       tabKey,
       actionsStore,
+      frames,
+      title: title ?? tool.label,
       isValidQuery: tool.isValidQuery,
     };
   });
 
   // canopy:tool-invoke reaches this frame by tab key; its tool-actions report
   // lives as long as the frame's current document, and at most as long as
-  // this tab.
+  // this tab, and so does a request about records.
   useEffect(() => {
     const iframe = iframeRef.current;
     if (!iframe || !tabKey) return;
     const unregister = actionsStore.registerFrame(tabKey, iframe);
+    const unregisterFrame = frames.registerFrame(tabKey, iframe, () => ({
+      tool: tool.id,
+      title: latest.current.title,
+      target: backendTarget(services?.backend?.getSnapshot() ?? null),
+      valueSource: services?.valueSource ?? 'mock',
+    }));
     let watched: Window | null = null;
-    const onPageHide = () => actionsStore.clear(tabKey);
+    const onPageHide = () => {
+      actionsStore.clear(tabKey);
+      frames.unloaded(tabKey);
+    };
     const watch = () => {
       watched?.removeEventListener('pagehide', onPageHide);
       watched = iframe.contentWindow;
@@ -234,9 +307,31 @@ export function TraceTab({
       iframe.removeEventListener('load', watch);
       watched?.removeEventListener('pagehide', onPageHide);
       unregister();
+      unregisterFrame();
       actionsStore.clear(tabKey);
     };
-  }, [tabKey, actionsStore]);
+  }, [tabKey, actionsStore, frames, tool.id, services]);
+
+  // After the frame is registered: the record goes to it once it is ready.
+  useEffect(() => {
+    if (shown === undefined || !tabKey) return;
+    const started = recordOpenings.start(tabKey, {
+      shown,
+      tool: tool.id,
+      path: recordPath,
+      frames,
+      onOpened: (opened) =>
+        latest.current.onOpened?.(shown, {
+          ...opened,
+          query: withoutViewerParams(opened.query),
+        }),
+    });
+    opening.current = started;
+    return () => {
+      opening.current = null;
+      started.close();
+    };
+  }, [shown, tabKey, tool.id, recordPath, frames]);
 
   useEffect(() => {
     const iframe = iframeRef.current;
@@ -279,13 +374,21 @@ export function TraceTab({
         type,
         query: reported,
         tool: target,
-      } = data as { type?: unknown; query?: unknown; tool?: unknown };
+        live,
+      } = data as { type?: unknown; query?: unknown; tool?: unknown; live?: unknown };
       if (type === TRACE_READY) {
         const { visible: v, mode: m, id: t } = latest.current;
         postTo(iframeRef.current, { type: TRACE_VISIBILITY, visible: v });
         postTheme(iframeRef.current, m, t);
-      } else if (type === TRACE_QUERY && latest.current.isValidQuery(reported)) {
-        latest.current.onQuery(reported);
+        opening.current?.ready();
+      } else if (type === TRACE_QUERY) {
+        const { tabKey: key, frames: registered, isValidQuery } = latest.current;
+        if (key && opening.current && recordOpenings.get(key)?.phase !== 'opened') return;
+        if (key && typeof live === 'boolean') {
+          registered.setLive(key, live);
+          if (opening.current) latest.current.onLive?.(live);
+        }
+        if (isValidQuery(reported)) latest.current.onQuery(withoutViewerParams(reported));
       } else if (
         type === TRACE_OPEN &&
         typeof target === 'string' &&
@@ -306,17 +409,24 @@ export function TraceTab({
     return () => window.removeEventListener('message', onMessage);
   }, []);
 
-  return (
+  const frame = (shownStyle: CSSProperties, hiddenStyle: CSSProperties) => (
     <iframe
       ref={iframeRef}
       className={tool.frameClass}
       title={title ?? tool.label}
       data-tab-key={tabKey}
       src={src}
-      style={showing ? BASE_STYLE : HIDDEN_STYLE}
+      style={showing ? shownStyle : hiddenStyle}
       aria-hidden={showing ? undefined : true}
       tabIndex={showing ? undefined : -1}
       data-visible={visible ? 'true' : 'false'}
     />
+  );
+  if (shown === undefined || !tabKey) return frame(BASE_STYLE, HIDDEN_STYLE);
+  return (
+    <div style={showing ? COLUMN_STYLE : HIDDEN_COLUMN_STYLE}>
+      <RecordBar tabKey={tabKey} />
+      {frame(REST_STYLE, HIDDEN_REST_STYLE)}
+    </div>
   );
 }

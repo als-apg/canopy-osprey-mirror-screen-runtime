@@ -37,7 +37,10 @@
 //
 // Each tool instance has its own {query, view, epoch} in `instances`:
 //   query    the query its page last reported; null = the tool's config
-//            default, '' = blank (and stays blank across reloads).
+//            default, '' = blank (and stays blank across reloads). Beside a
+//            record null is no query at all: such a tab never shows the
+//            default, and counts as blank wherever queries are compared
+//            (shownQuery).
 //   view     the saved view it was last loaded with, kept while the operator
 //            edits it, so saving again offers the same name.
 //   epoch    bumped whenever a query is loaded into the instance: its iframe
@@ -47,6 +50,15 @@
 //            across setQuery and setView, cleared by a load from anywhere else
 //            (load replaces the instance). Stored like `view`. The
 //            member's name is the tab's `titles` entry (below).
+//   record   the record it was opened from and how it is shown (viewState.ts):
+//            the tool rebuilds the view from it and the query. Kept across
+//            setQuery and setView, dropped by a load of another view, and
+//            dropped when the tool says that its query alone shows the same
+//            view (recordOpened). A load with `keepRecord` changes the view the
+//            tab shows, and keeps it.
+//            Stored like `view`.
+//   live     beside a record: whether the view has any live curve, as the tool
+//            last said; absent until it has. Stored like `view`.
 // Instance I shows member M when I.from === memberKey(M), or I.from is
 // unset and memberKey({tool, query: I.query}) equals it. A null query is the
 // member without one and, when the caller names the tool's config default
@@ -110,6 +122,7 @@ import { isTraceQuery } from '../config.js';
 import { isSubScreen } from '../screenList.js';
 import { memberKey, type Member, type MemberKey, type ScreenMember } from './collections.js';
 import { isMacroParam, macrosFromSearch } from '../macros.js';
+import { shownRecord, type ShownRecord } from '../record/viewState.js';
 import { storageKey } from '../storageScope.js';
 import {
   DEFAULT_TOOL,
@@ -180,6 +193,10 @@ export interface ToolInstance {
   epoch?: number;
   /** The member it was last opened from; see the module header. */
   from?: MemberKey;
+  /** The record it was opened from; see the module header. */
+  record?: ShownRecord;
+  /** Beside `record`: whether the view has any live curve, once the tool has said. */
+  live?: boolean;
 }
 
 /** A screen slot's Back/Forward stacks: screen keys, nearest last. */
@@ -310,8 +327,26 @@ export type TabsAction =
   | { type: 'openTool'; tool: string }
   /** A new instance at the smallest free id ('' = blank), opened as a tab of the focused tile. */
   | { type: 'newInstance'; tool: string; query?: string; view?: string | null }
-  /** Load a query into `key` (opened as a tab of the focused tile when closed) and remount it. */
-  | { type: 'load'; key: string; query: string; view: string | null }
+  /** Open `record` in a new instance; the tool builds the view from the record alone. */
+  | { type: 'openRecord'; tool: string; record: ShownRecord }
+  /** The record of `key` did not open: remount the tab, which asks for it again. */
+  | { type: 'reopenRecord'; key: string }
+  /** The tool opened `record` in `key`: its query and `live`; `linkable` drops the record. */
+  | {
+      type: 'recordOpened';
+      key: string;
+      record: ShownRecord;
+      query: string;
+      live: boolean;
+      linkable: boolean;
+    }
+  /** The tool of `key`, which has a record, says whether its view has any live curve. */
+  | { type: 'setLive'; key: string; live: boolean }
+  /**
+   * Load a query into `key` (opened as a tab of the focused tile when closed) and remount it.
+   * It is another view, which has no record; `keepRecord`: it is the view `key` shows, changed.
+   */
+  | { type: 'load'; key: string; query: string; view: string | null; keepRecord?: boolean }
   /** The saved-view rule: focus the instance showing it, else a new one. */
   | { type: 'openView'; tool: string; query: string; view: string; newTab?: boolean }
   /**
@@ -470,6 +505,30 @@ export function toolMemberKeyOf(tool: string, raw: unknown): MemberKey | undefin
   return raw === prefix || raw.startsWith(`${prefix}?`) ? (raw as MemberKey) : undefined;
 }
 
+/**
+ * The query `instance` shows: its own, else its tool's config default. A tab
+ * opened from a record never shows the default: '' until the tool has reported.
+ */
+export function shownQuery(
+  instance: ToolInstance | undefined,
+  defaultQuery: string | undefined
+): string {
+  return instance?.query ?? (instance?.record ? '' : (defaultQuery ?? ''));
+}
+
+/**
+ * `state` for a reader that takes a null query for the tool's config default:
+ * an instance with a record and no query has ''. Nothing stores this copy.
+ */
+export function withShownQueries(state: TabsState): TabsState {
+  const blank = Object.entries(state.instances).filter(
+    ([, { query, record }]) => query === null && record !== undefined
+  );
+  if (blank.length === 0) return state;
+  const shown = blank.map(([key, instance]) => [key, { ...instance, query: '' }]);
+  return { ...state, instances: { ...state.instances, ...Object.fromEntries(shown) } };
+}
+
 /** The key of the bare or queried member an instance with `query` holds implicitly. */
 function implicitMemberKey(tool: string, query: string | null): MemberKey | null {
   try {
@@ -483,8 +542,9 @@ function implicitMemberKey(tool: string, query: string | null): MemberKey | null
  * Whether tool instance `key` shows the member with key `member`: its
  * `from` is that key, or it has no `from` and its query is that member's; a
  * null query is also the member with `defaultQuery` (the tool's config
- * default, when non-blank), as a save stores it. Screen keys never do (a
- * screen member is shown by its own tab key).
+ * default, when non-blank), as a save stores it. With a record a null query
+ * is a blank one (shownQuery). Screen keys never do (a screen member is shown
+ * by its own tab key).
  */
 export function instanceShowsMember(
   state: TabsState,
@@ -496,7 +556,7 @@ export function instanceShowsMember(
   if (tool === undefined || !state.keys.includes(key)) return false;
   const instance = state.instances[key];
   if (instance?.from !== undefined) return instance.from === member;
-  const query = instance?.query ?? null;
+  const query = instance?.query ?? (instance?.record ? '' : null);
   if (implicitMemberKey(tool, query) === member) return true;
   return (
     query === null &&
@@ -801,12 +861,59 @@ function openMember(
   return next === state ? state : withFrom(next, key);
 }
 
-/** Open (as a tab of the focused tile) or show `key`, then load `query` into it with a fresh epoch. */
-function load(state: TabsState, key: string, query: string, view: string | null): TabsState {
-  if (!isToolKey(key) || !isTraceQuery(query) || !canOpen(state, key)) return state;
+/**
+ * Open (as a tab of the focused tile) or show `key`, then load `query` into it with a fresh
+ * epoch, beside `record` when it has one. `live` is absent again until the tool has said.
+ */
+function load(
+  state: TabsState,
+  key: string,
+  query: string,
+  view: string | null,
+  record?: ShownRecord
+): TabsState {
+  if (!isTraceQuery(query)) return state;
+  return openFresh(state, key, { query, view, ...(record && { record }) });
+}
+
+/** Open (as a tab of the focused tile) or show `key`, then give it `instance` with a fresh epoch. */
+function openFresh(state: TabsState, key: string, instance: ToolInstance): TabsState {
+  if (!isToolKey(key) || !canOpen(state, key)) return state;
   const opened = show(state, key);
   const epoch = (state.instances[key]?.epoch ?? 0) + 1;
-  return touch(withInstance(opened, key, { query, view, epoch }), key);
+  return touch(withInstance(opened, key, { ...instance, epoch }), key);
+}
+
+/** The open instance of `tool` that shows `wanted` the same way, most recently used first, else null. */
+export function recordInstance(state: TabsState, tool: string, wanted: ShownRecord): string | null {
+  return mruAmong(
+    state,
+    instancesOf(state, tool).filter((key) => {
+      const record = state.instances[key]?.record;
+      return record?.source === wanted.source && record.show === wanted.show;
+    })
+  );
+}
+
+/**
+ * The tool opened a record in `key`. Its query is stored, and the record is
+ * dropped with `live` when that query alone shows the same view. When the
+ * workspace cannot keep the query, the tab stays on the record and the query it had.
+ */
+function recordOpened(
+  state: TabsState,
+  { key, record, query, live, linkable }: Extract<TabsAction, { type: 'recordOpened' }>
+): TabsState {
+  const spec = toolSpec(toolOf(key) ?? '');
+  if (!spec || !state.keys.includes(key)) return state;
+  const prev = state.instances[key] ?? { query: null };
+  if (!spec.isValidQuery(query)) return withInstance(state, key, { ...prev, record, live });
+  const next: ToolInstance = { ...prev, query, record, live };
+  if (linkable) {
+    delete next.record;
+    delete next.live;
+  }
+  return withInstance(state, key, next);
 }
 
 /** The newest MAX_HISTORY entries of a stack. */
@@ -1309,8 +1416,30 @@ function reduce(state: TabsState, action: TabsAction, out: StepOut = {}): TabsSt
       if (instancesOf(state, tool).length >= MAX_TOOL_INSTANCES) return state;
       return load(state, toolKey(tool, freeInstance(state, tool)), query, action.view ?? null);
     }
-    case 'load':
-      return load(state, action.key, action.query, action.view);
+    case 'openRecord': {
+      const { tool, record } = action;
+      if (toolSpec(tool) === undefined) return state;
+      if (instancesOf(state, tool).length >= MAX_TOOL_INSTANCES) return state;
+      return openFresh(state, toolKey(tool, freeInstance(state, tool)), { query: null, record });
+    }
+    case 'reopenRecord': {
+      const prev = state.instances[action.key];
+      if (prev?.record === undefined) return state;
+      const next = { ...prev };
+      delete next.live;
+      return openFresh(state, action.key, next);
+    }
+    case 'recordOpened':
+      return recordOpened(state, action);
+    case 'setLive': {
+      const prev = state.instances[action.key];
+      if (prev?.record === undefined || prev.live === action.live) return state;
+      return withInstance(state, action.key, { ...prev, live: action.live });
+    }
+    case 'load': {
+      const { key, query, view, keepRecord } = action;
+      return load(state, key, query, view, keepRecord ? state.instances[key]?.record : undefined);
+    }
     case 'openView': {
       const { tool, query, view } = action;
       if (toolSpec(tool) === undefined || !isTraceQuery(query)) return state;
@@ -1780,6 +1909,13 @@ function parseInstance(key: string, value: Record<string, unknown>): ToolInstanc
     typeof value.view === 'string' ? { query, view: value.view } : { query };
   const from = toolMemberKeyOf(toolOf(key)!, value.from);
   if (from !== undefined) instance.from = from;
+  const record = isRecord(value.record)
+    ? shownRecord(value.record.source, value.record.show)
+    : null;
+  if (record !== null) {
+    instance.record = record;
+    if (typeof value.live === 'boolean') instance.live = value.live;
+  }
   return instance;
 }
 
@@ -2017,12 +2153,16 @@ interface StoredInstance {
   query: string | null;
   view?: string;
   from?: string;
+  record?: ShownRecord;
+  live?: boolean;
 }
 
 /** An instance as stored: never its epoch. */
-function storedInstance({ query, view, from }: ToolInstance): StoredInstance {
+function storedInstance({ query, view, from, record, live }: ToolInstance): StoredInstance {
   const stored: StoredInstance = view ? { query, view } : { query };
   if (from) stored.from = from;
+  if (record) stored.record = record;
+  if (live !== undefined) stored.live = live;
   return stored;
 }
 

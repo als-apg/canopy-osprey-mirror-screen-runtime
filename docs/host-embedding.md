@@ -313,12 +313,56 @@ opens with it; no instance's stored query changes. On a top-level load the query
 a page URL can come from anyone and must not choose what a tool shows or overwrite
 a stored instance.
 
-`embedded`, `theme`, `mode`, `hostbar` and `_canopy*` are the viewer's own and are
+`embedded`, `theme`, `mode`, `hostbar`, `fromrecord` and `_canopy*` are the viewer's own and are
 never part of a tool's query, in any spelling. Only `@trace` takes a query, naming
 only `pv`, `range`, `from` and `to`. A query outside that, or one an agent could
 not send (at most 12 PVs and a range the Data Browser can read), or a tool at its
 10 instances, or a workspace at its 50 tabs, opens nothing and shows the workspace's notice. The active tab's URL,
 never a query, is what the viewer then shows, so a reload opens nothing again.
+
+#### Opening a tool from a record
+
+A host that holds the record of a tool's view can open the view again, with two
+query parameters on `/embed/@<tool>`:
+
+| Parameter       | Meaning                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `_canopyRecord` | A source id, the host's own name for the record.                                                                    |
+| `_canopyShow`   | `recorded`: every curve comes from the record. `live`: the record's settings, with their curves live on the target. |
+
+Both are needed, and they count only where a tool's query does: in the host's
+message, or in the first load of a frame whose parent is same-origin. Any other
+query in that URL is ignored. The tab that already shows the record the same way
+takes focus, else a new instance opens, within the limits above.
+
+The viewer reads the record from the host's `recordRestore` route, as
+`GET <path>/<source id>`:
+
+```json
+{
+  "source": "1-entry-7",
+  "targets": [{ "label": "Production", "binding": "prod@3" }],
+  "sameTarget": false,
+  "record": { "kind": "tool" }
+}
+```
+
+- `record` is the whole tool record, as it was logged.
+- `targets` are the control targets the recorded data came from. `sameTarget` is
+  true when all of them are the present target.
+- A host that does not hand the record over answers
+  `{ "source": "<id>", "refused": "<reason>" }`, with the reason `not_found`,
+  `tool_missing` (the viewer lacks the tool, or the tool keeps no records) or
+  `settings_version` (the tool cannot read that version of its settings).
+
+A bar above the tool names the time and the targets of recorded data. After
+`live` it names the recorded targets when one is not the present target. When the
+record cannot be opened, the bar gives the reason.
+
+The tab keeps the record beside its query, so reloading the frame shows the same
+view. It drops the record once the tool says that the query alone shows that view. When the
+control target changes, the view is built again for the new one, unless it has
+no live curve.
 
 ### Focus exit (any framed viewer)
 

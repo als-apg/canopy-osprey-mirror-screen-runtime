@@ -81,10 +81,11 @@ test.describe('saved data browser views', () => {
     // Trace reports the operator's second, logarithmic axis.
     const plot = '{"v":1,"axes":[{},{"name":"I","logScale":true}],"traces":[{},{"axis":1}]}';
     const query = `pv=E2E:AXES:A&pv=E2E:AXES:B&range=-1h&plot=${encodeURIComponent(plot)}`;
-    const frame = page.frames().find((f) => f.url().includes('/trace/'));
-    if (!frame) throw new Error('no Trace frame');
-    await frame.evaluate(
-      (q) => (window as unknown as { __postQuery: (q: string) => void }).__postQuery(q),
+    // The iframe is on screen before its page has run: the page's text says when it has.
+    const probe = page.frameLocator('iframe.workspace-trace').locator('#probe');
+    await expect(probe).toHaveText('default');
+    await probe.evaluate(
+      (_, q) => (window as unknown as { __postQuery: (q: string) => void }).__postQuery(q),
       query
     );
     await expect

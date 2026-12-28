@@ -8,8 +8,8 @@
 // with fakes.
 //
 // Toasts: every result or refusal lands in the toast column. Where the
-// handler already reports its own outcome (screen verbs through their
-// notify, Reset layout's undo toast, the save dialogs' "Saved …"), nothing is
+// handler already reports its own outcome (screen verbs and a tool's log
+// actions through their notify, Reset layout's undo toast, the save dialogs' "Saved …"), nothing is
 // added; a handler that opens a surface (Quick Open, a dialog, Collections)
 // has that surface as its result; everything else gets a short past-tense
 // label. A refusal (nothing focused, a verb unavailable, a disabled tool
@@ -17,6 +17,12 @@
 // from the tool's canopy:tool-actions report and is never sent to the tool.
 
 import type { ScreenHistory } from '../../headControls.js';
+import {
+  ADD_VIEW_ID,
+  ADD_VIEW_LABEL,
+  LOG_VIEW_ID,
+  LOG_VIEW_LABEL,
+} from '../../screenActions/logTool.js';
 import { DOWNLOAD_ACTION_ID, type ScreenVerbs } from '../../screenActions/useScreenActions.js';
 import {
   DOWNLOAD_SCREEN_LABEL,
@@ -127,6 +133,8 @@ export interface HeaderActionContext {
   zoom: HeaderZoomControls | null;
   /** The focused tool tab, or null. */
   tool: HeaderToolTarget | null;
+  /** Run a log action of the focused tool tab; false when it does not offer it now. */
+  logTool?: (id: string) => boolean;
 }
 
 // ---- dispatch -------------------------------------------------------------
@@ -158,6 +166,11 @@ function runTool(toolId: string, ctx: HeaderActionContext): void {
   }
   if (ctx.tool.invoke(toolId)) ctx.toast(toolDoneMessage(entry.label, entry.kind, entry.pressed));
   else ctx.toast(unavailableMessage(entry.label));
+}
+
+/** The action's own notify reports its outcome; only a refusal is ours. */
+function runToolLog(id: string, label: string, ctx: HeaderActionContext): void {
+  if (!ctx.logTool?.(id)) ctx.toast(unavailableMessage(label));
 }
 
 function navigate(back: boolean, ctx: HeaderActionContext): void {
@@ -212,6 +225,12 @@ export function dispatchHeaderAction(
     case SEARCH_ID:
       ctx.focusViewer();
       if (!ctx.openQuickOpen()) ctx.toast(SEARCH_UNAVAILABLE);
+      return;
+    case LOG_VIEW_ID:
+      runToolLog(LOG_VIEW_ID, LOG_VIEW_LABEL, ctx);
+      return;
+    case ADD_VIEW_ID:
+      runToolLog(ADD_VIEW_ID, ADD_VIEW_LABEL, ctx);
       return;
     case SAVE_VIEW_ID:
       if (!ctx.saveView) {

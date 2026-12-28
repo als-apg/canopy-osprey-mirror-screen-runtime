@@ -16,6 +16,12 @@
 //                only when a Trace build is installed); `query` is the default
 //                Trace query, a string of at most 4 KB (UTF-8), else ''.
 //                Absent -> the key is omitted and the @trace tab is disabled.
+//                It may carry `records` { settingsVersions } when the served
+//                build can capture its view into a record and open one again:
+//                the versions of its settings it can open, a non-empty list of
+//                integers from 1. Anything else -> `records` is omitted and
+//                the viewer offers neither for this tool. The same holds for
+//                the two tools below.
 //   correlation  optional { path, query } for the correlation plot tool
 //                (canopy_mcp: 'trace/correlation.html', present iff that page
 //                is installed), parsed exactly like `trace`. Absent -> the
@@ -222,6 +228,14 @@ export interface ToolConfig {
   path: string;
   /** Default query (no leading '?'); '' means the tool's own default view. */
   query: string;
+  /** Present when the tool can capture its view into a record and open one again. */
+  records?: ToolRecordsConfig;
+}
+
+/** What a tool can do with records. */
+export interface ToolRecordsConfig {
+  /** The versions of its settings the tool can open. */
+  settingsVersions: number[];
 }
 
 /** The data browser's entry. */
@@ -263,10 +277,24 @@ function parseThemes(raw: unknown): Record<string, ThemeName> {
   return themes;
 }
 
+function parseToolRecords(raw: unknown): ToolRecordsConfig | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.settingsVersions)) return undefined;
+  const versions: unknown[] = raw.settingsVersions;
+  const isVersion = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1;
+  return versions.length > 0 && versions.every(isVersion)
+    ? { settingsVersions: versions }
+    : undefined;
+}
+
 function parseTool(raw: unknown): ToolConfig | undefined {
   if (!isRecord(raw)) return undefined;
   if (typeof raw.path !== 'string' || raw.path === '') return undefined;
-  return { path: raw.path, query: isTraceQuery(raw.query) ? raw.query : '' };
+  const records = parseToolRecords(raw.records);
+  return {
+    path: raw.path,
+    query: isTraceQuery(raw.query) ? raw.query : '',
+    ...(records && { records }),
+  };
 }
 
 function parsePVDetails(raw: unknown): PVDetailsConfig | undefined {

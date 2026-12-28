@@ -116,7 +116,8 @@ export type {
 } from './actions/valueSets.js';
 
 // The screen record (docs/screen-record.md): built from what the page knows,
-// then cut to a byte limit.
+// then cut to a byte limit. The record of a plotting tool's view is checked here
+// and built where the tool is.
 export { arrayWrite, singleValue } from './record/arrayWrite.js';
 export type { ArrayWrite, LoggedValue } from './record/arrayWrite.js';
 export { buildRecord } from './record/buildRecord.js';
@@ -129,4 +130,23 @@ export type {
   RecordWriteLogEntry,
 } from './record/buildRecord.js';
 export { cutRecord, recordBytes } from './record/cutRecord.js';
-export type { ScreenRecord } from './record/types.js';
+export { toolRecordErrors } from './record/types.js';
+export type {
+  ScreenRecord,
+  ToolRecord,
+  ToolRecordBasis,
+  ToolRecordChannel,
+  ToolRecordChannelRole,
+  ToolRecordCounts,
+  ToolRecordCurve,
+  ToolRecordCurveData,
+  ToolRecordCurveRole,
+  ToolRecordFit,
+  ToolRecordProvenance,
+  ToolRecordReference,
+  ToolRecordStatistic,
+  ToolRecordTime,
+  ToolRecordTool,
+  ToolRecordToolId,
+  ToolRecordTruncation,
+} from './record/types.js';

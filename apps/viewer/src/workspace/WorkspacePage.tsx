@@ -18,7 +18,8 @@
 //   mount set    mountSet.tsx: which screens stay mounted, and what each
 //                showing screen reports (title, zoom, open screen).
 //   tool URL     workspaceUrl.ts: only the host's navigate message and its
-//                same-origin framed first load carry a query on /embed/@<tool>.
+//                same-origin framed first load carry a query, or a record to
+//                open (record/openRecord.ts), on /embed/@<tool>.
 //   hand-off     workspaceUrl.ts: the same two alone carry a view and a restore
 //                for a screen (record/viewState.ts). They wait here under the
 //                tab's key, outside the tabs state and so outside the saved
@@ -28,10 +29,11 @@
 //                generation>` inside its stable item, and is never moved (a
 //                moved iframe reloads). The binding generation steps when the
 //                data connection's last non-null binding moves to another
-//                one, so every tool frame reloads against the new target.
+//                one, so every tool frame reloads against the new target but
+//                one whose view, opened from a record, has no live curve.
 //   headers      tileHeaders.tsx: the strip with one tile, a bar per tile from
-//                two tiles on, a tool's Save view in the strip row, and the shortcut
-//                relays; dock/WindowMenu.tsx: the one ☰ (⌥M), at the right end
+//                two tiles on, a tool's log menu and Save view in the strip
+//                row, and the shortcut relays; dock/WindowMenu.tsx: the one ☰ (⌥M), at the right end
 //                of the top-right tile's bar or of the strip row.
 //   zoom         per screen, remembered per user: a ZoomStore owned here
 //                (ZoomContext.tsx): the display mode once for the viewer and a
@@ -116,6 +118,7 @@ import { copyText } from '../screenActions/clipboard.js';
 import { PIN_LABEL, PIN_TITLE, UNPIN_LABEL, UNPIN_TITLE } from '../PageHead.js';
 import { isMac, shortcutBindings, useShortcuts } from '../screenActions/shortcuts.js';
 import type { ScreenAction, ScreenActionContext, ScreenTarget } from '../screenActions/types.js';
+import { useToolLog } from '../screenActions/logTool.js';
 import { ScreenVerbRegistry, useScreenVerbs } from '../screenActions/useScreenActions.js';
 import { getShowSubScreens, setShowSubScreens, useShowSubScreens } from '../screenList.js';
 import { placeTooltip, usePlaces } from '../screenPlaces.js';
@@ -123,7 +126,7 @@ import { getHoverDetails, setHoverDetails, useHoverDetailsShown } from '../hover
 import { publishScreenStatus } from '../screenStatus.js';
 import { hasReservedMacro } from '../macros.js';
 import { publishScreenRecord } from '../record/publish.js';
-import type { ScreenHandoff } from '../record/viewState.js';
+import type { ScreenHandoff, ShownRecord } from '../record/viewState.js';
 import { useBackendBadge } from '../services.js';
 import { createPushChannel } from '../pushChannel.js';
 import { PREFETCH_TTL_MS, prefetchScreenDocument } from '../screenDocuments.js';
@@ -165,6 +168,7 @@ import type { StripRects, TabStripTab } from './TabStrip.js';
 import { tabPlaces } from './places.js';
 import { TargetBadge } from './TargetBadge.js';
 import { toolActionsStore, useToolActions } from './toolActionsStore.js';
+import type { ToolOpened } from './toolFrames.js';
 import { TraceTab } from './TraceTab.js';
 import { OPEN_PARAM, screenMemberOfKey, useCollections } from './useCollections.js';
 import type { Collection } from './useCollections.js';
@@ -184,15 +188,15 @@ import {
   tilesOf,
   useScreenReports,
 } from './mountSet.js';
-import { TileRunners, barPlacement } from './tileHeaders.js';
+import { LogMenu, TileRunners, barPlacement } from './tileHeaders.js';
 import { useWorkspaceManifest } from './useWorkspaceManifest.js';
 import { reportPageReady } from './host/pageReady.js';
 import {
   framedBySameOrigin,
   keyForUrl,
+  hostTabOf,
+  hostTabOutcome,
   screenHandoffOf,
-  toolUrlOf,
-  toolUrlOutcome,
   urlForKey,
   urlMacroRefusal,
 } from './workspaceUrl.js';
@@ -243,10 +247,12 @@ import {
   readTabs,
   recordKeys,
   reopenClosed,
+  shownQuery,
   stepTabs,
   tabsReducer,
   toolProblem,
   viewInstance,
+  withShownQueries,
   writeTabs,
 } from './tabs.js';
 import type {
@@ -271,6 +277,7 @@ import {
   toolOf,
   toolSpec,
   toolKey,
+  withChannels,
 } from './tools.js';
 import './workspace.css';
 import './dock/dock-theme.css';
@@ -405,6 +412,29 @@ function useBindingGeneration(): number {
   return next.generation;
 }
 
+/**
+ * The binding generation the frame of a tool tab is keyed with: the present
+ * one, or the one it had, for a tab with a record whose view had no live curve
+ * when the binding moved. That view does not depend on the target, so its frame stays.
+ */
+function useFrameGeneration(instances: TabsState['instances']): (key: string) => number {
+  const generation = useBindingGeneration();
+  const [seen, setSeen] = useState<{
+    generation: number;
+    stayed: Readonly<Record<string, number>>;
+  }>({ generation, stayed: {} });
+  let next = seen;
+  if (generation !== seen.generation) {
+    // State from the previous render, as in useBindingGeneration.
+    const stayed = Object.entries(instances)
+      .filter(([, { record, live }]) => record !== undefined && live === false)
+      .map(([key]) => [key, seen.stayed[key] ?? seen.generation]);
+    next = { generation, stayed: Object.fromEntries(stayed) as Record<string, number> };
+    setSeen(next);
+  }
+  return (key) => next.stayed[key] ?? next.generation;
+}
+
 const NO_VIEWS: readonly SavedView[] = [];
 
 /** The zoom state a latched ?_canopyZoom value stands for. */
@@ -482,7 +512,6 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // What the host takes over (hostCapabilities.ts); everything below reads it.
   const capabilities = useHostCapabilities();
   const { headerOwnedByHost, homeOnFirstOpen } = capabilities;
-  const bindingGeneration = useBindingGeneration();
   // The record of the focused tile's showing tab, null while that is a tool
   // tab or nothing is open: the screen tab registers itself (ScreenPage).
   useEffect(publishScreenRecord, []);
@@ -495,12 +524,12 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // The restored keys (the stored tabs) and the URL's key are latched too:
   // Recent records the URL's screen at mount only when restore did not bring
   // it back (a fresh `src` navigation, not a reload).
-  // The host's first load of a tool URL with a query brings its own tab, so no
-  // data browser joins it unless it is refused. On any other load the query is
-  // ignored (toolUrlOf says why).
+  // The host's first load of a tool URL with a query or a record brings its own
+  // tab, so no data browser joins it unless it is refused. On any other load
+  // both are ignored (toolUrlOf says why).
   const [{ initial, restoredKeys, mountUrlKey, mountNotice }] = useState(() => {
     const stored = chrome ? readTabs(basename) : EMPTY_TABS;
-    const toolUrl = framedBySameOrigin() ? toolUrlOf(location.pathname + location.search) : null;
+    const handed = framedBySameOrigin() ? hostTabOf(location.pathname + location.search) : null;
     const plan = (key: string | null, suppressFirstVisit: boolean) =>
       planDockLoad({
         chrome,
@@ -516,14 +545,14 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       });
     // A deep link brings its own members: no data browser joins them.
     const deepLink = latched.open !== null;
-    let loaded = plan(toolUrl === null ? urlKey : null, deepLink || toolUrl !== null);
+    let loaded = plan(handed === null ? urlKey : null, deepLink || handed !== null);
     let toolNotice: string | null = null;
-    if (toolUrl !== null) {
-      const outcome = toolUrlOutcome(
-        loaded.state,
-        toolUrl,
+    if (handed !== null) {
+      const outcome = hostTabOutcome(
+        withShownQueries(loaded.state),
+        handed,
         tools,
-        toolConfig(config, toolUrl.tool)?.query,
+        toolConfig(config, handed.tool)?.query,
         Date.now()
       );
       if ('notice' in outcome) {
@@ -542,6 +571,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     };
   });
   const [state, dispatch] = useReducer(tabsReducer, initial.state);
+  const frameGeneration = useFrameGeneration(state.instances);
 
   const [handoffs, setHandoffs] = useState<PendingHandoffs>(() => {
     const first = framedBySameOrigin()
@@ -970,6 +1000,15 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     (key: string, query: string) => dispatch({ type: 'setQuery', key, query }),
     []
   );
+  const onToolLive = useCallback(
+    (key: string, live: boolean) => dispatch({ type: 'setLive', key, live }),
+    []
+  );
+  const onToolOpened = useCallback(
+    (key: string, record: ShownRecord, opened: ToolOpened) =>
+      dispatch({ type: 'recordOpened', key, record, ...opened }),
+    []
+  );
 
   // What every showing ScreenPage reported (title, scale, open screen), by tab
   // key; a screen's entry goes when it unmounts.
@@ -1145,9 +1184,8 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     noticeRef.current = setNotice;
   }, []);
 
-  // The query an instance shows: its own, else its tool's config default.
   const instanceQuery = (key: string): string =>
-    state.instances[key]?.query ?? toolConfig(config, toolOf(key) ?? '')?.query ?? '';
+    shownQuery(state.instances[key], toolConfig(config, toolOf(key) ?? '')?.query);
 
   // At a tool's instance cap a view loads into the most recently used
   // instance (as the reducer does); the notice names it.
@@ -1292,7 +1330,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       if (!tools.includes(view.kind)) continue;
       const key = viewInstance(state, view.kind, view.id);
       const cfg = toolConfig(config, view.kind);
-      if (key !== null && (state.instances[key]?.query ?? cfg?.query ?? '') !== view.query) {
+      if (key !== null && shownQuery(state.instances[key], cfg?.query) !== view.query) {
         ids.add(view.id);
       }
     }
@@ -1309,13 +1347,39 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     },
     [plotKey]
   );
+  // PVs plotted from a screen (`x`: against that one) on an instance opened
+  // from a record are added to what it shows, so that the recorded data stays.
+  // Only the tool's own report is the whole query of such a tab; before there
+  // is one the PVs get a tab of their own. False for an instance without a
+  // record. The dialog's plot, which says that it replaces, never comes here.
+  const plotOnRecord = (key: string, pvs: readonly string[], x?: string): boolean => {
+    const instance = state.instances[key];
+    const spec = toolSpec(toolOf(key) ?? '');
+    if (instance?.record === undefined || spec === undefined) return false;
+    if (instance.query === null) {
+      onTraceOpen(spec.id, x === undefined ? plotQuery(pvs) : correlationQuery(x, pvs[0]!));
+      return true;
+    }
+    const query = withChannels(spec, instance.query, pvs, x);
+    if (query === null) {
+      const what = pvs.length === 1 ? pvs[0]! : `${pvs.length} PVs`;
+      setNotice(`${spec.label} has no room for ${what} (at most ${spec.maxPvs}); nothing added`);
+    } else if (query === instance.query) {
+      dispatch({ type: 'open', key, mode: 'append' });
+    } else {
+      dispatch({ type: 'load', key, query, view: null, keepRecord: true });
+    }
+    return true;
+  };
   // Every render: the handler reads this render's instances and target.
   useLayoutEffect(() => {
-    plotPVsRef.current = (pvs) => {
-      if (trace) onPlot(plotQuery(pvs.slice(0, MAX_PLOT_PVS), instanceQuery(plotKey)));
+    plotPVsRef.current = (all) => {
+      const pvs = all.slice(0, MAX_PLOT_PVS);
+      if (!trace || plotOnRecord(plotKey, pvs)) return;
+      onPlot(plotQuery(pvs, instanceQuery(plotKey)));
     };
     addToPlotRef.current = (pv) => {
-      if (!trace) return;
+      if (!trace || plotOnRecord(plotKey, [pv])) return;
       const query = addPVQuery(instanceQuery(plotKey), pv);
       if (query === null) setNotice(`The data browser plots at most ${MAX_PLOT_PVS} PVs`);
       else onPlot(query);
@@ -1324,6 +1388,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       const x = correlationX.current;
       if (x === null || !tools.includes('correlation')) return;
       const open = mruInstance(state, 'correlation');
+      if (open !== null && plotOnRecord(open, [y], x)) return;
       dispatch({
         type: 'load',
         key: open ?? toolKey('correlation'),
@@ -1407,7 +1472,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   useLayoutEffect(() => {
     syncState.current = () =>
       buildState({
-        tabs: stateRef.current,
+        tabs: withShownQueries(stateRef.current),
         zoomOf: (key) => zoomStore.get(key),
         labelOf: (key) => titleSource.current(key),
         defaultQueryOf: (tool) => toolConfig(config, tool)?.query,
@@ -1425,6 +1490,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     enabled: chrome,
     workspace: config?.workspace,
     getState: () => syncState.current(),
+    keepsRecords: (tool) => toolConfig(config, tool)?.records !== undefined,
     onBatch,
     push,
   });
@@ -1596,7 +1662,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   });
   useLayoutEffect(() => {
     applyPort.current = {
-      tabs: () => stateRef.current,
+      tabs: () => withShownQueries(stateRef.current),
       dispatch,
       closeTabs,
       reopenGroup,
@@ -1657,18 +1723,18 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
 
   // The host's in-place navigation (host/useHostNavigation.ts).
   const { runDeepLink } = collections;
-  // A tool URL with a query is the host handing over a tab: it goes straight to
-  // the holder, so its query never sits in the router's location. A screen's
+  // A tool URL with a query or a record is the host handing over a tab: it goes straight to
+  // the holder, so neither ever sits in the router's location. A screen's
   // hand-off waits for its tab, and the router gets the URL without it.
   const navigateReplace = useCallback(
     (to: string) => {
-      const toolUrl = toolUrlOf(to);
-      if (toolUrl === null) {
-        const handed = screenHandoffOf(to);
-        if (handed !== null) {
-          setHandoffs((prev) => ({ ...prev, [handed.key]: handed.handoff }));
+      const handed = hostTabOf(to);
+      if (handed === null) {
+        const forScreen = screenHandoffOf(to);
+        if (forScreen !== null) {
+          setHandoffs((prev) => ({ ...prev, [forScreen.key]: forScreen.handoff }));
         }
-        const url = handed?.url ?? to;
+        const url = forScreen?.url ?? to;
         const key = keyForUrl(url);
         if (key === null) {
           void navigateRef.current(url, { replace: true });
@@ -1681,11 +1747,11 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         openUrlKey(key);
         return;
       }
-      const outcome = toolUrlOutcome(
-        stateRef.current,
-        toolUrl,
+      const outcome = hostTabOutcome(
+        withShownQueries(stateRef.current),
+        handed,
         tools,
-        toolConfig(config, toolUrl.tool)?.query,
+        toolConfig(config, handed.tool)?.query,
         Date.now()
       );
       if ('notice' in outcome) {
@@ -1725,7 +1791,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       // The tabs the draft holds, paired with their tab keys as the dialog
       // built them: once saved, each records its member's name (a tool tab
       // its member too), so its title is the saved name and Open all focuses it.
-      const strip = stripMembers(stateRef.current, collectionList, views, {
+      const strip = stripMembers(withShownQueries(stateRef.current), collectionList, views, {
         toolQuery: collectionToolQuery,
         titleOf: collectionTitleOf,
       });
@@ -1760,10 +1826,11 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       collectionTitleOf,
     ]
   );
+  const shownState = useMemo(() => withShownQueries(state), [state]);
   const collectionDialog =
     savingCollection && collections.enabled ? (
       <SaveCollectionDialog
-        state={state}
+        state={shownState}
         collections={collections.collections}
         views={views}
         toolQuery={collectionToolQuery}
@@ -1821,6 +1888,32 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         status={savedStatus?.key === key ? savedStatus.text : null}
         onOpen={() => openSaveViewFor(key)}
       />
+    );
+  };
+  // The log actions of the tool tabs (screenActions/logTool.ts). The host's bar
+  // shows the focused one's while there is one tile.
+  const toolLog = useToolLog(
+    config,
+    (message) => toasts.show({ message }),
+    headerOwnedByHost && tileCount < 2 && activeTool !== undefined ? active : null
+  );
+  // The controls of the tool instance `key` in a bar the viewer draws: its log
+  // menu, then Save view; null when it has neither.
+  const toolControlsFor = (key: string): ReactNode => {
+    const entries = toolLog.entries(key);
+    const save = saveButtonFor(key);
+    if (entries.length === 0) return save;
+    return (
+      <>
+        <LogMenu
+          key={key}
+          entries={entries}
+          onOpen={toolLog.askDraft}
+          onRun={(id) => toolLog.run(key, id)}
+          compact={tileCount >= 2}
+        />
+        {save}
+      </>
     );
   };
   // Open only while its instance is: closing the tab closes the dialog.
@@ -1918,8 +2011,8 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       : null;
   // One tile shows its tabs in the strip row and has no bar; two or more
   // tiles each have a bar (tileHeaders.ts). With one tile and a header the
-  // viewer draws itself, a focused tool's Save view sits at the end of the
-  // strip row, before the connection badge and the ☰.
+  // viewer draws itself, a focused tool's log menu and Save view sit at the end
+  // of the strip row, before the connection badge and the ☰.
   // A tab's menu (dock/TabMenu.tsx), in the strip and in a tile bar alike, adds before its
   // close set: the pin of a screen, exactly the head's (headSource), Copy link, and Open
   // beside. Copy link copies the link the head copies (the workspace URL of the tab): a
@@ -1981,7 +2074,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
 
   const bars = barPlacement(tileCount, { chrome, headerOwnedByHost });
   const tileChrome = bars.tileBars;
-  const stripSave = bars.stripSave && active !== null ? saveButtonFor(active) : null;
+  const stripTool = bars.stripTool && active !== null ? toolControlsFor(active) : null;
 
   // The host header (host/useHostHeader.ts), armed while the host owns the
   // header: the focused tab's inputs, and the actions its clicks run against
@@ -1993,6 +2086,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   const focusedVerbs = useScreenVerbs(screenVerbs, activeIsScreen && !missing ? active : null);
   const focusedToolKey = activeTool !== undefined ? active : null;
   const focusedToolReport = useToolActions(focusedToolKey);
+  const focusedToolLog = toolLog.entries(focusedToolKey);
   const activeKind = activeParsed?.kind ?? null;
   const headerTab = useMemo((): HeaderTab | null => {
     if (active === null || activeKind === null) return null;
@@ -2007,6 +2101,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       activeTab: headerTab,
       screenView: focusedVerbs?.view ?? null,
       toolActions: focusedToolReport,
+      toolLog: focusedToolLog,
       savedViewsEnabled: viewsEnabled,
       collectionsEnabled: collections.enabled,
       dockAvailable: dockApi !== null,
@@ -2020,6 +2115,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
       headerTab,
       focusedVerbs,
       focusedToolReport,
+      focusedToolLog,
       viewsEnabled,
       collections.enabled,
       dockApi,
@@ -2063,6 +2159,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
             invoke: (toolAction) => toolActionsStore.invoke(focusedToolKey, toolAction),
           }
         : null,
+    logTool: focusedToolKey !== null ? (id) => toolLog.run(focusedToolKey, id) : undefined,
   };
   useHostHeader({
     enabled: headerOwnedByHost,
@@ -2083,14 +2180,14 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
   // (a tab, or the bar's free end for the whole tile); a tab click shows it
   // and focuses its tile, a tab's ×
   // closes it through the one close path. The actions slot holds a showing
-  // tool's Save view; a screen's controls are in its head.
+  // tool's log menu and Save view; a screen's controls are in its head.
   const renderTileHeader = (entry: TileHeaderEntry) => {
     if (!tileChrome) return null;
     const key = entry.showing;
     if (key === null) return null;
     const keyTitle = (k: string) => reported[k]?.title ?? tabTitle(manifest, k, state, views);
     if (entry.slot === 'actions') {
-      const header = saveButtonFor(key);
+      const header = toolControlsFor(key);
       return (
         <TileActions
           tile={entry.tile}
@@ -2236,7 +2333,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
     const instance = state.instances[key];
     return (
       <TraceTab
-        key={`${key}:${instance?.epoch ?? 0}:${bindingGeneration}`}
+        key={`${key}:${instance?.epoch ?? 0}:${frameGeneration(key)}`}
         tool={toolSpec(tool)}
         tabKey={key}
         title={toolTitle(state, views, key)}
@@ -2244,8 +2341,12 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
         theme={id}
         showing={shown}
         path={cfg.path}
-        query={instance?.query ?? cfg.query}
+        query={shownQuery(instance, cfg.query)}
         onQuery={(query) => onToolQuery(key, query)}
+        record={instance?.record}
+        recordPath={config?.recordRestore?.path}
+        onOpened={(record, opened) => onToolOpened(key, record, opened)}
+        onLive={(live) => onToolLive(key, live)}
         onOpen={onTraceOpen}
         onQuickOpen={onQuickOpen}
         onSaveView={() => openSaveViewFor(key)}
@@ -2445,7 +2546,7 @@ export function WorkspacePage({ screensBaseUrl, config }: WorkspacePageProps) {
                               onCloseToRight={onCloseToRight}
                               menuItems={tabMenuItems}
                             />
-                            {stripSave}
+                            {stripTool}
                             {windowEnd}
                           </div>
                         )}

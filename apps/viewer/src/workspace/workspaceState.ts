@@ -14,7 +14,8 @@
 //   zoom       per open screen (`category/id`, macros dropped): fit or a percent
 //              (the hub knows one fit: fit width and fit page both report `fit`;
 //              the 100% display mode reports as a manual 100)
-//   instances  exactly the open tool tabs: tool, n, query (a string), view
+//   instances  exactly the open tool tabs: tool, n, query (a string), view, and
+//              on a tab opened from a record, record {source, show}
 //   toolMru    open tool keys, most recently used first, once each
 //   labels     tab titles of open keys (at most MAX_LABEL characters)
 // Never carried: PV values, credentials, draft content or the operator's unsent
@@ -23,7 +24,8 @@
 import type { ZoomState } from '../ZoomContext.js';
 import { closeTab, keysOf } from '@slaclab/canopy-dock-engine';
 import type { Layout } from '@slaclab/canopy-dock-engine';
-import { parseTabKey, type TabsState } from './tabs.js';
+import type { ShownRecord } from '../record/viewState.js';
+import { parseTabKey, shownQuery, type TabsState } from './tabs.js';
 
 /** The hub's body cap for claim, report and result (bytes of compact UTF-8 JSON). */
 export const MAX_BODY_BYTES = 128 * 1024;
@@ -48,6 +50,8 @@ export interface ReportedInstance {
   query: string;
   /** The saved view it was last loaded with, as `{id}`; null for none. */
   view: { id: string } | null;
+  /** The record it was opened from and how it is shown; absent without one. */
+  record?: ShownRecord;
 }
 
 export interface WorkspaceState {
@@ -138,12 +142,14 @@ export function buildState(inputs: StateInputs): WorkspaceState {
       zoom[screen] ??= zoomEntry(zoomOf(key));
     } else {
       const instance = tabsState.instances[key];
-      const query = instance?.query ?? defaultQueryOf?.(parsed.tool) ?? '';
+      const query = shownQuery(instance, defaultQueryOf?.(parsed.tool) ?? undefined);
+      const record = instance?.record;
       instances[key] = {
         tool: parsed.tool,
         n: parsed.instance,
         query,
         view: typeof instance?.view === 'string' ? { id: instance.view } : null,
+        ...(record && { record: { source: record.source, show: record.show } }),
       };
     }
     const label = labelText(labelOf?.(key));

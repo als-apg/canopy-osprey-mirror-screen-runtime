@@ -309,6 +309,29 @@ describe('loadConfig', () => {
       );
       expect(Object.keys((await loadConfig()).trace ?? {}).sort()).toEqual(['path', 'query']);
     });
+
+    it.each(['trace', 'correlation', 'waveform'] as const)(
+      'keeps the settings versions %s can open from a record',
+      async (tool) => {
+        const entry = { path: 'trace/', query: '', records: { settingsVersions: [1, 2] } };
+        fetchImpl.mockResolvedValue(jsonResponse({ [tool]: entry }));
+        expect((await loadConfig())[tool]).toEqual(entry);
+      }
+    );
+
+    it.each([
+      ['missing', undefined],
+      ['null', null],
+      ['a list', [1]],
+      ['without versions', {}],
+      ['with an empty list', { settingsVersions: [] }],
+      ['with a version that is no integer', { settingsVersions: [1, 1.5] }],
+      ['with a version below 1', { settingsVersions: [0] }],
+      ['with a version that is a string', { settingsVersions: ['1'] }],
+    ])('omits records that are %s', async (_label, records) => {
+      fetchImpl.mockResolvedValue(jsonResponse({ waveform: { path: 'w', query: '', records } }));
+      expect((await loadConfig()).waveform).toStrictEqual({ path: 'w', query: '' });
+    });
   });
 });
 

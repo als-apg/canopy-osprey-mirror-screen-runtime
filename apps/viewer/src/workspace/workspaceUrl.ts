@@ -1,16 +1,24 @@
 // The workspace URL of a tab key and back: /embed/ (no tab),
 // /embed/@<tool>[/<n>] (a tool instance) and /embed/<category>/<id>?<macros>
 // (a screen). The workspace writes only the active tab's URL, with `replace`.
-// A query on a tool URL is the host's hand-off and nothing else's: see toolUrlOf.
-// So are the view and the restore on a screen URL: see screenHandoffOf.
+// A query on a tool URL is the host's hand-off and nothing else's, and so is the
+// record a tool tab is opened from: see hostTabOf. So are the view and the restore
+// on a screen URL: see screenHandoffOf.
 
 import { macrosFromSearch, type MacroRefusal } from '../macros.js';
-import { handoffFromSearch, withoutHandoff, type ScreenHandoff } from '../record/viewState.js';
+import {
+  handoffFromSearch,
+  recordFromSearch,
+  withoutHandoff,
+  type ScreenHandoff,
+  type ShownRecord,
+} from '../record/viewState.js';
 import {
   type TabsAction,
   type TabsState,
   instancesOf,
   parseTabKey,
+  recordInstance,
   tabKey,
   toolProblem,
 } from './tabs.js';
@@ -100,6 +108,12 @@ export interface ToolUrl {
   query: string;
 }
 
+/** What a host's tool URL with a record asks for. */
+export interface RecordUrl {
+  tool: string;
+  record: ShownRecord;
+}
+
 /**
  * True in a frame whose parent is same-origin (a cross-origin read throws):
  * the host's load of a tool URL, as opposed to a URL anyone can open or link.
@@ -122,20 +136,38 @@ export function framedBySameOrigin(): boolean {
  * load while framedBySameOrigin. Any other URL's query stays ignored (keyForUrl).
  */
 export function toolUrlOf(url: string): ToolUrl | null {
-  const match = /^\/embed\/(@[^/?#]+)\/?\?([^#]*)/.exec(url);
-  if (!match) return null;
-  let key: string;
-  try {
-    key = decodeURIComponent(match[1]!);
-  } catch {
-    return null;
-  }
-  const tool = parseToolKey(key)?.tool;
-  const kept = withoutViewerParams(match[2]!);
+  const parts = toolUrlParts(url);
+  if (parts === null) return null;
+  const { tool, search } = parts;
+  const kept = withoutViewerParams(search);
   // A query that does not decode stays as it came, for isAgentQuery to refuse:
   // URLSearchParams would turn it into a query that does.
   const query = isDecodableQuery(kept) ? canonicalQuery(kept) : kept;
-  return tool === undefined || query === '' ? null : { tool, query };
+  return query === '' ? null : { tool, query };
+}
+
+/** The tool and the raw query of a router-relative `/embed/@<tool>?<query>`; null for anything else. */
+function toolUrlParts(url: string): { tool: string; search: string } | null {
+  const match = /^\/embed\/(@[^/?#]+)\/?\?([^#]*)/.exec(url);
+  if (!match) return null;
+  try {
+    const tool = parseToolKey(decodeURIComponent(match[1]!))?.tool;
+    return tool === undefined ? null : { tool, search: match[2]! };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The tool tab a router-relative URL hands over: the record it is opened from
+ * (record/viewState.ts), whatever else the query says, or toolUrlOf's query.
+ * Null for anything else. Read only where toolUrlOf is.
+ */
+export function hostTabOf(url: string): ToolUrl | RecordUrl | null {
+  const parts = toolUrlParts(url);
+  if (parts === null) return null;
+  const record = recordFromSearch(new URLSearchParams(parts.search));
+  return record === null ? toolUrlOf(url) : { tool: parts.tool, record };
 }
 
 /**
@@ -202,6 +234,16 @@ export function toolUrlOutcome(
     query,
     defaultQuery === undefined ? undefined : canonicalQuery(defaultQuery)
   );
+  return focusOrOpen(tabs, tool, showing, { type: 'newInstance', tool, query });
+}
+
+/** Focus on tab `showing`, else `open`, which adds a tab of `tool`, or why there is no room for one. */
+function focusOrOpen(
+  tabs: TabsState,
+  tool: string,
+  showing: string | null,
+  open: TabsAction
+): { action: TabsAction } | { notice: string } {
   if (showing !== null) return { action: { type: 'focus', key: showing } };
   if (instancesOf(tabs, tool).length >= MAX_TOOL_INSTANCES) {
     return { notice: `At most ${MAX_TOOL_INSTANCES} ${toolLabel(tool)} tabs; nothing opened` };
@@ -209,5 +251,26 @@ export function toolUrlOutcome(
   if (tabs.keys.length >= MAX_OPEN_TABS) {
     return { notice: `At most ${MAX_OPEN_TABS} open tabs; nothing opened` };
   }
-  return { action: { type: 'newInstance', tool, query } };
+  return { action: open };
+}
+
+/**
+ * What the tool tab a host hands over does: toolUrlOutcome for a query. For a
+ * record, the tab already showing it the same way takes focus, else a new
+ * instance opens with it, within the same limits. Whether the record can be
+ * opened shows in the tab (record/openRecord.ts).
+ */
+export function hostTabOutcome(
+  tabs: TabsState,
+  handed: ToolUrl | RecordUrl,
+  tools: readonly string[],
+  defaultQuery: string | undefined,
+  nowMs: number
+): { action: TabsAction } | { notice: string } {
+  if (!('record' in handed)) return toolUrlOutcome(tabs, handed, tools, defaultQuery, nowMs);
+  const { tool, record } = handed;
+  const problem = toolProblem(toolKey(tool), tools);
+  if (problem !== null) return { notice: `${problem}; nothing opened` };
+  const showing = recordInstance(tabs, tool, record);
+  return focusOrOpen(tabs, tool, showing, { type: 'openRecord', tool, record });
 }

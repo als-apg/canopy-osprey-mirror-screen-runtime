@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  A stand-in host for tool-record.e2e.ts, served from the viewer's own origin
+  (recordFixture.ts openInHost). It frames the viewer at ?frame=<path>, draws the
+  buttons the viewer contributes to its header, and sends a press back as the host
+  contract says (docs/host-embedding.md). window.__host holds every message from
+  the viewer and opens a URL in it (navigate).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Host</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font: 14px sans-serif;
+      }
+      body {
+        display: grid;
+        grid-template-rows: 40px 1fr;
+      }
+      header {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 0 8px;
+      }
+      iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header aria-label="Host header"></header>
+    <iframe data-testid="host-frame" title="CANOPY"></iframe>
+    <script>
+      const header = document.querySelector('header');
+      const frame = document.querySelector('iframe');
+      const post = (message) => frame.contentWindow.postMessage(message, location.origin);
+      const messages = [];
+      const draw = (items) => {
+        const buttons = items
+          .filter((item) => item.kind === 'button')
+          .map((item) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = item.label;
+            button.disabled = item.disabled === true;
+            button.onclick = () => post({ type: 'canopy-host-header-action', id: item.id });
+            return button;
+          });
+        header.replaceChildren(...buttons);
+      };
+      window.addEventListener('message', (event) => {
+        if (event.source !== frame.contentWindow || event.origin !== location.origin) return;
+        messages.push(event.data);
+        if (event.data?.type === 'canopy-host-header-contribution') draw(event.data.items);
+      });
+      window.__host = {
+        messages,
+        navigate: (url) => post({ type: 'canopy-host-navigate', url }),
+      };
+      const src = new URLSearchParams(location.search).get('frame');
+      frame.src = new URL(src, location.href).href;
+    </script>
+  </body>
+</html>

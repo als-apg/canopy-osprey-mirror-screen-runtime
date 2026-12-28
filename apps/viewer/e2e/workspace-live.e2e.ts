@@ -630,16 +630,37 @@ test.describe('the workspace on a live canopy_mcp', () => {
   test('a FRONT restart: the same window holds the slot again within 2 s', async ({ page }) => {
     const windowId = await openWorkspace(page, [LINAC]);
     const { epoch } = await ws();
+    // The first request the stopped server refuses, a report on its way or the
+    // claim that follows the end of the stream, starts a wait of 2 s; each
+    // further failure doubles it. How long the server takes to start depends on
+    // the machine, so the window fails exactly once: a claim is refused only if
+    // nothing failed before it, and the next one is held until the server
+    // answers and the agent's session is open again.
+    let serverUp = () => {};
+    const up = new Promise<void>((ok) => (serverUp = ok));
+    let failedOnce = false;
+    page.on('requestfailed', (request) => {
+      if (/\/workspace\/(active|claim)\b/.test(request.url())) failedOnce = true;
+    });
+    await page.route(/\/workspace\/claim\b/, async (route) => {
+      if (!failedOnce) return route.abort('connectionrefused');
+      await up;
+      return route.continue();
+    });
     const down = performance.now();
     await live!.restart();
-    const up = performance.now();
-    console.log(`workspace-live restart: FRONT down for ${Math.round(up - down)} ms`);
+    console.log(
+      `workspace-live restart: FRONT down for ${Math.round(performance.now() - down)} ms`
+    );
+    await ws();
+    const answered = performance.now();
+    serverUp();
     const doc = await waitWs(
       (d) => d.activeWindow === windowId && d.connected,
       'the window re-claims after the restart',
       10_000
     );
-    const elapsed = performance.now() - up;
+    const elapsed = performance.now() - answered;
     console.log(`workspace-live restart -> re-claimed: ${Math.round(elapsed)} ms`);
     expect(doc.epoch).not.toBe(epoch);
     expect(elapsed, 'restart -> same window active').toBeLessThanOrEqual(2_000);

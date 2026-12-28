@@ -37,6 +37,9 @@ import { node, press } from './screenNodes';
 
 test.describe.configure({ timeout: 60_000 });
 
+// The workspace polls the manifest: a poll in flight at the end is no error.
+test.afterEach(({ page }) => page.unrouteAll({ behavior: 'ignoreErrors' }));
+
 const PREFIX = '/x/y/';
 const FOLDER = 'caqtdm-pages';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -251,6 +254,16 @@ async function graphicsPage(page: Page, sub: number): Promise<void> {
 async function relatedPage(page: Page): Promise<void> {
   await clickTab(page, 'w-002', 2);
   await clickTab(page, 'w-516', 4);
+}
+
+/**
+ * relatedPage once the reload whose request was seen is drawn. The tabs start
+ * over twice: with the new macros at once, and when the document arrives. The
+ * loading bar runs until then.
+ */
+async function relatedPageAfterReload(page: Page): Promise<void> {
+  await expect(page.locator('.viewer-page__loading')).toHaveCount(0);
+  await relatedPage(page);
 }
 
 /** Waits a settle window, then says how often `stem` was fetched. */
@@ -485,7 +498,7 @@ test.describe('caReplaceMacro on tests.ui', () => {
     await relatedPage(page);
     await chooser(page, 'w-641').selectOption({ label: 'hello' });
     await expect.poll(() => opened.fetches.get('tests')).toBe(2);
-    await relatedPage(page);
+    await relatedPageAfterReload(page);
     await expect(node(page, 'w-640')).toHaveText('hello');
     await press(page, node(page, 'w-639'));
     const shown = page.locator('[data-screen-id="replaceMacro"]').last();
@@ -501,7 +514,7 @@ test.describe('caReplaceMacro on tests.ui', () => {
     await relatedPage(page);
     await chooser(page, 'w-641').selectOption({ label: 'hello again' });
     await expect.poll(() => opened.fetches.get('tests')).toBe(2);
-    await relatedPage(page);
+    await relatedPageAfterReload(page);
     await expect(node(page, 'w-640')).toHaveText('hello again');
     const [popup] = await Promise.all([
       page.context().waitForEvent('page'),
@@ -522,7 +535,7 @@ test.describe('caReplaceMacro on tests.ui', () => {
     await relatedPage(page);
     await chooser(page, 'w-641').selectOption({ label: 'hello again' });
     await expect.poll(() => opened.fetches.get('tests')).toBe(2);
-    await relatedPage(page);
+    await relatedPageAfterReload(page);
     await press(page, node(page, 'w-639'));
     await expect(page.getByText('Macro value not accepted')).toBeVisible({ timeout: 3000 });
     await expect(page.getByText(/NAME: at most 64 printable characters, no spaces/)).toBeVisible();
@@ -556,7 +569,7 @@ test.describe('caReplaceMacro on tests.ui', () => {
     // The value edit (loc://lineEdit_2) chooses `hello` and reloads.
     await typeInto(page, 'w-645', 'hello');
     await expect.poll(() => opened.fetches.get('tests')).toBe(2);
-    await relatedPage(page);
+    await relatedPageAfterReload(page);
     await expect(node(page, 'w-640')).toHaveText('hello');
   });
 
@@ -566,7 +579,7 @@ test.describe('caReplaceMacro on tests.ui', () => {
     // loc://canumeric_14 (w-643) = 1 selects choices[1], `hello`.
     await typeIntoWheel(page, 'w-643', '1');
     await expect.poll(() => opened.fetches.get('tests')).toBe(2);
-    await relatedPage(page);
+    await relatedPageAfterReload(page);
     await expect(node(page, 'w-640')).toHaveText('hello');
   });
 
@@ -583,7 +596,7 @@ test.describe('caReplaceMacro on tests.ui', () => {
     // NAME1 was not passed either, but w-642 adds it.
     await chooser(page, 'w-642').selectOption({ label: 'test2' });
     await expect.poll(() => opened.fetches.get('tests')).toBe(2);
-    await relatedPage(page);
+    await relatedPageAfterReload(page);
     await expect(chooser(page, 'w-642').locator('option:checked')).toHaveText('test2');
     await expect(node(page, 'w-640')).toHaveText('$(NAME)');
   });

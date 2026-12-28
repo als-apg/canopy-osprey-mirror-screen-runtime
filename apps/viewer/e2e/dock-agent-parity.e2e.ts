@@ -231,11 +231,13 @@ async function layoutOf(page: Page): Promise<Layout | null> {
   return JSON.parse(raw) as Layout | null;
 }
 
-/** Opens a page on `start` and waits until its dock shows the start's tiles. */
+/** Opens a page on `start` and waits until its dock shows the start's tiles and the screen list is here. */
 async function openOn(page: Page, site: string, start: Start): Promise<void> {
   await page.setViewportSize({ width: 1400, height: 900 });
   await seed(page, start);
+  const listed = page.waitForResponse((r) => new URL(r.url()).pathname.endsWith('/manifest.json'));
   await page.goto(`${site}/embed/${start.active}`);
+  await listed;
   await expect(dockRoot(page)).toBeVisible();
   await expect.poll(async () => layoutShape(await layoutOf(page))).toBe(layoutShape(start.layout));
   await settledRects(page);
@@ -290,9 +292,27 @@ async function waitWs(
   return last!;
 }
 
+/** Longer than the window holds a change back before it reports it (REPORT_MAX_WAIT_MS). */
+const QUIET_MS = 500;
+
+/** The document once the window has nothing more to report, so that its seq holds as a base. */
+async function quietWs(agent: Agent, doc: WorkspaceDoc): Promise<WorkspaceDoc> {
+  let last = doc;
+  let since = Date.now();
+  while (Date.now() - since < QUIET_MS) {
+    await new Promise((wake) => setTimeout(wake, 50));
+    const now = await agent.ws();
+    if (now.seq !== last.seq) since = Date.now();
+    last = now;
+  }
+  return last;
+}
+
 /**
  * Opens a page on `start` as the agent's window: a gesture claims the slot, and
  * the hub then reports this window, connected and shown, with the start's tabs.
+ * The first report can come before the screen list, and so with ids for titles;
+ * the document is read after the report that corrects them.
  */
 async function openAgentWindow(
   page: Page,
@@ -313,7 +333,7 @@ async function openAgentWindow(
       layoutShape(d.state?.layout ?? null) === layoutShape(start.layout),
     'the agent window holds the slot and reports its start'
   );
-  return doc;
+  return quietWs(agent, doc);
 }
 
 const baseOf = (doc: WorkspaceDoc): Base => ({ window: doc.activeWindow, seq: doc.seq });
