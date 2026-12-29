@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { isAgentQuery, toolSpec, withChannels } from './tools.js';
+import { readTraceQuery } from './traceQuery.js';
 
 const trace = toolSpec('trace')!;
 const NOW = Date.parse('2026-10-18T12:00:00Z');
@@ -10,6 +11,7 @@ const accepts = (query: string) => isAgentQuery(trace, query, NOW);
 const plots = (value: object) => `plots=${encodeURIComponent(JSON.stringify({ v: 1, ...value }))}`;
 const names = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, i) => `P${from + i}`);
+const pvsOf = (query: string) => readTraceQuery(query).plots.map((plot) => plot.pvs);
 const pvKeys = (pvs: readonly string[]) => pvs.map((pv) => `pv=${pv}`).join('&');
 
 describe("the range of an agent's Trace query", () => {
@@ -78,14 +80,21 @@ describe('the cap of 12 channels', () => {
 
   it('holds for a channel added to a tab opened from a record', () => {
     const query = on2(names(7, 11));
-    expect(withChannels(trace, query, ['P12'])).toBe(`${query}&pv=P12`);
-    expect(withChannels(trace, query, ['P12', 'P13'])).toBeNull();
-    // A channel of another plot takes no room on the first one.
-    expect(withChannels(trace, on2(names(7, 12)), ['P12'])).toBe(`${on2(names(7, 12))}&pv=P12`);
+    expect(withChannels(trace, `${query}&active=0`, ['P12'])).toBe(`${query}&active=0&pv=P12`);
+    expect(withChannels(trace, `${query}&active=0`, ['P12', 'P13'])).toBeNull();
+    const added = withChannels(trace, `${query}&active=1`, ['P12']);
+    expect(added && pvsOf(added)).toEqual([names(1, 6), names(7, 12)]);
+    expect(withChannels(trace, `${query}&active=1`, ['P12', 'P13'])).toBeNull();
+    // A channel of another plot takes no room.
+    const full = on2(names(7, 12));
+    expect(withChannels(trace, `${full}&active=0`, ['P12'])).toBe(`${full}&active=0&pv=P12`);
+    const both = withChannels(trace, `${full}&active=1`, ['P1']);
+    expect(both && pvsOf(both)).toEqual([names(1, 6), [...names(7, 12), 'P1']]);
   });
 
-  it('leaves a query over the cap as it is when its first plot has the channel', () => {
+  it('leaves a query over the cap as it is when the plot in front has the channel', () => {
     const query = on2(names(7, 13));
-    expect(withChannels(trace, query, ['P1'])).toBe(query);
+    expect(withChannels(trace, `${query}&active=0`, ['P1'])).toBe(`${query}&active=0`);
+    expect(withChannels(trace, `${query}&active=1`, ['P7'])).toBe(`${query}&active=1`);
   });
 });

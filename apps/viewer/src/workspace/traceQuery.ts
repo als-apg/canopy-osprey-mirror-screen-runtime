@@ -9,6 +9,7 @@
 // channels and ranges of every plot, and the inputs of the formula curves. The
 // plots after the first and all formula curves are in the JSON of `plots`:
 //   {"v":1,"plots":[{range,from,to,pvs,plot}],"formulas":[{plot,expression,inputs}]}
+// withLaterPlotChannels writes there too, for the plot in front.
 
 import { isTraceQuery } from '../config.js';
 
@@ -149,6 +150,48 @@ export function readTraceQuery(query: string): TraceQueryContent {
 export function traceChannels(query: string): ReadonlySet<string> {
   const { plots, formulas } = readTraceQuery(query);
   return new Set([...plots.flatMap((p) => p.pvs), ...formulas.flatMap((f) => f.inputs)]);
+}
+
+// JSON as a query value, its structure characters left readable, as Trace writes it.
+function encodeJson(value: unknown): string {
+  return encodeURIComponent(JSON.stringify(value)).replace(/%(3A|2C|5B|5D|7B|7D)/gi, (code) =>
+    decodeURIComponent(code)
+  );
+}
+
+/**
+ * `query`, as Trace reports it on a tab opened from a record, with `pvs` added
+ * to the plot in front (`active`), every other pair as it is; the same query
+ * when that plot has them. Undefined when the first plot is in front, whose PVs
+ * are the `pv` keys. Null when the query leaves the plots after the first to
+ * the record (`keep`).
+ */
+export function withLaterPlotChannels(
+  query: string,
+  pvs: readonly string[]
+): string | null | undefined {
+  const params = new URLSearchParams(query);
+  const active = params.get('active') ?? '';
+  const at = /^\d+$/.test(active) ? Number(active) - 1 : -1;
+  if (at < 0) return undefined;
+  if (params.get('keep')?.split(',').includes('plots')) return null;
+  const json = params.get('plots');
+  const { plots } = readPlotsValue(json);
+  // Trace shows the first plot when the query has none in that place.
+  if (json === null || at >= plots.length) return undefined;
+  const value = plots[at];
+  const entry = isRecord(value) ? value : {};
+  const plotted: unknown[] = Array.isArray(entry.pvs) ? entry.pvs : [];
+  const added = [...new Set(pvs)].filter((pv) => !plotted.includes(pv));
+  if (added.length === 0) return query;
+  const next = {
+    ...(JSON.parse(json) as object),
+    plots: plots.map((plot, i) => (i === at ? { ...entry, pvs: [...plotted, ...added] } : plot)),
+  };
+  const pairs = query.split('&');
+  const written = pairs.findIndex((pair) => new URLSearchParams(pair).has('plots'));
+  pairs[written] = `plots=${encodeJson(next)}`;
+  return pairs.join('&');
 }
 
 function counted(n: number, noun: string): string {

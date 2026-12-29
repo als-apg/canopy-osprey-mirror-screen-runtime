@@ -22,7 +22,8 @@
 //              check (Trace: on every plot a range react-trace reads). The
 //              4 KB bound is canopy_mcp's.
 //   channels   withChannels adds PVs to the query of a tab opened from a
-//              record, by the tool's `pvKey` and `xKey`.
+//              record, by the tool's `pvKey` and `xKey`, or for Trace on the
+//              plot in front.
 //   host       a query a host hands over in a tool URL (workspaceUrl.ts) names
 //              only the tool's `hostQueryParams`; a tool without them takes none.
 //   frame      `embedded`, `theme`, `mode`, `hostbar`, `fromrecord` and `_canopy*`
@@ -37,6 +38,7 @@ import {
   isValidTraceQuery,
   readTraceQuery,
   traceChannels,
+  withLaterPlotChannels,
   type TraceQueryPlot,
 } from './traceQuery.js';
 
@@ -59,6 +61,12 @@ export interface ToolSpec {
   pvKey?: string;
   /** All distinct PVs of a query, for a tool that also states some outside `pvKey`. */
   channels?: (query: string) => ReadonlySet<string>;
+  /**
+   * `query` with PVs on the plot in front, for a tool whose `pvKey` names those
+   * of its first plot only: undefined when that one is in front, null when the
+   * query does not hold the plot's PVs.
+   */
+  withLaterPlotChannels?: (query: string, pvs: readonly string[]) => string | null | undefined;
   /** The query key of the one PV the others are plotted against. */
   xKey?: string;
   /** At most this many distinct PVs in an agent's query (absent: no cap). */
@@ -146,6 +154,7 @@ export const TOOLS: readonly ToolSpec[] = Object.freeze([
     frameClass: 'workspace-trace',
     pvKey: 'pv',
     channels: traceChannels,
+    withLaterPlotChannels,
     maxPvs: 12,
     isReadableQuery: hasReadableTraceRanges,
     hostQueryParams: ['pv', 'range', 'from', 'to'],
@@ -257,11 +266,12 @@ function component(value: string): string {
 
 /**
  * `query`, as the tool last reported it on a tab opened from a record, with
- * `pvs` added to what it plots, against `x` when the tool plots against one.
- * On such a tab a key that is missing means its default, so every other key
- * stays as it is. The same query when nothing changes. Null when there is no
- * room: over the tool's PV cap or the size limit, or when the query leaves its
- * PVs to the record (`keep`) because they did not fit.
+ * `pvs` added to what it plots, against `x` when the tool plots against one,
+ * and on the plot in front when it has several. On such a tab a key that is
+ * missing means its default, so every other key stays as it is. The same query
+ * when nothing changes. Null when there is no room: over the tool's PV cap or
+ * the size limit, or when the query leaves the plot's PVs to the record (`keep`)
+ * because they did not fit.
  */
 export function withChannels(
   spec: ToolSpec,
@@ -270,6 +280,10 @@ export function withChannels(
   x?: string
 ): string | null {
   const { pvKey, xKey } = spec;
+  const room = (next: string) =>
+    next === query || (isWithinCap(spec, next) && isTraceQuery(next)) ? next : null;
+  const later = spec.withLaterPlotChannels?.(query, pvs);
+  if (later !== undefined) return later === null ? null : room(later);
   if (pvKey === undefined) return null;
   const params = new URLSearchParams(query);
   const kept = params.get('keep')?.split(',') ?? [];
@@ -283,9 +297,7 @@ export function withChannels(
   if (kept.includes(pvKey)) return null;
   const plotted = params.getAll(pvKey);
   const added = [...new Set(pvs)].filter((pv) => !plotted.includes(pv));
-  const next = [...pairs, ...added.map((pv) => `${pvKey}=${component(pv)}`)].join('&');
-  if (next === query) return query;
-  return isWithinCap(spec, next) && isTraceQuery(next) ? next : null;
+  return room([...pairs, ...added.map((pv) => `${pvKey}=${component(pv)}`)].join('&'));
 }
 
 /** The registered tool `id`, or undefined. */

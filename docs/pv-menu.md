@@ -38,6 +38,9 @@ browser, the correlation entries the correlation tool, and **PV details…** a
 screen opened alone under `/s/`) the menu keeps the name, the two copy
 entries and **PV details…**.
 
+On a data browser tab opened from a logged view, the PV joins the plot in
+front, beside the recorded curves.
+
 The X picked for a correlation belongs to the workspace, so you can pick it on
 one screen and the Y on another. It is forgotten when the page reloads.
 
