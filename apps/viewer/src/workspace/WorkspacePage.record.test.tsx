@@ -293,6 +293,19 @@ describe('a channel plotted on a tab without a record', () => {
   });
 });
 
+it.each([
+  ['Plot history', 'plot'],
+  ['Add to history plot', 'add'],
+])('%s adds the channel to the plot in front', async (_, button) => {
+  const query = (second: string) =>
+    `pv=A&range=-1h&plots={%22v%22:1,%22plots%22:[{%22range%22:%22-6h%22,%22pvs%22:[${second}]}]}&view=tabs&active=1`;
+  await openWith({ '@trace': recorded(query('%22B%22')) });
+  press(button);
+  const after = query(`%22B%22,%22${NEW}%22`);
+  expect(stored('@trace')).toEqual({ query: after, record: RECORD });
+  expect(framed('@trace').join('&')).toBe(decodeURIComponent(after));
+});
+
 it('plots a Y against another X beside the recorded data', async () => {
   await openWith({ '@correlation': recorded('x=OLD&fit=0') });
   plotY();

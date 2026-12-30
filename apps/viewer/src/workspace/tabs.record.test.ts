@@ -155,6 +155,30 @@ describe('a channel added to a reported query', () => {
     expect(withChannels(trace, 'pv=SR%3AA&snap=1', ['SR:A'])).toBe('pv=SR%3AA&snap=1');
   });
 
+  // As Trace writes it, its structure characters readable.
+  const plots = (second: string) =>
+    `plots={%22v%22:1,%22plots%22:[{%22range%22:%22-6h%22,%22pvs%22:[${second}],` +
+    `%22plot%22:{%22title%22:%22Two%22}},{%22pvs%22:[%22C%22]}],` +
+    `%22formulas%22:[{%22plot%22:1,%22expression%22:%22{a}*1.5%22,%22inputs%22:{%22a%22:%22SR:A%22}}]}`;
+  const view = (second: string, active: number | string) =>
+    `pv=A&range=-1h&plot={%22v%22:1}&${plots(second)}&view=grid&active=${active}&dhide=`;
+
+  it('goes on the plot in front, and leaves everything else as it was, byte for byte', () => {
+    const query = view('%22SR:A%22', 1);
+    expect(withChannels(trace, query, ['SR:B', 'C&D', 'SR:A', 'SR:B'])).toBe(
+      view('%22SR:A%22,%22SR:B%22,%22C%26D%22', 1)
+    );
+    // The channel of another plot is added too.
+    expect(withChannels(trace, query, ['A'])).toBe(view('%22SR:A%22,%22A%22', 1));
+    expect(withChannels(trace, view('', 1), ['SR:B'])).toBe(view('%22SR:B%22', 1));
+    expect(withChannels(trace, query, ['SR:A'])).toBe(query);
+  });
+
+  it.each([0, 3, '', 'x'])('goes on the first plot when that is in front: active=%s', (active) => {
+    const query = view('%22SR:A%22', active);
+    expect(withChannels(trace, query, ['SR:A'])).toBe(`${query}&pv=SR:A`);
+  });
+
   it('is plotted against the X, which replaces another one in its place', () => {
     expect(withChannels(correlation, 'x=X&fit=1', ['B'], 'X')).toBe('x=X&fit=1&y=B');
     expect(withChannels(correlation, 'n=5&x=OLD&y=A&fit=1', ['B'], 'S:X')).toBe(
@@ -174,10 +198,21 @@ describe('a channel added to a reported query', () => {
     const long = `snap=1&ann=${'n'.repeat(TRACE_QUERY_MAX_BYTES - 16)}`;
     expect(withChannels(trace, long, ['A'])).toBe(`${long}&pv=A`);
     expect(withChannels(trace, long, ['AB'])).toBeNull();
+    const onSecond = `active=1&plots={%22v%22:1,%22plots%22:[{}]}&ann=${'n'.repeat(TRACE_QUERY_MAX_BYTES - 60)}`;
+    expect(withChannels(trace, onSecond, ['A'])).toBeNull();
   });
 
   it('finds no room where the query leaves its channels to the record', () => {
     expect(withChannels(trace, 'range=-1h&keep=m,pv', ['A'])).toBeNull();
+    expect(withChannels(trace, 'pv=A&active=1&keep=plots', ['B'])).toBeNull();
+    // What is left to the record is not the plot in front.
+    expect(withChannels(trace, 'pv=A&active=0&keep=plots', ['B'])).toBe(
+      'pv=A&active=0&keep=plots&pv=B'
+    );
+    const second = 'plots={%22v%22:1,%22plots%22:[{%22pvs%22:[%22B%22]}]}&active=1&keep=pv';
+    expect(withChannels(trace, second, ['C'])).toBe(
+      'plots={%22v%22:1,%22plots%22:[{%22pvs%22:[%22B%22,%22C%22]}]}&active=1&keep=pv'
+    );
     expect(withChannels(correlation, 'fit=1&keep=x', ['A'], 'X')).toBeNull();
     expect(withChannels(correlation, 'x=X&keep=y', ['A'], 'X')).toBeNull();
   });

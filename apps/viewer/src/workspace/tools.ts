@@ -15,12 +15,15 @@
 //              dialog. The runtime never parses a tool's query grammar beyond
 //              that: the tool's page owns it.
 //   agent      a query an agent command carries (open_tool, set_query) must
-//              also pass isAgentQuery: at most `maxPvs` distinct non-blank
-//              values of the tool's `pvKey` (read as URLSearchParams does,
-//              '+' a space), and the tool's own readability check (Trace: a
-//              range react-trace reads). The 4 KB bound is canopy_mcp's.
+//              also pass isAgentQuery: at most `maxPvs` distinct PVs, which
+//              are the non-blank values of the tool's `pvKey` (read as
+//              URLSearchParams does, '+' a space) or, for Trace, the PVs of
+//              every plot and formula input; and the tool's own readability
+//              check (Trace: on every plot a range react-trace reads). The
+//              4 KB bound is canopy_mcp's.
 //   channels   withChannels adds PVs to the query of a tab opened from a
-//              record, by the tool's `pvKey` and `xKey`.
+//              record, by the tool's `pvKey` and `xKey`, or for Trace on the
+//              plot in front.
 //   host       a query a host hands over in a tool URL (workspaceUrl.ts) names
 //              only the tool's `hostQueryParams`; a tool without them takes none.
 //   frame      `embedded`, `theme`, `mode`, `hostbar`, `fromrecord` and `_canopy*`
@@ -29,7 +32,15 @@
 
 import type { ToolConfig, ViewerConfig } from '../config.js';
 import { isTraceQuery } from '../config.js';
-import { describeTraceQuery, isDecodableQuery, isValidTraceQuery } from './traceQuery.js';
+import {
+  describeTraceQuery,
+  isDecodableQuery,
+  isValidTraceQuery,
+  readTraceQuery,
+  traceChannels,
+  withLaterPlotChannels,
+  type TraceQueryPlot,
+} from './traceQuery.js';
 
 export interface ToolSpec {
   /** Registry id: the key segment after '@' and the saved views' `kind`. */
@@ -48,9 +59,17 @@ export interface ToolSpec {
   frameClass?: string;
   /** The query key whose distinct non-blank values are the instance's PVs. */
   pvKey?: string;
+  /** All distinct PVs of a query, for a tool that also states some outside `pvKey`. */
+  channels?: (query: string) => ReadonlySet<string>;
+  /**
+   * `query` with PVs on the plot in front, for a tool whose `pvKey` names those
+   * of its first plot only: undefined when that one is in front, null when the
+   * query does not hold the plot's PVs.
+   */
+  withLaterPlotChannels?: (query: string, pvs: readonly string[]) => string | null | undefined;
   /** The query key of the one PV the others are plotted against. */
   xKey?: string;
-  /** At most this many distinct `pvKey` values in an agent's query (absent: no cap). */
+  /** At most this many distinct PVs in an agent's query (absent: no cap). */
   maxPvs?: number;
   /** An agent's query beyond isValidQuery and the PV cap, judged at `nowMs` (epoch ms). */
   isReadableQuery?: (query: string, nowMs: number) => boolean;
@@ -91,10 +110,10 @@ function describeWaveformQuery(query: string): string {
 
 // --- Trace's range, as react-trace reads it (src/embed/query.ts, src/api/time.ts) ---
 
-/** Zone-less datetime-local value: "YYYY-MM-DDTHH:mm", optional seconds and millis. */
-const DATETIME_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?$/;
-/** A positive span: a number and a unit (m minutes, h, d, w, M months). */
-const SPAN = /^\s*(\d+(?:\.\d+)?)\s*([mhdwM])\s*$/;
+/** "YYYY-MM-DDTHH:mm", optional seconds and millis: local time, or UTC with a "Z". */
+const RANGE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z?$/;
+/** A positive span: a number and a unit (s, m minutes, h, d, w, M months). */
+const SPAN = /^\s*(\d+(?:\.\d+)?)\s*([smhdwM])\s*$/;
 
 function isSpan(span: string): boolean {
   const match = SPAN.exec(span);
@@ -104,22 +123,23 @@ function isSpan(span: string): boolean {
 }
 
 /**
- * True when Trace reads the query's range: absent (Trace's default), a
- * relative `-<span>`, or `custom` with a local `from`, an optional local `to`
- * ('' = absent = `nowMs`), and `from` strictly before `to`.
+ * True when Trace reads a plot's range: absent (Trace's default), a relative
+ * `-<span>`, or `custom` with a `from`, an optional `to` ('' = absent =
+ * `nowMs`), and `from` strictly before `to`.
  */
-function isReadableTraceRange(query: string, nowMs: number): boolean {
-  const params = new URLSearchParams(query);
-  const range = params.get('range');
+function isReadableRange({ range, from, to }: TraceQueryPlot, nowMs: number): boolean {
   if (range === null) return true;
   if (range !== 'custom') return range.startsWith('-') && isSpan(range.slice(1));
-  const from = params.get('from') ?? '';
-  const to = params.get('to') ?? '';
-  if (!DATETIME_LOCAL.test(from)) return false;
-  if (to !== '' && !DATETIME_LOCAL.test(to)) return false;
+  if (!RANGE_TIME.test(from)) return false;
+  if (to !== '' && !RANGE_TIME.test(to)) return false;
   const fromMs = new Date(from).getTime();
   const toMs = to === '' ? nowMs : new Date(to).getTime();
   return Number.isFinite(fromMs) && Number.isFinite(toMs) && fromMs < toMs;
+}
+
+/** True when Trace reads the range of every plot of the query. */
+function hasReadableTraceRanges(query: string, nowMs: number): boolean {
+  return readTraceQuery(query).plots.every((plot) => isReadableRange(plot, nowMs));
 }
 
 /** The registered tools, in the order the tree lists them. */
@@ -133,8 +153,10 @@ export const TOOLS: readonly ToolSpec[] = Object.freeze([
     emptyHint: 'Add a PV to the data browser first',
     frameClass: 'workspace-trace',
     pvKey: 'pv',
+    channels: traceChannels,
+    withLaterPlotChannels,
     maxPvs: 12,
-    isReadableQuery: isReadableTraceRange,
+    isReadableQuery: hasReadableTraceRanges,
     hostQueryParams: ['pv', 'range', 'from', 'to'],
   },
   {
@@ -222,15 +244,18 @@ export function distinctValues(query: string, key: string): number {
   return new Set(values).size;
 }
 
+/** True when `query` has at most `maxPvs` distinct PVs. */
+function isWithinCap({ pvKey, channels, maxPvs }: ToolSpec, query: string): boolean {
+  if (pvKey === undefined || maxPvs === undefined) return true;
+  return (channels?.(query).size ?? distinctValues(query, pvKey)) <= maxPvs;
+}
+
 /**
  * True for a query an agent command may load into an instance of `spec`:
  * the tool's isValidQuery, its PV cap and its own readability check at `nowMs`.
  */
 export function isAgentQuery(spec: ToolSpec, query: unknown, nowMs: number): query is string {
-  if (!spec.isValidQuery(query)) return false;
-  if (spec.pvKey !== undefined && spec.maxPvs !== undefined) {
-    if (distinctValues(query, spec.pvKey) > spec.maxPvs) return false;
-  }
+  if (!spec.isValidQuery(query) || !isWithinCap(spec, query)) return false;
   return spec.isReadableQuery?.(query, nowMs) ?? true;
 }
 
@@ -241,11 +266,12 @@ function component(value: string): string {
 
 /**
  * `query`, as the tool last reported it on a tab opened from a record, with
- * `pvs` added to what it plots, against `x` when the tool plots against one.
- * On such a tab a key that is missing means its default, so every other key
- * stays as it is. The same query when nothing changes. Null when there is no
- * room: over the tool's PV cap or the size limit, or when the query leaves its
- * PVs to the record (`keep`) because they did not fit.
+ * `pvs` added to what it plots, against `x` when the tool plots against one,
+ * and on the plot in front when it has several. On such a tab a key that is
+ * missing means its default, so every other key stays as it is. The same query
+ * when nothing changes. Null when there is no room: over the tool's PV cap or
+ * the size limit, or when the query leaves the plot's PVs to the record (`keep`)
+ * because they did not fit.
  */
 export function withChannels(
   spec: ToolSpec,
@@ -253,7 +279,11 @@ export function withChannels(
   pvs: readonly string[],
   x?: string
 ): string | null {
-  const { pvKey, xKey, maxPvs = Infinity } = spec;
+  const { pvKey, xKey } = spec;
+  const room = (next: string) =>
+    next === query || (isWithinCap(spec, next) && isTraceQuery(next)) ? next : null;
+  const later = spec.withLaterPlotChannels?.(query, pvs);
+  if (later !== undefined) return later === null ? null : room(later);
   if (pvKey === undefined) return null;
   const params = new URLSearchParams(query);
   const kept = params.get('keep')?.split(',') ?? [];
@@ -267,8 +297,7 @@ export function withChannels(
   if (kept.includes(pvKey)) return null;
   const plotted = params.getAll(pvKey);
   const added = [...new Set(pvs)].filter((pv) => !plotted.includes(pv));
-  const next = [...pairs, ...added.map((pv) => `${pvKey}=${component(pv)}`)].join('&');
-  return distinctValues(next, pvKey) <= maxPvs && isTraceQuery(next) ? next : null;
+  return room([...pairs, ...added.map((pv) => `${pvKey}=${component(pv)}`)].join('&'));
 }
 
 /** The registered tool `id`, or undefined. */
